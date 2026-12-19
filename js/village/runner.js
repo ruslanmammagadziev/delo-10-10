@@ -2235,7 +2235,8 @@
       // старт с уровня st (стенд ?stage=, тесты): с его начала и со скоростью, с какой туда прибегают (потолок прошлого)
       G.s0 = 0; G.s = G.ps = lvStartN(st); G.origin = Math.floor(G.s / 256) * 256;
       G.vBase = st > 1 ? Math.min(CFG.vMax, lvCfgN(st - 1).cap) : CFG.v0; G.v = 0; G.dip = 0;
-      G.dist = G.s; G.scoreD = 0; G.coins = 0; G.score = 0; G.mult = 1; setLevel(st);
+      // Короткие забеги считают метры от старта выбранного участка. Координата трассы G.s остаётся глобальной.
+      G.dist = host.routeDistance ? 0 : G.s; G.scoreD = 0; G.coins = 0; G.score = 0; G.mult = 1; setLevel(st);
       G.hour = G.hourT; G.dashCD = G.roofs ? 3.5 : 30; G.lvRec = false;   // старт прямо на крышах — первый рывок скоро, как при входе на уровень
       G.magT = G.x2T = 0; G.stumbles = 0; G.nearT = 0; G.crashT = 0; G.caught = false; G.crashBy = ''; G.overT = 0; G.record = false; G.ghostHits = 0; G.ghostLog = G.bot && G.bot.ghost ? [] : null; G.ghostLv.fill(0); G.lvT.fill(0); G.actLv.fill(0);
       G.runT = 0; G.coinStreak = 0; G.coinIdle = 0; G.timeK = G.timeTarget = 1; G.tutWait = null; G.tutStep = 0; G.tutDone = false;

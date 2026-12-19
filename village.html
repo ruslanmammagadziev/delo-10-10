@@ -139,11 +139,13 @@
   <script src="js/village/history_tympan.js" onerror="void 0"></script>
   <script src="js/village/history_case5.js" onerror="void 0"></script>
   <script src="js/vehicles/sedan.js" onerror="void 0"></script>
+  <!-- first-day-modules -->
   <script>
   (function () {
     'use strict';
     const T = window.THREE, V = window.VILLAGE = window.VILLAGE || {}, PI = Math.PI, TAU = PI * 2;
     const Q = new URLSearchParams(location.search);
+    if (window.FirstDay) { Q.set('kaz', 'off'); Q.set('h', '16'); Q.set('region', 'kubachi'); }
     const named = Q.get('named') !== '0'; V.named = named;
     const season = Q.get('season') === 'winter' ? 'winter' : 'autumn';
     const quality = Q.get('q') === 'high' ? 'high' : 'low';
@@ -408,7 +410,7 @@
     /* ---------- ввод: джойстик слева внизу (закреплён), остальное — камера, клавиши; в «Осмотреться» — палец крутит взгляд, два — ближе/дальше ---------- */
     const keys = {}, joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, cam = { id: null, lx: 0, ly: 0 }, pts = new Map();
     const KM = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyQ: 'q', KeyE: 'e' };
-    window.addEventListener('keydown', e => { if (KM[e.code]) { keys[KM[e.code]] = true; e.preventDefault(); } if (e.code === 'Space' || e.code === 'Enter') { act(); e.preventDefault(); } });
+    window.addEventListener('keydown', e => { if (S.firstDayBlocked) return; if (KM[e.code]) { keys[KM[e.code]] = true; e.preventDefault(); } if (e.code === 'Space' || e.code === 'Enter') { act(); e.preventDefault(); } });
     window.addEventListener('keyup', e => { if (KM[e.code]) keys[KM[e.code]] = false; });
     const joyEl = $('joy');
     // ручка — отклонение пальца от базы, до 46 px (дальше упирается в край кружка)
@@ -1568,6 +1570,7 @@
       if (Q.get('spot') && S.region.spots.find(q => q.id === Q.get('spot'))) setTimeout(() => window.__village.spot(Q.get('spot')), 400);
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
+      if (window.FirstDay) window.FirstDay.mount({ S, V, T, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast });
       requestAnimationFrame(tick);
     })();
   })();
