@@ -146,6 +146,7 @@
     const T = window.THREE, V = window.VILLAGE = window.VILLAGE || {}, PI = Math.PI, TAU = PI * 2;
     const Q = new URLSearchParams(location.search);
     if (window.FirstDay) { Q.set('kaz', 'off'); Q.set('h', '16'); Q.set('region', 'kubachi'); }
+    if (window.FirstDay?.study) Q.set('q','high');
     const named = Q.get('named') !== '0'; V.named = named;
     const season = Q.get('season') === 'winter' ? 'winter' : 'autumn';
     const quality = Q.get('q') === 'high' ? 'high' : 'low';
@@ -1570,7 +1571,7 @@
       if (Q.get('spot') && S.region.spots.find(q => q.id === Q.get('spot'))) setTimeout(() => window.__village.spot(Q.get('spot')), 400);
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
-      if (window.FirstDay) window.FirstDay.mount({ S, V, T, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast });
+      if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast });
       requestAnimationFrame(tick);
     })();
   })();

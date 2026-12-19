@@ -7,7 +7,8 @@ const out = process.argv[2] || 'site/kubachi.html';
 const read = f => readFileSync(f,'utf8').replace(/\r\n/g,'\n');
 const uri = (f,type) => 'data:'+type+';base64,'+readFileSync(f).toString('base64');
 const fonts = read('css/fonts.css').replace(/url\(\.\.\/(fonts\/[^)]+)\)/g, (_,f) => 'url('+uri(f,'font/woff2')+')');
-const modules = ['runner_eggs','runner_kit','runner_actors','runner_ui','runner','first_day'];
+const study = process.argv.includes('--study');
+const modules = study ? ['light_study'] : ['runner_eggs','runner_kit','runner_actors','runner_ui','runner','first_day'];
 let html = read('village.html')
   .replace(/<title>.*?<\/title>/, '<title>Кубачи · Первый день</title>')
   .replace(/<link rel="stylesheet" href="css\/fonts.css" \/>/, () => '<style>'+fonts+'\n'+read('css/first_day.css')+'</style>')
@@ -18,6 +19,7 @@ let html = read('village.html')
       .replace('fetch(BASE + r.file)', 'fetch(r.file)');
     return '<script>\n'+js.replace(/<\/script/gi,'<\\/script')+'\n</script>';
   });
+if (study) html = html.replace('Кубачи · Первый день','Кубачи · Свет и объём');
 if (!html.includes('window.FirstDay =') || !html.includes('window.FirstDay.mount(')) throw Error('Missing first-day hooks');
 mkdirSync(dirname(out),{recursive:true});
 writeFileSync(out,html);
