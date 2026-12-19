@@ -146,7 +146,7 @@
     const T = window.THREE, V = window.VILLAGE = window.VILLAGE || {}, PI = Math.PI, TAU = PI * 2;
     const Q = new URLSearchParams(location.search);
     if (window.FirstDay) { Q.set('kaz', 'off'); Q.set('h', '16'); Q.set('region', 'kubachi'); }
-    if (window.FirstDay?.study) Q.set('q','high');
+    if (window.FirstDay && !Q.has('q')) Q.set('q','high');
     const named = Q.get('named') !== '0'; V.named = named;
     const season = Q.get('season') === 'winter' ? 'winter' : 'autumn';
     const quality = Q.get('q') === 'high' ? 'high' : 'low';
@@ -179,6 +179,7 @@
       carId: (() => { const q = Q.get('car'); if (q === 'sedan' || q === 'coupe') return q; try { const v = localStorage.getItem('w4.car'); if (v === 'sedan' || v === 'coupe') return v; } catch (e) { /* без хранилища */ } return 'coupe'; })(),
     };
     window.__villageState = S;
+    const live = window.KubachiView?.create({T,S,scene,renderer,camera,keys:()=>keys,driver:()=>drv});
 
     /* ---------- героиня: модель автора со скелетом (город) → статуэтка → кукла ---------- */
     let H = null, A = null, hero = null, heroKind = 'doll', blob = null, IA = null;
@@ -331,6 +332,7 @@
       const kazBack = S.rid === 'kubachi' && id !== 'kubachi' && kazRemove();
       if (S.dance) endDance(null); if (S.golf) stopGolf(true);
       heroToScene();
+      live?.detach();
       if (S.region) { try { if (dn) dn.detach(S.region.root || S.region); if (car && car.root && car.root.parent) car.root.parent.remove(car.root); S.region.dispose(); } catch (e) { console.warn(e); } }
       if (drv && drv.dispose) { try { drv.dispose(); } catch (e) { /* ok */ } } drv = null; chase = null;
       const t0 = performance.now();
@@ -340,6 +342,7 @@
       if (renderer.shadowMap.enabled) renderer.shadowMap.autoUpdate = true;
       S.rid = id; S.level = 'ground'; S.sitting = null; S.view = null; S.camInit = false; S.lastGreet = {}; S.onceGreet = new Set(); S.railK = 0; S.climb = null; S.look = null; S.inShop = null; S.iaDy = 0;
       const h = S.region;
+      live?.attach(h, id);
       if (h.camera && h.camera.far) { camera.far = h.camera.far; camera.near = h.camera.near || 0.1; camera.updateProjectionMatrix(); }
       if (hero && hero.root.parent !== scene) { scene.add(hero.root); } if (blob && blob.parent !== scene) scene.add(blob);
       if (id !== 'serpentine') {
@@ -478,7 +481,7 @@
       for (let i = bubbles.length - 1; i >= 0; i--) {
         const b = bubbles[i];
         if (now > b.until) { b.el.classList.remove('on'); setTimeout(() => b.el.remove(), 300); bubbles.splice(i, 1); continue; }
-        const p = typeof b.target === 'function' ? b.target() : b.target; v.set(p.x, p.y, p.z).project(camera);
+        const p = typeof b.target === 'function' ? b.target() : b.target; v.set(p.x, p.y, p.z).project(live?.active || camera);
         const bw = Math.min(230, b.el.offsetWidth || 160) / 2 + 8, bh = (b.el.offsetHeight || 40) + 70;
         b.el.style.display = v.z > 1 ? 'none' : ''; b.el.style.left = clamp((v.x + 1) / 2 * w, bw, w - bw) + 'px'; b.el.style.top = clamp((1 - v.y) / 2 * h - 8, bh, h - 150) + 'px';
       }
@@ -1047,7 +1050,7 @@
       if (S.dance) { const sl = S.dance.slot; S.px = sl.x; S.pz = sl.z; S.ang = sl.ry; S.vx = S.vz = 0; S.walking = false; if (moveInput() && !S.danceAuto) endDance(S.dance.W.dance.stop()); return; }
       if (S.golf) { S.vx = S.vz = 0; S.walking = false; return; }
       if (S.busy || S.sitting || S.view || S.look || S.inShop) { S.vx = S.vz = 0; S.walking = false; return; }
-      const dir = moveInput(), speed = dir ? 1.2 + 2.2 * dir[2] : 0;
+      const dir = moveInput(), speed = dir ? 1.2 + (live ? 4.1 : 2.2) * dir[2] : 0;
       const tvx = dir ? dir[0] * speed : 0, tvz = dir ? dir[1] * speed : 0, k = Math.min(1, dt * 10);
       S.vx += (tvx - S.vx) * k; S.vz += (tvz - S.vz) * k;
       // W4A: шаг больше 12 см (медленный кадр, 10 кадров/с) — по частям, чтобы не «протиснуться» сквозь угол дома
@@ -1239,14 +1242,16 @@
       if (kazWorn()) { try { V.kaz.update(dt, S.animSt || {}); } catch (e) { if (!S.kazErr) { S.kazErr = true; console.warn('village: kaz update', e); } } }
       if (hero && hero._outfit && window.HeroOutfits) HeroOutfits.update(hero, dt, Object.assign({ drive: S.mode === 'drive' }, S.animSt, S.golf ? { sport: true } : null));
       if (shadowProxy) { hero.root.updateMatrixWorld(true); shadowProxy.update(); }
-      updCamera(dt);
-      S.region.update(dt, { x: S.px, y: S.py, z: S.pz }, camera);
+      const iso = live?.follow(dt);
+      if (!iso) updCamera(dt);
+      const current = iso || camera;
+      S.region.update(dt, { x: S.px, y: S.py, z: S.pz }, current);
       songStep(dt);
       pollEvents();
-      if (dn) { if (dn.actorWarm) dn.actorWarm(S.region.indoor ? S.region.indoor() : 0); dn.update(dt, camera); const k = dn.lampsOn() ? Math.max(0.65, dn.night()) : dn.night() * 0.5; if (Math.abs(k - S.night) > 0.004 && S.region.setNight) { S.night = k; S.region.setNight(k); }
+      if (dn) { if (dn.actorWarm) dn.actorWarm(S.region.indoor ? S.region.indoor() : 0); dn.update(dt, current); const k = dn.lampsOn() ? Math.max(0.65, dn.night()) : dn.night() * 0.5; if (Math.abs(k - S.night) > 0.004 && S.region.setNight) { S.night = k; S.region.setNight(k); }
         const lo = dn.lampsOn(); if (car && car.setNight && lo !== S.carLamps) { S.carLamps = lo; try { car.setNight(lo ? 1 : 0); } catch (e) { /* ok */ } } }
       renderer.info.reset();
-      renderer.render(scene, camera);
+      if (live) live.draw(current); else renderer.render(scene, camera);
       S.info = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
       S.frames++;
       if (S.frames % 6 === 0) { updAct(); if (S.mode === 'drive' && drv) $('speed').textContent = Math.round(Math.abs(drv.S.v) * 3.6) + ' км/ч'; }
@@ -1311,7 +1316,7 @@
       return out;
     }
     window.__village = {
-      region: () => S.rid,
+      live, region: () => S.rid,
       pos: () => ({ x: S.px, y: S.py, z: S.pz, ry: S.ang, mode: S.mode, level: S.level, sitting: !!S.sitting, view: S.view && S.view.id, active: !!S.region && !S.busy, climb: S.climb ? +S.climb.s.toFixed(2) : null, look: S.look ? S.look.id : null, shop: S.inShop ? S.inShop.id : null }),
       info: () => Object.assign({ fps: S.fps, calls: S.info.calls, tris: S.info.tris, frames: S.frames, hero: heroKind, buildMs: S.buildMs, dpr: renderer.getPixelRatio() }, S.region && S.region.stats ? S.region.stats() : {}),
       go: id => { if (!id) { setView(null); return true; } if (!S.region.camera.views[id]) return false; setView(id, false); return true; },

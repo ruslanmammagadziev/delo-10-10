@@ -230,7 +230,7 @@
           c.fillStyle = 'rgba(255,255,255,0.22)'; c.beginPath(); c.ellipse(X - rx * 0.25, Y - ry * 0.3, rx * 0.5, ry * 0.4, a, 0, TAU); c.fill();
         }
       }
-      const tex = K.tex(cv, { repeat: true }); tex.anisotropy = HI ? 4 : 2;
+      const tex = window.KubachiView && !WIN ? KubachiView.gravel(K) : K.tex(cv, { repeat: true }); tex.anisotropy = HI ? 4 : 2;
       const g = new T.BufferGeometry(), Pp = [], Nn = [], Uu = [], Cc = [], Ii = [], nx = 14, nz = 10, X0 = -8.7, X1 = 11.3, Z0 = -5.7, Z1 = 5.35;
       for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
         const lx = X0 + (X1 - X0) * i / nx, lz = Z0 + (Z1 - Z0) * j / nz, p = sqF.p(lx, 0, lz), y = G(p[0], p[2]) + 0.02;

@@ -1464,7 +1464,7 @@
         }
         const L = look(kind, xc, zc);
         const steep = Math.max(Math.abs(h[0] - h[3]), Math.abs(h[1] - h[2])) / Math.max(0.5, rb - ra);
-        let s = L.s, colF = (p) => { let c = L.c; if (s === S.PLASTER && (kind !== 'road' || xc > 64.5)) c = grassCol(p[0], p[2], kind === 'road' ? 'field' : kind); return c; };
+        let s = L.s, colF = (p) => { let c = L.c; if (s === S.PLASTER && (kind !== 'road' || xc > 64.5 || window.KubachiView)) c = grassCol(p[0], p[2], kind === 'road' ? 'field' : kind); return c; };
         if (steep > 1.45 && (kind === 'field' || kind === 'far' || kind === 'crest')) { s = S.BIG; colF = p => mul(mix(C('rock'), C('grassShade'), 0.4), 0.95 + 0.1 * VK.vnoise(p[0], p[2])); }
         const bk = chunk(xc, zc);
         // порядок вершин: от центра C (низ) к краю — против часовой сверху
@@ -3062,6 +3062,7 @@
     const W6 = { roadMesh: null, roadMeshOuter: null, upMesh: null, upB: null, detB: null, detMesh: null, school: null, yard: null, signs: [] };
     // мощение проездов: округлые камни в утоптанной земле (как площадь на p8) — своя текстура 256², повтор
     function roadTex() {
+      if (window.KubachiView && !WIN) return KubachiView.gravel(K);
       const N = 256, [cv, c] = K.cnv(N, N), R = rng(1606);
       c.fillStyle = WIN ? '#E9EDF0' : '#B4A384'; c.fillRect(0, 0, N, N);
       for (let i = 0; i < 700; i++) { c.fillStyle = `rgba(${110 + R() * 40},${92 + R() * 30},${64 + R() * 30},0.14)`; c.fillRect(R() * N, R() * N, 1 + R() * 4, 1 + R() * 4); }
@@ -3082,7 +3083,11 @@
     function roadsGeo() {
       const grassT = WIN ? C('snowGround') : mix(C('grass'), C('grass2'), 0.4), BANKC = WIN ? rgb('#D3DAE0') : rgb('#B8966E');
       const tint = k => (k === 'earth' ? (WIN ? [0.97, 0.97, 0.98] : rgb('#E2CDAA')) : [1, 1, 1]);   // грунтовка теплее и темнее мощения
-      const colAt = (tn, k, x, z) => (k === 'edge' ? mix(mul(tn, 0.84), grassT, 0.6) : mul(tn, (k === 'side' ? 0.9 : 0.97) + 0.05 * VK.vnoise(x * 0.4, z * 0.4)));
+      const colAt = (tn, k, x, z) => {
+        const c = k === 'edge' ? mix(mul(tn, 0.84), grassT, 0.6) : mul(tn, (k === 'side' ? 0.9 : 0.97) + 0.05 * VK.vnoise(x * 0.4, z * 0.4));
+        if (window.KubachiView && !WIN) c.verge = k === 'edge' ? 1 : k === 'side' ? 0.36 : 0;
+        return c;
+      };
       // волна 7: и внешние дороги — своей сеткой (у неё сдвиг глубины меньше: на стыке с прежним полотном и разворотом сверху
       // прежнее, без ряби); на чужом полотне или площадке кромка — не трава (цвет полотна), ряды внутри площадки — не рисуем,
       // площадки внешних — на 2 см выше их дорог; на изломах профиля (шпилька, край площадки) ряд — каждый метр
@@ -3097,8 +3102,9 @@
       // (как раньше) и дальняя — без кромок-травы (полотно ±hw), ряд через ~4 м на изгибах и ~8 м на прямых (lod)
       const mesh = (roads, disks, units, name, lod) => {
         const po = { map, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: units }, mat = K.BAKED ? K.keep(new T.MeshBasicMaterial(po)) : K.toon('#FFFFFF', po);
+        if (window.KubachiView && !WIN) KubachiView.verge(mat);
         const bufs = new Map(), buf = k => { let B = bufs.get(k); if (!B) bufs.set(k, B = { Pp: [], Nn: [], Uu: [], Cc: [], Ii: [], nv: 0 }); return B; };
-        const vert = (B, x, y, z, c) => { B.Pp.push(x, y, z); B.Nn.push(0, 1, 0); B.Uu.push(x / 2.6, z / 2.6); B.Cc.push(c[0], c[1], c[2]); return B.nv++; };
+        const vert = (B, x, y, z, c) => { B.Pp.push(x, y, z); B.Nn.push(0, 1, 0); B.Uu.push(x / 2.6, z / 2.6); if (window.KubachiView && !WIN) (B.edge ||= []).push(c.verge || 0, c.cross || 0, c.earth || 0); B.Cc.push(c[0], c[1], c[2]); return B.nv++; };
         // полоса по рядам (ряд — точки поперёк [x, y, z, цвет] или null): отрезок между рядами — в кусок keys[r] (null — не рисуем), вершины — свои у куска
         const strip = (rows, keys) => { let pB = null, pr = -1, pid = null;
           for (let r = 0; r < rows.length - 1; r++) { const A = rows[r], Bn = rows[r + 1]; if (!A || !Bn || keys[r] === null) continue; const B = buf(keys[r]);
@@ -3120,7 +3126,13 @@
             const a = Math.max(0, i - 1), b = Math.min(R.n - 1, i + 1), dx = R.x[b] - R.x[a], dz = R.z[b] - R.z[a], L = Math.hypot(dx, dz) || 1, lx = dz / L, lz = -dx / L, ek = endK(i);
             const offs = offsAt(i);
             return ks.map(k => { const e = offs[k] * (0.4 + 0.6 * ek), x = R.x[i] + lx * e, z = R.z[i] + lz * e; let kk = k === 0 || k === 4 ? 'edge' : k === 1 || k === 3 ? 'side' : 'mid'; if (kk === 'edge' && ((OUTR && under(x, z, R.id, 0)) || (R.id === 'street' && atGate(x, z)))) kk = 'side';
-              let c = colAt(tn, kk, x, z); if (ek < 1) c = mix(c, mix(mul(tn, 0.84), grassT, 0.7), (1 - ek) * 0.85); return [x, G(x, z) + (kk === 'edge' ? 0.1 : 0.06), z, c]; }); };
+              let c = colAt(tn, kk, x, z);
+              if (window.KubachiView && !WIN) {
+                c.cross = e;
+                c.earth = R.kind === 'earth' ? 0.84 : 0.13;
+                c.verge = Math.max(c.verge, 1-ek);
+              } else if (ek < 1) c = mix(c, mix(mul(tn, 0.84), grassT, 0.7), (1 - ek) * 0.85);
+              return [x, G(x, z) + (kk === 'edge' ? 0.1 : 0.06), z, c]; }); };
           const keep = []; for (let i = 0; i < R.n; i++) if (i % (far && !bend(i) ? 4 : 2) === 0 || i === R.n - 1 || brk(i)) keep.push(i);
           const keys = keep.map(i => (lod && rfDepth(R.x[i], R.z[i]) < 0 ? RF_LOD.key(R.x[i], R.z[i]) : '')), lodOn = keys.some(k => k);
           const rowsN = keep.map(i => row(i, [0, 1, 2, 3, 4])); strip(rowsN, keys);
@@ -3139,11 +3151,12 @@
         });
         const mk = B => { if (!B.Ii.length) return null; const g = new T.BufferGeometry();
           g.setAttribute('position', new T.Float32BufferAttribute(B.Pp, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(B.Nn, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(B.Uu, 2)); g.setAttribute('color', new T.Float32BufferAttribute(B.Cc, 3));
+          if (window.KubachiView && !WIN) g.setAttribute('aVerge', new T.Float32BufferAttribute(B.edge, 3));
           g.setIndex(B.Ii); g.computeBoundingSphere(); const m = new T.Mesh(K.keep(g), mat); m.name = name; m.renderOrder = 1; return m; };
         const m0 = mk(D0); if (!lod) return m0;
         const by = new Map(); bufs.forEach((B, k) => { if (!k) return; const f = k[0] === 'F', ck = f ? k.slice(1) : k, sc = RF_LOD.sec(ck); if (!by.has(sc)) by.set(sc, []); by.get(sc).push([ck, B, f ? 2 : 1]); });   // ленты кусков — по 30° (подробная и дальняя — одной сеткой)
         const groups = [...by.values()].map(L => { const M = { Pp: [], Nn: [], Uu: [], Cc: [], Ii: [], nv: 0 }, ranges = [];
-          L.forEach(([k, B, v]) => { const o = M.nv; ranges.push([k, M.Ii.length, B.Ii.length, v]); for (let q = 0; q < B.Pp.length; q++) { M.Pp.push(B.Pp[q]); M.Nn.push(B.Nn[q]); M.Cc.push(B.Cc[q]); } for (let q = 0; q < B.Uu.length; q++) M.Uu.push(B.Uu[q]); for (let q = 0; q < B.Ii.length; q++) M.Ii.push(B.Ii[q] + o); M.nv += B.nv; });
+          L.forEach(([k, B, v]) => { const o = M.nv; ranges.push([k, M.Ii.length, B.Ii.length, v]); for (let q = 0; q < B.Pp.length; q++) { M.Pp.push(B.Pp[q]); M.Nn.push(B.Nn[q]); M.Cc.push(B.Cc[q]); } for (let q = 0; q < B.Uu.length; q++) M.Uu.push(B.Uu[q]); for (let q = 0; q < B.Ii.length; q++) M.Ii.push(B.Ii[q] + o); if (B.edge) for (const edge of B.edge) (M.edge ||= []).push(edge); M.nv += B.nv; });
           return { m: mk(M), ranges }; });
         return { m: m0, groups };
       };
@@ -4988,11 +5001,22 @@
       // правка 2: камера-следилка (≤ 30 м от героини: пешком, в машине, на скамейке из-за плеча) — или вид издалека (уступ → «Посидеть»
       // с p1, общие виды): окна села снизу днём режутся по 90 м только у следилки (Нижняя улица, полянка — бюджет), издалека — все
       CCULL.fol = hx !== undefined && Math.hypot(cam.position.x - hx, cam.position.z - hz) < 30;
-      CCULL.ok = false; if (!cam.isPerspectiveCamera || CCULL.off) { ccChunks(false); return; }
-      cam.updateMatrixWorld(); CCULL.ok = true; const top = cam.near * Math.tan(D2R * 0.5 * cam.fov) / (cam.zoom || 1) * 1.15, w = top * cam.aspect;
+      CCULL.ok = false; if ((!cam.isPerspectiveCamera && !cam.isOrthographicCamera) || CCULL.off) { ccChunks(false); return; }
+      cam.updateMatrixWorld(); CCULL.ok = true;
+      if (cam.isOrthographicCamera) {
+        // При переходе с перспективы нужно заново включить клетки, вышедшие из прежнего кадра.
+        const fit = (fr, k) => {
+          CCULL.PM.copy(cam.projectionMatrix);
+          CCULL.PM.elements[0] /= k; CCULL.PM.elements[5] /= k;
+          fr.setFromProjectionMatrix(CCULL.PM.multiply(cam.matrixWorldInverse));
+        };
+        fit(CCULL.FR0, 1.06); fit(CCULL.FR, 1.18); fit(CCULL.FR2, 1.4); ccChunks(true);
+      } else {
+      const top = cam.near * Math.tan(D2R * 0.5 * cam.fov) / (cam.zoom || 1) * 1.15, w = top * cam.aspect;
       { const k = 1.04 / 1.15; CCULL.PM.makePerspective(-w * k, w * k, top * k, -top * k, cam.near, cam.far); CCULL.FR0.setFromProjectionMatrix(CCULL.PM.multiply(cam.matrixWorldInverse)); ccChunks(true); }
       CCULL.PM.makePerspective(-w, w, top, -top, cam.near, cam.far); CCULL.FR.setFromProjectionMatrix(CCULL.PM.multiply(cam.matrixWorldInverse));
       { const k = 1.35 / 1.15; CCULL.PM.makePerspective(-w * k, w * k, top * k, -top * k, cam.near, cam.far); CCULL.FR2.setFromProjectionMatrix(CCULL.PM.multiply(cam.matrixWorldInverse)); }
+      }
       const cp = cam.position;
       for (const E of CCULL.list) { const fd = E.far ? E.far() : 0; let ch = false; for (const c of E.C) { const on = (CCULL.noFr || (c.on ? CCULL.FR2 : CCULL.FR).intersectsBox(c.bb)) && (!fd || c.bb.distanceToPoint(cp) < fd); if (on !== c.on) { c.on = on; ch = true; } } if (ch) ccFill(E); }
     }

@@ -138,7 +138,7 @@ window.FirstDay = {
       placeHero(sp.x,sp.z,sp.ry,sp.ry);
       S.pitch = sp.pitch || 0;
       panel('walk',row(btn('back','‹ Задания','tag'),wallet()));
-      toast('Слева — идти, справа — обзор. На компьютере — WASD и мышь.',3200);
+      toast('WASD или джойстик · Вид — C или кнопка камеры',3200);
     }
     function dance() {
       const spot = S.region.spots.find(s => s.id==='wedding_dance');

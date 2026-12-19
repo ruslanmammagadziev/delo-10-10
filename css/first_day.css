@@ -1,4 +1,9 @@
 #menuBtn,#chip{display:none!important}
+#liveCamera{position:absolute;right:14px;top:calc(106px + env(safe-area-inset-top));font:900 14px Nunito,system-ui;color:#fff;background:#153149ed;border:1px solid #ffffff55;border-radius:20px;padding:10px 13px;cursor:pointer;box-shadow:0 2px 8px #10253330}
+#liveCamera::before{content:'◈';color:#ffca60;margin-right:7px}
+#liveCamera[hidden]{display:none}
+#liveZoom{position:absolute;right:14px;top:calc(156px + env(safe-area-inset-top));padding:9px 13px;border:0;border-radius:20px;background:#153149ed;color:white;font:900 14px Nunito,system-ui;cursor:pointer}
+@media(max-height:490px){#liveZoom{top:60px;right:108px}#liveCamera{top:60px;right:224px}}
 body.day-dance .say:not(.hero){display:none!important}
 #toast{width:max-content;max-width:calc(100vw - 64px);font-size:13px}
 body.day-dance #act2{bottom:calc(22px + env(safe-area-inset-bottom));right:16px}
