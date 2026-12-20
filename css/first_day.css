@@ -129,3 +129,13 @@ body.day-lock #ui,body.day-lock .toast,body.day-lock .bubble{visibility:hidden!i
 #day .passed{animation:gate .45s ease-out}
 @keyframes gate{from{box-shadow:0 0 10px 3px #ffdd88}}
 @media(max-width:420px){#day .course-top~.pace{align-self:flex-start}#day .paint{font-size:11px}}
+
+#day .town-line{margin:15px 0 6px;color:#ffdc8a;font-weight:900}
+#day .town .owned{background:#cbecdb}
+#day .town em{display:block;font-size:13px;margin-top:3px;color:#5e7582;font-style:normal}
+#day .town-guide{position:absolute;top:calc(59px + env(safe-area-inset-top));color:#ffda83;font-size:13px}
+#day[data-mode=board] .row:first-child{gap:4px}
+#day[data-mode=board] .row:first-child .tag,#day[data-mode=board] .row:first-child .coin{padding-inline:11px;white-space:nowrap;font-size:clamp(11px,3.4vw,14px)}
+#day[data-mode=looks] .row .plain{font-size:14px}
+#day[data-mode=title] .plain{padding-inline:6px}
+@media(max-height:720px){#day[data-mode=looks] .furnish .item{padding:7px;font-size:13px}}

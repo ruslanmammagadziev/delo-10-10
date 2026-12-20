@@ -5171,6 +5171,7 @@
       const cg = W9.cafeCards.build(); if (cg) { const cm = K.keep(new T.MeshBasicMaterial({ vertexColors: true })); cm.userData.dn = 'window'; const lm = new T.Mesh(cg, cm); lm.name = 'cafeCards'; lm.visible = false; lm.userData.noRay = true; root.add(lm); W9.cafeCardM = lm; }
       const sm = cafeSignMesh(); if (sm) root.add(sm); }
     const KMB = kombinatBuild();
+    if(window.KubachiEstate)colliders.push({type:'box',x:85,z:-3,w:7.6,d:5.95,ry:0,y0:-.5,y1:6.55,id:'guestHouse'});
     if (KMB && KMB.spots) KMB.spots.forEach(sp => spotsList.push(sp));
     const WD = FAR ? null : weddingBuild();
     // волна 10: мебель свадебного двора — не дальше 60 м от его края (с гребневой и Нижней улиц двор — точка; бюджет G1)

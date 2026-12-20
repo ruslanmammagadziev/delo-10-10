@@ -420,6 +420,15 @@
           const fx = lerp(lerp(-45, -98, wBq), -118, sn) * D, fz = lerp(lerp(-15, -19, wBq), -33, sn) * D;
           const swing = 3 * D * Math.sin(phase * TAU) * wMove;
           mixTo('upperarm_L', ux + swing, uy, uz, k); mixTo('forearm_L', fx, 0, fz, k); mixTo('hand_L', 5 * D, 0, 0, k);
+          if(s.parcel){
+            // Посылки на площади держим двумя руками перед собой.
+            for(const side of ['_L','_R']){
+              const sign=side==='_L'?1:-1;
+              mixTo('upperarm'+side,-15*D+swing,8*D*sign,3*D*sign,k);
+              mixTo('forearm'+side,-65*D,0,-18*D*sign,k);
+              mixTo('hand'+side,0,0,0,k);
+            }
+          }
           add('head', 10 * D * sn * (1 - eV), 0, 0);
         }
 

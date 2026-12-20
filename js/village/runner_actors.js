@@ -181,7 +181,7 @@
       scene.add(h.root);
       // каз — та же примерка, что в селе (VILLAGE.kaz.wear); уже надет (героиня приехала из села в казе) — не трогаем и не снимаем.
       // Разворачивается сверху вниз ~0,9 с — прямо на заставке
-      try { if (kazApi && kazApi.wear && (h.rig || h.statue) && !(kazApi.isWorn && kazApi.isWorn())) { kazApi.wear(h, A, { instant: false, quality }); kazOwn = true; } } catch (e) { console.warn('runner actors: kaz', e); kazOwn = false; }
+      try { if (!h.male && kazApi && kazApi.wear && (h.rig || h.statue) && !(kazApi.isWorn && kazApi.isWorn())) { kazApi.wear(h, A, { instant: false, quality }); kazOwn = true; } } catch (e) { console.warn('runner actors: kaz', e); kazOwn = false; }
       if (A && A.bones) B = A.bones;
     }
     let B = null;

@@ -264,7 +264,7 @@
         R.spd += (Math.min(spd, 6) - R.spd) * Math.min(1, dt * 12);
         const tr = R.prev && dt > 0 ? angDiff(S.ang, R.prev.a) / dt : 0; R.prev = { x: S.px, z: S.pz, a: S.ang };
         R.sit += ((S.sitting ? 1 : 0) - R.sit) * Math.min(1, dt * 7);
-        const st = { speed: R.spd, sitting: !!S.sitting, sitPose: 'chair', waving: S.waveT > 0, turnRate: tr, celebrate: S.cheerT > 0, idle: !S.walking && !S.sitting && !S.climb, carry: S.flags.jug ? 'item' : false };
+        const st = { speed: R.spd, sitting: !!S.sitting, sitPose: 'chair', waving: S.waveT > 0, turnRate: tr, celebrate: S.cheerT > 0, idle: !S.walking && !S.sitting && !S.climb, parcel: !!S.carryParcel, carry: S.flags.jug || S.carryParcel ? 'item' : false };
         const st2 = IA ? IA.animState(st) : st; S.animSt = st2;
         R.anim.update(dt, st2);
         // волна 4: «вытереть ботинок о траву» после коровьей лепёшки — левая нога шаркает назад-вперёд
@@ -697,7 +697,7 @@
     /* ---------- W4A: каз (VILLAGE.kaz) — примерка; KAZ_ON_ARRIVAL: 'auto' (надет по приезде в село) | 'offer' (спросить) | 'off' ---------- */
     const KAZ_MODE = ['auto', 'offer', 'off'].includes(Q.get('kaz')) ? Q.get('kaz') : ((window.CONFIG && CONFIG.KAZ_ON_ARRIVAL) || 'auto');
     const kazWord = () => (named ? 'каз' : 'платок');
-    const kazOk = () => !!(V.kaz && V.kaz.wear && hero && (hero.rig || hero.statue));
+    const kazOk = () => !!(!hero?.male && V.kaz && V.kaz.wear && hero && (hero.rig || hero.statue));
     const kazWorn = () => !!(V.kaz && V.kaz.isWorn && V.kaz.isWorn());
     function kazWear(o = {}) {
       if (!kazOk() || kazWorn()) return false;
@@ -984,6 +984,7 @@
       const cand = (kind, ref, x, y, z, r, label) => { const d = Math.hypot(S.px - x, S.pz - z); if (d < r && Math.abs((y || 0) - S.py) < 2.4 && (!best || d < best.d)) best = { kind, ref, d, label }; };
       S.near2 = null;
       if (S.mode === 'walk') {
+        S.town?.nearest(cand);
         h.npcs.forEach(n => { if (!n.root || !n.root.visible || n.silent || !n.lines || !n.lines.length) return; cand('npc', n, n.root.position.x, n.root.position.y, n.root.position.z, (n.talkR || 2.2) + (n.id === 'eagle' ? 1.5 : 0), 'Поговорить: ' + n.name); });
         h.spots.forEach(sp => { if ((sp.level || 'ground') !== S.level) return; cand('spot', sp, sp.x, sp.y, sp.z, sp.r || 1.2, (sp.icon ? sp.icon + ' ' : '') + (sp.action || sp.label)); });
         h.exits.forEach(ex => { if (S.rid === 'serpentine' && ex.id === 'toCity') return; if (ex.drive) return; cand('exit', ex, ex.x, ex.y, ex.z, ex.r || 2, (ex.icon ? ex.icon + ' ' : '') + ex.label); });   // правка «дороги»: drive — выход только из машины (как в игре)
@@ -1010,7 +1011,8 @@
       if (S.look) { stopLook(); updAct(); return; }
       if (S.inShop) { shopMenu(S.inShop); return; }
       if (S.sitting || S.view) { standUp(); setView(null); updAct(); return; }
-      const n = S.near; if (!n) return;
+      const n = S.town ? (S.near=nearest()) : S.near; if (!n) return;
+      if (n.kind === 'town'||n.kind === 'estate') return S.town.action(n.kind,n.ref);
       if (n.kind === 'npc') { if (n.ref.id === 'roof_cat' && S.flags.bread && S.region.feedCat) { S.region.feedCat(); const ev = V.eventLine('catFed', named); bubble(npcHead(n.ref), ev ? ev.text : 'Мур.', n.ref.name, 2600); S.flags.bread = false; } else talk(n.ref); }
       else if (n.kind === 'spot') { if (S.mode === 'drive') sitRoad(n.ref); else useSpot(n.ref); }
       else if (n.kind === 'exit') useExit(n.ref);
@@ -1255,6 +1257,8 @@
       const current = iso || camera;
       if(S.course) S.course.step(dt,current);
       if(S.confetti) S.confetti(dt);
+      S.town?.update(dt,current);
+      if(S.talkHidden)hero.root.visible=false;
       S.region.update(dt, { x: S.px, y: S.py, z: S.pz }, current);
       songStep(dt);
       pollEvents();
@@ -1588,7 +1592,7 @@
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
       if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, camera, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast,
-        getCar:()=>car, driver:()=>drv, setCar, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
+        getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
       requestAnimationFrame(tick);
     })();
   })();

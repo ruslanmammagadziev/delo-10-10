@@ -120,6 +120,30 @@ window.KubachiHouse = function({T,renderer:r,S,data,el}){
     for(let j=0;j<8;j++)box(0xc9e4f9,-2.84,2.1,-1.53,.12,.61,.21).rotation.x=j*Math.PI/8;
     ball(gold,-2.76,2.1,-1.53,.09,.14,.14);
   }
+  const trust=data.town?.trust||[];
+  if(trust[0]>=2){
+    cyl(0x386176,.04,.61,-.28,.11,.16,.25);
+    for(let j=0;j<8;j++){
+      const a=j*2.4;
+      ball([0xad2827,0x84a235,0xfa9613][j%3],.04+.15*Math.cos(a),.71+.052*Math.sin(3*a),-.28+.15*Math.sin(a),.09,.09,.09);
+    }
+  }
+  if(trust[1]>=2){
+    const x=-.43,z=-2.11;
+    cyl(wood,x,1.13,z,.18,.16);
+    ball(gold,x,1.43,z,.24,.32,.22);
+    cyl(ink,x,1.72,z,.21,.05);
+    cyl(gold,x,1.83,z,.07,.21);
+    for(const s of [-1,1])add(new T.TorusGeometry(.12,.03,6,14),gold,x+s*.23,1.46,z);
+    cyl(gold,x,1.34,z+.28,.04,.22).rotation.x=Math.PI/2;
+  }
+  if(trust[2]>=2){
+    box(wood,-2.94,1.76,1.78,.28,.09,.95);
+    box(ink,-2.83,1.98,1.78,.28,.37,.59);
+    box(silver,-2.83,2.16,1.78,.30,.08,.61);
+    box(ink,-2.83,2.24,1.78,.22,.10,.23);
+    for(const [x,r,c] of [[-2.63,.16,silver],[-2.55,.117,ink]])cyl(c,x,1.96,1.79,r,.12).rotation.z=Math.PI/2;
+  }
   if(data.days>=7){
     box(ink,1.65,1.21,-1.54,.36,.17,.36);
     cyl(gold,1.65,1.48,-1.54,.06,.4);
