@@ -853,7 +853,10 @@
       if(sl.center){
         W.dance.partner=W.cast.find(a=>a.role==='dance'&&a.spec.outfit===(hero.male?'dress':'vest'));
         const {center:c,camera:p}=sl;
-        S.region.camera.views.dayDance={pos:[p.x,p.y+2.1,p.z],target:[c.x,c.y+.92,c.z],fov:innerWidth<innerHeight?73:42};
+        // В узком окне оставляем место для рук обоих танцоров на краях сцены.
+        const ratio=innerHeight/innerWidth, d=Math.max(1,Math.min(1.32,.56*ratio));
+        const fov=Math.min(74,Math.max(42,2*Math.atan(.43*ratio/d)*180/Math.PI));
+        S.region.camera.views.dayDance={pos:[c.x+(p.x-c.x)*d,p.y+.92+1.18*d,c.z+(p.z-c.z)*d],target:[c.x,c.y+.92,c.z],fov};
         setView('dayDance',false);
       }
       // песню двора слышно — удары и нажатия по ней (как в игре, js/world/regions.js)
