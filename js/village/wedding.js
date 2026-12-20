@@ -2695,7 +2695,28 @@
     function updateRing(t, dt) {
       if (!dance.active) st.a0 += st.spin * dt;
       const n = ring.length;
+      const duet=dance.active&&dance.duet;
+      const beat=duet?st.bt-dance.startBeat:st.bt;
+      const pair=duet&&window.KubachiLezginka.path(beat);
+      if(duet){
+        const w=toW(RC[0]+pair.x,RC[1]+pair.z);
+        Object.assign(dance.slot,w,{ry:A.ry+pair.ry,beat});
+      }
+      let seat=0;
       ring.forEach((a, i) => {
+        a.danceBeat=beat;
+        a.clapping=duet&&a!==dance.partner;
+        if(duet){
+          if(a===dance.partner){
+            a.B.root.position.set(RC[0]-pair.x,0,RC[1]-pair.z);
+            a.B.root.rotation.y=pair.ry+PI;
+          }else{
+            const angle=PI+(seat++/(n-2)-.5)*PI*1.24;
+            a.B.root.position.set(RC[0]+Math.sin(angle)*2.68,0,RC[1]+Math.cos(angle)*2.68);
+            a.B.root.rotation.y=angle+PI;
+          }
+          return;
+        }
         let ang;
         if (dance.active) ang = dance.ang + (i + 1) / (n + 1) * TAU;
         else ang = st.a0 + i / n * TAU;
@@ -2743,6 +2764,13 @@
         this.ang = hl ? Math.atan2(hl.x - RC[0], hl.z - RC[1]) : st.a0;
         const x = RC[0] + Math.sin(this.ang) * R0, z = RC[1] + Math.cos(this.ang) * R0, w = toW(x, z);
         this.slot = { x: w.x, y: w.y, z: w.z, ry: A.ry + this.ang + PI };
+        this.duet=!!(window.KubachiLezginka&&ring.length>=4);
+        if(this.duet){
+          this.startBeat=Math.floor(st.bt);
+          this.partner=ring[1];
+          const center=toW(...RC), camera=toW(RC[0],RC[1]+4.65);
+          Object.assign(this.slot,toW(RC[0]+1.25,RC[1]),{ry:A.ry-PI/2,center,camera,beat:0});
+        }
         if (st.prank) endPrank();
         this.active = true; this.t = 0; this.combo = 0; this.hits = 0; this.misses = 0; this.perfect = 0; this.beats = 0; this.result = null; this.tapped = new Set();
         this.clock = null; this.bpm = BPM; this.cbs = BEAT; this.lastBeat = -1;

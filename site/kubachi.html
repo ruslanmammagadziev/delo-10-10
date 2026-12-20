@@ -33906,7 +33906,28 @@ void main() {
     function updateRing(t, dt) {
       if (!dance.active) st.a0 += st.spin * dt;
       const n = ring.length;
+      const duet=dance.active&&dance.duet;
+      const beat=duet?st.bt-dance.startBeat:st.bt;
+      const pair=duet&&window.KubachiLezginka.path(beat);
+      if(duet){
+        const w=toW(RC[0]+pair.x,RC[1]+pair.z);
+        Object.assign(dance.slot,w,{ry:A.ry+pair.ry,beat});
+      }
+      let seat=0;
       ring.forEach((a, i) => {
+        a.danceBeat=beat;
+        a.clapping=duet&&a!==dance.partner;
+        if(duet){
+          if(a===dance.partner){
+            a.B.root.position.set(RC[0]-pair.x,0,RC[1]-pair.z);
+            a.B.root.rotation.y=pair.ry+PI;
+          }else{
+            const angle=PI+(seat++/(n-2)-.5)*PI*1.24;
+            a.B.root.position.set(RC[0]+Math.sin(angle)*2.68,0,RC[1]+Math.cos(angle)*2.68);
+            a.B.root.rotation.y=angle+PI;
+          }
+          return;
+        }
         let ang;
         if (dance.active) ang = dance.ang + (i + 1) / (n + 1) * TAU;
         else ang = st.a0 + i / n * TAU;
@@ -33954,6 +33975,13 @@ void main() {
         this.ang = hl ? Math.atan2(hl.x - RC[0], hl.z - RC[1]) : st.a0;
         const x = RC[0] + Math.sin(this.ang) * R0, z = RC[1] + Math.cos(this.ang) * R0, w = toW(x, z);
         this.slot = { x: w.x, y: w.y, z: w.z, ry: A.ry + this.ang + PI };
+        this.duet=!!(window.KubachiLezginka&&ring.length>=4);
+        if(this.duet){
+          this.startBeat=Math.floor(st.bt);
+          this.partner=ring[1];
+          const center=toW(...RC), camera=toW(RC[0],RC[1]+4.65);
+          Object.assign(this.slot,toW(RC[0]+1.25,RC[1]),{ry:A.ry-PI/2,center,camera,beat:0});
+        }
         if (st.prank) endPrank();
         this.active = true; this.t = 0; this.combo = 0; this.hits = 0; this.misses = 0; this.perfect = 0; this.beats = 0; this.result = null; this.tapped = new Set();
         this.clock = null; this.bpm = BPM; this.cbs = BEAT; this.lastBeat = -1;
@@ -57060,6 +57088,61 @@ window.KubachiPeople=function(T,hero){
 
 </script>
 <script>
+// Стилизованный парный танец. Хореография в долях, общий такт с музыкантами.
+// HeroAnim восстанавливает базовую позу перед каждым вызовом.
+window.KubachiLezginka = (() => {
+  const {PI, sin, cos, abs, max, min} = Math;
+  const sides=['_L','_R'];
+  function smooth(t){
+    t=max(0,min(1,t));return t*t*(3-2*t);
+  }
+  function pose(b,beat,fast,clap=false){
+    const p=beat*PI, step=sin(p), lift=abs(step), phrase=sin(p/4);
+    const turn=smooth(((beat%8)-5.75)/1.85);
+    b.hips.rotation.set(0,clap?0:turn*2*PI*(fast?1:-1),.02*step);
+    b.spine.rotation.set(clap?.045:0,.11*phrase,-.025*step);
+    b.chest.rotation.set(-.04,.09*phrase,0);
+    b.head.rotation.set(-.04+.046*cos(2*p),-.24*phrase,.045*step);
+    b.hips.position.y+=clap?.012*lift:fast?.065*lift*lift:.012*lift;
+    for(const key of sides){
+      const s=key==='_L'?1:-1;
+      const up=b['upperarm'+key].rotation, fore=b['forearm'+key].rotation;
+      const hand=b['hand'+key].rotation;
+      if(clap){
+        const spread=.5-.5*cos(p*2);
+        up.set(-.88,s*(.34-.45*spread),s*.14);
+        fore.set(-1.12,s*(.74-.55*spread),-s*(.46-.23*spread));
+        hand.set(.1,s*1.1,0);
+        continue;
+      }
+      const accent=max(0,s*step), fold=smooth(1.85*s*phrase);
+      if(fast){
+        // Раскрытые плечи, рука к груди, смена опорной ноги.
+        up.set(-.26-.58*fold,s*.28*fold,s*(1.61-.92*fold+.12*lift));
+        fore.set(-.14-1.17*fold,s*1.15*fold,-s*1.52*fold);
+        hand.set(.05,-s*.12,-s*.18);
+      }else{
+        up.set(-.44-.38*fold,s*.12,s*(1.26-.4*fold+.14*sin(p/2)));
+        fore.set(-.25-.44*fold,s*.4*fold,s*.22);
+        hand.set(.21+.18*sin(p/2+s),0,-s*(.32+.13*phrase));
+      }
+      const kick=fast?accent**1.55:0;
+      b['thigh'+key].rotation.set(-.06-.68*kick-.13*s*step,s*.07,s*(.045+.12*accent));
+      b['shin'+key].rotation.set(.11+kick*(1.06+.52*cos(p))+.08*accent,0,0);
+      b['foot'+key].rotation.set(-.05+.46*kick+.1*accent,s*.15,0);
+    }
+  }
+  // Два полукруга со сменой мест и короткими остановками лицом друг к другу.
+  function path(beat){
+    const a=PI*(smooth((beat%16-2)/4)+smooth((beat%16-10)/4))+.16*sin(beat*PI/2);
+    const r=1.09+.16*cos(beat*PI/2);
+    return {x:r*cos(a),z:r*sin(a),ry:-PI/2-a};
+  }
+  return {pose,path};
+})();
+
+</script>
+<script>
 window.KubachiBatch=function(T){const unit=new T.BoxGeometry();  function batch(){
     const p=[],n=[],c=[],idx=[],obj=new T.Object3D(),v=new T.Vector3(),normal=new T.Matrix3();
     function add(g,col,x,y,z,a,b,d,rx=0,ry=0,rz=0){
@@ -57227,12 +57310,16 @@ window.KubachiCast=function(T,people){
     const bones=anim.bones;
     a.perform=dt=>{
       anim.update(dt,{speed:kid?2:0,sitting:sit,idle:!dance});
+      if(dance){
+        B.root.position.y=0;
+        KubachiLezginka.pose(bones,a.danceBeat||0,spec.outfit==='vest',a.clapping);
+        return;
+      }
       bones.head.rotation.copy(B.head.rotation);
       bones.spine.rotation.z+=B.body.rotation.z;
       for(const s of ['L','R']){
         const u=bones['upperarm_'+s];
         if(!kid)u.rotation.copy(B['arm'+s].rotation);
-        if(dance)bones['thigh_'+s].rotation.x=B['leg'+s].rotation.x*.54;
       }
     };
     for(let i=0;i<(sit?11:1);i++)a.perform(.05);
@@ -59632,6 +59719,8 @@ window.FirstDay = {
   mount(ctx) {
     const {S,V,T,renderer,hero,quality,season,resize,setView,placeHero,useSpot,hideHint,toast}=ctx;
     let cleanup;
+    const tg=window.KubachiTG;
+    let challenge=tg?.goal||0;
     const people=KubachiPeople(T,hero);
     if(people){
       S.cast=KubachiCast(T,people);
@@ -59701,6 +59790,8 @@ window.FirstDay = {
       if (view) setView(view,false);
       el.innerHTML = html;
       KubachiShell.decorate(next,el);
+      const backModes=['settings','board','town','garage','looks','runs','places','brief','friends','album','meet','result'];
+      tg?.back(backModes.includes(next)?back:null);
     }
     const jobs=KubachiCourier.jobs;
     const paints=[['Заводской',null],['Бирюза','#11978e'],['Перламутр','#f9f6ef'],['Графит','#414b60'],['Вишня','#b72146'],['Старое золото','#c99645']];
@@ -59796,11 +59887,10 @@ window.FirstDay = {
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
-        dailyLine()+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
+        dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
         task('craft','Брошь для невесты',data.pattern,town.memory.friend(1)?'до +225 ✦':'до +180 ✦')+
         task('runs','Убежать от пальтара',data.wins.some(Boolean),data.wins.filter(Boolean).length+' / '+routes.length)+
-        task('dance','Свадебный танец',data.dance,'до +90 ✦')+
         (quests.length?'<p>За первый визит '+quests.join(' и ')+' получишь '+(quests.length>1?'по ':'')+'120 серебра.</p>':'<p>Башня и отель открыты ✓</p>')+warning()+
         btn('home','<span>Мой дом</span><b>'+S.farm.goal+'</b>','item farm-task')+
         row(btn('walk','Гулять по селу '+icon('next'),'main'),btn('roof','На крыши','sub'))+'</article>','p1');
@@ -60023,15 +60113,9 @@ window.FirstDay = {
     function dance() {
       const spot = S.region.spots.find(s => s.id==='wedding_dance');
       setView(null);
-      panel('dance','<span class="tag">Лови ритм · +10 за попадание</span>');
+      panel('dance','<span class="tag">Лезгинка · '+(challenge?'Цель — '+(challenge+1):'+10 за попадание')+'</span>');
       S.lastDance = null;
       useSpot(spot);
-      const sl = S.dance?.slot;
-      if (sl) {
-        const x = sl.x + 1.4*Math.sin(sl.ry), z = sl.z + 1.4*Math.cos(sl.ry);
-        S.region.camera.views.dayDance = {pos:[x+4.4,S.py+7,z+6.7],target:[x,S.py+1,z],fov:52};
-        setView('dayDance',false);
-      }
       function watch() {
         if (S.dance) return requestAnimationFrame(watch);
         const hits = S.lastDance?.hits || 0;
@@ -60039,8 +60123,10 @@ window.FirstDay = {
         data.silver += earned;if(hits)town.earn();award('dance',hits);
         data.dance = Math.max(hits,data.dance);
         save();
-        result('Свадебный круг','Попаданий — '+hits,'Заработано '+earned+' серебра. Лучший танец — '+data.dance+' попаданий.',
-          row(btn('dance','Ещё танец','main'),btn('board','Задания')));
+        const verdict=!challenge?'Лезгинка':hits>challenge?'Победа!':hits===challenge?'Ничья':'Результат друга — '+challenge;
+        result(verdict,'Попаданий — '+hits,'Заработано '+earned+' серебра. Лучший танец — '+data.dance+' попаданий.',
+          row(btn('dance','Ещё танец','main'),btn('board','Дневник'))+
+          (tg&&hits?row(btn('challenge','Вызвать друга в Telegram')):''));
       }
       watch();
     }
@@ -60111,6 +60197,8 @@ window.FirstDay = {
     el.onclick = e => {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
+      if(id==='challenge')return tg?.share(S.lastDance?.hits);
+      if(id!=='dance')challenge=0;
       if(mode==='settings'&&(id==='weather'||id==='detail')){
         if(id==='weather')ctx.live.weather.next();else ctx.live.cycleDetail();
         return settings();
@@ -60163,7 +60251,10 @@ window.FirstDay = {
     window.addEventListener('keydown',e=>{
       if(e.repeat||e.ctrlKey||e.metaKey||document.querySelector('dialog[open]'))return;
       if(mode==='title'&&e.key==='Enter'&&!e.target.closest('button'))el.querySelector('.start')?.click();
-      if(e.key==='Escape'){
+      if(e.key==='Escape')back();
+    });
+    function back(){
+        if(mode==='result'){challenge=0;return board();}
         if(S.course?.investigation)return S.course.cancel();
         if(S.farm.locked)S.farm.action('dismiss');
         else if(mode==='meet')town.click('town-resume');
@@ -60171,9 +60262,11 @@ window.FirstDay = {
         else if(mode==='settings')(settingsBack==='title'?title:board)();
         else if(mode==='board')title();
         else if(['town','garage','looks','runs','places','brief'].includes(mode))board();
-      }
-    });
-    title();
+    }
+    if(challenge)result('Вызов друга · Лезгинка','Рекорд друга — '+challenge,
+      'Нажимай «Хоп!» в такт музыке. Чтобы выиграть, набери больше попаданий за 12 секунд.',
+      row(btn('dance','Принять вызов','main'),btn('title','Меню')));
+    else title();
   }
 };
 
@@ -60306,7 +60399,8 @@ window.FirstDay = {
         const st = { speed: R.spd, sitting: !!chair, sitPose: 'chair', waving: S.waveT > 0, turnRate: tr, celebrate: S.cheerT > 0, idle: !S.walking && !S.sitting && !S.climb, parcel: !!S.carryParcel, carry: S.flags.jug || S.carryParcel ? 'item' : false };
         if(S.freeStep)S.mv.animState(st);
         const st2 = IA ? IA.animState(st) : st; S.animSt = st2;
-        R.anim.update(dt, st2);
+        R.anim.update(dt, S.dance?.slot.center?{speed:0}:st2);
+        if(S.dance?.slot.center)KubachiLezginka.pose(R.anim.bones,S.dance.slot.beat,hero.male);
         if(chair?.tea&&R.anim.bones?.head){
           const head=R.anim.bones.head;
           head.rotation.y=.43+.14*Math.sin(tAnim*.85);
@@ -60885,6 +60979,12 @@ window.FirstDay = {
       const sl = d.slot; placeHero(sl.x, sl.z, sl.ry, sl.ry); S.sitting = null; S.view = null;
       if (hero && hero.rig) hero.rig.prev = null;
       S.dance = { W, beats: 0, taps: 0, slot: sl };
+      if(sl.center){
+        W.dance.partner=W.cast.find(a=>a.role==='dance'&&a.spec.outfit===(hero.male?'dress':'vest'));
+        const {center:c,camera:p}=sl;
+        S.region.camera.views.dayDance={pos:[p.x,p.y+2.1,p.z],target:[c.x,c.y+.92,c.z],fov:innerWidth<innerHeight?73:42};
+        setView('dayDance',false);
+      }
       // песню двора слышно — удары и нажатия по ней (как в игре, js/world/regions.js)
       { const sg = SONG(); S.dance.song = !!(sg && W.dance.sync && songBeat() !== null && W.dance.sync(songBeat, sg.BPM)); }
       const tb = $('tapBtn');
@@ -60895,7 +60995,7 @@ window.FirstDay = {
           if (!S.dance.song && songBeat() !== null) { const sg = SONG(); if (sg && W.dance.sync && W.dance.sync(songBeat, sg.BPM)) { S.dance.song = true; toast('Жми «Хоп!» в такт музыке', 2000); return; } }
           S.dance.beats++; if (ev.n % 2 === 0) S.waveT = 0.42; tb.classList.add('beat'); setTimeout(() => tb.classList.remove('beat'), 110);
         }
-        else if (ev.type === 'hit') { if (ev.grade === 'perfect') S.cheerT = 0.45; if (ev.text) { tb.textContent = ev.text; clearTimeout(S.dance.tt); S.dance.tt = setTimeout(() => { tb.textContent = 'Хоп!'; }, 380); } }
+        else if (ev.type === 'hit') { if (ev.grade === 'perfect') { S.cheerT = 0.45; window.KubachiTG?.pulse(); } if (ev.text) { tb.textContent = ev.text; clearTimeout(S.dance.tt); S.dance.tt = setTimeout(() => { tb.textContent = 'Хоп!'; }, 380); } }
         else if (ev.type === 'end') endDance(ev);
       };
       tb.textContent = 'Хоп!'; tb.classList.add('on'); updKazBtn();
@@ -60903,7 +61003,7 @@ window.FirstDay = {
       toast(S.dance.song ? 'Жми «Хоп!» в такт музыке' : 'Жми «Хоп!» в такт барабану', 2600);
     }
     function endDance(res) {
-      const D = S.dance; if (!D) return; S.dance = null; $('tapBtn').classList.remove('on'); updKazBtn();
+      const D = S.dance; if (!D) return; S.dance = null; if(S.view?.id==='dayDance')setView(null); $('tapBtn').classList.remove('on'); updKazBtn();
       if (D.W.dance.active) { try { D.W.dance.on = null; D.W.dance.stop(); } catch (e) { /* ok */ } }
       if (res) { S.lastDance = { hits: res.hits, misses: res.misses, beats: res.beats, acc: res.acc, text: res.text }; if (res.text) heroSay(res.text, 2800); S.cheerT = 1.0; }
     }

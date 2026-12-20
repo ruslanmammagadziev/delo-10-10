@@ -165,12 +165,16 @@ window.KubachiCast=function(T,people){
     const bones=anim.bones;
     a.perform=dt=>{
       anim.update(dt,{speed:kid?2:0,sitting:sit,idle:!dance});
+      if(dance){
+        B.root.position.y=0;
+        KubachiLezginka.pose(bones,a.danceBeat||0,spec.outfit==='vest',a.clapping);
+        return;
+      }
       bones.head.rotation.copy(B.head.rotation);
       bones.spine.rotation.z+=B.body.rotation.z;
       for(const s of ['L','R']){
         const u=bones['upperarm_'+s];
         if(!kid)u.rotation.copy(B['arm'+s].rotation);
-        if(dance)bones['thigh_'+s].rotation.x=B['leg'+s].rotation.x*.54;
       }
     };
     for(let i=0;i<(sit?11:1);i++)a.perform(.05);

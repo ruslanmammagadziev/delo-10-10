@@ -270,7 +270,8 @@
         const st = { speed: R.spd, sitting: !!chair, sitPose: 'chair', waving: S.waveT > 0, turnRate: tr, celebrate: S.cheerT > 0, idle: !S.walking && !S.sitting && !S.climb, parcel: !!S.carryParcel, carry: S.flags.jug || S.carryParcel ? 'item' : false };
         if(S.freeStep)S.mv.animState(st);
         const st2 = IA ? IA.animState(st) : st; S.animSt = st2;
-        R.anim.update(dt, st2);
+        R.anim.update(dt, S.dance?.slot.center?{speed:0}:st2);
+        if(S.dance?.slot.center)KubachiLezginka.pose(R.anim.bones,S.dance.slot.beat,hero.male);
         if(chair?.tea&&R.anim.bones?.head){
           const head=R.anim.bones.head;
           head.rotation.y=.43+.14*Math.sin(tAnim*.85);
@@ -849,6 +850,12 @@
       const sl = d.slot; placeHero(sl.x, sl.z, sl.ry, sl.ry); S.sitting = null; S.view = null;
       if (hero && hero.rig) hero.rig.prev = null;
       S.dance = { W, beats: 0, taps: 0, slot: sl };
+      if(sl.center){
+        W.dance.partner=W.cast.find(a=>a.role==='dance'&&a.spec.outfit===(hero.male?'dress':'vest'));
+        const {center:c,camera:p}=sl;
+        S.region.camera.views.dayDance={pos:[p.x,p.y+2.1,p.z],target:[c.x,c.y+.92,c.z],fov:innerWidth<innerHeight?73:42};
+        setView('dayDance',false);
+      }
       // песню двора слышно — удары и нажатия по ней (как в игре, js/world/regions.js)
       { const sg = SONG(); S.dance.song = !!(sg && W.dance.sync && songBeat() !== null && W.dance.sync(songBeat, sg.BPM)); }
       const tb = $('tapBtn');
@@ -859,7 +866,7 @@
           if (!S.dance.song && songBeat() !== null) { const sg = SONG(); if (sg && W.dance.sync && W.dance.sync(songBeat, sg.BPM)) { S.dance.song = true; toast('Жми «Хоп!» в такт музыке', 2000); return; } }
           S.dance.beats++; if (ev.n % 2 === 0) S.waveT = 0.42; tb.classList.add('beat'); setTimeout(() => tb.classList.remove('beat'), 110);
         }
-        else if (ev.type === 'hit') { if (ev.grade === 'perfect') S.cheerT = 0.45; if (ev.text) { tb.textContent = ev.text; clearTimeout(S.dance.tt); S.dance.tt = setTimeout(() => { tb.textContent = 'Хоп!'; }, 380); } }
+        else if (ev.type === 'hit') { if (ev.grade === 'perfect') { S.cheerT = 0.45; window.KubachiTG?.pulse(); } if (ev.text) { tb.textContent = ev.text; clearTimeout(S.dance.tt); S.dance.tt = setTimeout(() => { tb.textContent = 'Хоп!'; }, 380); } }
         else if (ev.type === 'end') endDance(ev);
       };
       tb.textContent = 'Хоп!'; tb.classList.add('on'); updKazBtn();
@@ -867,7 +874,7 @@
       toast(S.dance.song ? 'Жми «Хоп!» в такт музыке' : 'Жми «Хоп!» в такт барабану', 2600);
     }
     function endDance(res) {
-      const D = S.dance; if (!D) return; S.dance = null; $('tapBtn').classList.remove('on'); updKazBtn();
+      const D = S.dance; if (!D) return; S.dance = null; if(S.view?.id==='dayDance')setView(null); $('tapBtn').classList.remove('on'); updKazBtn();
       if (D.W.dance.active) { try { D.W.dance.on = null; D.W.dance.stop(); } catch (e) { /* ok */ } }
       if (res) { S.lastDance = { hits: res.hits, misses: res.misses, beats: res.beats, acc: res.acc, text: res.text }; if (res.text) heroSay(res.text, 2800); S.cheerT = 1.0; }
     }
