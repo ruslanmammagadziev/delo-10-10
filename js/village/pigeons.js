@@ -4,7 +4,7 @@ window.KubachiPigeons=function({T,S,scene,quality},traffic){
   const spots=[[80.4,-12.9],[16.4,-7.7],[31.5,-48.3],[-38,6.4]];
   const n=quality==='low'?4:7,count=n*spots.length;
   const part=new T.Object3D(),v=new T.Vector3(),normal=new T.Matrix3();
-  const pos=[],norm=[],colors=[],idx=[],oval=new T.SphereGeometry(1,8,6);
+  const pos=[],norm=[],colors=[],idx=[],oval=new T.SphereGeometry(1,6,4);
   function add(color,x,y,z,w,h,d,rx=0){
     const c=new T.Color(color),start=pos.length/3;
     part.position.set(x,y,z);part.scale.set(w,h,d);part.rotation.x=rx;

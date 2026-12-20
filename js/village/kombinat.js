@@ -851,7 +851,8 @@
     // его не разобрать). Было «ближе 42 м» кругом: у глухой стены и сзади — +30 тыс. (и жители зала +14 тыс.) ни за что.
     // Волна «въезд»: VIS_D 30 → 28 — с места въезда (камера в 28,8 м от тамбура, на продолженной улице) зала сквозь стекло не
     // разобрать, а он стоил 8 тыс. треугольников первого кадра; подходишь ближе — нутро, как раньше
-    const VIS_D = 28, SV_D = 16, frus = new T.Frustum(), frM = new T.Matrix4();
+    // Со стороны улицы проёмы закрываются упрощённой витриной.
+    const VIS_D = window.KubachiView ? 11 : 28, SV_D = window.KubachiView ? 6.5 : 16, frus = new T.Frustum(), frM = new T.Matrix4();
     const portBox = (x0, x1, y0, y1, z0, z1) => { const b = new T.Box3(); [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].forEach(([x, z]) => [y0, y1].forEach(y => b.expandByPoint(tA.set(...P(x, y, z))))); return b; };
     const PORTS = bw.xs.map(x => ({ box: portBox(x - bw.w / 2 - 0.1, x + bw.w / 2 + 0.1, FL + bw.sill - 0.1, FL + bw.head + 0.1, -Z - 0.1, -Z + FW + 0.1), lx: x, lz: -Z, y: FL + (bw.sill + bw.head) / 2, side: -1, mus: x < 0 }))
       .concat([{ box: portBox(TB.x0, TB.x1, 0, TB.top, Z - FW, TB.z1 + 0.1), lx: (TB.x0 + TB.x1) / 2, lz: TB.z1, y: FL + 1.4, side: 1, mus: false }]);

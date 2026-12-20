@@ -261,6 +261,6 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     camera.position.set(x-25*Math.sin(S.yaw),y+19.7,z-25*Math.cos(S.yaw));
     camera.lookAt(x,y,z);camera.updateMatrixWorld();return camera;
   }
-  return {go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
+  return {get root(){return view.root;},go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
     get seat(){return seat;},get goal(){return objective();},get active(){return active;},get room(){return room;},get locked(){return !!tab;},get custom(){return active&&(room||overview||tab);}};
 };

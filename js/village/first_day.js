@@ -55,6 +55,12 @@ window.FirstDay = {
       document.body.classList.toggle('day-dance',mode==='dance');
       el.className = view ? 'story' : '';
       el.dataset.mode = next;
+      S.cover=next==='title';
+      S.journal=['board','settings'].includes(next);
+      if(S.cover && S.rid==='kubachi'){
+        S.region.camera.views.arrival={pos:[90,2.6,-11],target:[64,1.3,-16],fov:55};
+        view='arrival';
+      }
       if(view==='p1'&&S.rid==='kubachi'){
         S.region.camera.views.journal={pos:[-33,21,27],target:innerWidth<720?[-15,8,-9]:[-19,8,-9],fov:36};
         view='journal';
@@ -365,7 +371,7 @@ window.FirstDay = {
       setView(null);
       const sp = S.region.spawn;
       placeHero(sp.x,sp.z,sp.ry,sp.ry);
-      S.pitch = sp.pitch || 0;
+      S.pitch = sp.pitch || 0;S.pitchT=0;
       panel('walk',walkBar());
       toast(matchMedia('(pointer: coarse)').matches?'Слева — движение, справа — поворот камеры':'Пробел — прыжок · Shift — бег · F — действие · C — вид',3200);
     }

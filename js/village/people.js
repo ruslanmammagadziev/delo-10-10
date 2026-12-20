@@ -20,11 +20,12 @@ window.KubachiPeople=function(T,hero){
     ['#7e5182','#ffcf98','#402843','#422a23','#e8a681'],
     ['#527e79','#cfb588','#272a35','#292427','#c78861']
   ];
-  function model(k){
-    if(cache.has(k))return cache.get(k);
+  function model(k,small=false){
+    const key=small?'npc'+k:k;
+    if(cache.has(key))return cache.get(key);
     const [coat,trim,leg,hair,skin]=styles[k],scarf=[5,6,9].includes(k),hat=[1,2,7,10].includes(k),beard=[0,2,3,8].includes(k);
     const pos=[],norm=[],color=[],ids=[],weights=[],indices=[];
-    const sphere=new T.SphereGeometry(1,16,12),dot=new T.SphereGeometry(1,10,7),box=new T.BoxGeometry();
+    const sphere=new T.SphereGeometry(1,small?9:16,small?7:12),dot=new T.SphereGeometry(1,small?6:10,small?4:7),box=new T.BoxGeometry();
     const V=T.Vector3,m=new T.Matrix4(),n=new T.Matrix3(),v=new V(),q=new T.Quaternion(),up=new V(0,1,0);
     const add=(g,name,c,x,y,z,w,h,d,rot=0)=>{
       const b=bones.findIndex(b=>b[0]===name),C=new T.Color(c),off=pos.length/3;
@@ -152,7 +153,7 @@ window.KubachiPeople=function(T,hero){
     const g=new T.BufferGeometry();
     for(const [key,a,n] of [['position',pos,3],['normal',norm,3],['color',color,3],['skinWeight',weights,4]])g.setAttribute(key,new T.Float32BufferAttribute(a,n));
     g.setAttribute('skinIndex',new T.Uint16BufferAttribute(ids,4));g.setIndex(indices);
-    sphere.dispose();dot.dispose();box.dispose();cache.set(k,g);return g;
+    sphere.dispose();dot.dispose();box.dispose();if(small)g.boundingSphere=new T.Sphere(new V(0,1,0),1.65);cache.set(key,g);return g;
   }
   let suit;
   function choose(k){
@@ -168,13 +169,13 @@ window.KubachiPeople=function(T,hero){
     hero.male=active;
   }
   function neighbor(k){
-    const root=new T.SkinnedMesh(model(k),mat),joints=bones.map(([name])=>{const b=new T.Bone();b.name=name;return b;});
+    const root=new T.SkinnedMesh(model(k,true),mat),joints=bones.map(([name])=>{const b=new T.Bone();b.name=name;return b;});
     bones.forEach(([,p,a],i)=>{
       const b=joints[i];b.position.fromArray(a);
       if(p>=0)b.position.sub(new T.Vector3(...bones[p][2]));
       (p<0?root:joints[p]).add(b);
     });
-    root.castShadow=true;root.frustumCulled=false;root.updateMatrixWorld(true);root.bind(new T.Skeleton(joints));
+    root.castShadow=true;root.frustumCulled=true;root.updateMatrixWorld(true);root.bind(new T.Skeleton(joints));
     const anim=HeroAnim.create(root);
     return {root,anim};
   }

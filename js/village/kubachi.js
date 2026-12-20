@@ -271,12 +271,34 @@
   const padLocal = (p, x, z) => { padCS(p); const c = p._csC, s = p._csS, dx = x - p.x, dz = z - p.z; return [dx * c - dz * s, dx * s + dz * c]; };
   // 0 — вне, 1 — внутри; между — плавный край ширины m; и сама площадка. Сначала «внутри» любой площадки, потом ближайший
   // край: площадки школы (корпус и двор) стыкуются внахлёст — край одной не перебивает соседнюю
+  // Площадки постоянны после сборки села. Сетка хранит исходный порядок
+  // приоритета, включая пересечение школьного двора и здания.
+  const padGrid=new Map();
+  let padCount=-1;
   function padAt(x, z) {
-    for (let i = 0; i < PADS.length; i++) { const p = padCS(PADS[i]), dx = x - p.x, dz = z - p.z, lx = dx * p._csC - dz * p._csS, lz = dx * p._csS + dz * p._csC; if (Math.abs(lx) <= p.w / 2 && Math.abs(lz) <= p.d / 2) return { p, k: 1 }; }
-    let best = null;
-    for (let i = 0; i < PADS.length; i++) {
-      const p = PADS[i], dx = x - p.x, dz = z - p.z, lx = dx * p._csC - dz * p._csS, lz = dx * p._csS + dz * p._csC, ox = Math.max(0, Math.abs(lx) - p.w / 2), oz = Math.max(0, Math.abs(lz) - p.d / 2);
-      const d = Math.hypot(ox, oz); if (d < p.m) { const k = 1 - sst(0, p.m, d); if (!best || k > best.k) best = { p, k }; }
+    if(padCount!==PADS.length){
+      padCount=PADS.length;padGrid.clear();
+      for(const p of PADS){
+        padCS(p);
+        const radius=Math.hypot(p.w,p.d)*.5+(p.m||0);
+        for(let a=Math.floor((p.x-radius)/16);a<=Math.floor((p.x+radius)/16);a++)
+          for(let b=Math.floor((p.z-radius)/16);b<=Math.floor((p.z+radius)/16);b++){
+            const k=a*4096+b;
+            if(!padGrid.has(k))padGrid.set(k,[]);
+            padGrid.get(k).push(p);
+          }
+      }
+    }
+    const candidates=padGrid.get(Math.floor(x/16)*4096+Math.floor(z/16));
+    if(!candidates)return null;
+    let best=null;
+    for(const p of candidates){
+      const dx=x-p.x,dz=z-p.z;
+      const ox=Math.abs(dx*p._csC-dz*p._csS)-p.w/2,oz=Math.abs(dx*p._csS+dz*p._csC)-p.d/2;
+      if(ox<=0&&oz<=0)return {p,k:1};
+      if(ox>=p.m||oz>=p.m)continue;
+      const d=Math.hypot(Math.max(0,ox),Math.max(0,oz));
+      if(d<p.m){const k=1-sst(0,p.m,d);if(!best||k>best.k)best={p,k};}
     }
     return best;
   }
@@ -741,6 +763,7 @@
     // (прежнее начало (4,2; −10,6) теперь — угол площади и въезд в переулок)
     const TP = [[0.5, -12.5, 0.25], [-1.8, -13.0, 1.5], [-4.4, -13.6, 3.6], [-7.0, -14.2, 5.0]];
     function towerPath(x, z) {
+      if(x<TP[TP.length-1][0]-1.1||x>TP[0][0]+1.1||z<TP[TP.length-1][1]-1.1||z>TP[0][1]+1.1)return null;
       let best = null;
       for (let i = 0; i < TP.length - 1; i++) {
         const [ax, az, ay] = TP[i], [bx, bz, by] = TP[i + 1], vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz;
@@ -752,8 +775,8 @@
     const segInfo = (x, z, a, b) => { const vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz, t = clamp(((x - a[0]) * vx + (z - a[1]) * vz) / l2, 0, 1); return { t, d: Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t) }; };
     function roadInfo(x, z) {   // как segInfo по отрезкам, без объекта на отрезок (зовут на каждую точку модели)
       let bd = Infinity, bi = 0, bt = 0;
-      for (let i = 0; i < ROAD.length - 1; i++) { const a = ROAD[i], b = ROAD[i + 1], vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz, t = clamp(((x - a[0]) * vx + (z - a[1]) * vz) / l2, 0, 1), d = Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t); if (i === 0 || d < bd) { bd = d; bi = i; bt = t; } }
-      return ROAD.length > 1 ? { d: bd, i: bi, t: bt } : null;
+      for (let i = 0; i < ROAD.length - 1; i++) { const a = ROAD[i], b = ROAD[i + 1], vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz, t = clamp(((x - a[0]) * vx + (z - a[1]) * vz) / l2, 0, 1), ex=x-a[0]-vx*t,ez=z-a[1]-vz*t,d=ex*ex+ez*ez; if (i === 0 || d < bd) { bd = d; bi = i; bt = t; } }
+      return ROAD.length > 1 ? { d: Math.sqrt(bd), i: bi, t: bt } : null;
     }
     const roadLevel = (i, t) => { const x = lerp(ROAD[i][0], ROAD[i + 1][0], t); return x < 62 ? 0 : -(x - 62) * 0.07; };
     // крыша-терраса (h001): плоская крыша на +2,4 и лестница с гребневой улицы (волна 10: вдоль западной стены по крыше-двору
@@ -1626,6 +1649,28 @@
       qv(bk, F, [[x0 - 0.04, yb + ap - 0.05, zf + 0.012], [x0 + gw + 0.04, yb + ap - 0.05, zf + 0.012], [x0 + gw + 0.04, yb + ap + 0.02, zf + 0.012], [x0 - 0.04, yb + ap + 0.02, zf + 0.012]], mul(fc, 1.0), S.FLAT);
       const glow = R() < 0.4 ? 1 : 0;
       for (let i = 0; i < n; i++) glass(F, x0 + (i + 0.5) * bw, yb + ap + gh / 2, zf + 0.008, bw, gh, G1 ? 2 : 3, fc, glow * (R() < 0.8 ? 1 : 0));
+      if(window.KubachiView && HI && !FAR && Math.hypot(h.x,h.z)<94){
+        const teal=seedOf(h.id)%5===0;
+        const wood=rgb(teal?'#28535B':'#573829'),edge=rgb(teal?'#538687':'#9C6037');
+        const beam=(x,y,w,d,t,c)=>bk.box(F,x,y,zf+.045,w,t,d,{col:c,s:S.FLAT});
+        const panel=(x,y,w,r,off,c)=>qv(bk,F,[[x-w,y,zf+off],[x,y-r,zf+off],[x+w,y,zf+off],[x,y+r,zf+off]],c,S.FLAT);
+        beam(0,top+.074,gw+.42,.52,.132,wood);
+        beam(0,top+.165,gw+.51,.56,.048,edge);
+        beam(0,yb+.01,gw+.26,.29,.138,wood);
+        beam(0,yb+ap,gw+.16,.24,.088,edge);
+        beam(0,top-.38,gw+.05,.08,.041,wood);
+        for(let i=0;i<=n;i++){
+          const x=x0+i*bw;
+          beam(x,(top+yb)*.5,.082,.098,top-yb,wood);
+          beam(x,top-.085,.155,.16,.17,edge);
+          if(i===n)continue;
+          const mid=x+bw*.5,cy=yb+ap*.5;
+          qv(bk,F,[[x,yb,zf+.024],[x+bw,yb,zf+.024],[x+bw,yb+ap,zf+.024],[x,yb+ap,zf+.024]],wood,S.FLAT);
+          panel(mid,cy,bw*.415,.287,.046,edge);
+          panel(mid,cy,bw*.321,.208,.052,wood);
+          panel(mid,cy,bw*.087,.089,.06,rgb('#DDA759'));
+        }
+      }
       if (p > 0) {
         [-1, 1].forEach(sd => {
           const x = sd > 0 ? x0 + gw : x0, zs = D / 2;
@@ -1684,7 +1729,7 @@
       // этажи: галереи / окна
       const gs = h.gallery ? h.gallery.storeys : [];
       // Резные балконы на верхних этажах, угловые камни и ставни. Только ближняя сетка.
-      const oldLane = window.KubachiView && HI && !lod && !FAR && (/^lq\d+$/.test(h.id)||Math.hypot(h.x,h.z)<52);
+      const oldLane = window.KubachiView && HI && !lod && !FAR && (/^lq\d+$/.test(h.id)||Math.hypot(h.x,h.z)<78);
       const timber = seedOf(h.id)%3===0?'#3B626A':'#75432F';
       const detail=(x,y,z,w,t,d,col)=>bk.box(F,x,y,D/2+z,w,t,d,{col:rgb(col),s:S.FLAT});
       if(oldLane){
@@ -4376,7 +4421,8 @@
         BG.sky = new T.Mesh(K.keep(g4), K.keep(new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false })));
         BG.sky.renderOrder = 9; BG.sky.frustumCulled = false; root.add(BG.sky); }
       // polish 14.10: мягкие облака на небе (день, вечер; зимой и в туман — нет), 1 вызов, едут за камерой как небо
-      BG.puffs = VK.skyClouds(T, { keep: K.keep, radius: 1420, count: 14, order: 10, seed: 909, az0: 12, hero: [[155, 17.2, 0.42], [139, 10, 0.5], [201, 6.6, 0.36], [189, 5.4, 0.28], [172, 8, 0.8], [118, 24, 1.0]] }); root.add(BG.puffs);   // герои: p4, p1, p3 (смотровая), площадь
+      BG.puffs = VK.skyClouds(T, { keep: K.keep, radius: 1420, count: 14, order: 10, seed: 909, az0: 12, hero: [[155, 17.2, 0.42], [139, 10, 0.5], [201, 6.6, 0.36], [189, 5.4, 0.28], [172, 8, 0.8], [118, 24, 1.0]] }); root.add(BG.puffs);
+      if(window.KubachiHighlands) KubachiHighlands.sky(T,BG);   // герои: p4, p1, p3 (смотровая), площадь
       // море облаков: два слоя ниже села (верх y −90), дрейф; в туманный день — слой на −25
       const cl = (y, rep, op) => { const tx = K.cloudTex.clone(); tx.needsUpdate = true; tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.repeat.set(rep, rep); K.keep(tx);
         const m = new T.Mesh(K.keep(new T.PlaneGeometry(3200, 3200)), K.keep(new T.MeshBasicMaterial({ map: tx, color: new T.Color('#F6F8FA'), transparent: true, opacity: op, fog: false, depthWrite: false })));

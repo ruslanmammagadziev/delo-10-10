@@ -98,7 +98,8 @@ window.KubachiPassers=function(ctx,people,traffic){
     const car=driver()?.S;
     for(const n of actors){
       const p=n.root.position,range=Math.hypot(p.x-S.px,p.z-S.pz);
-      n.root.visible=range<(quality==='low'?32:56);
+      n.root.visible=range<(quality==='low'?32:52);
+      n.root.castShadow=range<21;
       n.wait=Math.max(0,n.wait-dt);
       if(!n.wait&&!n.points&&!plan(n))continue;
       let speed=0;

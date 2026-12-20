@@ -1,7 +1,7 @@
 // Собственный участок. Начало координат на улице у гостевого дома, фасад смотрит на -Z.
 window.KubachiHomesteadModel=function(T,scene){
   const root=new T.Group();root.name='kubachi:homestead';root.position.x=98;scene.add(root);
-  const cube=new T.BoxGeometry(),oval=new T.SphereGeometry(1,10,7),tube=new T.CylinderGeometry(1,1,1,14);
+  const cube=new T.BoxGeometry(),oval=new T.SphereGeometry(1,8,5),tube=new T.CylinderGeometry(1,1,1,10);
   const cone=new T.ConeGeometry(1,1,12),mat=new T.MeshStandardMaterial({roughness:.77});
   // Рисунок волокон вдоль каждой доски. Крупные пятна и мелкие поры не повторяются на соседних камнях.
   mat.onBeforeCompile=shader=>{
@@ -369,14 +369,16 @@ window.KubachiHomesteadModel=function(T,scene){
       box(honey,-3.33,5.56,4.65,1.43,.13,1.21);
       lantern(3.47,5,5.23);
     });
-    light=new T.PointLight(0xffcf8b,1.45,8);light.position.set(0,2.65,2.7);root.add(light);
+    // Keep the light count stable as the plot leaves the camera frustum.
+    if(!light){ light=new T.PointLight(0xffcf8b,1.45,8);scene.add(light); }
+    light.position.set(98,2.65,2.7);
   }
   function update(f,inside,t){
     exterior.visible=inside!==1;front.visible=!inside;top.visible=!!f.upper&&!inside;
     indoors.visible=true;bedroom.visible=!!f.upper&&inside!==1;
     terrace.visible=!!f.balcony&&inside!==1;
 
-    light.visible=true;light.position.set(0,inside===2?5.88:inside?2.82:4.4,inside?2.7:-4);
+    light.visible=true;light.position.set(98,inside===2?5.88:inside?2.82:4.4,inside?2.7:-4);
     light.intensity=inside?.91:1.29;light.distance=inside?8:11;
     plants.forEach((g,i)=>{g.visible=!!f.beds[i];g.scale.y=.19+.81*Math.max(0,Math.min(1,1-(f.beds[i]-Date.now())/(f.well?20000:45000)));});
     if(!inside){
