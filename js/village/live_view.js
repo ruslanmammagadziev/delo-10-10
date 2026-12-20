@@ -170,25 +170,16 @@ window.KubachiView = (() => {
         shrub(xx,ground(xx,zz)+.17,zz,.47+rnd()*.4,.42,new T.Color(0x829848));
       }
     }
-    [[-29.4,-7.1,3.8,0xe59c34],[2.4,-34.4,4.4,0xf6ad39],
-      [-9.7,-36.9,3.7,0xbf632d],[-7,-39.7,3.3,0xf89b21],[-3,-41,5.4,0x829047],
-      [-2,-38,3.2,0xe8b937],[2,-40,3.7,0xce6125],[-28.5,-29.8,4.1,0xf9af2e],
-      [-31,-30,3,0x738545],[-42,-29.6,3.2,0xc16b25],[-38.5,-28,5,0xf8bc41]
-    ].forEach(a=>tree(...a));
-    for(const [x,z] of [[-15,-7],[-12.3,-7],[-6.4,-6.6],[18.4,-9.9],[22.6,-10.2],[9.3,-3.8]]){
+    KubachiHighlands.grove.forEach(a=>tree(...a));
+    for(const [x,z] of KubachiHighlands.pots){
       const y=ground(x,z);
       stem(x,y,z,.55,.3,.44,0xa54e32);stem(x,y+.49,z,.12,.49,.49,0xea9760);
       shrub(x,y+.8,z,.58,.59,new T.Color(0x6f9d52));
       for(let j=0;j<12;j++)parts.push([x+rnd()-.5,y+1+rnd()*.3,z+rnd()-.5,.11,new T.Color(j%2?0xe54144:0xffd284)]);
     }
     // Сады по сторонам главной улицы и за подпорными стенами.
-    for(const a of [[79,-6.1,4.6,0xe58628],[71,-5.9,3.4,0xc95522],[55,-4.2,4.1,0xe88b26],
-      [82,-18.5,4,0xda6928],[42.5,-12.4,3.45,0xe49e2c],[-26,-24,4.4,0xcd6220],
-      [-34,-15.7,3.7,0xffaa25],[95,7.9,4.3,0xcf722d]])tree(...a);
-    for(const a of [[76.2,-5.5,7.1,0xca942f],[74.1,-4.9,8.6,0x989333],
-      [79.8,-20.6,8.4,0x9b8b2e],[45,-13.4,7.1,0xd68a22],[29.5,-11,6,0xd89318],
-      [-21.2,-24,8,0xe7a935],[-22.9,-24,6.9,0x9f8b2f],[-6,-36,6.3,0xeb992b],
-      [-43,-29,7.8,0xda8b2b],[106,6,6,0xb78b2c]])poplar(...a);
+    for(const a of KubachiHighlands.garden)tree(...a);
+    for(const a of KubachiHighlands.poplars)poplar(...a);
     // A single batch of tapering branches, rather than a draw call per twig.
     const bark=[],shade=[],idx=[];
     for(const [x,y,z,u,v,w,b,t,c] of wood){
@@ -472,11 +463,12 @@ window.KubachiView = (() => {
             float shade=sin(cp.x+sin(cp.y*1.6))*.5+.5*sin(cp.y-.7*cos(cp.x*1.7));
             outgoingLight*=1.-.13*smoothstep(.1,.83,shade);
             // Текстура дальнего луга плавно переходит в ближнюю траву у въезда.
-            if(vMeadow.x>55. && outgoingLight.g>outgoingLight.b*1.6 && outgoingLight.g>outgoingLight.r*.95){
+            if(vMeadow.x>40. && outgoingLight.g>outgoingLight.b*1.42 && outgoingLight.g>outgoingLight.r*.95){
               float g=smoothstep(.94,1.1,outgoingLight.g/max(.01,outgoingLight.r));
               float tone=.90+.077*sin(vMeadow.x*.83)*cos(vMeadow.y*1.3)+.04*sin(dot(vMeadow,vec2(.66,-.35)));
-              vec3 meadow=vec3(.56,.538,.265)*tone*(.34+.76*smoothstep(.09,.62,outgoingLight.g));
-              outgoingLight=mix(outgoingLight,meadow,.94*g*smoothstep(55.,74.,vMeadow.x));
+              vec3 meadow=mix(vec3(.48,.51,.265),vec3(.69,.585,.29),.47+.36*sin(.34*vMeadow.x+sin(.7*vMeadow.y)))*tone;
+              meadow*=.30+.81*smoothstep(.08,.63,outgoingLight.g);
+              outgoingLight=mix(outgoingLight,meadow,.89*g*smoothstep(40.,62.,vMeadow.x));
             }
             #include <output_fragment>`);
         };
@@ -487,7 +479,7 @@ window.KubachiView = (() => {
       lights=h.lights;
       if(lights?.sun && r.shadowMap.enabled){
         const sh=lights.sun.shadow;
-        sh.mapSize.set(1536,1536);
+        shadowResolution(sh);
         Object.assign(sh.camera,{left:-31,right:31,top:31,bottom:-31});
         sh.camera.updateProjectionMatrix();sh.bias=-.00028;sh.normalBias=.05;sh.radius=2;
       }
@@ -506,11 +498,23 @@ window.KubachiView = (() => {
     }
     
     const enabled=r.capabilities.isWebGL2&&r.shadowMap.enabled;
-    let detailed=true;
-    try{detailed=localStorage.getItem('kubachi.detail')!=='balanced';}catch{}
+    let detailed=true,ultra=false;
+    try{
+      const preset=localStorage.getItem('kubachi.detail');
+      detailed=preset!=='balanced';ultra=preset==='ultra'&&enabled;
+    }catch{}
+    function shadowResolution(sh){
+      const width=Math.min(r.capabilities.maxTextureSize,ultra?3072:detailed?2048:1536);
+      if(sh.mapSize.x===width)return;
+      sh.map?.dispose();sh.map=null;sh.mapSize.set(width,width);sh.needsUpdate=true;
+    }
     function setDetail(on){
-      detailed=!!on;
-      try{localStorage.setItem('kubachi.detail',on?'high':'balanced');}catch{}
+      detailed=!!on;ultra=on==='ultra'&&enabled;
+      if(r.shadowMap.enabled&&lights?.sun)shadowResolution(lights.sun.shadow);
+      try{localStorage.setItem('kubachi.detail',ultra?'ultra':detailed?'high':'balanced');}catch{}
+    }
+    function cycleDetail(){
+      setDetail(ultra?false:detailed?(enabled?'ultra':false):true);
     }
     const rt=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,enabled?T.FloatType:T.UnsignedIntType),samples:0});
     const screen=new T.OrthographicCamera(-1,1,1,-1,0,2);
@@ -589,8 +593,8 @@ window.KubachiView = (() => {
         const center=child.userData.center;
         if(!center)continue;
         const d=Math.hypot(center[0]-cam.position.x,center[1]-cam.position.z);
-        child.visible=d<(detailed?100:74) && (!child.userData.bounds || frustum.intersectsSphere(child.userData.bounds));
-        if(child.children[1])child.children[1].visible=d<(detailed?73:49);
+        child.visible=d<(ultra?136:detailed?100:74) && (!child.userData.bounds || frustum.intersectsSphere(child.userData.bounds));
+        if(child.children[1])child.children[1].visible=d<(ultra?98:detailed?73:49);
       }
       if(cam===iso){
         focus.value.set(S.px,S.py+.85,S.pz,1).applyMatrix4(cam.matrixWorldInverse);
@@ -608,7 +612,12 @@ window.KubachiView = (() => {
       if(enabled){
         r.getDrawingBufferSize(size);
         mat.uniforms.day.value=1-Math.min(1,S.night||0);
-        const k=budget.scale*Math.min(1,Math.sqrt((detailed?1550000:810000)/(size.x*size.y)));
+        // Высокая детализация не понижает масштаб при повороте камеры.
+        const pixels=size.x*size.y;
+        const qualityScale=ultra?1.7:1.18,limit=ultra?6200000:3840000;
+        const k=detailed?Math.min(Math.max(1,qualityScale/r.getPixelRatio()),Math.sqrt(limit/pixels),
+          r.capabilities.maxTextureSize/Math.max(size.x,size.y)):
+          budget.scale*Math.min(1,Math.sqrt(1160000/pixels));
         const w=Math.round(size.x*k), h=Math.round(size.y*k);
         rt.setSize(w,h);
         mat.uniforms.pixel.value.set(1/w,1/h);
@@ -617,7 +626,7 @@ window.KubachiView = (() => {
       }
       const shadows=r.shadowMap,auto=shadows.autoUpdate;
       // Reuse the last light-space matrix and depth texture between refreshes.
-      if(auto && cam===lastCam && playing && !S.busy && S.mode!=='drive' && ++shadowFrame%(detailed?2:3)!==0)
+      if(auto && !ultra && cam===lastCam && playing && !S.busy && S.mode!=='drive' && ++shadowFrame%(detailed?2:3)!==0)
         shadows.autoUpdate=false;
       r.render(scene,cam);
       shadows.autoUpdate=auto;lastCam=cam;
@@ -632,7 +641,7 @@ window.KubachiView = (() => {
         r.render(post,screen);
       }
     }
-    return {weather,attach,detach,follow,draw,setDetail,stats:()=>[budget.scale,rt.width,rt.height],get detailed(){return detailed;},get active(){return active;}};
+    return {weather,attach,detach,follow,draw,setDetail,cycleDetail,get preset(){return ultra?'Ультра':detailed?'Высокая':'Баланс';},stats:()=>[rt.width/Math.max(1,size.x),rt.width,rt.height],get detailed(){return detailed;},get active(){return active;}};
   }
   return {gravel,verge,create,lacquer};
 })();

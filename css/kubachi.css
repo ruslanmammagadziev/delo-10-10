@@ -324,3 +324,14 @@ body:has(#farmHud .farm-rooms [data-farm=relax]:only-child) #ui #act{display:non
   #day .roof-panel button{padding:8px 9px;min-height:36px}
   body.in-farm #ui #jumpFree{bottom:83px}
 }
+
+/* Полевой блокнот */
+#day .case-status,#day .cargo{align-self:center;margin:9px auto 0;font-size:14px;pointer-events:none}
+#day .case-read{position:absolute;top:26%;left:50%;transform:translateX(-50%);white-space:nowrap}
+#day .case-overlay{position:fixed;inset:0;display:grid;place-items:center;padding:14px;background:#101e28a3;backdrop-filter:blur(5px);pointer-events:auto;z-index:6}
+#day .case-overlay[hidden],#day .case-read[hidden]{display:none}
+#day .case-overlay .board{align-self:center;max-height:88dvh;overflow:auto;width:min(440px,95vw);margin:auto}
+#day .case-overlay .board p{text-align:left;line-height:1.46}
+#day .case-overlay .item:disabled{opacity:1;color:#477469;background:#c0d1ac40}
+#day .case-overlay .main{margin-top:9px}
+#day .cargo{margin-top:3px;font-variant-numeric:tabular-nums}

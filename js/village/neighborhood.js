@@ -168,12 +168,14 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   }
   let last=d.seconds;
   const origin=new T.Vector3(),screen=new T.Vector3();
+  const bodies=[];
   function update(dt,cam){
     const here=S.rid==='kubachi';
     estate.root.visible=group.visible=here;
     S.carryParcel=!!(here&&d.order&&mode()==='walk'&&S.mode==='walk'&&!S.course&&!S.sitting&&!S.busy&&!S.inShop&&!S.dance&&!S.golf&&!S.look&&!S.view&&!S.flags.jug);
     parcel(S.carryParcel?d.order.from*2+d.trust[d.order.from]%2:-1);
     const free=here&&!S.course&&mode()==='walk';
+    bodies.length=0;
     traffic.setActive(free);pigeons.root.visible=passers.group.visible=free;
     if(!free)stories.step(dt,cam,false,false,[]);
     if(!here)return;
@@ -191,6 +193,16 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
         setLight();
         toast(part()+' · Соседи отправились по делам',2300);
       }
+    }
+    // Пешеходы меняют положение каждый кадр. В сетку попадают только
+    // ближайшие, чтобы не пересобирать статические коллизии при ходьбе.
+    if(free && !S.farm?.room){
+      const add=(p,r)=>{
+        if(!p||Math.abs(p.x-S.px)>14||Math.abs(p.z-S.pz)>14)return;
+        bodies.push({type:'circle',x:p.x,z:p.z,r,y0:p.y-.12,y1:p.y+1.55,id:'person',stand:false});
+      };
+      for(const p of crowd)add(p,.235);
+      for(const n of S.region.npcs)if(n.root?.visible&&!n.paw)add(n.root.position,.22);
     }
     const target=d.order?.to??tracking;
     const guide=el.querySelector('.town-guide');
@@ -257,5 +269,5 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     actions[id]?.();
   }
   estate.refresh(d);
-  return {update,nearest,action,click,earn,safeSpeed:traffic.safeSpeed};
+  return {update,nearest,action,click,earn,bodies,safeSpeed:traffic.safeSpeed};
 };

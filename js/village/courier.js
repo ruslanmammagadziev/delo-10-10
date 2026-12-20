@@ -1,19 +1,19 @@
 // Небольшие поручения на карте. Координаты маршрутов — в метрах села.
 window.KubachiCourier = (() => {
   const jobs = [
-    {name:'Пока чуду горячие',person:'Зайка из пекарни',view:'square',reward:160,par:18,gold:7,
+    {name:'Пока чуду горячие',person:'Зайка из пекарни',view:'square',reward:160,par:18,gold:9,cargo:true,
       line:'«К свадьбе просили десять чуду. Девять везём, одно на дорогу. Только никому!»',
-      hint:'За рулём пройди пять отметок от комбината до базара.',
+      hint:'Довези горячие чуду и остановись у лавки. Плавно входи в повороты и береги коробку от ударов. За целую начинку ещё 75 ✦.',
       ending:'Зайка пересчитала пакеты. «Так вот куда десятое делось!»',
       spawn:[85,-13,-1.46],points:[[74,-12],[60,-10],[46,-8],[32,-5.5],[16,-5]]},
     {name:'Ключ от башни',person:'Хранительница',view:'tower_near',reward:125,par:20,gold:9,foot:true,
-      line:'«Ключи нашлись у пекаря. Пока я держу дверь, добеги сюда, пожалуйста!»',
+      line:'«Ключ нашли в свёртке. Пока я держу дверь, добеги сюда, пожалуйста!»',
       hint:'Пешком по улице до башни. За углом сверни в переулок.',
       ending:'Дверь открылась. «Как хорошо, что принесли! А то сквозняк».',
       spawn:[12,-6,-2.1],points:[[9,-8.6],[5,-10.2],[2,-13],[-1,-12.9],[-3.6,-13.6],[-6.7,-14.2]]},
-    {name:'Вверх к школе',person:'Тренер',view:'school_yard',reward:230,par:25,gold:10,
+    {name:'Вверх к школе',person:'Тренер',view:'school_yard',reward:230,par:25,gold:12,cargo:true,
       line:'«Ребята уже на поле. А мячи, кажется, у тебя в багажнике».',
-      hint:'Пройди семь отметок на грунтовой дороге. Притормози у поворота за свадебным двором.',
+      hint:'Довези мячи без ударов и остановись у школьного поля. Резкие повороты на скорости ослабляют сетку. За целый груз ещё 75 ✦.',
       ending:'Ребята встретили тебя как чемпиона. Счёт уже 2:0. Играли шапкой.',
       spawn:[28,-7,-3.45],points:[[30,-12],[33,-17],[35,-24],[36.5,-33],[38,-43],[40,-53],[41,-61]]},
     {name:'Догнать облака',person:'Фотограф',view:'p3',reward:340,par:42,gold:25,hill:true,
@@ -63,7 +63,9 @@ window.KubachiCourier = (() => {
     const arrow=el.querySelector('.route-arrow'), dist=el.querySelector('.route-dist');
     const progress=el.querySelector('.route-fill'),cue=el.querySelector('.route-count');
     const splits=[],best=host.splits||[], status=el.querySelector('.pace');
-    let resetAt=0;
+    let resetAt=0,integrity=100,cooldown=0;
+    const cargo=job.cargo?document.createElement('div'):null;
+    if(cargo){cargo.className='cargo tag';el.append(cargo);}
     function target(){
       status.textContent=t<=job.gold?'Золото · '+job.gold+' с':t<=job.par?'Бонус · '+job.par+' с':'До финиша!';
       status.className='pace';
@@ -91,7 +93,7 @@ window.KubachiCourier = (() => {
     function close(win) {
       if(done)return;
       done=true;S.course=null;S.paused=true;clearKeys();
-      scene.remove(marker);
+      scene.remove(marker);cargo?.remove();
       marker.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});
       document.body.classList.remove('on-course');
       queueMicrotask(()=>{
@@ -104,10 +106,11 @@ window.KubachiCourier = (() => {
         const w=S.region.places.wedding;
         placeHero(w.x,w.z+4,Math.PI,Math.PI);
         S.vx=S.vz=0;S.walking=false;S.paused=false;
-        complete(win,Math.round(t*10)/10,splits);
+        complete(win,Math.round(t*10)/10,splits,cargo?Math.round(integrity*.75):0);
       });
     }
     S.course={
+      foot:!!job.foot,
       cancel:()=>close(false),
       get hold(){return hold;},
       step(dt,cam){
@@ -134,7 +137,19 @@ window.KubachiCourier = (() => {
         arrow.style.transform='rotate('+turn+'rad)';
         dist.textContent=Math.round(m)+' м';
         time.textContent=t.toFixed(1)+' с';
-        if(!hold && m<radius && Math.abs(S.py-p.y)<4){
+        const finish=cargo&&i===points.length-1;
+        if(cargo){
+          const v=Math.abs(d.S.v);
+          cooldown=Math.max(0,cooldown-dt);
+          if(!hold&&d.S.bumpT<.12&&!cooldown){
+            integrity=Math.max(0,integrity-24);cooldown=.8;
+          }
+          const strain=Math.max(0,v*v*Math.abs(Math.tan(d.S.steer))/d.cfg.wb-5.8);
+          if(!hold)integrity=Math.max(0,integrity-Math.min(23,strain*2.5)*dt);
+          const text=(finish&&m<11?'Остановись в круге · ':strain>1?'Сбавь скорость · ':'')+(index===0?'Чуду':'Сетка')+' '+Math.ceil(integrity)+'%';
+          if(cargo.textContent!==text)cargo.textContent=text;
+        }
+        if(!hold && m<radius && Math.abs(S.py-p.y)<4 && (!finish||Math.abs(d.S.v)<1.1)){
           checkpoint();
           if(++i===points.length){close(true);return;}
           next();

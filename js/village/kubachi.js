@@ -870,6 +870,9 @@
     return (x, z, inf) => {
       const [r, ph] = polar(x, z);
       if (Math.hypot(x - PARK.x, z - PARK.z) < 6) return true;
+      // Двор гостевого дома и сад между комбинатом и улицей. Старый
+      // коридор проезда отсекал дорожку к двери ещё у фонарного столба.
+      if(window.KubachiEstate && x>68 && x<91.5 && z> -20.5 && z<.35 && Math.abs(inf.y)<1.45)return true;
       // правка «дороги» (критик R7): площадка двора школы на 0,6 м шире западной ограды (x −3,4) — полоска за оградой у края плато
       // была «можно», но с тех пор как ограда есть в сетке, туда не дойти (остров ≈ 20 м²: путь «нажми — иди» оттуда не находился)
       for (let i = 0; i < PADS.length; i++) if (PADS[i].walk && inRect(PADS[i], x, z, 0.2) && !(PADS[i].id === 'schoolYard' && x < YARD.fence[1][0] - 0.1)) return true;   // волна 4: свадебный двор; волна 6: школа
@@ -941,7 +944,7 @@
       // восточное кольцо и начало дороги к отелю — восточнее 88 (поперёк полотна стояла стенка края сетки)
       if (z < -42 && x < -8 && !(o.near && o.near(x, z))) continue;
       if ((x < -100 || z > 90) && !nearLower(x, z)) continue;   // волна 10: на склоне Нижней улицы — только у неё
-      if (x > 88 && !ARR_STRIP(x, z) && !(o.near && o.near(x, z))) continue;   // правка «въезд»: восточнее прежнего края — только у продолженной улицы
+      if (x > (window.KubachiEstate?91.5:88) && !ARR_STRIP(x, z) && !(o.near && o.near(x, z))) continue;   // правка «въезд»: восточнее прежнего края — только у продолженной улицы
       const inf = model.info(x, z);
       H[q] = inf.y; A[q] = (i > 0 && j > 0 && i < nx - 1 && j < nz - 1 || (o.open && o.open(x, z))) && allowed(x, z, inf) ? 1 : 0;   // волна 7: крайние клетки — нет (дороги уходят за сетку: край — стенка, walkable за сеткой — нет)
       CM[q] = i > 0 && j > 0 && i < nx - 1 && j < nz - 1 ? 1 : 0;
@@ -2281,7 +2284,7 @@
     function treeCol(x, z, gy, s, crownOf, rec) {
       if (FAR || x < WALK.X0 || x > WALK.X1 || z < WALK.Z0 || z > WALK.Z1) return;   // (границы сетки ходьбы)
       const inf = model.info(x, z), near = allowedAt(x, z, inf) || allowedAt(x + 3, z, model.info(x + 3, z)) || allowedAt(x - 3, z, model.info(x - 3, z)) || allowedAt(x, z + 3, model.info(x, z + 3)) || allowedAt(x, z - 3, model.info(x, z - 3));
-      if (allowedAt(x, z, inf)) { const c = { type: 'circle', x, z, r: 0.35 * s + 0.05, y0: gy - 1, y1: gy + 5, id: 'tree' }; colliders.push(c); rec.cols.push(c); }
+      if (near) { const c = { type: 'circle', x, z, r: window.KubachiView ? Math.max(.13,.217*s) : .35*s+.05, y0: gy - 1, y1: gy + 5, id: 'tree' }; colliders.push(c); rec.cols.push(c); }
       if (!near) return;
       const cr = crownOf(); if (!cr) return;
       const hw = cr.s[0] * 0.95, hy = cr.s[1] * 0.95, c = { type: 'box', x: cr.p[0], z: cr.p[2], w: hw * 2, d: hw * 2, ry: 0, y0: cr.p[1] - hy, y1: cr.p[1] + hy, id: 'crown', cam: true };
@@ -5334,6 +5337,13 @@
       const cg = W9.cafeCards.build(); if (cg) { const cm = K.keep(new T.MeshBasicMaterial({ vertexColors: true })); cm.userData.dn = 'window'; const lm = new T.Mesh(cg, cm); lm.name = 'cafeCards'; lm.visible = false; lm.userData.noRay = true; root.add(lm); W9.cafeCardM = lm; }
       const sm = cafeSignMesh(); if (sm) root.add(sm); }
     const KMB = kombinatBuild();
+    if(window.KubachiHighlands && HI && !FAR){
+      const {grove,pots,garden,poplars}=KubachiHighlands;
+      for(const [x,z,h] of [...grove,...garden,...poplars,...pots]){
+        const y=model.y(x,z);
+        colliders.push({type:'circle',id:h?'orchard':'planter',x,z,r:h?.185:.435,y0:y-.2,y1:y+(h||.82),stand:false});
+      }
+    }
     if(window.KubachiEstate)colliders.push({type:'box',x:85,z:-3,w:7.6,d:5.95,ry:0,y0:-.5,y1:6.55,id:'guestHouse'});
     if (KMB && KMB.spots) KMB.spots.forEach(sp => spotsList.push(sp));
     const WD = FAR ? null : weddingBuild();
@@ -5896,6 +5906,12 @@
       collide: (x, z, r, y) => { let p = COL.collide(x, z, r, y); if (BZ && BZ.collide) p = BZ.collide(p[0], p[1], r, y); return DYN.length ? pushDyn(p[0], p[1], r, y) : p; },   // волна 4: + прилавки большого базара; волна 6: + стоящая машина (DYN)
       rayHit: (a, b) => { const t = COL.rayHit(a, b); return BZCOL && BZ.api && BZ.api.big && !BZ.api.inside ? Math.min(t, BZCOL.rayHit(a, b)) : t; },
       path: (x0, z0, x1, z1) => walk.path(x0, z0, x1, z1),
+      // Для ручного движения препятствия разрешает Move. Маска OCC
+      // нужна поиску пути, но вблизи стен она мешала скользить вдоль них.
+      walkSurface:(x,z)=>{
+        if(!inWalk(x,z))return !!(SUMW&&SUMW(x,z));
+        const q=walk.at(x,z);return !!walk.A[q]&&!walk.BL[q];
+      },
       walkable: (x, z) => { if (SUMW && !inWalk(x, z)) return SUMW(x, z); const q = walk.at(x, z); return !!walk.A[q] && !walk.BL[q] && !walk.OCC[q]; },
       reachable: (x, z) => (SUMW && !inWalk(x, z) ? SUMW(x, z) : walk.reach ? walk.reach(x, z) : true),   // вершина: вся дорога наверх связна с селом   // волна 7: отсюда пешком можно дойти до площади (не «остров»)
       npcs, spots: spotsList, exits,

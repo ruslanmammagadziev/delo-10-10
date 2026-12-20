@@ -33,6 +33,8 @@ window.KubachiHomesteadModel=function(T,scene){
   const lit=new T.MeshBasicMaterial(),glazing=new T.MeshStandardMaterial({roughness:.2,metalness:.16});
   const wood=0x603522,cedar=0x985632,honey=0xd19761,ivory=0xffedc8,slate=0x314b55,ink=0x173443,gold=0xf4bc55;
   let parent,items,seed,exterior,top,indoors,bedroom,front,cow,head,tail,legs,light,terrace,plants,smoke,feed;
+  const panorama=window.KubachiHighlands?.panorama;
+  const picture=panorama?{geometry:new T.PlaneGeometry(1,1),material:new T.MeshBasicMaterial({map:panorama})}:null;
   const matFeed=new T.MeshLambertMaterial({color:0x98a043});
   const vapor=new T.MeshBasicMaterial({color:0xfaf3e2,transparent:true,depthWrite:false,opacity:.125});
   const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
@@ -315,6 +317,24 @@ window.KubachiHomesteadModel=function(T,scene){
       if(owned(3))for(let i=0;i<25;i++)put(bulb,i%3?0xffd475:0xff6754,(i-12)*.315,2.67+.0022*(i-12)**2,4.87,.074,.096,.074);
       box(wood,3.52,.58,2.29,.88,.85,2.08);
       for(const z of [1.69,2.29,2.89]){box(cedar,3.05,.59,z,.09,.71,.54);ball(gold,2.98,.64,z,.041,.041,.041);}
+      if(data.cases?.solved[0]&&!f.souvenir0){
+        // Серебряная миниатюра с бойницами на отдельной подставке.
+        const x=3.41,z=1.56;
+        cyl(wood,x,1.06,z,.275,.075);
+        cyl(0xa8b8c4,x,1.40,z,.191,.64);
+        for(const y of [1.11,1.63,1.71])cyl(gold,x,y,z,.207,.026);
+        for(let i=0;i<9;i++){
+          const a=i*2*Math.PI/9;
+          box(0xdde8ec,x+.167*Math.sin(a),1.762,z+.167*Math.cos(a),.081,.098,.082,a);
+          if(i%2)box(ink,x+.193*Math.sin(a),1.48,z+.193*Math.cos(a),.033,.096,.017,a);
+        }
+      }
+      if(picture&&data.cases?.solved[1]&&!f.souvenir1){
+        box(wood,3.98,1.97,4.31,.112,1.08,1.93);
+        box(gold,3.91,1.97,4.31,.046,.952,1.81);
+        box(ivory,3.87,1.97,4.31,.044,.872,1.73);
+        put(picture,0xffffff,3.84,1.97,4.31,1.57,.72,1,-Math.PI/2);
+      }
       if(owned(4)){ball(0xb8d1d8,3.41,1.34,2.11,.245,.319,.245);cyl(0xc3dae2,3.41,1.67,2.11,.137,.29);}
       if(owned(5)){const x=f.upper?-1.65:-2.93;const z=f.layout?3.1:1.05;box(cloth,x,.43,z,1.16,.59,.87);box(wood,x,.78,z,1.24,.134,.93);}
       if(owned(6)){box(wood,4.01,2,2.33,.11,1.65,2.06);box(ink,3.94,2,2.33,.068,1.44,1.85);ball(gold,3.89,2.15,2.57,.044,.32,.32);}

@@ -191,6 +191,15 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
       p.z+=Math.cos(theta)*1.33*Math.sin(v);
       theta+=v;
     }
+    // При встрече разъезжаемся правыми полосами. Не заезжаем на
+    // тротуар и не срезаем поворот через ограду.
+    if(car.yield>0&&!car.turn){
+      const ux=p.x-Math.cos(theta)*car.yield,uz=p.z+Math.sin(theta)*car.yield;
+      if(S.region.drive.drivable(ux,uz,-.85)&&
+         !driver()?.contacts?.hit(ux,uz,theta,.82,1.83,y,false,box)){
+        p.x=ux;p.z=uz;
+      }
+    }
     group.position.set(p.x,y+.018,p.z);
     group.rotation.set(-Math.atan2(y1-y0,1.92),theta,0,'YXZ');
     Object.assign(box,{x:p.x,z:p.z,ry:theta,y0:y-.23,y1:y+1.7,off:!enabled});
@@ -206,17 +215,32 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
     for(const car of fleet)car.box.off=!on;
   }
   let pedestrians=[];
+  // Не начинать разворот через игрока. Если тот подъехал во время
+  // манёвра, сохраняем последнюю допустимую позу до освобождения дороги.
+  function occupied(car){
+    const d=driver(),b=car.box;
+    if(d&&Math.abs(d.S.y-b.y0)<2.3&&KubachiContacts.contact(d.S.x,d.S.z,d.S.ry,d.cfg.halfW,d.cfg.halfL,b))return true;
+    return S.mode==='walk'&&Math.abs(S.py-b.y0)<2.3&&
+      !!KubachiContacts.contact(b.x,b.z,b.ry,b.w*.5,b.d*.5,{type:'circle',x:S.px,z:S.pz,r:.31});
+  }
   function step(dt,crowd){
     pedestrians=crowd;
     const d=driver()?.S;
     for(const car of fleet){
       const {x,z}=car.box,r=car.route,s=car.s;
       if(car.turn){
+        const prev=car.turn,was=prev.t,blocked=occupied(car);
         car.turn.t+=dt/2.45;
         if(car.turn.t>=1){car.s=car.turn.s;car.turn=null;}
         car.tires.rotation.x+=dt*5.4;car.rear.rotation.x=car.tires.rotation.x;
-        pose(car);continue;
+        pose(car);
+        if(!blocked&&occupied(car)){car.s=s;car.turn=prev;prev.t=was;pose(car);}
+        continue;
       }
+      const conflict=occupied(car);
+      const facing=d&&Math.cos(d.ry-car.box.ry)<-.2;
+      const yieldToCar=facing&&S.mode==='drive'&&Math.hypot(d.x-x,d.z-z)<15;
+      car.yield=(car.yield||0)+((yieldToCar?.56:0)-(car.yield||0))*Math.min(1,dt*3.5);
       r.sample(s+2.25,a);r.sample(s-2.25,b);
       const bend=Math.hypot(a.x+b.x-2*x,a.z+b.z-2*z);
       let limit=car.cruise*Math.max(.27,1-.34*bend);
@@ -239,14 +263,18 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
       }
       car.stop.visible=limit<car.speed-.6||car.speed<.28;
       car.speed+=Math.max(-dt*7.6,Math.min(dt*2.8,limit-car.speed));
-      const step=Math.min(car.speed*dt,Math.max(0,limit*.5));
+      let step=Math.min(car.speed*dt,Math.max(0,limit*.5));
+      // Если носы машин уже встретились, оставляем игроку место для манёвра.
+      if(yieldToCar&&car.wait>.8&&Math.hypot(d.x-x,d.z-z)<5.7&&
+         !fleet.some(o=>o!==car&&o.route===r&&(s-o.s+r.len)%r.len<6.5)&&
+         !crowd.some(o=>Math.hypot(x-o.x,z-o.z)<3.65))step=-1.25*dt;
       car.s=(car.s+step)%r.len;
       car.tires.rotation.x+=step/.292;car.rear.rotation.x=car.tires.rotation.x;
       car.wait=car.speed<.15?car.wait+dt:0;
       if(car.wait>2.7){
         car.wait=1.95;
         const turn=r.opposite(car);
-        if(turn){
+        if(turn && (!d||Math.hypot(x-d.x,z-d.z)>5.6) && Math.hypot(x-S.px,z-S.pz)>4.8){
           const near=(o,r)=>Math.hypot(o.x-turn.q.x,o.z-turn.q.z)<r;
           if(!fleet.some(o=>o!==car&&(near(o.box,5.1)||o.turn&&near(o.turn.q,5.1)))&&
             !(d&&near(d,4.65))&&!crowd.some(o=>near(o,2.95))&&!near({x:S.px,z:S.pz},3.4)){
@@ -255,6 +283,9 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
         }
       }
       pose(car);
+      if(!conflict&&occupied(car)){
+        car.s=s;car.speed=0;car.yield=0;car.turn=null;pose(car);
+      }
       car.beam.visible=!!S.night&&S.night>.21||car.type===3;
     }
   }
@@ -265,7 +296,8 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
     let gap=Infinity;
     for(const car of fleet){
       const x=car.box.x-d.x,z=car.box.z-d.z,front=(x*fx+z*fz)*Math.sign(speed);
-      if(front<=0||front>18||Math.abs(x*fz-z*fx)>1.82)continue;
+      if(front<=0||front>18||Math.abs(x*fz-z*fx)>1.79||Math.abs(car.box.y0-d.y)>2)continue;
+      if(speed<0)continue;
       gap=Math.min(gap,Math.max(0,front-4.13));
     }
     let cap=Math.abs(speed);

@@ -241,7 +241,8 @@
     // волна 4: машина может принести свои размеры (седан: car.driveCfg — база, колея, габарит, радиус колеса)
     const cfg = Object.assign({}, CFG, (car && car.driveCfg) || {}, o.cfg || {});
     const root = car ? (car.root || car) : null;
-    const grid = colGrid(o.colliders);
+    const contacts=o.contacts?.create(o.colliders,o.dynamic||[],ground,o.walkable,o.network,o.people);
+    const grid = contacts?null:colGrid(o.colliders);
     const winter = o.season === 'winter';
     const S = {
       x: 0, y: 0, z: 0, ry: 0, v: 0, steer: 0, spin: 0, yb: 0, pitchG: 0, rollG: 0, bp: 0, br: 0, squash: 0, sq: 0,
@@ -420,6 +421,7 @@
     }
     // где выйти: дверь водителя, другая дверь, перед, зад — первая точка на полотне (не за краем) и не в коллайдере
     function okSpot(p) {
+      if(contacts)return contacts.foot(p.x,p.z,S,cfg);
       if (road && road.areas) { const A = road.areas(p.x, p.z, S.s, S.sb); if (!A.some(q => Math.abs(q.e) < (q.e > 0 ? q.wl : q.wr) - 0.35 && (q.rid || q.s > 0.3) && q.s < q.len - 0.3)) return false; }
       else if (road) { const q = road.project(p.x, p.z, S.s); if (Math.abs(q.e) > (q.e > 0 ? q.wl : q.wr) - 0.35) return false; }
       if (typeof o.collide === 'function') { const r = o.collide(p.x, p.z, 0.3, ground(p.x, p.z)); if (Math.hypot(r[0] - p.x, r[1] - p.z) > 0.05) return false; }
@@ -430,6 +432,16 @@
       const cands = [[hw, 0.15], [-hw, 0.15], [hw + 0.2, -0.9], [-hw - 0.2, -0.9], [0, hl], [0, -hl], [hw + 0.8, 0.15], [-hw - 0.8, 0.15]].map(([x, z]) => l2w(new T.Vector3(x, 0, z), v3()));
       if (car && typeof car.doorStand === 'function') { const p = car.doorStand('fl'); if (p) cands.unshift(l2w(new T.Vector3(p.x, 0, p.z), v3())); }
       for (const p of cands) if (okSpot(p)) return p;
+      if(contacts){
+        for(let r=1.55;r<=5;r+=.35)for(let i=0;i<24;i++){
+          const a=S.ry+i*Math.PI/12,p=new T.Vector3(S.x+r*Math.sin(a),0,S.z+r*Math.cos(a));
+          if(okSpot(p)&&Math.abs(ground(p.x,p.z)-S.y)<.9)return p;
+        }
+      }
+      if(contacts){
+        const free=contacts.nearFoot(S.x,S.z,S,cfg,S.ry,4.9,24);
+        if(free)return new T.Vector3(free.x,0,free.z);
+      }
       // в крайнем случае — у машины со стороны середины дороги
       if (road) { const q = road.project(S.x, S.z, S.s), sg = q.e > 0 ? -1 : 1; return new T.Vector3(S.x + q.lx * sg * 1.6, 0, S.z + q.lz * sg * 1.6); }
       return cands[0];
@@ -622,9 +634,18 @@
         S.s = Pm.s; S.e = Pm.e; S.sb = 0; S.rid = 0; onRoad = true;
         const ca = Math.cos(angDiff(ry, Pm.th)); if (ca > 0.35) S.along = 1; else if (ca < -0.35) S.along = -1;
       }
-      // прочие препятствия: три круга по длине кузова
       let colHit = false;
-      for (let pass = 0; pass < 2; pass++) {
+      if(contacts){
+        const p=contacts.sweep(S,nx,nz,ry,cfg);
+        nx=p.x;nz=p.z;ry=p.a;
+        if(p.blocked){
+          colHit=true;
+          const speed=((nx-S.x)*Math.sin(ry)+(nz-S.z)*Math.cos(ry))/dt;
+          if(Math.abs(S.v)>1.2 && Math.abs(speed)<Math.abs(S.v)*.65)bumped=true;
+          S.v=Math.sign(S.v)*Math.min(Math.abs(S.v),Math.max(0,speed*Math.sign(S.v)));
+          const q=road.project(nx,nz,S.s);S.s=q.s;S.e=q.e;
+        }
+      }else for (let pass = 0; pass < 2; pass++) {
         const fx_ = Math.sin(ry), fz_ = Math.cos(ry);
         for (const k of [-1.15, 0, 1.1]) {
           const cx = nx + fx_ * k, cz = nz + fz_ * k, list = grid.near(cx, cz);
@@ -714,7 +735,7 @@
 
     if (o.start) teleport(o.start); else if (road) teleport(0); else apply();
     return {
-      S, pos, road, car, cfg, update, teleport, collider, fx, tap,
+      S, pos, road, car, cfg, contacts, update, teleport, collider, fx, tap,
       get speed() { return S.v; }, get heading() { return S.ry; }, get mode() { return S.mode; },
       get reversing() { return !!S.reversing; },
       // подпись тормозной педали: «назад» — пока тормоз ведёт машину задом, иначе «тормоз»
@@ -832,6 +853,17 @@
       if (!st.init) { st.pos.copy(st.want); st.look.copy(st.lk); st.init = true; }
       st.pos.lerp(st.want, damp(6, dt)); st.look.lerp(st.lk, damp(10, dt));
       cam.position.copy(st.pos);
+      if(opt.rayHit){
+        // Не оставлять камеру по другую сторону стены на повороте.
+        st.p.set(S.x,y+1.48,S.z);
+        const hit=opt.rayHit(st.p,st.pos);
+        const cap=hit<1?Math.max(.045,hit-.035):1;
+        st.freeDistance=Math.min(cap,(st.freeDistance??1)+dt*1.35);
+        if(st.freeDistance<1){
+          cam.position.lerpVectors(st.p,st.pos,st.freeDistance);
+          cam.position.y+=Math.max(0,.54-st.freeDistance)*3;
+        }
+      }
       // взгляд вверх: камера упёрлась в землю (или поднята склоном) — сама точка взгляда поднимается до нужного наклона
       // машина (середина кузова, ~0,45 м ниже точки взгляда) — не ниже ~72 % высоты кадра, над джойстиком и педалями
       if (st.th > st.th0 + 1e-3) {

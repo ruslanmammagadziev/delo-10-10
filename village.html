@@ -394,7 +394,9 @@
       } else if (h.drive && h.drive.road && V.drive) {
         // волна 6: по селу тоже ездим — тот же контроллер drive.js, «дорога» — сеть проездов села (h.drive.road), машина на стоянке
         scene.add(c.root || c);
-        drv = V.drive.create({ THREE: T, car: c, limitSpeed:(d,v)=>S.town?.safeSpeed(d,v)??v, ground: h.drive.ground || h.ground, colliders: live&&id==='kubachi'?[...h.drive.colliders,{type:'box',x:98,z:-.41,w:16.82,d:14.2,ry:0,y0:-1,y1:8}]:h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg) });   // по селу — свой предел скорости
+        drv = V.drive.create({ THREE: T, car: c, limitSpeed:(d,v)=>S.town?.safeSpeed(d,v)??v, ground: h.drive.ground || h.ground, contacts: live&&id==='kubachi'?window.KubachiContacts:null,
+          people:()=>S.town?.bodies||[], walkable:h.walkable, network:h.drive,
+          colliders: live&&id==='kubachi'?[...h.drive.colliders,{type:'box',x:98,z:-.41,w:16.82,d:14.2,ry:0,y0:-1,y1:8}]:h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg) });   // по селу — свой предел скорости
         chase = V.drive.chase({ THREE: T, camera, ground: h.ground });
         S.dir = 'village'; S.exitArmed = {};
         if (heroInCar) { if (drv.heroIn && hero) drv.heroIn(hero, { instant: true }); S.mode = 'drive'; S.px = drv.S.x; S.pz = drv.S.z; S.py = drv.S.y; if (chase) chase.snap(); }
@@ -432,7 +434,7 @@
     if(live){jumpButton.innerHTML=KubachiShell.icon('jump')+'Прыжок';$('ui').append(jumpButton);}
     function freeWalk(){
       return live&&!S.farm?.room&&!S.farm?.locked&&window.Move&&S.rid==='kubachi'&&S.mode==='walk'&&S.level==='ground'&&
-        !S.firstDayBlocked&&!S.paused&&!S.course&&!S.busy&&!S.sitting&&!S.inShop&&!S.view&&!S.look&&
+        !S.firstDayBlocked&&!S.paused&&(!S.course||S.course.foot&&!S.course.hold)&&!S.busy&&!S.sitting&&!S.inShop&&!S.view&&!S.look&&
         !S.climb&&!S.dance&&!S.golf&&!S.treat&&!S.springT&&!IA?.busy();
     }
     function jump(){if(freeWalk())S.jumpQueued=true;}
@@ -444,13 +446,15 @@
         const dynamic=[],parked={type:'car',src:drv,kind:S.carId};
         S.mv=Move.create({THREE:T,scene,hero,anim:hero.rig?.anim,face:false,camera,host:$('ui'),
           ground:(x,z)=>h.ground(x,z),colliders:()=>{const boxes=h.moveColliders?.()||h.colliders;return S.farm?.map(boxes)||boxes;},
-          safe:h.walkable?(x,z)=>S.farm?.plot(x,z)||h.walkable(x,z):null,
+          safe:h.walkable?(x,z)=>S.farm?.plot(x,z)||(h.walkSurface||h.walkable)(x,z):null,
+          recover:(x,z)=>drv?.contacts?.nearFoot(x,z,drv.S,drv.cfg)||h.spawn,
           dynColliders:()=>{
             dynamic.length=0;
             for(const o of h.dynamic||[])if(!o.off){
               if(o.id==='car'&&drv){parked.src=drv;parked.kind=S.carId;dynamic.push(parked);}
               else dynamic.push(o);
             }
+            if(S.town?.bodies)dynamic.push(...S.town.bodies);
             return dynamic;
           },
           say:t=>heroSay(t,1400),
@@ -1082,7 +1086,7 @@
       return best;
     }
     function act() {
-      if(S.course) return;
+      if(S.course)return S.course.interact?.();
       if (S.busy || S.zip) return;
       if (S.dance) { danceTap(); return; }
       if (S.golf) { stopGolf(); updAct(); return; }
@@ -1271,7 +1275,8 @@
       const h = S.region; let bias = 0;
       try { bias = h.cameraBias ? h.cameraBias(drv.S.x, drv.S.y, drv.S.z, drv.S.ry, drv.S.s) : 0; } catch (e) { bias = 0; }
       if (S.dir === 'down') bias = 0;
-      chase.update(dt, drv, { yawBias: bias, look: momentLook, lookW: momentW });
+      chase.update(dt, drv, { yawBias: bias, look: momentLook, lookW: momentW,
+        rayHit:live&&S.rid==='kubachi'?h.rayHit:null });
     }
     // волна 4: без помощников — газ, тормоз и руль только от игрока (drive.touchInput); автопилот — только для QA
     function driveInput() {

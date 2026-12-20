@@ -564,6 +564,17 @@ body:has(#farmHud .farm-rooms [data-farm=relax]:only-child) #ui #act{display:non
   #day .roof-panel button{padding:8px 9px;min-height:36px}
   body.in-farm #ui #jumpFree{bottom:83px}
 }
+
+/* Полевой блокнот */
+#day .case-status,#day .cargo{align-self:center;margin:9px auto 0;font-size:14px;pointer-events:none}
+#day .case-read{position:absolute;top:26%;left:50%;transform:translateX(-50%);white-space:nowrap}
+#day .case-overlay{position:fixed;inset:0;display:grid;place-items:center;padding:14px;background:#101e28a3;backdrop-filter:blur(5px);pointer-events:auto;z-index:6}
+#day .case-overlay[hidden],#day .case-read[hidden]{display:none}
+#day .case-overlay .board{align-self:center;max-height:88dvh;overflow:auto;width:min(440px,95vw);margin:auto}
+#day .case-overlay .board p{text-align:left;line-height:1.46}
+#day .case-overlay .item:disabled{opacity:1;color:#477469;background:#c0d1ac40}
+#day .case-overlay .main{margin-top:9px}
+#day .cargo{margin-top:3px;font-variant-numeric:tabular-nums}
 </style>
   <style>
     :root { --cherry: #B5520E; --cherry-d: #6B3517; --ink: #3B2A20; --ink-2: #735E4E; --paper: #FFFDF9; --sky: #CFE0F0; }
@@ -19789,6 +19800,9 @@ vec2 tsBand(float y, float st, float rf, float lw) {
     return (x, z, inf) => {
       const [r, ph] = polar(x, z);
       if (Math.hypot(x - PARK.x, z - PARK.z) < 6) return true;
+      // Двор гостевого дома и сад между комбинатом и улицей. Старый
+      // коридор проезда отсекал дорожку к двери ещё у фонарного столба.
+      if(window.KubachiEstate && x>68 && x<91.5 && z> -20.5 && z<.35 && Math.abs(inf.y)<1.45)return true;
       // правка «дороги» (критик R7): площадка двора школы на 0,6 м шире западной ограды (x −3,4) — полоска за оградой у края плато
       // была «можно», но с тех пор как ограда есть в сетке, туда не дойти (остров ≈ 20 м²: путь «нажми — иди» оттуда не находился)
       for (let i = 0; i < PADS.length; i++) if (PADS[i].walk && inRect(PADS[i], x, z, 0.2) && !(PADS[i].id === 'schoolYard' && x < YARD.fence[1][0] - 0.1)) return true;   // волна 4: свадебный двор; волна 6: школа
@@ -19860,7 +19874,7 @@ vec2 tsBand(float y, float st, float rf, float lw) {
       // восточное кольцо и начало дороги к отелю — восточнее 88 (поперёк полотна стояла стенка края сетки)
       if (z < -42 && x < -8 && !(o.near && o.near(x, z))) continue;
       if ((x < -100 || z > 90) && !nearLower(x, z)) continue;   // волна 10: на склоне Нижней улицы — только у неё
-      if (x > 88 && !ARR_STRIP(x, z) && !(o.near && o.near(x, z))) continue;   // правка «въезд»: восточнее прежнего края — только у продолженной улицы
+      if (x > (window.KubachiEstate?91.5:88) && !ARR_STRIP(x, z) && !(o.near && o.near(x, z))) continue;   // правка «въезд»: восточнее прежнего края — только у продолженной улицы
       const inf = model.info(x, z);
       H[q] = inf.y; A[q] = (i > 0 && j > 0 && i < nx - 1 && j < nz - 1 || (o.open && o.open(x, z))) && allowed(x, z, inf) ? 1 : 0;   // волна 7: крайние клетки — нет (дороги уходят за сетку: край — стенка, walkable за сеткой — нет)
       CM[q] = i > 0 && j > 0 && i < nx - 1 && j < nz - 1 ? 1 : 0;
@@ -21200,7 +21214,7 @@ vec2 tsBand(float y, float st, float rf, float lw) {
     function treeCol(x, z, gy, s, crownOf, rec) {
       if (FAR || x < WALK.X0 || x > WALK.X1 || z < WALK.Z0 || z > WALK.Z1) return;   // (границы сетки ходьбы)
       const inf = model.info(x, z), near = allowedAt(x, z, inf) || allowedAt(x + 3, z, model.info(x + 3, z)) || allowedAt(x - 3, z, model.info(x - 3, z)) || allowedAt(x, z + 3, model.info(x, z + 3)) || allowedAt(x, z - 3, model.info(x, z - 3));
-      if (allowedAt(x, z, inf)) { const c = { type: 'circle', x, z, r: 0.35 * s + 0.05, y0: gy - 1, y1: gy + 5, id: 'tree' }; colliders.push(c); rec.cols.push(c); }
+      if (near) { const c = { type: 'circle', x, z, r: window.KubachiView ? Math.max(.13,.217*s) : .35*s+.05, y0: gy - 1, y1: gy + 5, id: 'tree' }; colliders.push(c); rec.cols.push(c); }
       if (!near) return;
       const cr = crownOf(); if (!cr) return;
       const hw = cr.s[0] * 0.95, hy = cr.s[1] * 0.95, c = { type: 'box', x: cr.p[0], z: cr.p[2], w: hw * 2, d: hw * 2, ry: 0, y0: cr.p[1] - hy, y1: cr.p[1] + hy, id: 'crown', cam: true };
@@ -24253,6 +24267,13 @@ vec2 tsBand(float y, float st, float rf, float lw) {
       const cg = W9.cafeCards.build(); if (cg) { const cm = K.keep(new T.MeshBasicMaterial({ vertexColors: true })); cm.userData.dn = 'window'; const lm = new T.Mesh(cg, cm); lm.name = 'cafeCards'; lm.visible = false; lm.userData.noRay = true; root.add(lm); W9.cafeCardM = lm; }
       const sm = cafeSignMesh(); if (sm) root.add(sm); }
     const KMB = kombinatBuild();
+    if(window.KubachiHighlands && HI && !FAR){
+      const {grove,pots,garden,poplars}=KubachiHighlands;
+      for(const [x,z,h] of [...grove,...garden,...poplars,...pots]){
+        const y=model.y(x,z);
+        colliders.push({type:'circle',id:h?'orchard':'planter',x,z,r:h?.185:.435,y0:y-.2,y1:y+(h||.82),stand:false});
+      }
+    }
     if(window.KubachiEstate)colliders.push({type:'box',x:85,z:-3,w:7.6,d:5.95,ry:0,y0:-.5,y1:6.55,id:'guestHouse'});
     if (KMB && KMB.spots) KMB.spots.forEach(sp => spotsList.push(sp));
     const WD = FAR ? null : weddingBuild();
@@ -24815,6 +24836,12 @@ vec2 tsBand(float y, float st, float rf, float lw) {
       collide: (x, z, r, y) => { let p = COL.collide(x, z, r, y); if (BZ && BZ.collide) p = BZ.collide(p[0], p[1], r, y); return DYN.length ? pushDyn(p[0], p[1], r, y) : p; },   // волна 4: + прилавки большого базара; волна 6: + стоящая машина (DYN)
       rayHit: (a, b) => { const t = COL.rayHit(a, b); return BZCOL && BZ.api && BZ.api.big && !BZ.api.inside ? Math.min(t, BZCOL.rayHit(a, b)) : t; },
       path: (x0, z0, x1, z1) => walk.path(x0, z0, x1, z1),
+      // Для ручного движения препятствия разрешает Move. Маска OCC
+      // нужна поиску пути, но вблизи стен она мешала скользить вдоль них.
+      walkSurface:(x,z)=>{
+        if(!inWalk(x,z))return !!(SUMW&&SUMW(x,z));
+        const q=walk.at(x,z);return !!walk.A[q]&&!walk.BL[q];
+      },
       walkable: (x, z) => { if (SUMW && !inWalk(x, z)) return SUMW(x, z); const q = walk.at(x, z); return !!walk.A[q] && !walk.BL[q] && !walk.OCC[q]; },
       reachable: (x, z) => (SUMW && !inWalk(x, z) ? SUMW(x, z) : walk.reach ? walk.reach(x, z) : true),   // вершина: вся дорога наверх связна с селом   // волна 7: отсюда пешком можно дойти до площади (не «остров»)
       npcs, spots: spotsList, exits,
@@ -27817,7 +27844,8 @@ void main() {
     // волна 4: машина может принести свои размеры (седан: car.driveCfg — база, колея, габарит, радиус колеса)
     const cfg = Object.assign({}, CFG, (car && car.driveCfg) || {}, o.cfg || {});
     const root = car ? (car.root || car) : null;
-    const grid = colGrid(o.colliders);
+    const contacts=o.contacts?.create(o.colliders,o.dynamic||[],ground,o.walkable,o.network,o.people);
+    const grid = contacts?null:colGrid(o.colliders);
     const winter = o.season === 'winter';
     const S = {
       x: 0, y: 0, z: 0, ry: 0, v: 0, steer: 0, spin: 0, yb: 0, pitchG: 0, rollG: 0, bp: 0, br: 0, squash: 0, sq: 0,
@@ -27996,6 +28024,7 @@ void main() {
     }
     // где выйти: дверь водителя, другая дверь, перед, зад — первая точка на полотне (не за краем) и не в коллайдере
     function okSpot(p) {
+      if(contacts)return contacts.foot(p.x,p.z,S,cfg);
       if (road && road.areas) { const A = road.areas(p.x, p.z, S.s, S.sb); if (!A.some(q => Math.abs(q.e) < (q.e > 0 ? q.wl : q.wr) - 0.35 && (q.rid || q.s > 0.3) && q.s < q.len - 0.3)) return false; }
       else if (road) { const q = road.project(p.x, p.z, S.s); if (Math.abs(q.e) > (q.e > 0 ? q.wl : q.wr) - 0.35) return false; }
       if (typeof o.collide === 'function') { const r = o.collide(p.x, p.z, 0.3, ground(p.x, p.z)); if (Math.hypot(r[0] - p.x, r[1] - p.z) > 0.05) return false; }
@@ -28006,6 +28035,16 @@ void main() {
       const cands = [[hw, 0.15], [-hw, 0.15], [hw + 0.2, -0.9], [-hw - 0.2, -0.9], [0, hl], [0, -hl], [hw + 0.8, 0.15], [-hw - 0.8, 0.15]].map(([x, z]) => l2w(new T.Vector3(x, 0, z), v3()));
       if (car && typeof car.doorStand === 'function') { const p = car.doorStand('fl'); if (p) cands.unshift(l2w(new T.Vector3(p.x, 0, p.z), v3())); }
       for (const p of cands) if (okSpot(p)) return p;
+      if(contacts){
+        for(let r=1.55;r<=5;r+=.35)for(let i=0;i<24;i++){
+          const a=S.ry+i*Math.PI/12,p=new T.Vector3(S.x+r*Math.sin(a),0,S.z+r*Math.cos(a));
+          if(okSpot(p)&&Math.abs(ground(p.x,p.z)-S.y)<.9)return p;
+        }
+      }
+      if(contacts){
+        const free=contacts.nearFoot(S.x,S.z,S,cfg,S.ry,4.9,24);
+        if(free)return new T.Vector3(free.x,0,free.z);
+      }
       // в крайнем случае — у машины со стороны середины дороги
       if (road) { const q = road.project(S.x, S.z, S.s), sg = q.e > 0 ? -1 : 1; return new T.Vector3(S.x + q.lx * sg * 1.6, 0, S.z + q.lz * sg * 1.6); }
       return cands[0];
@@ -28198,9 +28237,18 @@ void main() {
         S.s = Pm.s; S.e = Pm.e; S.sb = 0; S.rid = 0; onRoad = true;
         const ca = Math.cos(angDiff(ry, Pm.th)); if (ca > 0.35) S.along = 1; else if (ca < -0.35) S.along = -1;
       }
-      // прочие препятствия: три круга по длине кузова
       let colHit = false;
-      for (let pass = 0; pass < 2; pass++) {
+      if(contacts){
+        const p=contacts.sweep(S,nx,nz,ry,cfg);
+        nx=p.x;nz=p.z;ry=p.a;
+        if(p.blocked){
+          colHit=true;
+          const speed=((nx-S.x)*Math.sin(ry)+(nz-S.z)*Math.cos(ry))/dt;
+          if(Math.abs(S.v)>1.2 && Math.abs(speed)<Math.abs(S.v)*.65)bumped=true;
+          S.v=Math.sign(S.v)*Math.min(Math.abs(S.v),Math.max(0,speed*Math.sign(S.v)));
+          const q=road.project(nx,nz,S.s);S.s=q.s;S.e=q.e;
+        }
+      }else for (let pass = 0; pass < 2; pass++) {
         const fx_ = Math.sin(ry), fz_ = Math.cos(ry);
         for (const k of [-1.15, 0, 1.1]) {
           const cx = nx + fx_ * k, cz = nz + fz_ * k, list = grid.near(cx, cz);
@@ -28290,7 +28338,7 @@ void main() {
 
     if (o.start) teleport(o.start); else if (road) teleport(0); else apply();
     return {
-      S, pos, road, car, cfg, update, teleport, collider, fx, tap,
+      S, pos, road, car, cfg, contacts, update, teleport, collider, fx, tap,
       get speed() { return S.v; }, get heading() { return S.ry; }, get mode() { return S.mode; },
       get reversing() { return !!S.reversing; },
       // подпись тормозной педали: «назад» — пока тормоз ведёт машину задом, иначе «тормоз»
@@ -28408,6 +28456,17 @@ void main() {
       if (!st.init) { st.pos.copy(st.want); st.look.copy(st.lk); st.init = true; }
       st.pos.lerp(st.want, damp(6, dt)); st.look.lerp(st.lk, damp(10, dt));
       cam.position.copy(st.pos);
+      if(opt.rayHit){
+        // Не оставлять камеру по другую сторону стены на повороте.
+        st.p.set(S.x,y+1.48,S.z);
+        const hit=opt.rayHit(st.p,st.pos);
+        const cap=hit<1?Math.max(.045,hit-.035):1;
+        st.freeDistance=Math.min(cap,(st.freeDistance??1)+dt*1.35);
+        if(st.freeDistance<1){
+          cam.position.lerpVectors(st.p,st.pos,st.freeDistance);
+          cam.position.y+=Math.max(0,.54-st.freeDistance)*3;
+        }
+      }
       // взгляд вверх: камера упёрлась в землю (или поднята склоном) — сама точка взгляда поднимается до нужного наклона
       // машина (середина кузова, ~0,45 м ниже точки взгляда) — не ниже ~72 % высоты кадра, над джойстиком и педалями
       if (st.th > st.th0 + 1e-3) {
@@ -42428,7 +42487,12 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
       const S = support(x, z, (num(py) ? py : gr(x, z)) + cfg.boxStep);
       y = num(S) && S > -INF / 2 ? S : (num(py) ? py : 0); yDisp = y; onRec = supRec;
       grounded = true; mode = 'walk'; airT = 0; peakY = y; coyoteT = 0; jumpBuf = 0; rollT = -1; unsafeT = -1; carryP.desc = null;
-      if (!keepRing) ringReset(x, y, z);
+      if (!keepRing) {
+        // Не записывать застрявшую позицию как собственную точку спасения.
+        const back=o.recover && !onRec && safeFn && !safeFn(x,z) && o.recover(x,z);
+        if(back)ringReset(back.x,gr(back.x,back.z),back.z);
+        else ringReset(x,y,z);
+      }
       writeSt();
     }
 
@@ -53071,6 +53135,9 @@ window.KubachiShell=(()=>{
     walk:'M2 20 10 6l5 8 3-4 5 10ZM7 11l3 1 2-2m4-5a2 2 0 1 1 4 0 2 2 0 1 1-4 0',
     photo:'M2 7h5l2-3h6l2 3h5v13H2ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
     next:'M3 12h17m-7-7 7 7-7 7',
+    case0:'M3 8h18v13H3zM2 5h20v4H2zM12 5v16M12 5C7-3 2 4 9 5m3 0c5-8 10-1 3 0',
+    case1:'M2 4h20v16H2zM6 4v16M18 4v16M2 9h4m-4 6h4m12-6h4m-4 6h4M6 12h12',
+    rescue:'M3 11a9 9 0 1 1 2 7M3 4v7h7M12 9v6m-3-3h6',
     back:'M20 12H3l7-7m-7 7 7 7',
     field:'M12 22v-9q0-8 10-10-1 11-10 10ZM12 17Q2 16 2 6q10 1 10 11Z',
     build:'m3 19 11-11 3 3L6 22Zm8-13 4-4q5 0 7 6l-3 4Zm-2 2 4 4',
@@ -53290,7 +53357,144 @@ window.KubachiHighlands=(()=>{
     }
     return new T.CanvasTexture(c);
   }
-  return {sky,budget,spray};
+  const grove=[[-29.4,-7.1,3.8,0xe59c34],[2.4,-34.4,4.4,0xf6ad39],
+      [-9.7,-36.9,3.7,0xbf632d],[-7,-39.7,3.3,0xf89b21],[-3,-41,5.4,0x829047],
+      [-2,-38,3.2,0xe8b937],[2,-40,3.7,0xce6125],[-28.5,-29.8,4.1,0xf9af2e],
+      [-31,-30,3,0x738545],[-42,-29.6,3.2,0xc16b25],[-38.5,-28,5,0xf8bc41]
+    ];
+  const pots=[[-15,-7],[-12.3,-7],[-6.4,-6.6],[18.4,-9.9],[22.6,-10.2],[11.63,-7.7]];
+  const garden=[[79,-6.1,4.6,0xe58628],[71,-5.9,3.4,0xc95522],[55,-4.2,4.1,0xe88b26],
+      [82,-18.5,4,0xda6928],[42.5,-12.4,3.45,0xe49e2c],[-26,-24,4.4,0xcd6220],
+      [-34,-15.7,3.7,0xffaa25],[95,7.9,4.3,0xcf722d]];
+  const poplars=[[76.2,-5.5,7.1,0xca942f],[74.1,-4.9,8.6,0x989333],
+      [79.8,-20.6,8.4,0x9b8b2e],[45,-13.4,7.1,0xd68a22],[33.2,-10.2,6,0xd89318],
+      [-21.2,-24,8,0xe7a935],[-22.9,-24,6.9,0x9f8b2f],[-6,-36,6.3,0xeb992b],
+      [-43,-29,7.8,0xda8b2b],[106,6,6,0xb78b2c]];
+  return {sky,budget,spray,grove,pots,garden,poplars,get panorama(){return pano;}};
+})();
+
+</script>
+<script>
+// Габариты машины в координатах Three.js. Оси кузова X=(cos,-sin), Z=(sin,cos).
+window.KubachiContacts=(()=>{
+  const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
+  const delta=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  function contact(x,z,a,w,l,c){
+    const u=Math.cos(a),v=Math.sin(a),dx=x-c.x,dz=z-c.z;
+    if(c.type==='circle'){
+      const X=dx*u-dz*v,Z=dx*v+dz*u;
+      const ex=X-clamp(X,-w,w),ez=Z-clamp(Z,-l,l),d=Math.hypot(ex,ez);
+      if(d>=c.r)return null;
+      if(d>1e-7)return {n:(ex*u+ez*v)/d,m:(ez*u-ex*v)/d,d:c.r-d};
+      const sx=Math.sign(X)||1,sz=Math.sign(Z)||1;
+      return w-Math.abs(X)<l-Math.abs(Z)?
+        {n:sx*u,m:-sx*v,d:w-Math.abs(X)+c.r}:{n:sz*v,m:sz*u,d:l-Math.abs(Z)+c.r};
+    }
+    const b=c.ry||0,p=Math.cos(b),q=Math.sin(b),hw=c.w*.5,hl=c.d*.5;
+    const co=Math.abs(u*p+v*q),si=Math.abs(u*q-v*p);
+    let depth=Infinity,n,m;
+    function axis(X,Z,r){
+      const s=X*dx+Z*dz,k=r-Math.abs(s);
+      if(k<=0)return false;
+      if(k<depth){depth=k;n=s<0?-X:X;m=s<0?-Z:Z;}
+      return true;
+    }
+    if(!axis(u,-v,w+hw*co+hl*si)||!axis(v,u,l+hl*co+hw*si)||
+       !axis(p,-q,hw+w*co+l*si)||!axis(q,p,hl+l*co+w*si))return null;
+    return {n,m,d:depth};
+  }
+  function index(list){
+    const cells=new Map(),cell=x=>Math.floor(x/6),key=(x,z)=>x*65536+z;
+    for(const c of list){
+      if(!c||c.cam||c.noCar||c.id==='edge'||c.id==='towerTop')continue;
+      // Запас покрывает диагональ седана с отступом при поиске места для возврата.
+      const r=(c.r||Math.hypot(c.w,c.d)*.5)+3.65;
+      for(let i=cell(c.x-r);i<=cell(c.x+r);i++)for(let j=cell(c.z-r);j<=cell(c.z+r);j++){
+        const k=key(i,j);if(!cells.has(k))cells.set(k,[]);
+        cells.get(k).push(c);
+      }
+    }
+    const empty=[];
+    return (x,z)=>cells.get(key(cell(x),cell(z)))||empty;
+  }
+  function create(list,dynamic,ground,walkable,drive,people){
+    const nearby=index(list);
+    function hit(x,z,a,w,l,y,foot=false,ignore=null){
+      let best=null;
+      function test(c){
+        if(c===ignore||c.off||c.id==='car'||c.noCar&&!foot||c.y0>y+(foot?1.65:1.55)||c.y1<=y+(foot?.22:.16))return;
+        const h=contact(x,z,a,w,l,c);
+        if(h&&h.d>.00001&&(!best||best.d<h.d)){best=h;best.c=c;}
+      }
+      for(const c of nearby(x,z))test(c);
+      for(const c of dynamic)test(c);
+      if(people)for(const c of people())test(c);
+      return best;
+    }
+    // На повороте проверяем также путь дальнего угла. Пробуем скольжение
+    // по касательной, затем ход без поворота. Не выталкиваем сквозь стену.
+    function sweep(s,X,Z,A,cfg){
+      let x=s.x,z=s.z,a=s.ry,blocked=false;
+      const w=cfg.halfW+.02,l=cfg.halfL+.015;
+      const dx=X-x,dz=Z-z,da=delta(A-a);
+      const steps=Math.max(1,Math.ceil((Math.hypot(dx,dz)+Math.abs(da)*Math.hypot(w,l))/.14));
+      if(steps>96)return {x,z,a,blocked:true};
+      for(let i=0;i<steps;i++){
+        const tx=x+dx/steps,tz=z+dz/steps,ta=a+da/steps,y=ground(tx,tz);
+        const h=hit(tx,tz,ta,w,l,y);
+        if(!h){x=tx;z=tz;a=ta;continue;}
+        blocked=true;
+        const old=hit(x,z,a,w,l,ground(x,z));
+        if(old && old.c===h.c && h.d<old.d-.000001){x=tx;z=tz;a=ta;continue;}
+        const inward=Math.min(0,(tx-x)*h.n+(tz-z)*h.m);
+        const sx=tx-h.n*inward,sz=tz-h.m*inward;
+        if(!hit(sx,sz,ta,w,l,y)){x=sx;z=sz;a=ta;}
+        else if(!hit(tx,tz,a,w,l,y)){x=tx;z=tz;}
+        else if(!hit(sx,sz,a,w,l,y)){x=sx;z=sz;}
+        else break;
+      }
+      return {x,z,a,blocked};
+    }
+    function foot(x,z,car,cfg){
+      if(!walkable(x,z))return false;
+      const y=ground(x,z);
+      if(!Number.isFinite(y)||hit(x,z,0,.295,.295,y,true))return false;
+      if(car && Math.abs(car.y-y)<2 && contact(car.x,car.z,car.ry,cfg.halfW,cfg.halfL,{type:'circle',x,z,r:.43}))return false;
+      return true;
+    }
+    function nearFoot(x,z,car,cfg,heading=0,min=1.15,max=14){
+      for(let r=min;r<max;r+=.42)for(let i=0;i<24;i++){
+        const a=heading+Math.PI+i*Math.PI/12,u=x+r*Math.sin(a),v=z+r*Math.cos(a);
+        if(!foot(u,v,car,cfg)||Math.abs(ground(u,v)-ground(x,z))>Math.min(3,.6+r*.42))continue;
+        if(r<2.8&&!drive.drivable(u,v,.28))continue;
+        return {x:u,z:v};
+      }
+      return null;
+    }
+    function onRoad(px,pz,ry,cfg){
+      const poses=[];
+      for(const r of drive.roads){
+        for(let i=1;i<r.pts.length;i++){
+          const [x,z]=r.pts[i],prev=r.pts[i-1],d=Math.hypot(px-x,pz-z);
+          if(d<2.5||d>46)continue;
+          let a=Math.atan2(x-prev[0],z-prev[1]);
+          if(Math.cos(ry-a)<0)a+=Math.PI;
+          poses.push({x,z,ry:a,d});
+        }
+      }
+      poses.sort((a,b)=>a.d-b.d);
+      for(const p of poses){
+        if(!drive.drivable(p.x,p.z,.45)||Math.abs(ground(p.x,p.z)-ground(px,pz))>5)continue;
+        for(const lane of [1.15,0,-1.15]){
+          const x=p.x-Math.cos(p.ry)*lane,z=p.z+Math.sin(p.ry)*lane;
+          if(drive.drivable(x,z,-cfg.halfW)&&!hit(x,z,p.ry,cfg.halfW+.23,cfg.halfL+.66,ground(x,z)))
+            return {x,z,ry:p.ry};
+        }
+      }
+    }
+    return {hit,sweep,foot,nearFoot,onRoad};
+  }
+  return {contact,create};
 })();
 
 </script>
@@ -53467,25 +53671,16 @@ window.KubachiView = (() => {
         shrub(xx,ground(xx,zz)+.17,zz,.47+rnd()*.4,.42,new T.Color(0x829848));
       }
     }
-    [[-29.4,-7.1,3.8,0xe59c34],[2.4,-34.4,4.4,0xf6ad39],
-      [-9.7,-36.9,3.7,0xbf632d],[-7,-39.7,3.3,0xf89b21],[-3,-41,5.4,0x829047],
-      [-2,-38,3.2,0xe8b937],[2,-40,3.7,0xce6125],[-28.5,-29.8,4.1,0xf9af2e],
-      [-31,-30,3,0x738545],[-42,-29.6,3.2,0xc16b25],[-38.5,-28,5,0xf8bc41]
-    ].forEach(a=>tree(...a));
-    for(const [x,z] of [[-15,-7],[-12.3,-7],[-6.4,-6.6],[18.4,-9.9],[22.6,-10.2],[9.3,-3.8]]){
+    KubachiHighlands.grove.forEach(a=>tree(...a));
+    for(const [x,z] of KubachiHighlands.pots){
       const y=ground(x,z);
       stem(x,y,z,.55,.3,.44,0xa54e32);stem(x,y+.49,z,.12,.49,.49,0xea9760);
       shrub(x,y+.8,z,.58,.59,new T.Color(0x6f9d52));
       for(let j=0;j<12;j++)parts.push([x+rnd()-.5,y+1+rnd()*.3,z+rnd()-.5,.11,new T.Color(j%2?0xe54144:0xffd284)]);
     }
     // Сады по сторонам главной улицы и за подпорными стенами.
-    for(const a of [[79,-6.1,4.6,0xe58628],[71,-5.9,3.4,0xc95522],[55,-4.2,4.1,0xe88b26],
-      [82,-18.5,4,0xda6928],[42.5,-12.4,3.45,0xe49e2c],[-26,-24,4.4,0xcd6220],
-      [-34,-15.7,3.7,0xffaa25],[95,7.9,4.3,0xcf722d]])tree(...a);
-    for(const a of [[76.2,-5.5,7.1,0xca942f],[74.1,-4.9,8.6,0x989333],
-      [79.8,-20.6,8.4,0x9b8b2e],[45,-13.4,7.1,0xd68a22],[29.5,-11,6,0xd89318],
-      [-21.2,-24,8,0xe7a935],[-22.9,-24,6.9,0x9f8b2f],[-6,-36,6.3,0xeb992b],
-      [-43,-29,7.8,0xda8b2b],[106,6,6,0xb78b2c]])poplar(...a);
+    for(const a of KubachiHighlands.garden)tree(...a);
+    for(const a of KubachiHighlands.poplars)poplar(...a);
     // A single batch of tapering branches, rather than a draw call per twig.
     const bark=[],shade=[],idx=[];
     for(const [x,y,z,u,v,w,b,t,c] of wood){
@@ -53769,11 +53964,12 @@ window.KubachiView = (() => {
             float shade=sin(cp.x+sin(cp.y*1.6))*.5+.5*sin(cp.y-.7*cos(cp.x*1.7));
             outgoingLight*=1.-.13*smoothstep(.1,.83,shade);
             // Текстура дальнего луга плавно переходит в ближнюю траву у въезда.
-            if(vMeadow.x>55. && outgoingLight.g>outgoingLight.b*1.6 && outgoingLight.g>outgoingLight.r*.95){
+            if(vMeadow.x>40. && outgoingLight.g>outgoingLight.b*1.42 && outgoingLight.g>outgoingLight.r*.95){
               float g=smoothstep(.94,1.1,outgoingLight.g/max(.01,outgoingLight.r));
               float tone=.90+.077*sin(vMeadow.x*.83)*cos(vMeadow.y*1.3)+.04*sin(dot(vMeadow,vec2(.66,-.35)));
-              vec3 meadow=vec3(.56,.538,.265)*tone*(.34+.76*smoothstep(.09,.62,outgoingLight.g));
-              outgoingLight=mix(outgoingLight,meadow,.94*g*smoothstep(55.,74.,vMeadow.x));
+              vec3 meadow=mix(vec3(.48,.51,.265),vec3(.69,.585,.29),.47+.36*sin(.34*vMeadow.x+sin(.7*vMeadow.y)))*tone;
+              meadow*=.30+.81*smoothstep(.08,.63,outgoingLight.g);
+              outgoingLight=mix(outgoingLight,meadow,.89*g*smoothstep(40.,62.,vMeadow.x));
             }
             #include <output_fragment>`);
         };
@@ -53784,7 +53980,7 @@ window.KubachiView = (() => {
       lights=h.lights;
       if(lights?.sun && r.shadowMap.enabled){
         const sh=lights.sun.shadow;
-        sh.mapSize.set(1536,1536);
+        shadowResolution(sh);
         Object.assign(sh.camera,{left:-31,right:31,top:31,bottom:-31});
         sh.camera.updateProjectionMatrix();sh.bias=-.00028;sh.normalBias=.05;sh.radius=2;
       }
@@ -53803,11 +53999,23 @@ window.KubachiView = (() => {
     }
     
     const enabled=r.capabilities.isWebGL2&&r.shadowMap.enabled;
-    let detailed=true;
-    try{detailed=localStorage.getItem('kubachi.detail')!=='balanced';}catch{}
+    let detailed=true,ultra=false;
+    try{
+      const preset=localStorage.getItem('kubachi.detail');
+      detailed=preset!=='balanced';ultra=preset==='ultra'&&enabled;
+    }catch{}
+    function shadowResolution(sh){
+      const width=Math.min(r.capabilities.maxTextureSize,ultra?3072:detailed?2048:1536);
+      if(sh.mapSize.x===width)return;
+      sh.map?.dispose();sh.map=null;sh.mapSize.set(width,width);sh.needsUpdate=true;
+    }
     function setDetail(on){
-      detailed=!!on;
-      try{localStorage.setItem('kubachi.detail',on?'high':'balanced');}catch{}
+      detailed=!!on;ultra=on==='ultra'&&enabled;
+      if(r.shadowMap.enabled&&lights?.sun)shadowResolution(lights.sun.shadow);
+      try{localStorage.setItem('kubachi.detail',ultra?'ultra':detailed?'high':'balanced');}catch{}
+    }
+    function cycleDetail(){
+      setDetail(ultra?false:detailed?(enabled?'ultra':false):true);
     }
     const rt=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,enabled?T.FloatType:T.UnsignedIntType),samples:0});
     const screen=new T.OrthographicCamera(-1,1,1,-1,0,2);
@@ -53886,8 +54094,8 @@ window.KubachiView = (() => {
         const center=child.userData.center;
         if(!center)continue;
         const d=Math.hypot(center[0]-cam.position.x,center[1]-cam.position.z);
-        child.visible=d<(detailed?100:74) && (!child.userData.bounds || frustum.intersectsSphere(child.userData.bounds));
-        if(child.children[1])child.children[1].visible=d<(detailed?73:49);
+        child.visible=d<(ultra?136:detailed?100:74) && (!child.userData.bounds || frustum.intersectsSphere(child.userData.bounds));
+        if(child.children[1])child.children[1].visible=d<(ultra?98:detailed?73:49);
       }
       if(cam===iso){
         focus.value.set(S.px,S.py+.85,S.pz,1).applyMatrix4(cam.matrixWorldInverse);
@@ -53905,7 +54113,12 @@ window.KubachiView = (() => {
       if(enabled){
         r.getDrawingBufferSize(size);
         mat.uniforms.day.value=1-Math.min(1,S.night||0);
-        const k=budget.scale*Math.min(1,Math.sqrt((detailed?1550000:810000)/(size.x*size.y)));
+        // Высокая детализация не понижает масштаб при повороте камеры.
+        const pixels=size.x*size.y;
+        const qualityScale=ultra?1.7:1.18,limit=ultra?6200000:3840000;
+        const k=detailed?Math.min(Math.max(1,qualityScale/r.getPixelRatio()),Math.sqrt(limit/pixels),
+          r.capabilities.maxTextureSize/Math.max(size.x,size.y)):
+          budget.scale*Math.min(1,Math.sqrt(1160000/pixels));
         const w=Math.round(size.x*k), h=Math.round(size.y*k);
         rt.setSize(w,h);
         mat.uniforms.pixel.value.set(1/w,1/h);
@@ -53914,7 +54127,7 @@ window.KubachiView = (() => {
       }
       const shadows=r.shadowMap,auto=shadows.autoUpdate;
       // Reuse the last light-space matrix and depth texture between refreshes.
-      if(auto && cam===lastCam && playing && !S.busy && S.mode!=='drive' && ++shadowFrame%(detailed?2:3)!==0)
+      if(auto && !ultra && cam===lastCam && playing && !S.busy && S.mode!=='drive' && ++shadowFrame%(detailed?2:3)!==0)
         shadows.autoUpdate=false;
       r.render(scene,cam);
       shadows.autoUpdate=auto;lastCam=cam;
@@ -53929,7 +54142,7 @@ window.KubachiView = (() => {
         r.render(post,screen);
       }
     }
-    return {weather,attach,detach,follow,draw,setDetail,stats:()=>[budget.scale,rt.width,rt.height],get detailed(){return detailed;},get active(){return active;}};
+    return {weather,attach,detach,follow,draw,setDetail,cycleDetail,get preset(){return ultra?'Ультра':detailed?'Высокая':'Баланс';},stats:()=>[rt.width/Math.max(1,size.x),rt.width,rt.height],get detailed(){return detailed;},get active(){return active;}};
   }
   return {gravel,verge,create,lacquer};
 })();
@@ -53939,19 +54152,19 @@ window.KubachiView = (() => {
 // Небольшие поручения на карте. Координаты маршрутов — в метрах села.
 window.KubachiCourier = (() => {
   const jobs = [
-    {name:'Пока чуду горячие',person:'Зайка из пекарни',view:'square',reward:160,par:18,gold:7,
+    {name:'Пока чуду горячие',person:'Зайка из пекарни',view:'square',reward:160,par:18,gold:9,cargo:true,
       line:'«К свадьбе просили десять чуду. Девять везём, одно на дорогу. Только никому!»',
-      hint:'За рулём пройди пять отметок от комбината до базара.',
+      hint:'Довези горячие чуду и остановись у лавки. Плавно входи в повороты и береги коробку от ударов. За целую начинку ещё 75 ✦.',
       ending:'Зайка пересчитала пакеты. «Так вот куда десятое делось!»',
       spawn:[85,-13,-1.46],points:[[74,-12],[60,-10],[46,-8],[32,-5.5],[16,-5]]},
     {name:'Ключ от башни',person:'Хранительница',view:'tower_near',reward:125,par:20,gold:9,foot:true,
-      line:'«Ключи нашлись у пекаря. Пока я держу дверь, добеги сюда, пожалуйста!»',
+      line:'«Ключ нашли в свёртке. Пока я держу дверь, добеги сюда, пожалуйста!»',
       hint:'Пешком по улице до башни. За углом сверни в переулок.',
       ending:'Дверь открылась. «Как хорошо, что принесли! А то сквозняк».',
       spawn:[12,-6,-2.1],points:[[9,-8.6],[5,-10.2],[2,-13],[-1,-12.9],[-3.6,-13.6],[-6.7,-14.2]]},
-    {name:'Вверх к школе',person:'Тренер',view:'school_yard',reward:230,par:25,gold:10,
+    {name:'Вверх к школе',person:'Тренер',view:'school_yard',reward:230,par:25,gold:12,cargo:true,
       line:'«Ребята уже на поле. А мячи, кажется, у тебя в багажнике».',
-      hint:'Пройди семь отметок на грунтовой дороге. Притормози у поворота за свадебным двором.',
+      hint:'Довези мячи без ударов и остановись у школьного поля. Резкие повороты на скорости ослабляют сетку. За целый груз ещё 75 ✦.',
       ending:'Ребята встретили тебя как чемпиона. Счёт уже 2:0. Играли шапкой.',
       spawn:[28,-7,-3.45],points:[[30,-12],[33,-17],[35,-24],[36.5,-33],[38,-43],[40,-53],[41,-61]]},
     {name:'Догнать облака',person:'Фотограф',view:'p3',reward:340,par:42,gold:25,hill:true,
@@ -54001,7 +54214,9 @@ window.KubachiCourier = (() => {
     const arrow=el.querySelector('.route-arrow'), dist=el.querySelector('.route-dist');
     const progress=el.querySelector('.route-fill'),cue=el.querySelector('.route-count');
     const splits=[],best=host.splits||[], status=el.querySelector('.pace');
-    let resetAt=0;
+    let resetAt=0,integrity=100,cooldown=0;
+    const cargo=job.cargo?document.createElement('div'):null;
+    if(cargo){cargo.className='cargo tag';el.append(cargo);}
     function target(){
       status.textContent=t<=job.gold?'Золото · '+job.gold+' с':t<=job.par?'Бонус · '+job.par+' с':'До финиша!';
       status.className='pace';
@@ -54029,7 +54244,7 @@ window.KubachiCourier = (() => {
     function close(win) {
       if(done)return;
       done=true;S.course=null;S.paused=true;clearKeys();
-      scene.remove(marker);
+      scene.remove(marker);cargo?.remove();
       marker.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});
       document.body.classList.remove('on-course');
       queueMicrotask(()=>{
@@ -54042,10 +54257,11 @@ window.KubachiCourier = (() => {
         const w=S.region.places.wedding;
         placeHero(w.x,w.z+4,Math.PI,Math.PI);
         S.vx=S.vz=0;S.walking=false;S.paused=false;
-        complete(win,Math.round(t*10)/10,splits);
+        complete(win,Math.round(t*10)/10,splits,cargo?Math.round(integrity*.75):0);
       });
     }
     S.course={
+      foot:!!job.foot,
       cancel:()=>close(false),
       get hold(){return hold;},
       step(dt,cam){
@@ -54072,7 +54288,19 @@ window.KubachiCourier = (() => {
         arrow.style.transform='rotate('+turn+'rad)';
         dist.textContent=Math.round(m)+' м';
         time.textContent=t.toFixed(1)+' с';
-        if(!hold && m<radius && Math.abs(S.py-p.y)<4){
+        const finish=cargo&&i===points.length-1;
+        if(cargo){
+          const v=Math.abs(d.S.v);
+          cooldown=Math.max(0,cooldown-dt);
+          if(!hold&&d.S.bumpT<.12&&!cooldown){
+            integrity=Math.max(0,integrity-24);cooldown=.8;
+          }
+          const strain=Math.max(0,v*v*Math.abs(Math.tan(d.S.steer))/d.cfg.wb-5.8);
+          if(!hold)integrity=Math.max(0,integrity-Math.min(23,strain*2.5)*dt);
+          const text=(finish&&m<11?'Остановись в круге · ':strain>1?'Сбавь скорость · ':'')+(index===0?'Чуду':'Сетка')+' '+Math.ceil(integrity)+'%';
+          if(cargo.textContent!==text)cargo.textContent=text;
+        }
+        if(!hold && m<radius && Math.abs(S.py-p.y)<4 && (!finish||Math.abs(d.S.v)<1.1)){
           checkpoint();
           if(++i===points.length){close(true);return;}
           next();
@@ -54083,6 +54311,161 @@ window.KubachiCourier = (() => {
     };
   }
   return {jobs,begin};
+})();
+
+</script>
+<script>
+// На площади. В блокнот попадают только те показания, которые игрок нашёл сам.
+window.KubachiMystery=(()=>{
+  const titles=['Три свёртка','Плёнка без номеров'];
+  const ribbons=['Синяя лента','Алая лента','Золотая лента'];
+  const ornaments=['птица','рыба','луна'];
+  const shots=['Танец на площади','Букет на крыше','Кортеж у башни'];
+  const sites=[
+    [7.25,-9.47,'Лавка мастера'],[22,-7.55,'Прилавок с фруктами'],
+    [10.42,-1.15,'Лавка тканей'],[15.05,-8.35,'У старого музея']
+  ];
+  function shuffle(){
+    const a=[0,1,2];
+    for(let i=2;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+    return a;
+  }
+  function story(k,p){
+    const [a,b,c]=p.order,[i,j,l]=p.marks;
+    const pairs=[];
+    pairs[a]=ornaments[l];pairs[b]=ornaments[i];pairs[c]=ornaments[j];
+    const receipt=ribbons.map((r,n)=>r+' — '+pairs[n]);
+    if(!k)return {
+      intro:'Мастер упаковал ключ от башни, кольца и ложки в одинаковые свёртки. На каждом своё клеймо. Подписи унёс ветер.',
+      sites:[0,1],options:ribbons,answer:[a],
+      clues:['В накладной вместо названий нарисованы клейма. На кольцах — '+ornaments[i]+', на ложках — '+ornaments[j]+'. Третье клеймо — '+ornaments[l]+'.',
+        'Расул записал две пары, пока завязывал узлы. «'+receipt[i]+'. '+receipt[j]+'. А потом меня отвлекли абрикосы».'],
+      question:'Какой свёрток отнести хранительнице?',
+      explain:'Клеймо ключа — '+ornaments[l]+'. '+ribbons[a]+'! Мастер заглянул в карман и нашёл там ещё один ключ. От своего дома.'
+    };
+    return {
+      intro:'Ветер сорвал со стенда три свадебных снимка. Фотографу надо развесить их по порядку, а свидетели помнят только по два события.',
+      sites:[2,3],options:shots,answer:p.order,
+      clues:['Швея помнит, что кадр «'+shots[c]+'» сняли позже, чем «'+shots[b]+'». «Солнце уже спряталось за горой».',
+        'На полях альбома записано, что кадр «'+shots[a]+'» снят раньше кадра «'+shots[b]+'».'],
+      question:'Разложи кадры от первого до последнего.',
+      explain:p.order.map(n=>shots[n]).join(' → ')+'. Фотограф нашёл четвёртый кадр. На нём его собственный палец.'
+    };
+  }
+  function create({ctx,btn,row,el,panel,wallet,data,save,ping,board,result}){
+    const {S,T,scene,placeHero,setView,keys}=ctx;
+    const book=data.cases ||= {solved:[0,0],open:[]};
+    let k,state,plot,near=-1,selection=[],root,overlay=false,guide=false;
+    function start(index){
+      k=index;
+      state=book.open[k] ||= {order:shuffle(),marks:shuffle(),found:0,mistakes:0,help:false};
+      save();plot=story(k,state);
+      panel('brief',row(btn('board','‹ Дневник','tag'),wallet())+
+        '<article class="board"><small>Истории площади · '+(k+1)+'/2</small><h2>'+titles[k]+'</h2><p>'+plot.intro+'</p>'+
+        '<p>Загляни в два места на площади. Ищи письма с красной печатью. Открыть письмо можно вблизи, кнопкой или клавишей F.</p>'+
+        '<p>За разгадку до 180 ✦. Подсказка и ошибки уменьшают премию. Время не ограничено.</p>'+
+        btn('caseGo',state.found?'Продолжить поиски':'Выйти на площадь','main')+'</article>','square');
+    }
+    function envelope(i){
+      const [x,z]=sites[plot.sites[i]],g=new T.Group();
+      function piece(geo,tone,X,Y,Z){
+        const m=new T.Mesh(geo,new T.MeshBasicMaterial({color:tone}));
+        m.position.set(X,Y,Z);g.add(m);return m;
+      }
+      piece(new T.BoxGeometry(.64,.41,.05),0xffe7b2,0,0,0);
+      for(const s of [-1,1])piece(new T.BoxGeometry(.38,.025,.066),0xb98650,s*.16,.08,0).rotation.z=s*.55;
+      piece(new T.CylinderGeometry(.088,.088,.09,12),0xb52b27,0,-.036,0).rotation.x=Math.PI/2;
+      g.position.set(x,S.region.ground(x,z)+1.3,z);
+      g.visible=!(state.found&(1<<i));root.add(g);
+    }
+    function dispose(){
+      if(!root)return;
+      scene.remove(root);root.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});
+      root=null;S.course=null;document.body.classList.remove('on-course');
+      for(const key in keys)keys[key]=false;
+    }
+    function go(){
+      setView(null);panel('walk',row(btn('caseQuit','‹ Дневник','tag'),btn('caseBook','Блокнот','tag'))+
+        '<div class="case-status tag"></div><button class="case-read main" data-go="caseRead" hidden></button><div class="case-overlay" hidden></div>');
+      S.level='ground';placeHero(12.3,-5.2,-2.23,-2.23);
+      root=new T.Group();scene.add(root);envelope(0);envelope(1);
+      document.body.classList.add('on-course');
+      near=-1;overlay=false;guide=false;selection=[];
+      const status=el.querySelector('.case-status'),read=el.querySelector('.case-read');
+      const projected=new T.Vector3(),origin=new T.Vector3();
+      let clock=0;
+      S.course={investigation:true,foot:true,get hold(){return overlay;},step(dt,cam){
+        clock+=dt;near=-1;let hint='',best=Infinity;
+        cam.updateMatrixWorld();
+        root.children.forEach((g,i)=>{
+          if(!g.visible)return;
+          const [x,z,name]=sites[plot.sites[i]],d=Math.hypot(S.px-x,S.pz-z);
+          g.position.y=S.region.ground(x,z)+1.47+.07*Math.sin(clock*2+i);g.quaternion.copy(cam.quaternion);
+          if(d<2.05&&Math.abs(S.py-g.position.y)<2)near=i;
+          if(d>=best)return;
+          best=d;hint=name;
+          if(guide){
+            projected.copy(g.position).project(cam);origin.set(S.px,S.py+1.47,S.pz).project(cam);
+            const a=projected.z>1?Math.PI:Math.atan2((projected.x-origin.x)*innerWidth,(projected.y-origin.y)*innerHeight);
+            hint='↑↗→↘↓↙←↖'[(Math.round(a*4/Math.PI)+8)&7]+' '+name+' · '+Math.ceil(d)+' м';
+          }
+        });
+        const text=state.found===3?'Обе улики в блокноте':(state.found?'1/2':'0/2')+' · '+hint;
+        if(status.textContent!==text)status.textContent=text;
+        read.hidden=overlay||near<0;
+        if(!read.hidden)read.textContent='F · Прочесть письмо';
+      },interact:()=>{if(!overlay&&near>=0)take();},cancel:()=>{if(overlay)hide();else{dispose();board();}}};
+      if(state.found===3)notes();
+    }
+    function hide(){
+      overlay=false;el.querySelector('.case-overlay').hidden=true;
+      for(const key in keys)keys[key]=false;
+    }
+    function take(){
+      if(near<0)return;
+      state.found|=1<<near;root.children[near].visible=false;save();ping();near=-1;notes();
+    }
+    function notes(error=false){
+      overlay=true;const box=el.querySelector('.case-overlay');box.hidden=false;
+      el.querySelector('.case-read').hidden=true;
+      const ready=state.found===3;
+      box.innerHTML='<article class="board"><small>Полевой блокнот</small><h2>'+titles[k]+'</h2>'+
+        plot.sites.map((n,i)=>'<p><b>'+sites[n][2]+'</b><br>'+((state.found&(1<<i))?plot.clues[i]:'Письмо пока не найдено')+'</p>').join('')+
+        (ready?'<p><b>'+plot.question+'</b></p>'+(error?'<p>Не сходится. Сверь обе записи ещё раз.</p>':'')+
+          plot.options.map((label,i)=>btn('casePick'+i,(selection.includes(i)?(selection.indexOf(i)+1)+' · ':'')+label,'item',selection.includes(i))).join('')+
+          (selection.length?btn('caseClear','Сбросить порядок','sub'):''):
+          btn('caseHint',guide?'Скрыть направление':'Показать направление'+(state.help?'':' · −30 ✦ от премии'),'sub'))+
+        btn('caseClose','К площади','main')+'</article>';
+    }
+    function choose(i){
+      if(!overlay||state.found!==3||selection.includes(i))return;
+      selection.push(i);
+      if(selection.length<plot.answer.length)return notes();
+      if(selection.some((n,j)=>n!==plot.answer[j])){
+        state.mistakes++;selection=[];save();notes(true);return;
+      }
+      const reward=Math.max(60,180-state.mistakes*35-(state.help?30:0));
+      const gift=book.solved[k]?'':k?' Дома тебя ждёт картина с видом на горы.':' В гостиной появилась серебряная башня.';
+      book.open[k]=null;book.solved[k]++;data.silver+=reward;
+      dispose();save();ping();
+      result(titles[k],'Дело раскрыто · +'+reward+' ✦',plot.explain+gift,
+        row(btn('board','Дневник'),k?btn('home','Домой','main'):btn('job1','Нести ключ','main')));
+    }
+    function click(id){
+      if(id==='case0'||id==='case1')return start(+id.slice(-1));
+      if(id==='caseGo')return go();
+      if(!root)return;
+      if(id==='caseQuit'){dispose();board();}
+      if(id==='caseClose')hide();
+      if(id==='caseRead')take();
+      if(id==='caseBook')notes();
+      if(id==='caseHint'){guide=!guide;state.help=true;save();hide();}
+      if(id==='caseClear'){selection=[];notes();}
+      if(id.startsWith('casePick'))choose(+id.slice(-1));
+    }
+    return {click,start,book};
+  }
+  return {create,story,titles};
 })();
 
 </script>
@@ -54302,6 +54685,8 @@ window.KubachiHomesteadModel=function(T,scene){
   const lit=new T.MeshBasicMaterial(),glazing=new T.MeshStandardMaterial({roughness:.2,metalness:.16});
   const wood=0x603522,cedar=0x985632,honey=0xd19761,ivory=0xffedc8,slate=0x314b55,ink=0x173443,gold=0xf4bc55;
   let parent,items,seed,exterior,top,indoors,bedroom,front,cow,head,tail,legs,light,terrace,plants,smoke,feed;
+  const panorama=window.KubachiHighlands?.panorama;
+  const picture=panorama?{geometry:new T.PlaneGeometry(1,1),material:new T.MeshBasicMaterial({map:panorama})}:null;
   const matFeed=new T.MeshLambertMaterial({color:0x98a043});
   const vapor=new T.MeshBasicMaterial({color:0xfaf3e2,transparent:true,depthWrite:false,opacity:.125});
   const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
@@ -54584,6 +54969,24 @@ window.KubachiHomesteadModel=function(T,scene){
       if(owned(3))for(let i=0;i<25;i++)put(bulb,i%3?0xffd475:0xff6754,(i-12)*.315,2.67+.0022*(i-12)**2,4.87,.074,.096,.074);
       box(wood,3.52,.58,2.29,.88,.85,2.08);
       for(const z of [1.69,2.29,2.89]){box(cedar,3.05,.59,z,.09,.71,.54);ball(gold,2.98,.64,z,.041,.041,.041);}
+      if(data.cases?.solved[0]&&!f.souvenir0){
+        // Серебряная миниатюра с бойницами на отдельной подставке.
+        const x=3.41,z=1.56;
+        cyl(wood,x,1.06,z,.275,.075);
+        cyl(0xa8b8c4,x,1.40,z,.191,.64);
+        for(const y of [1.11,1.63,1.71])cyl(gold,x,y,z,.207,.026);
+        for(let i=0;i<9;i++){
+          const a=i*2*Math.PI/9;
+          box(0xdde8ec,x+.167*Math.sin(a),1.762,z+.167*Math.cos(a),.081,.098,.082,a);
+          if(i%2)box(ink,x+.193*Math.sin(a),1.48,z+.193*Math.cos(a),.033,.096,.017,a);
+        }
+      }
+      if(picture&&data.cases?.solved[1]&&!f.souvenir1){
+        box(wood,3.98,1.97,4.31,.112,1.08,1.93);
+        box(gold,3.91,1.97,4.31,.046,.952,1.81);
+        box(ivory,3.87,1.97,4.31,.044,.872,1.73);
+        put(picture,0xffffff,3.84,1.97,4.31,1.57,.72,1,-Math.PI/2);
+      }
       if(owned(4)){ball(0xb8d1d8,3.41,1.34,2.11,.245,.319,.245);cyl(0xc3dae2,3.41,1.67,2.11,.137,.29);}
       if(owned(5)){const x=f.upper?-1.65:-2.93;const z=f.layout?3.1:1.05;box(cloth,x,.43,z,1.16,.59,.87);box(wood,x,.78,z,1.24,.134,.93);}
       if(owned(6)){box(wood,4.01,2,2.33,.11,1.65,2.06);box(ink,3.94,2,2.33,.068,1.44,1.85);ball(gold,3.89,2.15,2.57,.044,.32,.32);}
@@ -54701,9 +55104,11 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     function box(x,z,w,d,y1){
       colliders.push({type:'box',x:x+98,z,w,d,ry:0,y0:-2,y1,id:'farm',move:'wall'});
     }
-    box(0,2.73,8.58,6.35,9);
+    box(0,2.73,8.58,6.35,f.upper?9:5.5);
+    for(let i=0;i<(f.garden?2:1);i++)box(-3.49-2.53*i,-4.16,1.99,3.67,.53);
+    for(const side of [-1,1])box(1.34*side,-7.42,.49,.49,1.69);
     if(f.wing)box(-5.66,2.73,2.98,6.31,5);
-    if(f.well)box(3.42,-4.68,1.74,1.74,2.6);
+    if(f.well)colliders.push({type:'circle',x:101.42,z:-4.68,r:.91,y0:-2,y1:2.6,id:'well',move:'wall'});
     if(f.cow)box(6.83,-3.89,2.77,5.72,1.6);
     for(const s of [-1,1]){box(5*s,-7.42,7.18,.25,1.26);box(8.38*s,-.17,.21,14.7,2);}
     box(0,6.51,16.77,.36,2);
@@ -54773,7 +55178,12 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
   }
   function action(id){
     if(id==='studio'){studio();return;}
-    if(id==='relax'){
+    if(id==='souvenir0'||id==='souvenir1'){
+      const i=Number(id.slice(-1));
+      if(!data.cases?.solved[i])return;
+      f[id]=!f[id];change(0,f[id]?'Убрали на хранение':'Подарок в гостиной',true);
+    }
+    else if(id==='relax'){
       if(seat){locate(room);}
       else if(room===1||room===2&&f.tea){
         tab='';seat={h:room===1?.995:4.035};
@@ -54849,6 +55259,9 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     }).join('');
     if(tab==='decor')return '<div class="farm-swatches">'+['Бирюза','Вишня','Индиго'].map((n,i)=>button('style'+i,n,f.paint===i?'chosen':'')).join('')+'</div>'+
       line('layout','Переставить мебель',f.layout?'Диван в центре':'Диван у окна','Сменить')+
+      ['Серебряная башня','Картина с горами'].map((name,i)=>line('souvenir'+i,name,
+        data.cases?.solved[i]?'Подарок за расследование':'Раскрой дело «'+KubachiMystery.titles[i]+'»',
+        !data.cases?.solved[i]?'Закрыто':f['souvenir'+i]?'Вернуть':'Убрать',!data.cases?.solved[i])).join('')+
       items.map(([n,c],i)=>line('item'+i,n,data.bought.includes(i)?owned(i)?'В комнате':'На хранении':'Для гостиной',
         data.bought.includes(i)?owned(i)?'Убрать':'Вернуть':c+' ✦',!data.bought.includes(i)&&data.silver<c)).join('')+line('studio','Коллекция','Подарки соседей и награды','Смотреть');
     return line('sellveg','Свежие овощи','Продать 1 овощ','+22 ✦',f.veg<1)+line('sellmilk','Молоко','Продать 1 кувшин','+41 ✦',f.milk<1)+
@@ -54934,7 +55347,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     camera.position.set(x-25*Math.sin(S.yaw),y+19.7,z-25*Math.cos(S.yaw));
     camera.lookAt(x,y,z);camera.updateMatrixWorld();return camera;
   }
-  return {get root(){return view.root;},go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
+  return {rescue:()=>locate(room),get root(){return view.root;},go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
     get seat(){return seat;},get goal(){return objective();},get active(){return active;},get room(){return room;},get locked(){return !!tab;},get custom(){return active&&(room||overview||tab);}};
 };
 
@@ -55576,6 +55989,15 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
       p.z+=Math.cos(theta)*1.33*Math.sin(v);
       theta+=v;
     }
+    // При встрече разъезжаемся правыми полосами. Не заезжаем на
+    // тротуар и не срезаем поворот через ограду.
+    if(car.yield>0&&!car.turn){
+      const ux=p.x-Math.cos(theta)*car.yield,uz=p.z+Math.sin(theta)*car.yield;
+      if(S.region.drive.drivable(ux,uz,-.85)&&
+         !driver()?.contacts?.hit(ux,uz,theta,.82,1.83,y,false,box)){
+        p.x=ux;p.z=uz;
+      }
+    }
     group.position.set(p.x,y+.018,p.z);
     group.rotation.set(-Math.atan2(y1-y0,1.92),theta,0,'YXZ');
     Object.assign(box,{x:p.x,z:p.z,ry:theta,y0:y-.23,y1:y+1.7,off:!enabled});
@@ -55591,17 +56013,32 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
     for(const car of fleet)car.box.off=!on;
   }
   let pedestrians=[];
+  // Не начинать разворот через игрока. Если тот подъехал во время
+  // манёвра, сохраняем последнюю допустимую позу до освобождения дороги.
+  function occupied(car){
+    const d=driver(),b=car.box;
+    if(d&&Math.abs(d.S.y-b.y0)<2.3&&KubachiContacts.contact(d.S.x,d.S.z,d.S.ry,d.cfg.halfW,d.cfg.halfL,b))return true;
+    return S.mode==='walk'&&Math.abs(S.py-b.y0)<2.3&&
+      !!KubachiContacts.contact(b.x,b.z,b.ry,b.w*.5,b.d*.5,{type:'circle',x:S.px,z:S.pz,r:.31});
+  }
   function step(dt,crowd){
     pedestrians=crowd;
     const d=driver()?.S;
     for(const car of fleet){
       const {x,z}=car.box,r=car.route,s=car.s;
       if(car.turn){
+        const prev=car.turn,was=prev.t,blocked=occupied(car);
         car.turn.t+=dt/2.45;
         if(car.turn.t>=1){car.s=car.turn.s;car.turn=null;}
         car.tires.rotation.x+=dt*5.4;car.rear.rotation.x=car.tires.rotation.x;
-        pose(car);continue;
+        pose(car);
+        if(!blocked&&occupied(car)){car.s=s;car.turn=prev;prev.t=was;pose(car);}
+        continue;
       }
+      const conflict=occupied(car);
+      const facing=d&&Math.cos(d.ry-car.box.ry)<-.2;
+      const yieldToCar=facing&&S.mode==='drive'&&Math.hypot(d.x-x,d.z-z)<15;
+      car.yield=(car.yield||0)+((yieldToCar?.56:0)-(car.yield||0))*Math.min(1,dt*3.5);
       r.sample(s+2.25,a);r.sample(s-2.25,b);
       const bend=Math.hypot(a.x+b.x-2*x,a.z+b.z-2*z);
       let limit=car.cruise*Math.max(.27,1-.34*bend);
@@ -55624,14 +56061,18 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
       }
       car.stop.visible=limit<car.speed-.6||car.speed<.28;
       car.speed+=Math.max(-dt*7.6,Math.min(dt*2.8,limit-car.speed));
-      const step=Math.min(car.speed*dt,Math.max(0,limit*.5));
+      let step=Math.min(car.speed*dt,Math.max(0,limit*.5));
+      // Если носы машин уже встретились, оставляем игроку место для манёвра.
+      if(yieldToCar&&car.wait>.8&&Math.hypot(d.x-x,d.z-z)<5.7&&
+         !fleet.some(o=>o!==car&&o.route===r&&(s-o.s+r.len)%r.len<6.5)&&
+         !crowd.some(o=>Math.hypot(x-o.x,z-o.z)<3.65))step=-1.25*dt;
       car.s=(car.s+step)%r.len;
       car.tires.rotation.x+=step/.292;car.rear.rotation.x=car.tires.rotation.x;
       car.wait=car.speed<.15?car.wait+dt:0;
       if(car.wait>2.7){
         car.wait=1.95;
         const turn=r.opposite(car);
-        if(turn){
+        if(turn && (!d||Math.hypot(x-d.x,z-d.z)>5.6) && Math.hypot(x-S.px,z-S.pz)>4.8){
           const near=(o,r)=>Math.hypot(o.x-turn.q.x,o.z-turn.q.z)<r;
           if(!fleet.some(o=>o!==car&&(near(o.box,5.1)||o.turn&&near(o.turn.q,5.1)))&&
             !(d&&near(d,4.65))&&!crowd.some(o=>near(o,2.95))&&!near({x:S.px,z:S.pz},3.4)){
@@ -55640,6 +56081,9 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
         }
       }
       pose(car);
+      if(!conflict&&occupied(car)){
+        car.s=s;car.speed=0;car.yield=0;car.turn=null;pose(car);
+      }
       car.beam.visible=!!S.night&&S.night>.21||car.type===3;
     }
   }
@@ -55650,7 +56094,8 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
     let gap=Infinity;
     for(const car of fleet){
       const x=car.box.x-d.x,z=car.box.z-d.z,front=(x*fx+z*fz)*Math.sign(speed);
-      if(front<=0||front>18||Math.abs(x*fz-z*fx)>1.82)continue;
+      if(front<=0||front>18||Math.abs(x*fz-z*fx)>1.79||Math.abs(car.box.y0-d.y)>2)continue;
+      if(speed<0)continue;
       gap=Math.min(gap,Math.max(0,front-4.13));
     }
     let cap=Math.abs(speed);
@@ -56406,12 +56851,14 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   }
   let last=d.seconds;
   const origin=new T.Vector3(),screen=new T.Vector3();
+  const bodies=[];
   function update(dt,cam){
     const here=S.rid==='kubachi';
     estate.root.visible=group.visible=here;
     S.carryParcel=!!(here&&d.order&&mode()==='walk'&&S.mode==='walk'&&!S.course&&!S.sitting&&!S.busy&&!S.inShop&&!S.dance&&!S.golf&&!S.look&&!S.view&&!S.flags.jug);
     parcel(S.carryParcel?d.order.from*2+d.trust[d.order.from]%2:-1);
     const free=here&&!S.course&&mode()==='walk';
+    bodies.length=0;
     traffic.setActive(free);pigeons.root.visible=passers.group.visible=free;
     if(!free)stories.step(dt,cam,false,false,[]);
     if(!here)return;
@@ -56429,6 +56876,16 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
         setLight();
         toast(part()+' · Соседи отправились по делам',2300);
       }
+    }
+    // Пешеходы меняют положение каждый кадр. В сетку попадают только
+    // ближайшие, чтобы не пересобирать статические коллизии при ходьбе.
+    if(free && !S.farm?.room){
+      const add=(p,r)=>{
+        if(!p||Math.abs(p.x-S.px)>14||Math.abs(p.z-S.pz)>14)return;
+        bodies.push({type:'circle',x:p.x,z:p.z,r,y0:p.y-.12,y1:p.y+1.55,id:'person',stand:false});
+      };
+      for(const p of crowd)add(p,.235);
+      for(const n of S.region.npcs)if(n.root?.visible&&!n.paw)add(n.root.position,.22);
     }
     const target=d.order?.to??tracking;
     const guide=el.querySelector('.town-guide');
@@ -56495,7 +56952,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     actions[id]?.();
   }
   estate.refresh(d);
-  return {update,nearest,action,click,earn,safeSpeed:traffic.safeSpeed};
+  return {update,nearest,action,click,earn,bodies,safeSpeed:traffic.safeSpeed};
 };
 
 </script>
@@ -56709,9 +57166,10 @@ window.FirstDay = {
     }
     const {icon}=KubachiShell;
     const photoButton=()=>'<button class="tag snapshot" data-go="photo" title="Открытка" aria-label="Открытка">'+icon('photo')+'</button>';
-    const walkBar=()=>row(btn('back',icon('board')+'Дневник','tag'),photoButton(),wallet())+'<button hidden data-go="town-route" class="town-guide tag"></button>';
+    const walkBar=()=>row(btn('back',icon('board')+'Дневник','tag'),photoButton(),'<button data-go="rescue" class="tag snapshot" title="Выбраться (R)" aria-label="Выбраться">'+icon('rescue')+'</button>',wallet())+'<button hidden data-go="town-route" class="town-guide tag"></button>';
     const town=S.town=KubachiTown({ctx,people,btn,row,el,panel,data,save,ping,wallet,mode:()=>mode,walkBar,home,craft,board});
     S.roofs=KubachiRoofs({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el});
+    const mystery=KubachiMystery.create({ctx,btn,row,el,panel,wallet,data,save,ping,board,result});
     S.farm=KubachiHomestead({ctx,data,save,ping,items,el,panel,walkBar,studio,mode:()=>mode});
     function photo(){
       if(S.onPhoto||document.getElementById('souvenir'))return;
@@ -56766,9 +57224,10 @@ window.FirstDay = {
       if(mode!=='settings')settingsBack=mode;
       panel('settings',row(btn(settingsBack,'‹ Назад','tag'),wallet())+
         '<article class="board"><small>Кубачи</small><h2>Настройки</h2>'+
-        (ctx.quality==='high'?btn('detail','Графика<b>'+(ctx.live.detailed?'Высокая':'Баланс')+'  ⇄</b>','item'):'')+
+        (ctx.quality==='high'?btn('detail','Графика<b>'+ctx.live.preset+'  ⇄</b>','item'):'')+
+        (ctx.quality==='high'?'<p>'+({'Ультра':'Больше деталей и более плавные края. Требуется мощная видеокарта.','Высокая':'Чёткая картинка с постоянным разрешением сцены.','Баланс':'Разрешение меняется в зависимости от нагрузки.'})[ctx.live.preset]+'</p>':'')+
         btn('weather','Погода<b>'+ctx.live.weather.label+'  ⇄</b>','item')+
-        '<div class="town-line">Управление</div><p>WASD или джойстик для движения. Shift для разбега, пробел для прыжка. На телефоне потяни джойстик до края.</p><p>F для действия, C для смены камеры. Поворачивай вид пальцем или клавишами Q и E.</p>'+
+        '<div class="town-line">Управление</div><p>WASD или джойстик для движения. Shift для разбега, пробел для прыжка. На телефоне потяни джойстик до края.</p><p>F для действия, C для смены камеры. Застрял? Нажми R или круглую стрелку рядом с камерой. Поворачивай вид пальцем или клавишами Q и E.</p>'+
         row(btn(settingsBack,'Готово','main'))+'</article>','p1');
     }
     function board(){
@@ -56776,11 +57235,12 @@ window.FirstDay = {
       const quests=[!data.tower&&'на башню',!data.hotel&&'в отель'].filter(Boolean);
       const task=(id,name,ok,value)=>btn(id,'<span>'+(ok?'✓  ':'')+name+'</span><b>'+value+'</b>','item'+(ok?' solved':''));
       panel('board',row(btn('title','‹ Меню','tag'),btn('settings','Настройки','tag'),wallet())+
-        '<article class="board hub"><small>Дневник · '+count+' из '+total+'</small>'+
+        '<article class="board hub"><small>К свадьбе · '+count+' из '+total+'</small>'+
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
-        dailyLine()+jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
+        dailyLine()+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
+        jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
         task('craft','Брошь для невесты',data.pattern,'до +180 ✦')+
         task('runs','Убежать от пальтара',data.wins.some(Boolean),data.wins.filter(Boolean).length+' / '+routes.length)+
         task('dance','Свадебный танец',data.dance,'до +90 ✦')+
@@ -56824,6 +57284,7 @@ window.FirstDay = {
       };
     }
     function job(i){
+      if(i===1&&!data.records[1]&&!mystery.book.solved[0])return mystery.start(0);
       const j=jobs[i],record=data.records[i];
       panel('brief',row(btn('board','‹ Задания','tag'),wallet())+
         '<article class="board"><small>'+j.person+'</small><h2>'+j.name+'</h2><p>'+j.line+'</p><p>'+j.hint+'</p>'+
@@ -56837,13 +57298,13 @@ window.FirstDay = {
       panel('walk','<div class="course-top">'+btn('quit','Выйти','tag')+
         '<div class="route-card"><div class="route-label"></div><div class="meter"><i class="route-fill"></i></div></div>'+
         '<span class="route-time">0.0 с</span></div><div class="guide"><span class="route-arrow">↑</span><span class="route-dist"></span></div><div class="pace"></div><strong class="route-count">3</strong>');
-      KubachiCourier.begin({...ctx,el,ping,splits:data.splits[i]},i,(ok,t,splits)=>{
+      KubachiCourier.begin({...ctx,el,ping,splits:data.splits[i]},i,(ok,t,splits,bonus=0)=>{
         if(!ok)return job(i);
-        const reward=j.reward+(t<=j.par?60:0), record=!data.records[i]||t<data.records[i];
+        const reward=j.reward+bonus+(t<=j.par?60:0), record=!data.records[i]||t<data.records[i];
         const newGold=!gold(i)&&t<=j.gold;
         if(record||t===data.records[i]){data.records[i]=t;data.splits[i]=splits;}
         data.silver+=reward;town.earn();award('job'+i,t);save();ping();
-        result(j.name+' · '+t.toFixed(1)+' с',(t<=j.gold?'★ Золото!':record?'Новый рекорд!':'Успели!')+' +'+reward+' ✦',j.ending+
+        result(j.name+' · '+t.toFixed(1)+' с',(t<=j.gold?'★ Золото!':record?'Новый рекорд!':'Успели!')+' +' +reward+' ✦',j.ending+(j.cargo?' За сохранность груза +'+bonus+' ✦.':'')+
           (newGold&&medals()===jobs.length?' В гараже открылась краска «Старое золото»!':t<=j.par?' В награду вошёл бонус за скорость.':' Пройди за '+j.par+' с и получишь ещё 60 серебра.'),
           row(btn('board','Задания','main'),btn('course'+i,'Ещё раз'),btn('home','Домой')));
       });
@@ -57023,6 +57484,42 @@ window.FirstDay = {
       }
       watch();
     }
+    function rescue(){
+      if(mode!=='walk'||S.paused||S.busy||S.view||S.sport||S.dance||S.golf||S.look||S.inShop||S.sitting||S.climb||S.zip)return;
+      if(S.course?.investigation && !S.course.hold){
+        placeHero(12.3,-5.2,-2.23,-2.23);S.resetFeet=true;return;
+      }
+      if(S.course){toast('Чтобы начать маршрут заново, нажми «Выйти».');return;}
+      if(S.farm?.locked)return;
+      if(S.farm?.room){S.farm.rescue();toast('Ты у входа в комнату');return;}
+      const d=ctx.driver(),c=d?.contacts;
+      if(!c||S.level!=='ground'){
+        if(S.mode==='drive'&&S.rid==='serpentine'&&d?.road){
+          d.teleport(Math.max(3,Math.min(d.road.len-3,d.S.s-3*d.S.along)));
+          ctx.snap();toast('Машина снова на дороге');return;
+        }
+        if(S.mode==='walk'){
+          const p=S.region.spawn;S.level='ground';S.resetFeet=true;
+          placeHero(p.x,p.z,p.ry,p.ry);toast('Ты у входа');return;
+        }
+        return;
+      }
+      for(const k in ctx.keys)ctx.keys[k]=false;
+      ctx.ped.gas=ctx.ped.brk=false;
+      if(S.mode==='drive'){
+        const p=c.onRoad(S.px,S.pz,d.S.ry,d.cfg);
+        if(!p){toast('Свободного места рядом нет. Выйди из машины.');return;}
+        d.teleport(p);S.px=p.x;S.pz=p.z;S.py=d.S.y;S.yaw=p.ry;ctx.snap();
+        toast('Машина снова на дороге');return;
+      }
+      if(S.mode!=='walk')return;
+      const h=S.region;
+      const best=c.nearFoot(S.px,S.pz,d.S,d.cfg,S.yaw)||h.spawn;
+      S.roofs?.stop();S.resetFeet=true;S.followY=null;S.jumpQueued=false;
+      placeHero(best.x,best.z,S.ang,S.yaw);
+      toast('Снова на ногах');
+    }
+    window.addEventListener('keydown',e=>{if(e.code==='KeyR'&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey)rescue();});
     function returnToYard() {
       if (S.busy || S.paused || S.zip || S.dance || S.golf || S.climb || S.inShop || S.sitting || S.look || S.view || S.treat || S.course) {
         toast('Сначала закончи действие.',2200);
@@ -57055,11 +57552,13 @@ window.FirstDay = {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
       if(mode==='settings'&&(id==='weather'||id==='detail')){
-        if(id==='weather')ctx.live.weather.next();else ctx.live.setDetail(!ctx.live.detailed);
+        if(id==='weather')ctx.live.weather.next();else ctx.live.cycleDetail();
         return settings();
       }
       if(id==='places'||id.startsWith('roof')||id.startsWith('visit'))return S.roofs.click(id);
+      if(id.startsWith('case'))return mystery.click(id);
       if(id.startsWith('town'))return town.click(id);
+      if(id==='rescue')return rescue();
       if(id==='quit')return S.course?.cancel();
       if(id==='runs')return runs();
       if(id.startsWith('job'))return job(+id.slice(3));
@@ -57104,6 +57603,7 @@ window.FirstDay = {
       if(e.repeat||e.ctrlKey||e.metaKey||document.querySelector('dialog[open]'))return;
       if(mode==='title'&&e.key==='Enter'&&!e.target.closest('button'))el.querySelector('.start')?.click();
       if(e.key==='Escape'){
+        if(S.course?.investigation)return S.course.cancel();
         if(S.farm.locked)S.farm.action('dismiss');
         else if(mode==='settings')(settingsBack==='title'?title:board)();
         else if(mode==='board')title();
@@ -57368,7 +57868,9 @@ window.FirstDay = {
       } else if (h.drive && h.drive.road && V.drive) {
         // волна 6: по селу тоже ездим — тот же контроллер drive.js, «дорога» — сеть проездов села (h.drive.road), машина на стоянке
         scene.add(c.root || c);
-        drv = V.drive.create({ THREE: T, car: c, limitSpeed:(d,v)=>S.town?.safeSpeed(d,v)??v, ground: h.drive.ground || h.ground, colliders: live&&id==='kubachi'?[...h.drive.colliders,{type:'box',x:98,z:-.41,w:16.82,d:14.2,ry:0,y0:-1,y1:8}]:h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg) });   // по селу — свой предел скорости
+        drv = V.drive.create({ THREE: T, car: c, limitSpeed:(d,v)=>S.town?.safeSpeed(d,v)??v, ground: h.drive.ground || h.ground, contacts: live&&id==='kubachi'?window.KubachiContacts:null,
+          people:()=>S.town?.bodies||[], walkable:h.walkable, network:h.drive,
+          colliders: live&&id==='kubachi'?[...h.drive.colliders,{type:'box',x:98,z:-.41,w:16.82,d:14.2,ry:0,y0:-1,y1:8}]:h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg) });   // по селу — свой предел скорости
         chase = V.drive.chase({ THREE: T, camera, ground: h.ground });
         S.dir = 'village'; S.exitArmed = {};
         if (heroInCar) { if (drv.heroIn && hero) drv.heroIn(hero, { instant: true }); S.mode = 'drive'; S.px = drv.S.x; S.pz = drv.S.z; S.py = drv.S.y; if (chase) chase.snap(); }
@@ -57406,7 +57908,7 @@ window.FirstDay = {
     if(live){jumpButton.innerHTML=KubachiShell.icon('jump')+'Прыжок';$('ui').append(jumpButton);}
     function freeWalk(){
       return live&&!S.farm?.room&&!S.farm?.locked&&window.Move&&S.rid==='kubachi'&&S.mode==='walk'&&S.level==='ground'&&
-        !S.firstDayBlocked&&!S.paused&&!S.course&&!S.busy&&!S.sitting&&!S.inShop&&!S.view&&!S.look&&
+        !S.firstDayBlocked&&!S.paused&&(!S.course||S.course.foot&&!S.course.hold)&&!S.busy&&!S.sitting&&!S.inShop&&!S.view&&!S.look&&
         !S.climb&&!S.dance&&!S.golf&&!S.treat&&!S.springT&&!IA?.busy();
     }
     function jump(){if(freeWalk())S.jumpQueued=true;}
@@ -57418,13 +57920,15 @@ window.FirstDay = {
         const dynamic=[],parked={type:'car',src:drv,kind:S.carId};
         S.mv=Move.create({THREE:T,scene,hero,anim:hero.rig?.anim,face:false,camera,host:$('ui'),
           ground:(x,z)=>h.ground(x,z),colliders:()=>{const boxes=h.moveColliders?.()||h.colliders;return S.farm?.map(boxes)||boxes;},
-          safe:h.walkable?(x,z)=>S.farm?.plot(x,z)||h.walkable(x,z):null,
+          safe:h.walkable?(x,z)=>S.farm?.plot(x,z)||(h.walkSurface||h.walkable)(x,z):null,
+          recover:(x,z)=>drv?.contacts?.nearFoot(x,z,drv.S,drv.cfg)||h.spawn,
           dynColliders:()=>{
             dynamic.length=0;
             for(const o of h.dynamic||[])if(!o.off){
               if(o.id==='car'&&drv){parked.src=drv;parked.kind=S.carId;dynamic.push(parked);}
               else dynamic.push(o);
             }
+            if(S.town?.bodies)dynamic.push(...S.town.bodies);
             return dynamic;
           },
           say:t=>heroSay(t,1400),
@@ -58056,7 +58560,7 @@ window.FirstDay = {
       return best;
     }
     function act() {
-      if(S.course) return;
+      if(S.course)return S.course.interact?.();
       if (S.busy || S.zip) return;
       if (S.dance) { danceTap(); return; }
       if (S.golf) { stopGolf(); updAct(); return; }
@@ -58245,7 +58749,8 @@ window.FirstDay = {
       const h = S.region; let bias = 0;
       try { bias = h.cameraBias ? h.cameraBias(drv.S.x, drv.S.y, drv.S.z, drv.S.ry, drv.S.s) : 0; } catch (e) { bias = 0; }
       if (S.dir === 'down') bias = 0;
-      chase.update(dt, drv, { yawBias: bias, look: momentLook, lookW: momentW });
+      chase.update(dt, drv, { yawBias: bias, look: momentLook, lookW: momentW,
+        rayHit:live&&S.rid==='kubachi'?h.rayHit:null });
     }
     // волна 4: без помощников — газ, тормоз и руль только от игрока (drive.touchInput); автопилот — только для QA
     function driveInput() {

@@ -466,7 +466,12 @@
       const S = support(x, z, (num(py) ? py : gr(x, z)) + cfg.boxStep);
       y = num(S) && S > -INF / 2 ? S : (num(py) ? py : 0); yDisp = y; onRec = supRec;
       grounded = true; mode = 'walk'; airT = 0; peakY = y; coyoteT = 0; jumpBuf = 0; rollT = -1; unsafeT = -1; carryP.desc = null;
-      if (!keepRing) ringReset(x, y, z);
+      if (!keepRing) {
+        // Не записывать застрявшую позицию как собственную точку спасения.
+        const back=o.recover && !onRec && safeFn && !safeFn(x,z) && o.recover(x,z);
+        if(back)ringReset(back.x,gr(back.x,back.z),back.z);
+        else ringReset(x,y,z);
+      }
       writeSt();
     }
 

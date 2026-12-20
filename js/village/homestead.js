@@ -28,9 +28,11 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     function box(x,z,w,d,y1){
       colliders.push({type:'box',x:x+98,z,w,d,ry:0,y0:-2,y1,id:'farm',move:'wall'});
     }
-    box(0,2.73,8.58,6.35,9);
+    box(0,2.73,8.58,6.35,f.upper?9:5.5);
+    for(let i=0;i<(f.garden?2:1);i++)box(-3.49-2.53*i,-4.16,1.99,3.67,.53);
+    for(const side of [-1,1])box(1.34*side,-7.42,.49,.49,1.69);
     if(f.wing)box(-5.66,2.73,2.98,6.31,5);
-    if(f.well)box(3.42,-4.68,1.74,1.74,2.6);
+    if(f.well)colliders.push({type:'circle',x:101.42,z:-4.68,r:.91,y0:-2,y1:2.6,id:'well',move:'wall'});
     if(f.cow)box(6.83,-3.89,2.77,5.72,1.6);
     for(const s of [-1,1]){box(5*s,-7.42,7.18,.25,1.26);box(8.38*s,-.17,.21,14.7,2);}
     box(0,6.51,16.77,.36,2);
@@ -100,7 +102,12 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
   }
   function action(id){
     if(id==='studio'){studio();return;}
-    if(id==='relax'){
+    if(id==='souvenir0'||id==='souvenir1'){
+      const i=Number(id.slice(-1));
+      if(!data.cases?.solved[i])return;
+      f[id]=!f[id];change(0,f[id]?'Убрали на хранение':'Подарок в гостиной',true);
+    }
+    else if(id==='relax'){
       if(seat){locate(room);}
       else if(room===1||room===2&&f.tea){
         tab='';seat={h:room===1?.995:4.035};
@@ -176,6 +183,9 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     }).join('');
     if(tab==='decor')return '<div class="farm-swatches">'+['Бирюза','Вишня','Индиго'].map((n,i)=>button('style'+i,n,f.paint===i?'chosen':'')).join('')+'</div>'+
       line('layout','Переставить мебель',f.layout?'Диван в центре':'Диван у окна','Сменить')+
+      ['Серебряная башня','Картина с горами'].map((name,i)=>line('souvenir'+i,name,
+        data.cases?.solved[i]?'Подарок за расследование':'Раскрой дело «'+KubachiMystery.titles[i]+'»',
+        !data.cases?.solved[i]?'Закрыто':f['souvenir'+i]?'Вернуть':'Убрать',!data.cases?.solved[i])).join('')+
       items.map(([n,c],i)=>line('item'+i,n,data.bought.includes(i)?owned(i)?'В комнате':'На хранении':'Для гостиной',
         data.bought.includes(i)?owned(i)?'Убрать':'Вернуть':c+' ✦',!data.bought.includes(i)&&data.silver<c)).join('')+line('studio','Коллекция','Подарки соседей и награды','Смотреть');
     return line('sellveg','Свежие овощи','Продать 1 овощ','+22 ✦',f.veg<1)+line('sellmilk','Молоко','Продать 1 кувшин','+41 ✦',f.milk<1)+
@@ -261,6 +271,6 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     camera.position.set(x-25*Math.sin(S.yaw),y+19.7,z-25*Math.cos(S.yaw));
     camera.lookAt(x,y,z);camera.updateMatrixWorld();return camera;
   }
-  return {get root(){return view.root;},go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
+  return {rescue:()=>locate(room),get root(){return view.root;},go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
     get seat(){return seat;},get goal(){return objective();},get active(){return active;},get room(){return room;},get locked(){return !!tab;},get custom(){return active&&(room||overview||tab);}};
 };
