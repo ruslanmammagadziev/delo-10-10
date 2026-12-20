@@ -29,8 +29,8 @@ window.KubachiPeople=function(T,hero){
     ['#37415e','#ddbf77','#392230','#38241e','#e4a27b'],
     ['#527e79','#cfb588','#272a35','#292427','#c78861']
   ];
-  function model(k,small=false,id=KubachiAtlas.ids[k]){
-    const key=small?'npc'+k+'-'+id:k;
+  function model(k,small=false,id=KubachiAtlas.ids[k],indoors=false){
+    const key=small?'npc'+k+'-'+id+(indoors?'-tea':''):k;
     if(cache.has(key))return cache.get(key);
     const [coat,trim,leg,hair,skin]=styles[k],scarf=[5,9,11,14,19].includes(k),woman=scarf||[6,12,17].includes(k);
     const hat=[7,10,18].includes(k),beard=[0,2,3,8,13,15,18].includes(k),glasses=[3,4,14,17].includes(k);
@@ -57,9 +57,30 @@ window.KubachiPeople=function(T,hero){
       }
       for(const i of g.index.array)indices.push(off+i);
     };
+    // Сечения строятся по контуру одежды. Складки привязаны к швам, а не к камере.
+    function cut(rows,fold=.02,count=20){
+      const points=[],index=[];
+      for(const [j,[y,w,d,cz=0]] of rows.entries()){
+        for(let i=0;i<count;i++){
+          const a=i*2*Math.PI/count,l=1+fold*(Math.cos(7*a+y*3)+.38*Math.sin(4*a+y*6));
+          const v=j*count+i,t=j*count+(i+1)%count;
+          points.push(w*l*Math.sin(a),y,cz+d*l*Math.cos(a));
+          if(j)index.push(v-count,t-count,v,v,t-count,t);
+        }
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(index);g.computeVertexNormals();
+      return g;
+    }
+    function tailor(bone,c,rows,fold){
+      const g=cut(rows,fold,32);add(g,bone,c,0,0,0,1,1,1);g.dispose();
+    }
     function limb(name,to,col,r,r2){
       const a=new V(...bones.find(b=>b[0]===name)[2]),b=new V(...bones.find(b=>b[0]===to)[2]);
-      const g=new T.CylinderGeometry(r2,r,a.distanceTo(b)+.025,14);
+      const h=a.distanceTo(b)/2,calf=name.startsWith('shin'),sleeve=name.startsWith('forearm');
+      const g=cut([[-h-.015,r*.85,r*.86],[-h+.014,r,r],[-h*.48,r*1.035,r*1.06],
+        [0,(r+r2)*.5,(r+r2)*.49],[h*.51,r2*(calf?1.12:1.02),r2*(calf?1.18:1.02)],
+        [h*.72,r2*(sleeve?1.1:1.02),r2*1.035],[h,r2,r2],[h+.014,r2*.84,r2*.84]],.022,16);
       const mid=a.clone().lerp(b,.5);
       add(g,name,col,mid.x,mid.y,mid.z,1,1,1,new T.Quaternion().setFromUnitVectors(up,b.sub(a).normalize()));
       g.dispose();
@@ -70,9 +91,20 @@ window.KubachiPeople=function(T,hero){
     const oval=(c,x,y,z,w,h,d,r)=>add(w<.09?dot:sphere,'head',c,x,y,z,w,h,d,r);
     // Куртка с воротником, застёжкой и кантом.
     band('hips',leg,.844,.143,.12,.108);
-    band('spine',coat,.953,.162,.235,.123,1.03);
-    band('chest',coat,1.13,.16,.18,.122,1.12);
-    add(sphere,'chest',coat,0,1.205,0,.182,.066,.133);
+    const jacket=k%3===1||formal,cutW=woman?.144:shirt?.15:.16;
+    const lining=new T.Color(coat).lerp(new T.Color(leg),.38);
+    tailor('spine',coat,[[.827,.153,.115],[.843,.166,.13],[.872,.165,.128],[.918,cutW,.118],
+      [.948,cutW-.003,.119],[.981,cutW+.004,.124],[1.026,.162,.127],[1.069,.164,.125]]);
+    tailor('chest',coat,[[1.034,.161,.125],[1.066,.166,.13],[1.115,.177,.136],[1.167,.185,.14],
+      [1.201,.193,.134],[1.222,.183,.123],[1.24,.132,.106],[1.253,.087,.075],[1.252,.062,.057]],.012);
+    tailor('spine',lining,[[.836,.164,.132],[.854,.168,.132]]);
+    if(!formal&&!woman){
+      for(let j=0;j<5;j++)add(dot,j<2?'spine':'chest',jacket?trim:leg,0,.9+j*.073,j===0?.127:j===1?.13:.14,.007,.007,.005);
+      if(!shirt){
+        add(box,'chest',lining,-.095,1.109,.118,.074,.058,.012,new T.Quaternion().setFromAxisAngle(up,-.45));
+        add(box,'chest',jacket?trim:leg,-.096,1.14,.124,.078,.01,.008,new T.Quaternion().setFromAxisAngle(up,-.45));
+      }
+    }
     if(formal||scarf){
     band('spine','#412b24',.916,.17,.044,.13);
     add(box,'spine',trim,0,.916,.13,.075,.037,.012);
@@ -90,40 +122,46 @@ window.KubachiPeople=function(T,hero){
       add(box,'chest',leg,0,1.138,.126,.009,.185,.009);
     }
     band('neck',new T.Color(skin).multiplyScalar(.59),1.305,.074,.176,.063,.91);
-    band('chest',trim,1.245,.10,.042,.096,.93);
+    tailor('chest',shirt?lining:coat,[[1.226,.102,.107],[1.272,.087,.08],[1.282,.077,.072],[1.276,.057,.05]]);
+    tailor('chest',formal||woman?trim:lining,[[1.269,.091,.085],[1.278,.086,.079]]);
     if(formal||woman)for(let j=0;j<5;j++)add(dot,j<2?'spine':'chest',trim,0,.98+j*.057,.133,.011,.011,.006);
     for(const s of [-1,1]){
       const side=s>0?'_L':'_R';
-      if(!shirt)add(box,'chest',trim,s*.048,1.192,.128,.022,.135,.012,-s*.56);
+      if(!shirt){
+        const lapel=formal?trim:lining;
+        add(box,'chest',lapel,s*.041,1.204,.134,.038,.112,.013,-s*.58);
+        add(box,'chest',formal?leg:coat,s*.054,1.215,.141,.028,.092,.01,-s*.55);
+        if(woman)for(let j=0;j<4;j++)add(dot,'chest',trim,s*(.022+.011*j),1.17+j*.018,.148,.005,.006,.006);
+      }
       if(formal)for(let j=0;j<4;j++){
         add(box,'chest','#c5b098',s*(.078+j*.021),1.121,.112-j*.009,.013,.058,.02,-s*.16);
       }
-      limb('thigh'+side,'shin'+side,leg,.081,.06);
-      limb('shin'+side,'foot'+side,leg,.061,.047);
+      limb('thigh'+side,'shin'+side,leg,.078,.057);
+      limb('shin'+side,'foot'+side,leg,.058,.044);
       add(dot,'shin'+side,leg,s*.058,.426,0,.06,.065,.06);
       add(sphere,'foot'+side,'#422920',s*.052,.068,.045,.067,.069,.131);
       add(dot,'foot'+side,'#211c1d',s*.052,.023,.05,.068,.024,.135);
-      add(sphere,'upperarm'+side,coat,s*.137,1.166,-.012,.074,.076,.076);
-      limb('upperarm'+side,'forearm'+side,coat,.077,.058);
-      limb('forearm'+side,'hand'+side,coat,.061,.049);
+      add(sphere,'upperarm'+side,coat,s*.139,1.159,-.012,.07,.075,.07);
+      limb('upperarm'+side,'forearm'+side,coat,.067,.055);
+      limb('forearm'+side,'hand'+side,coat,.055,.042);
       add(dot,'forearm'+side,coat,s*.155,1,-.012,.059,.062,.059);
-      add(dot,'forearm'+side,trim,s*.209,.796,-.012,.053,.022,.052,s*.25);
+      add(dot,'forearm'+side,lining,s*.209,.796,-.012,.048,.024,.049,s*.25);
       add(dot,'hand'+side,skin,s*.222,.748,0,.038,.055,.048);
       for(let f=0;f<4;f++)add(dot,'hand'+side,skin,s*.225,.705+.003*Math.abs(f-1),.028-f*.019,.016,.037-.003*Math.abs(f-1),.012,s*-.1);
       add(dot,'hand'+side,skin,s*.202,.745,.042,.024,.04,.025);
     }
     if(woman||[7,8,18].includes(k)){
       if(woman){
-        band('hips',coat,.715,.205,.314,.151,.77);
-        band('hips',trim,.572,.208,.029,.154);
+        tailor('hips',coat,[[.507,.218,.159],[.54,.219,.161],[.655,.193,.15],[.768,.178,.135],[.862,.158,.119]],.052);
+        tailor('hips',trim,[[.521,.221,.163],[.537,.222,.164]],.052);
         if(scarf)add(sphere,'chest',0xfff4e4,0,1.173,-.054,.187,.132,.121);
-        if(k!==11){
+        if(k!==11&&!indoors){
           add(box,'spine',woodColor(),.169,.883,.016,.119,.148,.207);
           add(box,'spine',0x6c3928,.23,.914,.016,.012,.065,.201);
           add(dot,'spine',0xf4c27b,.243,.882,.016,.009,.014,.022);
         }
-        if(k!==11)add(box,'chest',woodColor(),.01,1.123,.131,.025,.382,.024,-.71);
-      }else{
+        if(k!==11&&!indoors)add(box,'chest',woodColor(),.01,1.123,.131,.025,.382,.024,-.71);
+      }else if(!indoors){
         add(sphere,'chest',k===8?0x713826:0x293b4c,0,1.068,-.169,.161,.195,.091);
         for(const s of [-1,1])add(box,'chest',0x57352c,s*.099,1.146,.108,.034,.214,.031);
       }
@@ -135,19 +173,19 @@ window.KubachiPeople=function(T,hero){
     add(head,'head',skin,0,0,0,1,1,1);head.dispose();
     const shade=new T.Color(skin).multiplyScalar(.79);
     oval(hair,0,1.522,-.073,.134*faceW,.15,.103);
-    oval(hair,0,1.597,-.017,.136*faceW,.081,.144);
+    oval(hair,0,1.597,-.017,.132*faceW,.071,.139);
     for(const s of [-1,1]){
       oval(skin,.123*s*faceW,1.434,-.009,.022,.038,.024,-s*.15);
       oval(shade,.127*s*faceW,1.434,.009,.011,.023,.008);
       if(woman)oval(0xffc166,.132*s*faceW,1.391,.01,.008,.013,.008);
       oval(hair,.118*s*faceW,1.52,-.008,.017,.069,.059,s*.08);
       if(glasses){
-        const g=new T.TorusGeometry(.037,.0033,4,18);
-        add(g,'head',0x433637,s*.052,1.467,.148,1,.81,1,new T.Quaternion().setFromAxisAngle(up,s*.22));g.dispose();
+        const g=new T.TorusGeometry(.036,.0026,5,26);
+        add(g,'head',0x433637,s*.052,1.467,.144,1,.81,1,new T.Quaternion().setFromAxisAngle(up,s*.22));g.dispose();
         add(box,'head',0x433637,s*.109,1.47,.069,.006,.006,.149,new T.Quaternion().setFromAxisAngle(up,-s*.32));
       }
     }
-    if(glasses)add(box,'head',0x433637,0,1.47,.158,.042,.005,.006);
+    if(glasses)add(box,'head',0x433637,0,1.47,.153,.042,.005,.006);
     if(scarf){
       const silk=k===9?0xe7e2d6:0xfff8ea;
       oval(silk,0,1.493,-.106,.178,.218,.128);
@@ -206,8 +244,8 @@ window.KubachiPeople=function(T,hero){
     if(hero._outfit)hero._outfit.mesh.visible=!active;
     hero.male=active;
   }
-  function neighbor(k,id){
-    const root=new T.SkinnedMesh(model(k,true,id),mat),joints=bones.map(([name])=>{const b=new T.Bone();b.name=name;return b;});
+  function neighbor(k,id,indoors=false){
+    const root=new T.SkinnedMesh(model(k,true,id,indoors),mat),joints=bones.map(([name])=>{const b=new T.Bone();b.name=name;return b;});
     bones.forEach(([,p,a],i)=>{
       const b=joints[i];b.position.fromArray(a);
       if(p>=0)b.position.sub(new T.Vector3(...bones[p][2]));

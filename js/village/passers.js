@@ -28,10 +28,12 @@ window.KubachiPassers=function(ctx,people,traffic,onTalk){
     ['Али',8,'pass school field school pass wedding','Первым к финишу пришёл тренер. Он приехал.','До школы лучше не спешить, там поворот.'],
     ['Шамиль',10,'turn bread craft tower','Я тебе дорогу покажу. Сначала нужно спросить у тёти.','У башни ветер — шапку держи!']
   ];
+  const outfits=[5,7,8,6,13,9,16,14,2,12,10,19,1,17,18,4];
+  const residents=list.map(([name,,route],i)=>({name,model:outfits[i],area:route.split(' ')[0]}));
   const actors=[],paths=new Map();
   if(people)list.forEach(([name,style,route,a,b],i)=>{
     if(quality==='low'&&[3,6,9,10,13,15].includes(i))return;
-    const person=people.neighbor([5,7,8,6,13,9,16,14,2,12,10,19,1,17,18,4][i]??style),root=person.root,legs=route.split(' ');
+    const person=people.neighbor(outfits[i]??style),root=person.root,legs=route.split(' ');
     const [x,z]=stops[legs[0]];
     root.name='passer:'+name;root.position.set(x,S.region.ground(x,z),z);
     root.scale.setScalar(.88+.038*(i%4));group.add(root);
@@ -75,7 +77,7 @@ window.KubachiPassers=function(ctx,people,traffic,onTalk){
     if(!group.visible)return;
     for(const n of actors){
       const p=n.root.position;
-      if(n.root.visible)cand('passer',n,p.x,p.y,p.z,1.65,'Поговорить · '+n.name);
+      if(n.root.visible)cand('passer',n,p.x,p.y,p.z,1.65,'Поговорить · '+n.name+(S.town?.visits?.label('road'+n.i)||''));
     }
   }
   function plan(n){
@@ -165,5 +167,5 @@ window.KubachiPassers=function(ctx,people,traffic,onTalk){
       }
     }
   }
-  return {group,step,phrase,nearest,actors};
+  return {group,step,phrase,nearest,actors,residents};
 };

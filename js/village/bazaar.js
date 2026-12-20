@@ -100,6 +100,32 @@
       pb.box(F, dx - 0.02, 1.33, D / 2 + 0.035, 0.28, 0.2, 0.004, { col: rgb('#C2405B') });
       pb.box(F, dx + 0.36, 1.0, D / 2 + 0.05, 0.05, 0.05, 0.05, { col: C('gilt') });
       bk.box(F, dx, 0.06, D / 2 + 0.25, 1.25, 0.12, 0.45, { col: mul(C('tread'), 0.95), s: S.SLAB, skip: { ny: 1 } });
+      if(window.KubachiView){
+        const panel=(x,y,z,w,h,d,col)=>bk.box(F,x,y,D/2+z,w,h,d,{col:rgb(col),s:S.FLAT});
+        const wood=o.tone==='G'?'#285256':'#653A29',edge=o.tone==='G'?'#427675':'#915B36';
+        for(const s of [-1,1]){
+          panel(dx+s*.56,1.03,.095,.119,2.14,.189,wood);
+          panel(dx+s*.54,2.05,.126,.2,.13,.227,edge);
+          for(let j=0;j<3;j++){
+            const y=.405+j*.624;
+            panel(dx+.23*s,y,.046,.424,.579,.04,wood);
+            panel(dx+.23*s,y,.072,.35,.51,.024,edge);
+            panel(dx+.23*s,y,.092,.282,.423,.021,wood);
+          }
+          for(const y of [.4,1.604])panel(dx+s*.4,y,.117,.186,.033,.018,'#AA824E');
+          panel(dx+s*.105,.952,.14,.052,.173,.05,'#E7BE76');
+        }
+        panel(dx,2.176,.16,1.58,.139,.44,wood);
+        panel(dx,2.248,.16,1.71,.041,.51,edge);
+        for(let i=0;i<nF;i++){
+          const x=-W/2+(i+.5)*W/nF;
+          panel(x,ST+.746,.115,1.16,.112,.32,wood);
+          panel(x,ST+1.97,.113,1.2,.12,.24,edge);
+          for(const s of [-1,1])panel(x+s*.469,ST+1.35,.075,.109,1.16,.155,wood);
+        }
+        for(const s of [-1,1])panel(o.winX+s*.697,1.46,.082,.099,1.41,.148,wood);
+        panel(o.winX,.79,.132,1.62,.084,.351,edge);
+      }
       const wx = o.winX; glass(F, wx, 1.45, D / 2 + 0.02, 1.3, 1.25, 0, C('frameWhite'), 1);
       bk.box(F, wx, 0.78, D / 2 + 0.08, 1.45, 0.08, 0.16, { col: mul(tone, 1.12), s: S.ASHLAR });
       props.signs.push({ text: o.sign, p: F.p(o.signX !== undefined ? o.signX : (dx + wx) / 2, 2.55, D / 2 + 0.05), ry: o.ry, h: 0.42, bg: o.signBg || '#F4EEDF', fg: o.signFg || '#5A3E2E', size: 60 });

@@ -200,7 +200,16 @@
     const glass = (x, y, w, h, glint) => {
       c.clearRect(x, y, w, h); c.fillStyle = glassGrad(x, y, w, h); c.fillRect(x, y, w, h);
       c.fillStyle = 'rgba(20,28,34,0.5)'; c.fillRect(x, y, w, Math.max(2, h * 0.05)); c.fillRect(x, y, Math.max(2, w * 0.07), h);   // тень откоса
-      if (glint) { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.fillStyle = 'rgba(169,210,234,0.5)'; c.beginPath(); c.moveTo(x + w * 0.55, y); c.lineTo(x + w * 0.8, y); c.lineTo(x + w * 0.25, y + h); c.lineTo(x, y + h); c.closePath(); c.fill(); c.restore(); }
+      if(window.KubachiView){
+        const sky=c.createLinearGradient(x,y,x+w*.45,y+h);
+        sky.addColorStop(0,'rgba(33,52,63,.34)');sky.addColorStop(.44,'rgba(131,177,194,.26)');
+        sky.addColorStop(.49,'rgba(57,87,98,.18)');sky.addColorStop(1,'rgba(22,37,41,.35)');
+        c.fillStyle=sky;c.fillRect(x,y,w,h);
+        if(h>94)for(let j=0;j<5;j++){
+          const a=x+(glint?j*.044:1-(j+1)*.044)*w;
+          c.fillStyle=j%2?'#d8b68a5c':'#f4dbb984';c.fillRect(a,y,w*.045,h*.96);
+        }
+      }else if (glint) { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.fillStyle = 'rgba(169,210,234,0.5)'; c.beginPath(); c.moveTo(x + w * 0.55, y); c.lineTo(x + w * 0.8, y); c.lineTo(x + w * 0.25, y + h); c.lineTo(x, y + h); c.closePath(); c.fill(); c.restore(); }
     };
     // окно: бордюр (белая штукатурка), рама, две створки + фрамуга
     const win = (ox, glint) => {

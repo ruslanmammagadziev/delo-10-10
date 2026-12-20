@@ -35,6 +35,12 @@ window.KubachiHomesteadModel=function(T,scene){
   let parent,items,seed,exterior,top,indoors,bedroom,front,cow,head,tail,legs,light,terrace,plants,smoke,feed;
   const panorama=window.KubachiHighlands?.panorama;
   const picture=panorama?{geometry:new T.PlaneGeometry(1,1),material:new T.MeshBasicMaterial({map:panorama})}:null;
+  // Общая линия горизонта в трёх окнах. Рамам соответствует разный участок панорамы.
+  const outlook=picture&&[0,1,2].map(i=>{
+    const g=new T.PlaneGeometry(1,1),uv=g.attributes.uv;
+    for(let j=0;j<uv.count;j++)uv.setXY(j,.13+(2-i)*.29+uv.getX(j)*.157,.24+uv.getY(j)*.52);
+    return {geometry:g,material:picture.material};
+  });
   const matFeed=new T.MeshLambertMaterial({color:0x98a043});
   const vapor=new T.MeshBasicMaterial({color:0xfaf3e2,transparent:true,depthWrite:false,opacity:.125});
   const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
@@ -139,11 +145,35 @@ window.KubachiHomesteadModel=function(T,scene){
       for(const [a,t,col] of [[.39,.039,gold],[.29,.054,ink],[.142,.068,ivory]])box(col,xx,y+t,zz,a,.014,a,.785);
     }
   }
+  const hoop=new T.TorusGeometry(1,.105,6,20),saucer=new T.CylinderGeometry(1,.86,1,32);
+  const round=(c,x,y,z,r,h)=>put(saucer,c,x,y,z,r,h,r);
   function table(x,y,z){
-    cyl(cedar,x,y+.56,z,.69,.095);cyl(wood,x,y+.3,z,.127,.57);cyl(wood,x,y+.047,z,.39,.083);
-    cyl(0xdbe8de,x,y+.626,z,.38,.038);
-    for(const i of [-1,1]){cyl(ivory,x+.22*i,y+.73,z,.083,.177);cyl(0x642a17,x+.22*i,y+.82,z,.074,.014);}
+    round(wood,x,y+.54,z,.69,.105);
+    round(honey,x,y+.585,z,.693,.026);round(cedar,x,y+.605,z,.683,.021);
+    cyl(wood,x,y+.3,z,.127,.57);round(wood,x,y+.047,z,.39,.083);
+    for(let i=0;i<32;i++){
+      const a=i*Math.PI/16;
+      box(i%2?ivory:gold,x+.632*Math.sin(a),y+.619,z+.632*Math.cos(a),.04,.006,.04,a+.78);
+    }
+    round(ink,x,y+.635,z,.47,.032);round(gold,x,y+.654,z,.456,.012);round(0x5a938c,x,y+.663,z,.43,.013);
+    for(const s of [-1,1]){
+      const u=x+.268*s;
+      round(ivory,u,y+.68,z-.105,.135,.018);
+      round(blueCup,u,y+.765,z-.105,.085,.147);
+      for(const t of [.715,.833])round(gold,u,y+t,z-.105,.086,.009);
+      round(0x652712,u,y+.84,z-.105,.078,.009);
+      put(hoop,gold,u+s*.085,y+.765,z-.105,.043,.052,.048);
+    }
+    // Молотый медный чайник, ручка и изогнутый носик.
+    ball(0xa45933,x,y+.812,z+.16,.18,.144,.18);
+    for(const t of [.7,.906])round(gold,x,y+t,z+.16,.139,.019);
+    ball(wood,x,y+.982,z+.16,.046,.041,.046);
+    put(hoop,wood,x-.143,y+.855,z+.16,.105,.121,.091);
+    put(tube,gold,x+.203,y+.853,z+.16,.034,.188,.044,0,0,-.84);
+    put(tube,0xae5a2e,x+.271,y+.945,z+.16,.031,.085,.033,0,0,-.27);
+    for(let i=0;i<5;i++)ball(i%2?0xc24529:gold,x+(i-2)*.089,y+.716,z-.296,.052,.043,.048);
   }
+  const blueCup=0x164a5e;
   function bench(x,y,z,c){
     box(wood,x,y+.25,z,2.18,.46,.97);box(c,x,y+.71,z+.39,2.19,.89,.26);
     for(const s of [-1,1]){
@@ -185,8 +215,10 @@ window.KubachiHomesteadModel=function(T,scene){
     root.traverse(m=>{if(m.isInstancedMesh)m.dispose?.();});root.clear();seed=117;
     cow=null;plants=[];exterior=group('Фасад');front=group('Крыша');indoors=group('Гостиная');
     bedroom=group('Спальня');terrace=group('Балкон');top=group('Второй этаж');
+    const style=f.host??-1;
+    const accent=[0xb65134,0x306782,0xb48844,0x43684a,0x852c41,0x33676a][style%6]||0xaf6231;
     const trim=[0x246064,0x883740,0x3b5675][f.paint],cloth=[0x277576,0xa23a42,0x425480][f.paint];
-    const wallTone=[0xf6d5a2,0xf3b99f,0xc8dce0][f.paint],deck=f.flooring?0x835137:0xc3915e;
+    const wallTone=style<0?[0xf6d5a2,0xf3b99f,0xc8dce0][f.paint]:[0xffd89e,0x9fb6aa,0xe8b4a1,0xc0ccce,0xf4ce95][style%5],deck=f.flooring?0x835137:0xc3915e;
     const height=f.upper?6.24:3.12;
     batch(group('Участок'),()=>{
       box(0x7b8a43,0,-.127,-.14,16.92,.31,14.69);
@@ -303,13 +335,50 @@ window.KubachiHomesteadModel=function(T,scene){
       box(wallTone,x,y+1.57,5.65,w,3.06,.19);
       for(let j=0;j<6;j++)box(wood,x-w/2+.22+(w-.44)*j/5,y+1.59,5.49,.145,3,.14);
       for(const t of [.19,3.01])box(wood,x,y+t,5.45,w,.17,.17);
-      for(const xx of [-2.57,0,2.57])windowAt(xx,y+1.88,5.36,trim);
+      for(const xx of [-2.57,0,2.57]){
+        windowAt(xx,y+1.88,5.36,trim);
+        if(outlook)put(outlook[1+Math.sign(xx)],0xd9d4c8,xx,y+1.88,5.228,1.23,1.53,1,Math.PI);
+        for(const s of [-1,1]){
+          box(wood,xx+s*.638,y+1.88,5.153,.054,1.61,.065);
+          for(let j=0;j<5;j++){
+            const u=xx+s*(.79-j*.05);
+            box(j%2?0xf6dbb1:0xd9ad86,u,y+1.86,5.103-.032*(j%2),.062,1.77,.092);
+            box(accent,u,y+1.34,5.024,.059,.081,.04);
+          }
+        }
+        box(wood,xx,y+1.88,5.15,.049,1.61,.04);
+        box(wood,xx,y+2.15,5.15,1.3,.055,.04);
+        box(wood,xx,y+2.79,5.09,1.94,.09,.105);
+        box(honey,xx,y+.99,5.11,1.87,.098,.37);
+        if(style>=0&&xx===2.57)flower(xx+.35,y+1.05,5.07,.55);
+      }
+      for(let k=0;k<33;k++)box(k%2?wood:cedar,x-w*.5+(k+.5)*w/33,y+.47,5.45,w/33-.009,.75,.145);
+      box(honey,x,y+.842,5.34,w,.074,.13);
+      for(const xx of [-1.285,1.285]){
+        box(wood,xx,y+1.94,5.34,.51,1.75,.07);
+        box(accent,xx,y+1.94,5.288,.455,1.62,.056);
+        for(let j=-2;j<=2;j++){
+          const height=y+1.94+j*.318;
+          box(ivory,xx,height,5.25,.207,.207,.02,0,0,.785);
+          box(j%2?gold:ink,xx,height,5.23,.134,.134,.02,0,0,.785);
+        }
+      }
       for(const s of [-1,1])box(wood,x+s*(w/2-.08),y+1.55,-.22,.24,3.11,.24);
     }
     batch(indoors,()=>{
       shell(.04,f.wing?11.42:8.54);
       const shift=f.layout?.94:0;
-      bench(1.21-shift,.14,4.56,cloth);
+      bench(1.21-shift,.14,4.56,style<0?cloth:accent);
+      for(const s of [-1,1]){
+        const u=1.21-shift+s*.74;
+        for(let j=-1;j<=1;j++)box(s>0?0x833220:ink,u+j*.113,1.006,4.59,.074,.074,.022,0,-.19,.785);
+        if(style>=0&&((style%3)!==1||s===1)){
+          const a=1.21-shift+1.49*s;
+          box(wood,a,.5,4.71,.53,.735,.47);
+          box(honey,a,.88,4.71,.57,.063,.53);
+          if((s===1)!==!!(style%2))flower(a,.91,4.71,.88);else lantern(a,1.21,4.7);
+        }
+      }
       table(1.08-shift,.17,3.18);
       if(owned(1))rug(1.09-shift,.16,3.3,0x9d3544);
       if(owned(0))for(let i=0;i<3;i++)flower(-1.35-(f.layout?.39:0)-i*.43,.15,4.59,1);
@@ -348,6 +417,16 @@ window.KubachiHomesteadModel=function(T,scene){
       if(gifts[1]>=2){ball(gold,3.5,1.39,1.53,.21,.29,.21);cyl(gold,3.5,1.71,1.53,.14,.21);}
       if(gifts[2]>=2){box(ink,3.41,1.23,2.82,.3,.4,.54);ball(0xbdd2dc,3.22,1.23,2.82,.105,.142,.142);}
       if(data.days>=7){cyl(wood,3.49,1.1,3.16,.182,.15);cyl(gold,3.49,1.29,3.16,.05,.31);ball(gold,3.49,1.52,3.16,.179,.176,.179);}
+      if(style<0){
+        // По одному звену за каждый круг интересов, с которым подружился игрок.
+        const seals=data.town.memory?.seals||[];
+        for(const [j,k] of seals.entries()){
+          const x=1.21-shift+(j-3.5)*.186;
+          const c=[0x9c2342,0x4f8741,0x325974,0x75a29d,0xc9743b,0x364d8f,0x6a3879,0xd1b478][k];
+          box(gold,x,.73,3.96,.121,.121,.04,0,0,.785);
+          box(c,x,.73,3.93,.093,.093,.035,0,0,.785);
+        }
+      }
       if(data.pattern)for(let j=0;j<7;j++)box(0xd7e4ed,1.64,2.12,5.28,.14,.75,.15,0,0,j*Math.PI/7);
       if(f.wing){
         box(wood,-6.29,.62,3.46,1.42,1.03,3.68);box(ivory,-6.29,1.17,3.46,1.48,.097,3.71);
@@ -399,7 +478,7 @@ window.KubachiHomesteadModel=function(T,scene){
     terrace.visible=!!f.balcony&&inside!==1;
 
     light.visible=true;light.position.set(98,inside===2?5.88:inside?2.82:4.4,inside?2.7:-4);
-    light.intensity=inside?.91:1.29;light.distance=inside?8:11;
+    light.intensity=inside?.92:1.29;light.distance=inside?8:11;
     plants.forEach((g,i)=>{g.visible=!!f.beds[i];g.scale.y=.19+.81*Math.max(0,Math.min(1,1-(f.beds[i]-Date.now())/(f.well?20000:45000)));});
     if(!inside){
       for(let i=0;i<smoke.count;i++){

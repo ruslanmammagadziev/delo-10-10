@@ -3,7 +3,12 @@ window.KubachiMemory=function(data){
   const d=data.town,names=['Расул','Ахмед','Камиль'];
   const m=d.memory ||= {people:names.map((_,i)=>({score:Math.min(3,d.trust[i]),log:[]})),choices:{},pending:[],heard:{}};
   const benefits=['На грядках созревает на один овощ больше','За каждую брошь ещё 45 ✦','За каждую дорожную историю ещё 30 ✦'];
-  const people=m.people;
+  const book=m.book ||= {};
+  const people=m.people.slice(0,3);
+  function bind(key,i){
+    if(i>=3)people[i]=book[key] ||= {score:0,log:[]};
+    return people[i];
+  }
   const status=i=>people[i].score<0?'В ссоре':people[i].score>=3?'Друзья':people[i].score?'В хороших отношениях':'Знакомые';
   const angry=i=>people[i].score<0,friend=i=>people[i].score>=3;
   function remember(i,delta,line){
@@ -170,7 +175,7 @@ window.KubachiMemory=function(data){
       return [names[s.from]+' → '+names[s.from===a?b:a]];
     });
   }
-  return {talk,messages,call,deliverCall,people,friend,angry,status,pending,choose,remember,forgive,street,benefits,
+  return {bind,talk,messages,call,deliverCall,people,friend,angry,status,pending,choose,remember,forgive,street,benefits,
     get count(){return Object.keys(m.choices).length;},
     get hint(){return m.pending.length?names[tale(m.pending[0]).i]+' ждёт':names.filter((_,i)=>friend(i)).length+' / 3 друзей';}};
 };

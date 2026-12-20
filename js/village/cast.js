@@ -35,6 +35,13 @@ window.KubachiCast=function(T,people){
     wed_bride:['Невеста · Амина',11],wed_groom:['Жених · Али',15],wed_zurna:['Ризван · зурна',0],
     wed_drum:['Иса · барабан',2],wed_aunt:['Тётя Мадина',5],wed_kid:['Марат',16]
   };
+  const weddingNames=['Меседу','Курбан','Амина','Заур','Патина','Тимур','Наида','Магомедали','Хава','Мурад','Самира','Давуд','Идрис'];
+  weddingNames.forEach((name,i)=>{
+    const key=i<8?'dancer'+i:i<12?'guest'+(i-8):'kid2';
+    roles[key]=[name,i===12?16:[5,0,19,4,6,15,9,2,6,15,9,4][i],0,i===12?.76:1];
+  });
+  for(const [i,name] of ['Аслан','Рамазан','Шамиль','Султан'].entries())roles['mask'+i]=[name,[7,2,10,8][i]];
+  roles.pool_swimmer=['Лейла',6];
   const batch=KubachiBatch(T),ball=new T.SphereGeometry(1,10,7),cone=new T.ConeGeometry(1,1,9);
   const hide=new T.MeshStandardMaterial({vertexColors:true,roughness:.9});
   // Отдельные шарниры для шеи, хвоста и четырёх ног. Локальная ось +z направлена к морде.
@@ -170,7 +177,10 @@ window.KubachiCast=function(T,people){
   }
   function install(h){
     for(const n of h.npcs||[]){
-      const id=n.speaker,r=n.id==='pool_swimmer'?['Лейла',6]:roles[id];
+      const id=n.speaker;
+      n.contact=n.id==='pool_swimmer'?n.id:id==='paltar'?'mask'+(Number(n.id.slice(-1))||0):id;
+      if(id==='paltar')continue;
+      const r=roles[n.contact];
       if(!r){
         if(['cow','pony','mtn_sheep','roof_cat','tur'].includes(id)&&n.body)wildlife(n);
         if(['eagle','pigeon'].includes(id)){n.silent=true;n.lines=[];bird(n);}
@@ -208,5 +218,5 @@ window.KubachiCast=function(T,people){
     }
     for(const a of h.wedding?.cast||[])if(a.role!=='paltar')guest(a);
   }
-  return {install,animal,neighbor:people.neighbor};
+  return {install,animal,roles,neighbor:people.neighbor};
 };

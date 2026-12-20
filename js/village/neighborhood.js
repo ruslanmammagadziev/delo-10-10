@@ -21,8 +21,9 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   const traffic=KubachiTraffic(ctx,people),passers=KubachiPassers(ctx,people,traffic,(i,lines)=>{
     const before=data.silver,line=memory.talk(i,lines);
     if(before!==data.silver){ping();const coin=el.querySelector('.coin b');if(coin)coin.textContent=data.silver;}
-    save();return line;
+    visits.met('road'+i);save();return line;
   });
+  const visits=KubachiVisits({ctx,memory,residents,passers,btn,row,el,panel,wallet,mode,save,ping,data,people,travel});
   const names=Object.fromEntries(passers.actors.map(p=>[p.i,p.name]));
   const pigeons=KubachiPigeons(ctx,traffic);
   const stories=KubachiStories({memory,ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn});
@@ -101,11 +102,12 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     panel('friends',row(btn('town','‹ Моё село','tag'),wallet())+
       '<article class="board town"><small>'+part()+' · Жизнь площади</small><h2>Соседи</h2>'+
       '<p>Соседи запоминают твои решения. За два поручения у одного человека получишь подарок для дома.</p>'+
+      btn('town-book','Все жители · '+visits.all.length+'<b>В гости ›</b>','thread')+
       residents.map((r,i)=>{
         const t=memory.pending(i);
         return btn('town-find'+i,KubachiAtlas.portrait(r.model)+'<span>'+r.name+' · '+memory.status(i)+'<em>'+
           (t?'◆ '+t.title:r.work[phase()])+'</em><em>'+(memory.friend(i)?memory.benefits[i]:memory.angry(i)?'Можно помириться':r.role+' · '+d.trust[i]+' поруч.')+
-          '</em></span><b>'+(d.order?.to===i?'Передать':'В гости')+'</b>','item contact');
+          '</em></span><b>'+(d.order?.to===i?'Передать':'На площадь')+'</b>','item contact');
       }).join('')+
       '<p>Зайди в гости или встреть соседа на площади. Загляни в «Память», чтобы вспомнить прошлые встречи.</p>'+
       '<div class="town-line">Передай привет</div><p>'+(notes.length?notes.join('<br>'):'Заговори с прохожим дважды. У него может быть просьба к знакомому.')+'</p>'+
@@ -153,7 +155,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
       btn('town-accept',angry?'Помочь без оплаты':'Взяться · +'+pay+' ✦','main');
     show(i,(p.log.length?'<p class="recall">'+p.log[0]+'</p>':'')+
       (t?btn('town-story','Поговорить · '+t.title+'<b>›</b>','thread'):'')+
-      '<p>'+intro+'</p>'+row(reply,btn('town-history','Память'))+
+      '<p>'+intro+'</p>'+row(reply,btn('town-history','Память'))+visits.links(i)+
       '<div class="footnote">'+gift+'</div>');
   }
   function history(){
@@ -217,12 +219,13 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
       const p=n.root.position;
       cand('town',i,p.x,p.y,p.z,2,'Поговорить · '+residents[i].name);
     });
-    passers.nearest(cand);
+    passers.nearest(cand);visits.nearest(cand);
     sites.forEach((s,i)=>cand('estate',i,s.x,0,s.z,1.85,s.name));
   }
   function action(kind,i){
     if(S.course||S.busy||mode()!=='walk')return;
     for(const k in ctx.keys)ctx.keys[k]=false;
+    if(kind==='door')return visits.visit(i,false,true);
     if(kind==='passer')return passers.phrase(i);
     if(kind==='town')chat(i);else property(i);
   }
@@ -326,6 +329,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     travel(15.6,-5.15,Math.PI);
   }
   function click(id){
+    if(visits.click(id))return;
     const num=Number(id.slice(-1));
     if(id.startsWith('town-pick-')&&mode()==='meet')return choose(id);
     if(id==='town-story')return story();
@@ -343,5 +347,5 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     actions[id]?.();
   }
   estate.refresh(d);
-  return {memory,update,nearest,action,click,earn,bodies,honk:stories.honk,safeSpeed:traffic.safeSpeed};
+  return {memory,visits,update,nearest,action,click,earn,bodies,honk:stories.honk,safeSpeed:traffic.safeSpeed};
 };

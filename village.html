@@ -271,6 +271,11 @@
         if(S.freeStep)S.mv.animState(st);
         const st2 = IA ? IA.animState(st) : st; S.animSt = st2;
         R.anim.update(dt, st2);
+        if(chair?.tea&&R.anim.bones?.head){
+          const head=R.anim.bones.head;
+          head.rotation.y=.43+.14*Math.sin(tAnim*.85);
+          head.rotation.x=-.12+.06*Math.cos(tAnim*2.09);
+        }
         // волна 4: «вытереть ботинок о траву» после коровьей лепёшки — левая нога шаркает назад-вперёд
         if (S.wipeDelay > 0) S.wipeDelay -= dt; else if (S.wipeT > 0 && R.anim.bones) {
           S.wipeT -= dt; const B = R.anim.bones, k = Math.min(1, S.wipeT / 0.3, (1.5 - S.wipeT) / 0.3), w = Math.sin(tAnim * 15);
@@ -584,6 +589,7 @@
     const npcHead = n => () => ({ x: n.root.position.x, y: n.root.position.y + (n.headY || 1.1) * (n.root.scale.y || 1) + 0.45, z: n.root.position.z });
     function talk(n, auto) {
       if (!n || !n.lines || !n.lines.length) return;
+      if(!auto)S.town?.visits?.met(n.contact);
       const i = S.lineIdx[n.id] || 0; S.lineIdx[n.id] = (i + 1) % n.lines.length;
       let text = n.lines[i];
       if (n.id === 'granny_hedgehog' && S.flags.jug) { const ev = V.eventLine && V.eventLine('grannyThanks', named); text = ev ? ev.text : text; S.flags.jug = false; S.flags.granny = true; S.cheerT = 1.2; }
@@ -1077,7 +1083,7 @@
         S.farm?.nearest(cand);
         if(S.farm?.room||S.farm?.locked)return best;
         S.town?.nearest(cand);
-        h.npcs.forEach(n => { if (!n.root || !n.root.visible || n.silent || !n.lines || !n.lines.length) return; cand('npc', n, n.root.position.x, n.root.position.y, n.root.position.z, (n.talkR || 2.2) + (n.id === 'eagle' ? 1.5 : 0), 'Поговорить: ' + n.name); });
+        h.npcs.forEach(n => { if (!n.root || !n.root.visible || n.silent || !n.lines || !n.lines.length) return; cand('npc', n, n.root.position.x, n.root.position.y, n.root.position.z, (n.talkR || 2.2) + (n.id === 'eagle' ? 1.5 : 0), 'Поговорить: ' + n.name+(S.town?.visits?.label(n.contact)||'')); });
         h.spots.forEach(sp => { if ((sp.level || 'ground') !== S.level) return; cand('spot', sp, sp.x, sp.y, sp.z, sp.r || 1.2, (sp.icon ? sp.icon + ' ' : '') + (sp.action || sp.label)); });
         h.exits.forEach(ex => { if (S.rid === 'serpentine' && ex.id === 'toCity') return; if (ex.drive) return; cand('exit', ex, ex.x, ex.y, ex.z, ex.r || 2, (ex.icon ? ex.icon + ' ' : '') + ex.label); });   // правка «дороги»: drive — выход только из машины (как в игре)
         if (drv && drv.canEnter && drv.canEnter(S.px, S.pz)) { const g = { kind: 'carIn', d: 0, label: car?.cycle?'Сесть на велосипед':live?'Сесть за руль':'🚗 Сесть за руль' }; if (best) S.near2 = g; else best = g; }
@@ -1105,7 +1111,7 @@
       if (S.sitting || S.view) { standUp(); setView(null); updAct(); return; }
       const n = S.town ? (S.near=nearest()) : S.near; if (!n) return;
       if(n.kind==='farm')return S.farm.action(n.ref);
-      if (n.kind === 'town'||n.kind === 'estate'||n.kind==='passer') return S.town.action(n.kind,n.ref);
+      if (n.kind === 'town'||n.kind==='door'||n.kind === 'estate'||n.kind==='passer') return S.town.action(n.kind,n.ref);
       if (n.kind === 'npc') { if (n.ref.id === 'roof_cat' && S.flags.bread && S.region.feedCat) { S.region.feedCat(); const ev = V.eventLine('catFed', named); bubble(npcHead(n.ref), ev ? ev.text : 'Мур.', n.ref.name, 2600); S.flags.bread = false; } else talk(n.ref); }
       else if (n.kind === 'spot') { if (S.mode === 'drive') sitRoad(n.ref); else useSpot(n.ref); }
       else if (n.kind === 'exit') useExit(n.ref);

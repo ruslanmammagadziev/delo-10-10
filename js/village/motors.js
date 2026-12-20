@@ -1,5 +1,18 @@
 window.KubachiMotors=function(T){  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.08});
   KubachiView.lacquer(mat);
+  // Общая эмаль и стекло в одном проходе. Скользящий блик следует за камерой.
+  const lacquer=mat.onBeforeCompile;
+  mat.onBeforeCompile=function(shader,renderer){
+    lacquer.call(this,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',`
+      if(distance(diffuseColor.rgb,vec3(37.,68.,88.)/255.)<.004){
+        float horizon=smoothstep(-.17,.46,reflected.y);
+        float streak=smoothstep(.84,.99,abs(dot(reflected,normalize(vec3(.48,.52,.74)))));
+        vec3 reflection=mix(vec3(.052,.101,.124),vec3(.34,.52,.62),horizon);
+        outgoingLight=mix(outgoingLight,lit*tint*(reflection*(.8+.55*fres)+.13*streak),.78);
+      }
+      #include <output_fragment>`);
+  };
   const rubber=new T.MeshStandardMaterial({vertexColors:true,roughness:.78});
   const round=new T.SphereGeometry(1,9,7);
   const dark=0x182632,chrome=0xbecad0,glass=0x254458,ivory=0xf9ead6;
@@ -180,7 +193,7 @@ window.KubachiMotors=function(T){  const mat=new T.MeshStandardMaterial({vertexC
       box(color,0,.96,-1.673,1.516,.221,.109);
     }
     if(wedding)for(let j=-1;j<=1;j++)b.add(round,j===0?0xe33559:ivory,j*.107,.94,1.58,.104,.098,.114);
-    return {geometry:b.finish(),trim:atlas.details(type,base,end,front,back,top,roof)};
+    return {geometry:b.finish(),trim:atlas.details(type)};
   }
   const lamps=new T.MeshBasicMaterial({color:0xffebae,transparent:true,opacity:.66}),brakes=new T.MeshBasicMaterial({color:0xff3420,transparent:true,opacity:.74});
   function pair(z,y,w,h){
