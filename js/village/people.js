@@ -55,6 +55,15 @@ window.KubachiPeople=function(T,hero){
     add(sphere,'chest',coat,0,1.205,0,.182,.064,.133);
     band('spine','#412b24',.916,.17,.044,.13);
     add(box,'spine',trim,0,.916,.13,.075,.037,.012);
+    if(k===0||k===3){
+      // Чернёная пряжка, вставка и серебряные накладки.
+      add(box,'spine','#292a35',0,.916,.139,.058,.027,.007);
+      add(box,'spine','#f2e7ca',0,.916,.144,.018,.018,.006,Math.PI/4);
+      for(const sign of [-1,1])for(let i=1;i<=4;i++){
+        const a=sign*i*.29;
+        add(dot,'spine',trim,.17*Math.sin(a),.916,.131*Math.cos(a),.012,.014,.012);
+      }
+    }
     band('neck',skin,1.292,.067,.19,.062);
     band('chest',trim,1.245,.10,.042,.096,.93);
     for(let j=0;j<5;j++)add(dot,j<2?'spine':'chest',trim,0,.98+j*.057,.133,.011,.011,.006);
@@ -112,6 +121,24 @@ window.KubachiPeople=function(T,hero){
       for(const s of [-1,1])oval(trim,s*.216,1.502,-.03,.058,.216,.162,.09*s);
       oval(trim,0,1.299,-.073,.221,.12,.178);
       oval(coat,0,1.402,.218,.034,.009,.01);
+      for(let j=-6;j<=6;j++){
+        const a=j*.212;
+        oval(j%2?coat:'#fff7d1',.23*Math.sin(a),1.599+.167*Math.cos(a),.135+.026*Math.cos(a),.012,.013,.009);
+      }
+      oval('#dbb26c',-.144,1.35,.099,.029,.035,.019);
+      oval('#326e7d',-.144,1.35,.115,.017,.024,.01);
+    }else if(k===0||k===3){
+      const wool=k===0?'#322f33':'#d7c1a1';
+      band('head',wool,1.795,.248,.265,.243,1.09);
+      oval(wool,0,1.924,0,.27,.04,.266);
+      for(let j=0;j<42;j++){
+        const a=j*2.4;
+        oval(j%3?wool:hair,.246*Math.sin(a),1.787+.014*Math.sin(3*a),.241*Math.cos(a),.032,.132,.033,-.09*Math.sin(a));
+      }
+      for(let j=0;j<27;j++){
+        const a=j*2.4;
+        oval(wool,.239*Math.sin(a),1.912+.009*Math.sin(3*a),.232*Math.cos(a),.045,.043,.041);
+      }
     }else if(hat){
       oval(coat,0,1.721,-.025,.261,.133,.257);
       oval(leg,0,1.671,.09,.245,.031,.234);

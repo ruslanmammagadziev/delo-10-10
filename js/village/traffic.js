@@ -2,6 +2,7 @@
 window.KubachiTraffic=function({T,scene,S,driver,quality}){
   const root=new T.Group();root.name='street:traffic';scene.add(root);
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.08});
+  KubachiView.lacquer(mat);
   const rubber=new T.MeshStandardMaterial({vertexColors:true,roughness:.78});
   const unit=new T.BoxGeometry(),round=new T.SphereGeometry(1,9,7);
   const dark=0x182632,chrome=0xbecad0,glass=0x254458,ivory=0xf9ead6;
@@ -75,6 +76,13 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
         box(van?ivory:color,s*.71,(top+.86)/2,z,.075,top-.83,.074,0,0,s*.145);
       }
       box(color,s*.82,.957,front-.22,.19,.105,.129);
+      box(chrome,s*.833,.96,front-.289,.152,.074,.012);
+      box(0xff9d38,s*.715,.655,1.806,.057,.089,.026);
+      box(ivory,s*.59,.66,-1.829,.131,.043,.013);
+      box(chrome,s*.51,.29,-1.83,.102,.075,.156);
+      box(dark,s*.51,.29,-1.913,.079,.051,.014);
+      box(dark,s*.803,.636,front-.68,.026,.25,.013);
+      for(let j=0;j<5;j++)box(dark,s*(.028+j*.032),.57,-1.866,.016,.06,.008);
       box(chrome,s*.806,.687,.014,.033,.04,.146);
       box(dark,s*.57,.61,1.76,.35,.205,.076);
       box(0xbc3422,s*.58,.653,-1.8,.332,.19,.043);

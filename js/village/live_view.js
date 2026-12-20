@@ -42,13 +42,15 @@ window.KubachiView = (() => {
     maps.set(K,tex);
     return tex;
   }
+  const weatherState={value:null};
   function verge(mat) {
     mat.transparent=true;
     mat.onBeforeCompile = shader => {
+      shader.uniforms.uWeather=weatherState;
       shader.vertexShader='attribute vec4 aVerge; varying vec4 vEdge; varying vec2 vRoad;\n'+
         shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvEdge=aVerge; vRoad=position.xz;');
       shader.fragmentShader=`
-        varying vec4 vEdge; varying vec2 vRoad;
+        uniform vec3 uWeather; varying vec4 vEdge; varying vec2 vRoad;
         float grit(vec2 p){
           vec3 t=fract(p.xyx*.1031);
           t+=dot(t,t.yzx+33.33);
@@ -73,6 +75,8 @@ window.KubachiView = (() => {
         vec3 gravel=diffuseColor.rgb*(.84+.17*earth(vRoad*.34)+.065*fine);
         diffuseColor.rgb=mix(gravel,clay,soil*.85)*(1.-.13*wheel);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.415,.22)*(.78+.36*sand),smoothstep(.48,.92,feather)*.62);
+        float water=smoothstep(.62,.76,loose+.14*wheel+.08*sand)*uWeather.x;
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.35*uWeather.x),vec3(.33,.43,.52),water*.82);
         diffuseColor.a*=(1.-endFade)*(1.-smoothstep(.32,.94,feather))*(1.-smoothstep(.86,1.,shoulder));
         if(diffuseColor.a<.012) discard;
       `);
@@ -80,6 +84,28 @@ window.KubachiView = (() => {
     mat.customProgramCacheKey=()=> 'kubachi-verge-v2';
   }
 
+  // Небо и дальний хребет в лаке. Направление отражения зависит от камеры и наклона панели.
+  function lacquer(material){
+    if(!material||!(material.isMeshToonMaterial||material.isMeshStandardMaterial))return;
+    const old=material.onBeforeCompile,key=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>key+'-kubachi-coat';
+    material.onBeforeCompile=function(shader,renderer){
+      old.call(this,shader,renderer);
+      shader.uniforms.coatSky=weatherState;
+      shader.fragmentShader='uniform vec3 coatSky;\n'+shader.fragmentShader.replace('#include <output_fragment>',`
+        vec3 eyeRay=isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition);
+        vec3 reflected=inverseTransformDirection(reflect(-eyeRay,normal),viewMatrix);
+        float mountain=.16+.083*sin(8.*reflected.x+reflected.z)+.055*cos(16.*reflected.z+5.*reflected.x);
+        float skyLine=smoothstep(mountain-.032,mountain+.057,reflected.y);
+        float fres=pow(1.-clamp(dot(normal,eyeRay),0.,1.),3.);
+        vec3 tint=mix(vec3(.67,.83,1.),vec3(1.,.62,.34),coatSky.z);
+        float flash=pow(max(0.,dot(reflected,normalize(vec3(-.45,.47,.68)))),74.);
+        float lit=clamp(.15+length(outgoingLight)*1.72,.19,1.);
+        outgoingLight+=lit*(tint*skyLine*(.057+.31*fres+.07*coatSky.x)+.54*flash);
+        #include <output_fragment>`);
+    };
+    material.needsUpdate=true;
+  }
   function foliage(T,S,scene){
     let seed=350;
     const rnd=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
@@ -226,6 +252,7 @@ window.KubachiView = (() => {
     scene.add(group); return group;
   }
   function create({T,S,scene,renderer:r,camera,keys,driver}) {
+    const weather=KubachiAtmosphere(T,scene,S);weatherState.value=weather.value;
     const iso=new T.OrthographicCamera(-10,10,10,-10,.1,380);
     const button=document.createElement('button');
     button.id='liveCamera';button.hidden=true;
@@ -237,7 +264,7 @@ window.KubachiView = (() => {
     let wide=false;
     function setZoom(value){
       wide=value;
-      zoom.textContent=wide?'＋ Ближе':'− Дальше';
+      KubachiShell.control(zoom,wide?'plus':'minus',wide?'Приблизить':'Отдалить');
     }
     setZoom(false);
     zoom.onclick=()=>{setZoom(!wide);zoom.blur();};
@@ -248,9 +275,9 @@ window.KubachiView = (() => {
     const pref='kubachi.camera.v1';
     let overhead=true, active=null, decoration, lights, yaw=0, wasDrive=false, height=19;
     try { overhead=localStorage.getItem(pref)!=='third'; } catch {}
-    const allowed=()=>!S.firstDayBlocked && !S.paused && !S.view && !S.inShop && !S.sitting &&
+    const allowed=()=>!S.farm?.custom&&!S.firstDayBlocked && !S.paused && !S.view && !S.inShop && !S.sitting &&
       !S.dance && !S.look && !S.golf && !S.climb && !S.zip && (S.mode==='walk'||S.mode==='drive');
-    const label=()=>button.textContent=overhead?'Вид от 3-го лица':'Изометрия';
+    const label=()=>KubachiShell.control(button,overhead?'third':'layers',overhead?'Вид от третьего лица (C)':'Изометрия (C)');
     label();
     function toggle(){
       if(!allowed()||S.busy)return;
@@ -299,14 +326,14 @@ window.KubachiView = (() => {
       const seen=new Set();
       root.traverse(m=>{
         const material=m.material;
-        if(!m.isMesh||!material||seen.has(material)||material.transparent||
+        if(!m.isMesh||!material||seen.has(material)||material.transparent||material.fog===false||
            !(material.isMeshToonMaterial||material.isMeshLambertMaterial||material.isMeshBasicMaterial))return;
         seen.add(material);
         const old=material.onBeforeCompile, key=material.customProgramCacheKey();
         material.customProgramCacheKey=()=>key+'-village-focus';
         material.onBeforeCompile=function(sh,r){
           old.call(this,sh,r);
-          sh.uniforms.uFocus=focus;
+          sh.uniforms.uFocus=focus;sh.uniforms.uClock=weather.clock;
           if(sh.fragmentShader.includes('varying float vStrip;') && r.capabilities.isWebGL2){
             // Разбиваем повтор плитки медленной сменой тона и неглубоким рельефом швов.
             sh.fragmentShader=sh.fragmentShader.replace('diffuseColor *= sampledDiffuseColor;',`
@@ -328,11 +355,15 @@ window.KubachiView = (() => {
           }
           sh.vertexShader='varying vec3 vLocalView; varying vec2 vMeadow;\n'+sh.vertexShader.replace('#include <project_vertex>',
             '#include <project_vertex>\nvLocalView=mvPosition.xyz;vMeadow=(modelMatrix*vec4(transformed,1.)).xz;');
-          sh.fragmentShader='uniform vec4 uFocus; varying vec3 vLocalView; varying vec2 vMeadow;\n'+sh.fragmentShader.replace('#include <output_fragment>',`
+          sh.fragmentShader='uniform float uClock; uniform vec4 uFocus; varying vec3 vLocalView; varying vec2 vMeadow;\n'+sh.fragmentShader.replace('#include <output_fragment>',`
             if(uFocus.w>0. && vLocalView.z>uFocus.z+1.7){
               float d=length((vLocalView.xy-uFocus.xy)*vec2(1.,.9))/uFocus.w;
               if(d<1. && d<.8+.2*fract(dot(gl_FragCoord.xy,vec2(.367,.739))))discard;
             }
+            // Мягкая тень облака перемещается в мировых координатах.
+            vec2 cp=vMeadow*.086+vec2(uClock*.041,-uClock*.028);
+            float shade=sin(cp.x+sin(cp.y*1.6))*.5+.5*sin(cp.y-.7*cos(cp.x*1.7));
+            outgoingLight*=1.-.13*smoothstep(.1,.83,shade);
             // Текстура дальнего луга плавно переходит в ближнюю траву у въезда.
             if(vMeadow.x>55. && outgoingLight.g>outgoingLight.b*1.6 && outgoingLight.g>outgoingLight.r*.95){
               float g=smoothstep(.94,1.1,outgoingLight.g/max(.01,outgoingLight.r));
@@ -378,13 +409,13 @@ window.KubachiView = (() => {
     const gold=new T.Color(1,.879,.71),blue=new T.Color(.66,.80,1),earth=new T.Color(.58,.49,.46);
     const post=new T.Scene();
     const mat=new T.ShaderMaterial({
-      uniforms:{rgb:{value:rt.texture},dep:{value:rt.depthTexture},pixel:{value:new T.Vector2()}, clip:{value:new T.Vector3()},day:{value:1}},
+      uniforms:{weather:{value:weather.value},rgb:{value:rt.texture},dep:{value:rt.depthTexture},pixel:{value:new T.Vector2()}, clip:{value:new T.Vector3()},day:{value:1}},
       vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader:`
         varying vec2 p;
         uniform sampler2D rgb,dep;
         uniform vec2 pixel;
-        uniform float day;
+        uniform float day;uniform vec3 weather;
         uniform vec3 clip; float depth(vec2 q){float d=texture2D(dep,q).x;return clip.z>0.?d*(clip.y-clip.x):clip.x*clip.y/(clip.y-d*(clip.y-clip.x));}
         void main(){
           float z=depth(p);
@@ -412,6 +443,13 @@ window.KubachiView = (() => {
           float distanceFog=max(0.,z-mix(13.,37.,clip.z));
           float haze=(1.-exp(-distanceFog*.0039))*.64*day;
           if(z<clip.y*.999)c=mix(c,vec3(.73,.805,.85),haze);
+          float veil=max(weather.y,.58*weather.x);
+          float through=1.-exp(-max(0.,distanceFog+5.)*.033);
+          vec3 cloudy=vec3(.69,.754,.812)*(.69+.31*day);
+          c=mix(c,c*vec3(.77,.85,.94),weather.x);
+          c=mix(c,cloudy,veil*through*.62);
+          vec3 peach=mix(vec3(1.,.625,.38),vec3(.50,.39,.61),smoothstep(.57,1.,p.y));
+          c=mix(c,peach,weather.z*through*.41);
           float l=dot(c,vec3(.25,.64,.11));
           c=mix(vec3(l),c,1.035);
           c=(c-.43)*1.045+.43;
@@ -443,6 +481,7 @@ window.KubachiView = (() => {
         sun.color.lerp(gold,a);sun.intensity+=(.86-si)*a;
         hemi.color.lerp(blue,a);hemi.groundColor.lerp(earth,a);hemi.intensity+=(.57-hi)*a;
       }
+      weather.apply(sun,hemi);
       if(enabled){
         r.getDrawingBufferSize(size);
         mat.uniforms.day.value=1-Math.min(1,S.night||0);
@@ -451,10 +490,10 @@ window.KubachiView = (() => {
         const w=Math.round(size.x*k), h=Math.round(size.y*k);
         rt.setSize(w,h);
         mat.uniforms.pixel.value.set(1/w,1/h);
-        mat.uniforms.clip.value.set(cam.near,cam.far,cam===iso?1:0);
+        mat.uniforms.clip.value.set(cam.near,cam.far,cam.isOrthographicCamera?1:0);
         r.setRenderTarget(rt);
       }
-      r.render(scene,cam);
+      r.render(scene,cam);weather.reset();
       if (sun&&hemi){
         sun.color.copy(sunBase);hemi.color.copy(skyBase);hemi.groundColor.copy(earthBase);
         sun.intensity=si;hemi.intensity=hi;
@@ -464,7 +503,7 @@ window.KubachiView = (() => {
         r.render(post,screen);
       }
     }
-    return {attach,detach,follow,draw,setDetail,get detailed(){return detailed;},get active(){return active;}};
+    return {weather,attach,detach,follow,draw,setDetail,get detailed(){return detailed;},get active(){return active;}};
   }
-  return {gravel,verge,create};
+  return {gravel,verge,create,lacquer};
 })();

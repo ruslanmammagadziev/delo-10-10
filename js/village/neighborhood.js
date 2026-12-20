@@ -5,7 +5,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   const sites=[
     {name:'Фруктовая лавка',x:22.8,z:-9.2,price:200,rent:20,desc:'Свежие фрукты для гостей. На втором уровне у окон появятся цветы и огни.'},
     {name:'Лавка мастера',x:7.5,z:-11.35,price:370,rent:35,desc:'Здесь можно делать серебряные броши. Улучшение добавит цветы и праздничное освещение.'},
-    {name:'Гостевой дом',x:85,z:-6,price:640,rent:60,desc:'Свой дом у въезда. В гостиной можно расставлять мебель. На втором уровне откроется летняя веранда.'}
+    {name:'Гостевой дом',x:85,z:-6,price:640,rent:60,desc:'Доход от размещения гостей. На втором уровне откроется веранда. Твой личный дом стоит рядом.'}
   ];
   const residents=[
     {name:'Расул',role:'Садовод',model:2,go:[0,1,2],work:['Разбираю яблоки','Зашёл за весами','Несу фрукты к чаю'],
@@ -26,7 +26,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   const phase=()=>Math.floor(d.seconds/52)%3;
   const part=()=>['Утро','День','Вечер'][phase()];
   function setLight(){
-    window.DayNight?.set([9.5,16,19.5][phase()],{persist:false});
+    ctx.live.weather.time([9.5,16,19.5][phase()]);
     S.dnToggle?.refresh();
   }
   setLight();
@@ -45,7 +45,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   const revenue=()=>d.level.reduce((sum,level,i)=>sum+level*sites[i].rent,0);
   const milestone=()=>d.count>=6?'Ковры, цветы и огни на площади':d.count>=3?'До выставки ковров ещё '+(6-d.count):d.count?'До огней у музея ещё '+(3-d.count):'Помоги соседу, чтобы украсить площадь цветами';
   function earn(){
-    d.bank+=revenue();
+    d.bank+=revenue();S.farm?.earn();
   }
   function collect(){
     if(!d.bank)return;
@@ -59,9 +59,10 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
       '<article class="board town"><small>Площадь · '+part()+'</small><h2>Моё село</h2>'+
       '<p>'+milestone()+' · '+Math.min(6,d.count)+' / 6</p>'+orders+
       btn('town-album','Истории села<b>'+stories.mark()+' / 5</b>','item')+
-      '<div class="town-line">Недвижимость · '+d.level.filter(Boolean).length+' / 3</div>'+
+      btn('home','Мой дом<b>'+(data.farm?.cash?'Касса · '+data.farm.cash+' ✦':'Двор и комнаты')+'</b>','item')+
+      '<div class="town-line">Бизнес · '+d.level.filter(Boolean).length+' / 3</div>'+
       sites.map((s,i)=>btn('town-site'+i,s.name+'<b>'+(d.level[i]?'Ур. '+d.level[i]:s.price+' ✦')+'</b>','item'+(d.level[i]?' owned':''))).join('')+
-      '<p>'+(revenue()?'Каждое выполненное дело приносит в кассу ещё '+revenue()+' серебра.':'Купи лавку или дом, чтобы получать долю с выполненных дел.')+'</p>'+
+      '<p>'+(revenue()?'Каждое выполненное дело приносит в кассу ещё '+revenue()+' серебра.':'Купи лавку или гостевой дом, чтобы получать долю с выполненных дел.')+'</p>'+
       row(btn('town-square','На площадь','main'),btn('town-cash','Касса · '+d.bank+' ✦','sub',!d.bank))+
       (target?btn('town-friends','Все соседи','plain'):'')+'</article>','square');
   }
@@ -76,7 +77,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
       '<p>В кассу за каждое дело · '+s.rent+' ✦ на первом уровне и '+s.rent*2+' ✦ на втором.</p>'+
       (level<2?row(btn('town-buy'+i,(level?'Улучшить':'Купить')+' · '+cost+' ✦','main',data.silver<cost)):'')+
       (level<2&&data.silver<cost?'<p>Не хватает '+(cost-data.silver)+' серебра.</p>':'')+
-      row(btn('town-visit'+i,'Ко входу'),i===2&&level===2?btn('town-balcony','Балкон'):'',level?btn(['town-friends','craft','home'][i],['К соседям','За верстак','В гостиную'][i],'main'):btn('town-friends','Заработать','main'))+'</article>','estate');
+      row(btn('town-visit'+i,'Ко входу'),i===2&&level===2?btn('town-balcony','Балкон'):'',level?btn(['town-friends','craft','home'][i],['К соседям','За верстак','К себе домой'][i],'main'):btn('town-friends','Заработать','main'))+'</article>','estate');
   }
   function balcony(){
     if(d.level[2]<2)return;
@@ -178,8 +179,8 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     if(!here)return;
     const walking=mode()==='walk'&&!S.course&&!S.busy&&!S.view&&!S.sitting&&!S.dance&&!S.zip&&!S.climb&&!S.inShop&&!S.golf;
     const crowd=passers.actors.map(n=>n.root.position).concat(neighbors.filter(Boolean).map(n=>n.root.position));
-    if(free)stories.step(dt,cam,!S.roofs?.active,walking&&!S.paused,crowd);
-    if(walking&&!document.hidden){
+    if(free)stories.step(dt,cam,!S.roofs?.active&&!S.farm?.active,walking&&!S.paused,crowd);
+    if(walking&&!document.hidden&&!S.farm?.locked){
       passers.step(dt,stories.active);
       traffic.step(dt,crowd);
       pigeons.step(dt);

@@ -42,11 +42,11 @@ window.FirstDay = {
     const btn = (id,label,cls='sub',disabled=false) =>
       '<button data-go="'+id+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
     const row = (...buttons) => '<div class="row">'+buttons.join('')+'</div>';
-    const wallet = () => '<span class="coin">'+data.silver+' серебра</span>';
+    const wallet = () => '<span class="coin" title="Серебро">'+KubachiShell.icon('medal')+'<b>'+data.silver+'</b></span>';
     const warning = () => memory ? '<p>Сохранение недоступно. Прогресс действует до закрытия игры.</p>' : '';
     function panel(next,html,view) {
       if(cleanup){cleanup();cleanup=null;}
-      if(next!=='walk')S.roofs?.stop();
+      if(next!=='walk'){S.roofs?.stop();S.farm?.close();}
       mode = next;
       S.talkHidden=next==='meet'||next==='site'||next==='balcony';
       if(S.mode==='walk')hero.root.visible=!S.talkHidden;
@@ -55,8 +55,13 @@ window.FirstDay = {
       document.body.classList.toggle('day-dance',mode==='dance');
       el.className = view ? 'story' : '';
       el.dataset.mode = next;
+      if(view==='p1'&&S.rid==='kubachi'){
+        S.region.camera.views.journal={pos:[-33,21,27],target:innerWidth<720?[-15,8,-9]:[-19,8,-9],fov:36};
+        view='journal';
+      }
       if (view) setView(view,false);
       el.innerHTML = html;
+      KubachiShell.decorate(next,el);
     }
     const jobs=KubachiCourier.jobs;
     const paints=[['Заводской',null],['Бирюза','#11978e'],['Перламутр','#f9f6ef'],['Графит','#414b60'],['Вишня','#b72146'],['Старое золото','#c99645']];
@@ -72,18 +77,19 @@ window.FirstDay = {
       gain.gain.setValueAtTime(.045,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.26);
       osc.connect(gain).connect(audio.destination);osc.start(t);osc.stop(t+.27);
     }
-    const photoButton=()=>btn('photo','Открытка','tag');
-    const walkBar=()=>row(btn('back','‹ Задания','tag'),photoButton(),wallet())+'<button hidden data-go="town-route" class="town-guide tag"></button>';
+    const {icon}=KubachiShell;
+    const photoButton=()=>'<button class="tag snapshot" data-go="photo" title="Открытка" aria-label="Открытка">'+icon('photo')+'</button>';
+    const walkBar=()=>row(btn('back',icon('board')+'Дневник','tag'),photoButton(),wallet())+'<button hidden data-go="town-route" class="town-guide tag"></button>';
     const town=S.town=KubachiTown({ctx,people,btn,row,el,panel,data,save,ping,wallet,mode:()=>mode,walkBar,home,craft,board});
     S.roofs=KubachiRoofs({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el});
-    const explore=()=>'<div class="explore">'+btn('roof','По крышам','tag')+btn('places','Все места','tag')+btn('runs','Забеги','tag')+'</div>';
+    S.farm=KubachiHomestead({ctx,data,save,ping,items,el,panel,walkBar,studio,mode:()=>mode});
     function photo(){
       if(S.onPhoto||document.getElementById('souvenir'))return;
       const room=mode==='home', here=mode;
       if(!room&&(S.busy||S.paused||S.zip||S.climb||S.dance||S.golf)){
         toast('Сначала закончи действие.',1700);return;
       }
-      const subtitle=here==='balcony'?'С балкона гостевого дома':room?'Мой дом':here==='result'?'На свадьбе':S.rid==='hotel'?'Горный отель':S.rid==='serpentine'?'Серпантин':S.level==='top'?'С башни':S.mode==='drive'?'В дороге':'Прогулка по селу';
+      const subtitle=S.farm.active?'Мой дом':here==='balcony'?'С балкона гостевого дома':room?'Мой дом':here==='result'?'На свадьбе':S.rid==='hotel'?'Горный отель':S.rid==='serpentine'?'Серпантин':S.level==='top'?'С башни':S.mode==='drive'?'В дороге':'Прогулка по селу';
       const capture=()=>{
         if(mode!==here)return;
         const rect=room?el.querySelector('.room-window').getBoundingClientRect():null;
@@ -122,27 +128,35 @@ window.FirstDay = {
       bonusText=' Испытание дня пройдено! Ещё +150 ✦.'+(data.days===7?' Кубок ждёт дома!':'');
     }
     function title(){
-      panel('title','<div class="hero"><h1>Кубачи</h1><div class="script">До свадьбы один день</div></div>'+
-        '<article><small>Записка из пекарни</small><h2>Выручишь со свадьбой?</h2>'+
-        '<p>Гости уже во дворе, а угощение всё ещё у меня. Бери ключи, машина за углом!</p>'+
-        row(btn('job0','Забрать чуду','main'),btn('walk','Гулять'))+
-        explore()+row(btn('board','Задания','plain'),btn('town','Моё село','plain'),btn('looks','Герои','plain',!S.changeLook))+'</article>','wedding');
+      const played=!!(data.town.count||data.town.order||data.look||data.records.length||data.pattern||data.wins.length||data.silver||data.bought.length||data.farm.harvest||data.farm.beds[0]);
+      panel('title',KubachiShell.title(played),'wedding');
+    }
+    let settingsBack='title';
+    function settings(){
+      if(mode!=='settings')settingsBack=mode;
+      panel('settings',row(btn(settingsBack,'‹ Назад','tag'),wallet())+
+        '<article class="board"><small>Кубачи</small><h2>Настройки</h2>'+
+        (ctx.quality==='high'?btn('detail','Графика<b>'+(ctx.live.detailed?'Высокая':'Баланс')+'  ⇄</b>','item'):'')+
+        btn('weather','Погода<b>'+ctx.live.weather.label+'  ⇄</b>','item')+
+        '<div class="town-line">Управление</div><p>WASD или джойстик для движения. Shift для разбега, пробел для прыжка. На телефоне потяни джойстик до края.</p><p>F для действия, C для смены камеры. Поворачивай вид пальцем или клавишами Q и E.</p>'+
+        row(btn(settingsBack,'Готово','main'))+'</article>','p1');
     }
     function board(){
       const total=jobs.length+3, count=data.records.filter(Boolean).length+Number(data.wins.some(Boolean))+Number(!!data.pattern)+Number(data.dance>0);
       const quests=[!data.tower&&'на башню',!data.hotel&&'в отель'].filter(Boolean);
       const task=(id,name,ok,value)=>btn(id,'<span>'+(ok?'✓  ':'')+name+'</span><b>'+value+'</b>','item'+(ok?' solved':''));
-      panel('board',row(btn('walk','Гулять','tag'),btn('town','Моё село','tag'),wallet())+
-        '<article class="board hub"><small>Свадьба в Кубачи · '+count+' из '+total+'</small>'+
+      panel('board',row(btn('title','‹ Меню','tag'),btn('settings','Настройки','tag'),wallet())+
+        '<article class="board hub"><small>Дневник · '+count+' из '+total+'</small>'+
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
-        explore()+dailyLine()+jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
+        dailyLine()+jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
         task('craft','Брошь для невесты',data.pattern,'до +180 ✦')+
         task('runs','Убежать от пальтара',data.wins.some(Boolean),data.wins.filter(Boolean).length+' / '+routes.length)+
         task('dance','Свадебный танец',data.dance,'до +90 ✦')+
         (quests.length?'<p>За первый визит '+quests.join(' и ')+' получишь '+(quests.length>1?'по ':'')+'120 серебра.</p>':'<p>Башня и отель открыты ✓</p>')+warning()+
-        row(btn('home','Мой дом','main'),btn('garage','Гараж'),btn('looks','Герои','sub',!S.changeLook))+'</article>','p1');
+        btn('home','<span>Мой дом</span><b>'+S.farm.goal+'</b>','item farm-task')+
+        row(btn('walk','Гулять по селу '+icon('next'),'main'),btn('roof','На крыши','sub'))+'</article>','p1');
     }
     function runs(){
       panel('runs',row(btn('board','‹ Задания','tag'),wallet())+
@@ -214,8 +228,9 @@ window.FirstDay = {
           row(btn('home','Посмотреть дома','main'),btn('board','Задания')));
       });
     }
-    function home(){
-      panel('home',row(btn('board','‹ Задания','tag'),photoButton(),wallet())+
+    function home(){S.farm.go();}
+    function studio(){
+      panel('home',row(btn('home','‹ Мой двор','tag'),photoButton(),wallet())+
         '<div class="room-window"></div>'+
         '<article class="board house-controls"><small>Мой дом · '+data.bought.length+' / '+items.length+'</small>'+
         '<p>Потяни, чтобы повернуть · Подарки соседей '+data.town.trust.filter(n=>n>=2).length+' / 3</p><div class="furnish">'+
@@ -352,7 +367,7 @@ window.FirstDay = {
       placeHero(sp.x,sp.z,sp.ry,sp.ry);
       S.pitch = sp.pitch || 0;
       panel('walk',walkBar());
-      toast('Пробел — прыжок · Shift — бег · F — действие · C — вид',3200);
+      toast(matchMedia('(pointer: coarse)').matches?'Слева — движение, справа — поворот камеры':'Пробел — прыжок · Shift — бег · F — действие · C — вид',3200);
     }
     function dance() {
       const spot = S.region.spots.find(s => s.id==='wedding_dance');
@@ -409,7 +424,11 @@ window.FirstDay = {
     el.onclick = e => {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
-      if(id==='detail'||id==='places'||id.startsWith('roof')||id.startsWith('visit'))return S.roofs.click(id);
+      if(mode==='settings'&&(id==='weather'||id==='detail')){
+        if(id==='weather')ctx.live.weather.next();else ctx.live.setDetail(!ctx.live.detailed);
+        return settings();
+      }
+      if(id==='places'||id.startsWith('roof')||id.startsWith('visit'))return S.roofs.click(id);
       if(id.startsWith('town'))return town.click(id);
       if(id==='quit')return S.course?.cancel();
       if(id==='runs')return runs();
@@ -438,15 +457,29 @@ window.FirstDay = {
         data.silver-=cost;
         data.bought.push(i);
         save();
-        ping();return home();
+        ping();return studio();
       }
-      ({board,home,photo,craft,garage,looks,ride,feast,walk,back:returnToYard,dance,start:race})[id]?.();
+      ({title,settings,board,home,studio,photo,craft,garage,looks,ride,feast,walk,back:returnToYard,dance,start:race})[id]?.();
     };
     const w = S.region.places.wedding;
     placeHero(w.x,w.z+4,Math.PI,Math.PI);
     repaint();
     if(data.look)changeLook(data.look);
-    if (data.town.count || data.town.order || data.look || data.records.length || data.pattern || data.wins.length || data.silver || data.bought.length) board();
-    else title();
+    setInterval(()=>{
+      if(mode!=='board')return;
+      const goal=el.querySelector('.farm-task b');
+      if(goal&&goal.textContent!==S.farm.goal)goal.textContent=S.farm.goal;
+    },1000);
+    window.addEventListener('keydown',e=>{
+      if(e.repeat||e.ctrlKey||e.metaKey||document.querySelector('dialog[open]'))return;
+      if(mode==='title'&&e.key==='Enter'&&!e.target.closest('button'))el.querySelector('.start')?.click();
+      if(e.key==='Escape'){
+        if(S.farm.locked)S.farm.action('dismiss');
+        else if(mode==='settings')(settingsBack==='title'?title:board)();
+        else if(mode==='board')title();
+        else if(['town','garage','looks','runs','places','brief'].includes(mode))board();
+      }
+    });
+    title();
   }
 };

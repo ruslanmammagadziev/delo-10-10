@@ -1683,9 +1683,51 @@
       }
       // этажи: галереи / окна
       const gs = h.gallery ? h.gallery.storeys : [];
+      // Резные балконы на верхних этажах, угловые камни и ставни. Только ближняя сетка.
+      const oldLane = window.KubachiView && HI && !lod && !FAR && (/^lq\d+$/.test(h.id)||Math.hypot(h.x,h.z)<52);
+      const timber = seedOf(h.id)%3===0?'#3B626A':'#75432F';
+      const detail=(x,y,z,w,t,d,col)=>bk.box(F,x,y,D/2+z,w,t,d,{col:rgb(col),s:S.FLAT});
+      if(oldLane){
+        for(const sign of [-1,1])for(let j=0;j<h.storeys*6;j++){
+          const w=j%2?.37:.54;
+          detail(sign*(W-w)/2,.2+j*.4,.016,w,.382,.086,j%3?'#BDA588':'#AA9277');
+        }
+        if(h.storeys>1&&!gs.includes(h.storeys-1)&&seedOf(h.id)%3!==1){
+          const y=H-ST+.13,span=W-.87,n=Math.ceil(span/.22);
+          detail(0,y,.42,span+.12,.16,.99,'#613D2C');
+          detail(0,y+.89,.83,span+.08,.093,.119,timber);
+          detail(0,y+.22,.83,span,.062,.091,timber);
+          for(let i=0;i<=n;i++){
+            const x=span*(i/n-.5);
+            detail(x,y+.47,.83,.065,.78,.067,timber);
+            detail(x,y+.54,.83,.114,.22,.115,i%4?'#966042':'#BE8657');
+          }
+          for(const s of [-1,1]){
+            const x=s*span/2;
+            detail(x,y+1.1,.83,.115,2.18,.119,timber);
+            detail(x,y+.89,.43,.081,.092,.8,timber);
+            detail(x,y-.154,.36,.17,.179,.77,'#68422E');
+            detail(x,y+1.91,.83,.19,.15,.19,'#B88855');
+          }
+          detail(0,y+2.16,.41,span+.33,.133,1.13,timber);
+        }
+      }
       const fWin = R() < 0.15 ? C('frameBlue') : C('frameWhite');
       for (let s = 0; s < h.storeys; s++) {
         const yb = s * ST;
+        if(oldLane&&s&&!gs.includes(s)){
+          const count=Math.max(1,Math.floor((W-.3)/1.75));
+          for(let i=0;i<count;i++){
+            const x=-W/2+(i+.5)*W/count;
+            detail(x,yb+.714,.085,1.09,.097,.234,'#C8AD89');
+            detail(x,yb+1.93,.059,1.17,.105,.187,timber);
+            for(const sign of [-1,1]){
+              const a=x+sign*.552;
+              detail(a,yb+1.31,.052,.246,1.08,.083,timber);
+              for(let j=0;j<3;j++)detail(a,yb+.91+j*.4,.107,.236,.046,.04,'#402D25');
+            }
+          }
+        }
         if (gs.includes(s)) { galleryGeo(bk, F, h, W, D, s, R, wl); continue; }
         if (s === 0 && !crest && !lod) continue;   // цоколь — ниже (дверь и окошки)
         const n = Math.max(1, Math.floor((W - 0.3) / 1.75));
@@ -1710,6 +1752,19 @@
         qv(bk, F, [[dx - 0.58, 1.75, zd + 0.004], [dx + 0.58, 1.75, zd + 0.004], [dx + 0.58, 1.97, zd + 0.004], [dx - 0.58, 1.97, zd + 0.004]], mul(C('ochre2'), 0.95), S.ASHLAR);
         bk.box(F, dx, 0.05, D / 2 + 0.2, 1.1, 0.1, 0.36, { col: mul(C('tread'), 0.95), s: S.SLAB, skip: { ny: 1 } });
         h.door = F.p(dx, 0, D / 2 + 0.3);
+        if(oldLane){
+          for(let i=0;i<8;i++)detail(dx+(i-3.5)*.109,.883,.041,.102,1.66,.042,i%2?timber:'#684435');
+          for(const s of [-1,1]){
+            detail(dx+.49*s,.91,.07,.106,1.79,.131,'#4D3024');
+            for(const y of [.33,1.48]){
+              detail(dx+.275*s,y,.091,.336,.058,.035,'#302C2B');
+              detail(dx+.2*s,y,.115,.036,.038,.016,'#D6B073');
+            }
+            detail(dx+.113*s,.92,.115,.062,.111,.058,'#DCAD61');
+          }
+          detail(dx,1.84,.11,1.29,.18,.24,timber);
+          detail(dx,1.974,.113,1.38,.07,.35,'#B08B67');
+        }
         if (W > 3.6) { const wx = dx > 0 ? dx - 1.5 : dx + 1.5; if (Math.abs(wx) < W / 2 - 0.4) glass(F, wx, 1.45, D / 2 + 0.02, 0.55, 0.66, 1, C('frameWhite'), 0); }
       }
       // боковые окна (если бок открыт)
@@ -4274,7 +4329,7 @@
           for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) { c.beginPath(); c.arc(x + dx, y + dy, r, 0, TAU); c.fill(); } }
         const t = K.tex(cv, { repeat: true }); return t; })();
       BG.terrain = new T.Mesh(K.keep(g), K.keep(new T.MeshBasicMaterial({ vertexColors: true, fog: !!farMax, map: canopy, side: farMax ? T.DoubleSide : T.FrontSide })));
-      BG.stripes = VK.terraceStripes(BG.terrain.material, { THREE: T, step: TGRID.step, phase: TGRID.phase, far: farMax ? 900 : 1150, dark: WIN ? [0.55, 0.57, 0.58] : [0.6, 0.7, 0.5], shrub: WIN ? 0.25 : 0.55 });   // волна 6: ступени террас на всех склонах фона (шейдер)
+      BG.stripes = VK.terraceStripes(BG.terrain.material, { THREE: T, step: TGRID.step, phase: TGRID.phase, far: window.KubachiView ? 340 : farMax ? 900 : 1150, dark: WIN ? [0.55, 0.57, 0.58] : [0.6, 0.7, 0.5], shrub: WIN ? 0.25 : 0.55 });   // волна 6: ступени террас на всех склонах фона (шейдер)
       BG.terrain.renderOrder = 6; BG.terrain.receiveShadow = false; root.add(BG.terrain);
       // волна 7: заливка выреза у внешних дорог — тем же материалом (ступени-шейдер, свет), кусками по секторам
       // вершина: заливка по 30° азимута — всегда подробная и куски дальнего плана (подробно и грубо) одной сеткой (RF_LOD.group)
@@ -5658,7 +5713,7 @@
       if (snowPts && cam) { const P_ = snowPts.geometry.attributes.position, a = P_.array; snowPts.position.set(cam.position.x, cam.position.y, cam.position.z);
         for (let i = 0; i < a.length; i += 3) { a[i + 1] -= dt * 0.7; a[i] += Math.sin(t * 0.7 + i) * dt * 0.25; if (a[i + 1] < -8) { a[i + 1] += 22; a[i] = Math.random() * 40 - 20; a[i + 2] = Math.random() * 40 - 20; } } P_.needsUpdate = true; }
       // небо и хребты «на бесконечности»: едут за камерой (внутри camera.far)
-      if (cam) { BG.sky.position.copy(cam.position); BG.ridges.position.set(cam.position.x - OPP.TX, 0, cam.position.z - OPP.TZ); if (BG.puffs) { BG.puffs.position.set(cam.position.x, Math.min(cam.position.y, 30), cam.position.z); BG.puffs.rotation.y = t * 0.0008; } }
+      if (cam) { BG.sky.position.copy(cam.position); BG.ridges.position.set(cam.position.x - OPP.TX, 0, cam.position.z - OPP.TZ); if (BG.puffs) { BG.puffs.position.set(cam.position.x, Math.min(cam.position.y, 30), cam.position.z); BG.puffs.rotation.y = t * (window.KubachiView ? 0.0035 : 0.0008); } }
       // солнце едет за героиней (карта теней ±18 м)
       sun.target.position.set(hx, hy, hz); sun.position.set(hx + sunDir.x * 60, hy + sunDir.y * 60, hz + sunDir.z * 60);
     }

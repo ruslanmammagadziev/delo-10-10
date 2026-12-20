@@ -147,6 +147,14 @@ window.KubachiPassers=function(ctx,people,traffic){
         const rot=n.root.rotation,ang=n.heading-rot.y;
         rot.y+=Math.atan2(Math.sin(ang),Math.cos(ang))*Math.min(1,dt*8);
         n.anim?.update(dt,{speed:Math.min(2.3,speed),idle:speed<.1,waving:range<3.3&&n.wait>1.8});
+        if(n.anim?.head){
+          const yaw=Math.atan2(S.px-p.x,S.pz-p.z)-rot.y;
+          const angle=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+          const look=range<4.5&&Math.abs(angle)<1.45?angle*.52:0;
+          n.gaze=(n.gaze||0)+(look-(n.gaze||0))*(1-Math.exp(-5*dt));
+          n.anim.head.rotation.y+=n.gaze;
+          if(n.wait>0&&range<3.3)n.anim.head.rotation.x+=.09*Math.sin(time*5+n.i);
+        }
         if(!quiet&&range<4.2&&range>1.7&&time>chatAt&&S.mode==='walk')overhear(n);
       }
     }
