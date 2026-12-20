@@ -57,7 +57,7 @@ window.KubachiContacts=(()=>{
     // На повороте проверяем также путь дальнего угла. Пробуем скольжение
     // по касательной, затем ход без поворота. Не выталкиваем сквозь стену.
     function sweep(s,X,Z,A,cfg){
-      let x=s.x,z=s.z,a=s.ry,blocked=false;
+      let x=s.x,z=s.z,a=s.ry,blocked=false,impact=null;
       const w=cfg.halfW+.02,l=cfg.halfL+.015;
       const dx=X-x,dz=Z-z,da=delta(A-a);
       const steps=Math.max(1,Math.ceil((Math.hypot(dx,dz)+Math.abs(da)*Math.hypot(w,l))/.14));
@@ -70,13 +70,14 @@ window.KubachiContacts=(()=>{
         const old=hit(x,z,a,w,l,ground(x,z));
         if(old && old.c===h.c && h.d<old.d-.000001){x=tx;z=tz;a=ta;continue;}
         const inward=Math.min(0,(tx-x)*h.n+(tz-z)*h.m);
+        if(!impact&&h.c.impact&&inward<-.00001)impact=h;
         const sx=tx-h.n*inward,sz=tz-h.m*inward;
         if(!hit(sx,sz,ta,w,l,y)){x=sx;z=sz;a=ta;}
         else if(!hit(tx,tz,a,w,l,y)){x=tx;z=tz;}
         else if(!hit(sx,sz,a,w,l,y)){x=sx;z=sz;}
         else break;
       }
-      return {x,z,a,blocked};
+      return {x,z,a,blocked,impact};
     }
     function foot(x,z,car,cfg){
       if(!walkable(x,z))return false;
@@ -117,5 +118,17 @@ window.KubachiContacts=(()=>{
     }
     return {hit,sweep,foot,nearFoot,onRoad};
   }
-  return {contact,create};
+  // Импульс по нормали контакта. Касательная скорость сохраняется,
+  // поворот зависит от плеча удара, тяжёлый фургон сдвинуть труднее.
+  function impulse(s,box,h,mass,vx,vz){
+    const u=Math.sin(s.ry),v=Math.cos(s.ry),dx=s.x-box.x,dz=s.z-box.z;
+    const closing=(vx-u*s.v)*h.n+(vz-v*s.v)*h.m;
+    if(closing<.65)return null;
+    const j=Math.min(16,1.22*closing/(1+1/mass));
+    const dot=h.n*u+h.m*v,side=h.n*v-h.m*u;
+    const arm=clamp((dz*h.n-dx*h.m)*.5,-1.7,1.7);
+    return {forward:s.v+j*dot,x:v*j*side,z:-u*j*side,yaw:-arm*j*.11,
+      dx:-h.n*j/mass,dz:-h.m*j/mass,spin:clamp(-arm*j*.21/mass,-2.7,2.7),force:j};
+  }
+  return {contact,create,impulse};
 })();

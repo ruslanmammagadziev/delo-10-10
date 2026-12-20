@@ -88,6 +88,10 @@
     <button class="act soft act2" id="act2"></button>
     <div class="toast" id="toast"></div>
     <div class="hint" id="hint">Палец слева — идти · справа — крутить камеру</div>
+    <div class="pedals steering" aria-label="Руль">
+      <button class="pedal" id="turnLeft" aria-label="Влево"><svg viewBox="0 0 32 32"><path d="M27 16H5m10-10L5 16l10 10"/></svg></button>
+      <button class="pedal" id="turnRight" aria-label="Вправо"><svg viewBox="0 0 32 32"><path d="M5 16h22M17 6l10 10-10 10"/></svg></button>
+    </div>
     <div class="pedals" id="pedals"><button class="pedal brk" id="brk">тормоз</button><button class="pedal gas" id="gas">газ</button></div>
     <div class="speed" id="speed"></div>
     <button class="menu" id="menuBtn" aria-label="Стенд">⚙️</button>
@@ -528,10 +532,33 @@
     const up = e => { if (S.golf && S.golf.drag && e.pointerId === S.golf.drag.id) { S.golf.drag = null; pts.delete(e.pointerId); golfShoot(); return; } pts.delete(e.pointerId); if (S.look && pts.size < 2) S.look.pinch = null; if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; joyEl.classList.add('ghost'); joyEl.style.left = ''; joyEl.style.top = ''; joyEl.firstChild.style.transform = ''; } if (e.pointerId === cam.id) cam.id = null; };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('wheel', e => { if (!S.look) return; S.look.fov = clamp(S.look.fov * (e.deltaY > 0 ? 1.08 : 0.92), S.look.L.fovMin, S.look.L.fovMax); e.preventDefault(); }, { passive: false });
-    const ped = { gas: false, brk: false };
-    [['gas', 'gas'], ['brk', 'brk']].forEach(([id, k]) => { const el = $(id); const on = v => e => { e.preventDefault(); hideHint(); ped[k] = v; el.classList.toggle('down', v); }; el.addEventListener('pointerdown', on(true)); el.addEventListener('pointerup', on(false)); el.addEventListener('pointerleave', on(false)); el.addEventListener('pointercancel', on(false)); });
-    window.addEventListener('keydown', e => { if (e.code === 'KeyB' || e.code === 'ShiftLeft') ped.brk = true; });
-    window.addEventListener('keyup', e => { if (e.code === 'KeyB' || e.code === 'ShiftLeft') ped.brk = false; });
+    const ped = { gas:false,brk:false,left:false,right:false };
+    const pointers=new Map();
+    for(const [id,key] of [['turnLeft','left'],['turnRight','right'],['gas','gas'],['brk','brk']]){
+      const el=$(id);
+      const release=e=>{
+        if(pointers.get(e.pointerId)!==key)return;
+        pointers.delete(e.pointerId);
+        ped[key]=[...pointers.values()].includes(key);
+        el.classList.toggle('down',ped[key]);
+      };
+      el.addEventListener('pointerdown',e=>{
+        e.preventDefault();hideHint();el.setPointerCapture?.(e.pointerId);
+        pointers.set(e.pointerId,key);ped[key]=true;el.classList.add('down');
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,release);
+      el.addEventListener('contextmenu',e=>e.preventDefault());
+    }
+    function releasePedals(){
+      pointers.clear();for(const k in ped)ped[k]=false;
+      document.querySelectorAll('.pedal.down').forEach(el=>el.classList.remove('down'));
+    }
+    window.addEventListener('blur',releasePedals);
+    document.addEventListener('visibilitychange',releasePedals);
+    new MutationObserver(()=>{if(!document.body.classList.contains('drive')||S.firstDayBlocked)releasePedals()})
+      .observe(document.body,{attributes:true,attributeFilter:['class']});
+    window.addEventListener('keydown',e=>{if(e.code==='KeyB')keys.b=true});
+    window.addEventListener('keyup',e=>{if(e.code==='KeyB')keys.b=false});
     function moveInput() {
       let jx = joy.x, jy = joy.y;
       if (keys.u || keys.d || keys.l || keys.r) { jx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0); jy = (keys.d ? 1 : 0) - (keys.u ? 1 : 0); }
@@ -1302,13 +1329,18 @@
       try { bias = h.cameraBias ? h.cameraBias(drv.S.x, drv.S.y, drv.S.z, drv.S.ry, drv.S.s) : 0; } catch (e) { bias = 0; }
       if (S.dir === 'down') bias = 0;
       chase.update(dt, drv, { yawBias: bias, look: momentLook, lookW: momentW,
+        idle:!live, height:live?4.4:undefined,fovBase:live&&camera.aspect<.8?66:undefined,
         rayHit:live&&S.rid==='kubachi'?h.rayHit:null });
     }
     // волна 4: без помощников — газ, тормоз и руль только от игрока (drive.touchInput); автопилот — только для QA
     function driveInput() {
       if (S.busy || S.sitting || S.view || S.course?.hold) return { brake: true };
       if (S.auto) return { auto: true, thr: S.auto, road: S.autoRoad };
-      if (keys.u || keys.d || keys.l || keys.r) return { thr: (keys.u ? 1 : 0) - (keys.d ? 1 : 0), str: (keys.r ? 1 : 0) - (keys.l ? 1 : 0), brake: ped.brk };
+      if (keys.u || keys.d || keys.l || keys.r || ped.left || ped.right || ped.brk || ped.gas || keys.b || keys.shift){
+        const turn=Number(!!(keys.r||ped.right))-Number(!!(keys.l||ped.left));
+        const reverse=keys.d||ped.brk;
+        return {thr:reverse?-1:keys.u||ped.gas?1:0,str:turn,brake:!!(keys.b||keys.shift)};
+      }
       if (V.drive && V.drive.touchInput) return V.drive.touchInput({ jx: joy.x, jy: joy.y, gas: ped.gas, brake: ped.brk, v: drv.S.v });
       const d = moveInput(); if (d) return { dir: d };
       if (ped.gas || ped.brk) return { thr: ped.gas ? 1 : (drv.S.v > 0.6 ? 0 : -1), brake: ped.brk && drv.S.v > 0.6 };

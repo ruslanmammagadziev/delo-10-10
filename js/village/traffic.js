@@ -8,14 +8,14 @@ window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
     for(let i=0;i<=end;i++){
       const [x,z]=points[i],a=points[Math.max(0,i-2)],b=points[Math.min(end,i+2)];
       const angle=Math.atan2(b[0]-a[0],b[1]-a[1]);
-      const lane=hill?1.09:1.34;
+      const lane=hill?1.39:1.61;
       for(let j=0;j<2;j++){
         const k=j?1:-1;
         line[j].push(new T.Vector3(x+Math.cos(angle)*lane*k,0,z-Math.sin(angle)*lane*k));
       }
     }
     const turn=(i,j)=>{
-      const [x,z]=points[i],[a,b]=points[j],r=(hill?1.1:1.35)/Math.hypot(x-a,z-b);
+      const [x,z]=points[i],[a,b]=points[j],r=(hill?1.4:1.62)/Math.hypot(x-a,z-b);
       return new T.Vector3(x+(x-a)*r,0,z+(z-b)*r);
     };
     const curve=new T.CatmullRomCurve3(line[0].concat(turn(end,end-1),line[1].reverse(),turn(0,1)),true);
@@ -33,7 +33,7 @@ window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
         const q=track[i],dx=q.x-car.box.x,dz=q.z-car.box.z;
         const along=dx*car.fx+dz*car.fz,across=dx*car.fz-dz*car.fx;
         const next=track[(i+1)%count];
-        if(across<1.85||across>3.25||Math.abs(along)>.45||
+        if(across<1.85||across>3.6||Math.abs(along)>.45||
           (next.x-q.x)*car.fx+(next.z-q.z)*car.fz>-.2)continue;
         if(Math.abs(along)<score){best={s:len*i/count,q};score=Math.abs(along);}
       }
@@ -48,11 +48,12 @@ window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
   const colors=[0x65714e,0x95373a,0x4b7591,0xf7f0d6,0x6b9988,0x903e42,0x93b3b0,0xdca95b,0x346552,0xa04935];
   const fleet=[];
   const a=new T.Vector3(),b=new T.Vector3(),p=new T.Vector3();
-  for(const [route,slots] of [[roadA,[.018,.161,.29,.45,.615,.774,.86,.959]],[roadB,[.09,.334,.59,.84]]]){
+  for(const [route,slots] of [[roadA,[.05,.247,.43,.635,.834]],[roadB,[.15,.485,.824]]]){
     slots.forEach((u,i)=>{
-      if(!high&&[2,4,7].includes(i))return;
-      const id=fleet.length,car=makeCar(colors[id%colors.length],[5,4,2,7,6,0,3,1][i],root);
+      if(!high&&i===2)return;
+      const id=fleet.length,car=makeCar(colors[id%colors.length],[5,4,2,7,6,0,3,1][id%8],root);
       Object.assign(car,{route,s:u*route.len,cruise:4.45+(id*3%5)*.48,id});
+      car.box.impact=(s,h)=>strike(car,s,h);
       fleet.push(car);car.group.name='street:car'+id;
     });
   }
@@ -88,13 +89,18 @@ window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
         p.x=ux;p.z=uz;
       }
     }
+    if(car.motion){
+      const m=car.motion;
+      p.x+=m.x;p.z+=m.z;theta+=m.a;
+    }
     if(car.cycle){
       car.cycle.S.spin=car.tires.rotation.x;car.cycle.S.v=car.speed;
       car.cycle.place();
     }
-    group.position.set(p.x,y+.018,p.z);
-    group.rotation.set(-Math.atan2(y1-y0,1.92),theta,0,'YXZ');
-    Object.assign(box,{x:p.x,z:p.z,ry:theta,y0:y-.23,y1:y+(car.type===6||car.type===1?2.1:1.7),off:!enabled});
+    const floor=car.motion?ground(p.x,p.z):y;
+    group.position.set(p.x,floor+.018,p.z);
+    group.rotation.set(-Math.atan2(y1-y0,1.92)+(car.motion?.pitch||0),theta,car.motion?.roll||0,'YXZ');
+    Object.assign(box,{x:p.x,z:p.z,ry:theta,y0:floor-.23,y1:floor+(car.type===6||car.type===1?2.1:1.7),off:!enabled});
     car.fx=Math.sin(theta);car.fz=Math.cos(theta);
     group.visible=Math.hypot(p.x-S.px,p.z-S.pz)<(high?103:64);
   }
@@ -115,14 +121,60 @@ window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
     return S.mode==='walk'&&Math.abs(S.py-b.y0)<2.3&&
       !!KubachiContacts.contact(b.x,b.z,b.ry,b.w*.5,b.d*.5,{type:'circle',x:S.px,z:S.pz,r:.31});
   }
+  function strike(car,s,h){
+    if(car.cycle||!enabled||car.cool>0)return;
+    const m=car.motion||{x:0,z:0,a:0,vx:0,vz:0,spin:0};
+    const push=KubachiContacts.impulse(s,car.box,h,[1,6].includes(car.type)?1.63:1,car.fx*car.speed+m.vx,car.fz*car.speed+m.vz);
+    if(!push)return;
+    const side=push.dx*car.fz-push.dz*car.fx,along=push.dx*car.fx+push.dz*car.fz;
+    m.vx+=push.dx;m.vz+=push.dz;m.spin+=push.spin;
+    m.roll=-side*.023;m.pitch=along*.014;
+    car.motion=m;car.cool=.25;car.braking=Math.min(2,.38+.14*push.force);
+    car.greet=1.1;car.stop.visible=true;
+    if(push.force>1.8)window.KubachiTG?.pulse();
+    return push;
+  }
+  function settle(car,dt){
+    const m=car.motion;if(!m)return;
+    const count=Math.max(1,Math.ceil(dt*(Math.hypot(m.vx,m.vz)+2*Math.abs(m.spin))/.12)),h=dt/count;
+    for(let i=0;i<count;i++){
+      const x=m.x,z=m.z,a=m.a;
+      const drag=Math.exp(-3.5*h);
+      m.vx=(m.vx-3.3*x*h)*drag;m.vz=(m.vz-3.3*z*h)*drag;
+      m.spin=(m.spin-5*a*h)*drag;
+      m.x+=m.vx*h;m.z+=m.vz*h;m.a+=m.spin*h;
+      m.roll*=Math.exp(-6*h);m.pitch*=Math.exp(-6*h);
+      pose(car);
+      const b=car.box;
+      if(!S.region.drive.drivable(b.x,b.z,-.48)||occupied(car)||
+         driver()?.contacts?.hit(b.x,b.z,b.ry,b.w/2,b.d/2,b.y0+.23,false,b)){
+        m.x=x;m.z=z;m.a=a;m.vx=m.vz=m.spin=0;
+        pose(car);break;
+      }
+    }
+    // Продольный сдвиг меняет положение вдоль маршрута. После торможения
+    // водитель выправляет только боковой занос, не откатываясь назад.
+    if(!car.turn){
+      const shift=(m.x*car.fx+m.z*car.fz)*Math.min(1,dt*9);
+      if(Math.abs(shift)>.0001){
+        car.route.sample(car.s,a);car.s+=shift;car.route.sample(car.s,b);
+        m.x-=b.x-a.x;m.z-=b.z-a.z;
+      }
+    }
+    if(Math.abs(m.x)+Math.abs(m.z)+Math.abs(m.a)+Math.abs(m.spin)+Math.abs(m.vx)+Math.abs(m.vz)<.012)car.motion=null;
+  }
   function step(dt,crowd){
     pedestrians=crowd;
     const d=driver()?.S;
     for(const car of fleet){
+      car.cool=Math.max(0,(car.cool||0)-dt);
+      car.braking=Math.max(0,(car.braking||0)-dt);
+      settle(car,dt);
       const {x,z}=car.box,r=car.route,s=car.s;
       if(car.cycle&&car.group.visible)car.rider.anim.update(dt,{ride:car.cycle.rideInput()});
       if(car.greet>0)car.greet-=dt;
       if(car.turn){
+        if(car.braking)continue;
         const prev=car.turn,was=prev.t,blocked=occupied(car);
         car.turn.t+=dt/2.45;
         if(car.turn.t>=1){car.s=car.turn.s;car.turn=null;}
@@ -155,6 +207,7 @@ window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
           if(gap<14)limit=Math.min(limit,Math.max(0,(gap-4.52)*1.55));
         }
       }
+      if(car.braking>0)limit=0;
       car.stop.visible=limit<car.speed-.6||car.speed<.28;
       car.speed+=Math.max(-dt*7.6,Math.min(dt*2.8,limit-car.speed));
       let step=Math.min(car.speed*dt,Math.max(0,limit*.5));
@@ -177,7 +230,7 @@ window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
         }
       }
       pose(car);
-      if(!conflict&&occupied(car)){
+      if((!conflict&&occupied(car))||car.motion&&driver()?.contacts?.hit(car.box.x,car.box.z,car.box.ry,.83,1.83,car.box.y0+.23,false,car.box)){
         car.s=s;car.speed=0;car.yield=0;car.turn=null;pose(car);
       }
       car.beam.visible=car.greet>0?Math.sin(car.greet*12)>0:!!S.night&&S.night>.21||car.type===3;
@@ -189,6 +242,7 @@ window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
     const fx=Math.sin(d.ry),fz=Math.cos(d.ry),cfg=driver().cfg;
     let gap=Infinity;
     for(const car of fleet){
+      if(!car.cycle)continue;
       const x=car.box.x-d.x,z=car.box.z-d.z,front=(x*fx+z*fz)*Math.sign(speed);
       if(front<=0||front>18||Math.abs(x*fz-z*fx)>cfg.halfW+car.box.w*.5+.09||Math.abs(car.box.y0-d.y)>2)continue;
       if(speed<0)continue;

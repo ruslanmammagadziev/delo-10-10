@@ -33,7 +33,7 @@ window.KubachiPassers=function(ctx,people,traffic,onTalk){
   const actors=[],paths=new Map();
   if(people)list.forEach(([name,style,route,a,b],i)=>{
     if(quality==='low'&&[3,6,9,10,13,15].includes(i))return;
-    const person=people.neighbor(outfits[i]??style),root=person.root,legs=route.split(' ');
+    const person=people.neighbor(outfits[i]??style,KubachiAtlas.face(outfits[i]??style,'road'+i)),root=person.root,legs=route.split(' ');
     const [x,z]=stops[legs[0]];
     root.name='passer:'+name;root.position.set(x,S.region.ground(x,z),z);
     root.scale.setScalar(.88+.038*(i%4));group.add(root);
@@ -80,17 +80,44 @@ window.KubachiPassers=function(ctx,people,traffic,onTalk){
       if(n.root.visible)cand('passer',n,p.x,p.y,p.z,1.65,'Поговорить · '+n.name+(S.town?.visits?.label('road'+n.i)||''));
     }
   }
+  // Длинные участки вдоль улицы ведём по обочине. Поперечные переходы сохраняем.
+  function sidewalk(path){
+    const h=S.region;
+    if(!h.drive?.road||path.length<2)return path;
+    const out=[path[0]];
+    for(let j=1;j<path.length;j++){
+      const [x,z]=path[j-1],dx=path[j][0]-x,dz=path[j][1]-z,len=Math.hypot(dx,dz);
+      const steps=Math.max(1,Math.ceil(len/1.55));
+      let side=0;
+      for(let i=1;i<=steps;i++){
+        const u=x+dx*i/steps,v=z+dz*i/steps;
+        if(i===steps&&j===path.length-1){out.push(path[j]);continue}
+        const q=h.drive.road.project(u,v);
+        if(['street','up','crest','tower','lower'].includes(q.id)&&Math.abs(q.e)<q.wl&&Math.abs(dx*q.lx+dz*q.lz)<.62*len){
+          side ||= Math.sign(q.e)||1;
+          const d=side*(q.wl-.12)-q.e;
+          const tx=u+d*q.lx,tz=v+d*q.lz;
+          if(h.walkable(tx,tz)&&Math.abs(h.ground(tx,tz)-h.ground(u,v))<.32){
+            const [cx,cz]=h.collide(tx,tz,.31,h.ground(tx,tz));
+            if(Math.hypot(cx-tx,cz-tz)<.05){out.push([tx,tz]);continue}
+          }
+        }
+        out.push([u,v]);
+      }
+    }
+    return out;
+  }
   function plan(n){
     const from=n.legs[n.at],to=n.legs[(n.at+1)%n.legs.length],key=from+'>'+to;
     const p=n.root.position;
     if(Math.hypot(p.x-stops[from][0],p.z-stops[from][1])>.65){
       const path=S.region.path(p.x,p.z,...stops[to]);
-      if(path?.length){n.points=path;n.index=0;return true;}
+      if(path?.length){n.points=sidewalk(path);n.index=0;return true;}
     }
     if(!paths.has(key)){
       const path=S.region.path(...stops[from],...stops[to]);
       if(!path?.length){n.wait=2;return false;}
-      paths.set(key,path);
+      paths.set(key,sidewalk(path));
     }
     n.points=paths.get(key);n.index=0;return true;
   }
@@ -108,6 +135,8 @@ window.KubachiPassers=function(ctx,people,traffic,onTalk){
       n.root.visible=range<(quality==='low'?32:52);
       n.root.castShadow=range<21;
       n.wait=Math.max(0,n.wait-dt);
+      const nearCar=car&&S.mode==='drive'&&range<12&&Math.abs(p.y-car.y)<1.65;
+      if(nearCar&&range<7)n.wait=0;
       if(!n.wait&&!n.points&&!plan(n))continue;
       let speed=0;
       if(!n.wait)n.partner=null;
@@ -134,7 +163,16 @@ window.KubachiPassers=function(ctx,people,traffic,onTalk){
           if(S.mode==='walk')avoid({x:S.px,z:S.pz},1.2);
           if(car)avoid(car,2.8);
           for(const a of traffic.fleet)avoid(a.box,2.52);
-          const dist=Math.min(n.pace*dt,len),norm=Math.max(.72,Math.hypot(fx,fz));
+          let hurry=1;
+          if(nearCar){
+            const vx=Math.sin(car.ry),vz=Math.cos(car.ry);
+            const along=(p.x-car.x)*vx+(p.z-car.z)*vz,side=(p.x-car.x)*vz-(p.z-car.z)*vx;
+            if(Math.abs(side)<2.35&&along*Math.sign(car.v||1)>-1){
+              const k=(Math.sign(side)||1)*2.85;
+              fx+=vz*k;fz-=vx*k;hurry=2.3;
+            }
+          }
+          const dist=Math.min(hurry*n.pace*dt,Math.max(len,hurry>1?.3:0)),norm=Math.max(.72,Math.hypot(fx,fz));
           const [tx,tz]=S.region.collide(p.x+dist*fx/norm,p.z+dist*fz/norm,.245,p.y);
           const ground=S.region.ground(tx,tz);
           if(Math.abs(ground-p.y)<.52){

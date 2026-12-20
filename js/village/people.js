@@ -32,9 +32,11 @@ window.KubachiPeople=function(T,hero){
   function model(k,small=false,id=KubachiAtlas.ids[k],indoors=false){
     const key=small?'npc'+k+'-'+id+(indoors?'-tea':''):k;
     if(cache.has(key))return cache.get(key);
-    const [coat,trim,leg,hair,skin]=styles[k],scarf=[5,9,11,14,19].includes(k),woman=scarf||[6,12,17].includes(k);
-    const hat=[7,10,18].includes(k),beard=[0,2,3,8,13,15,18].includes(k),glasses=[3,4,14,17].includes(k);
-    const old=[3,13,14].includes(k),formal=k===0||k===15,shirt=k===7||k===16||k===10;
+    const [coat,trim,leg]=styles[k],{hair,skin,beard,old,wide}=KubachiAtlas.traits[id];
+    const woman=[5,6,9,11,12,14,17,19].includes(k),scarf=woman&&[5,9,11,14,19].includes(k);
+    const hat=[7,10,18].includes(k),glasses=[3,4,14,17].includes(k);
+    const formal=k===0||k===15,shirt=k===7||k===16||k===10;
+    const silk=k===11?0xfff8ea:[0x254047,0x804044,0x244663,0x4a354e,0xbd8553,0x36554a,0x5a3442][id%7];
     const sheen=new T.Color(hair).multiplyScalar(1.08);
     const pos=[],norm=[],color=[],ids=[],weights=[],indices=[],mask=[];
     const sphere=new T.SphereGeometry(1,small?14:18,small?10:14),dot=new T.SphereGeometry(1,small?8:10,small?6:7),box=new T.BoxGeometry();
@@ -49,7 +51,7 @@ window.KubachiPeople=function(T,hero){
           const u=v.x+.28*v.z,t=v.y+.12*v.z;
           if(c===hair||c===sheen)mask.push((woman?.25:.75)+u*1.02,.745+(t-1.45)*.72,-1,0);
           else if(c===coat||c===leg)mask.push(.25+u*.69,.24+(t-.71)*.31,-2,0);
-          else if(c===0xfff8ea||c===0xfff4e4||c===0xe7e2d6)mask.push(.75+u*.88,.25+(t-1.39)*.55,-3,0);
+          else if(c===silk)mask.push(.75+u*.88,.25+(t-1.39)*.55,-3,0);
           else mask.push(0,0,0,0);
         }
         v.fromBufferAttribute(g.attributes.normal,i).applyNormalMatrix(n).toArray(norm,norm.length);
@@ -154,7 +156,7 @@ window.KubachiPeople=function(T,hero){
       if(woman){
         tailor('hips',coat,[[.507,.218,.159],[.54,.219,.161],[.655,.193,.15],[.768,.178,.135],[.862,.158,.119]],.052);
         tailor('hips',trim,[[.521,.221,.163],[.537,.222,.164]],.052);
-        if(scarf)add(sphere,'chest',0xfff4e4,0,1.173,-.054,.187,.132,.121);
+        if(scarf)add(sphere,'chest',silk,0,1.228,-.068,.158,.081,.102);
         if(k!==11&&!indoors){
           add(box,'spine',woodColor(),.169,.883,.016,.119,.148,.207);
           add(box,'spine',0x6c3928,.23,.914,.016,.012,.065,.201);
@@ -168,7 +170,7 @@ window.KubachiPeople=function(T,hero){
     }
     function woodColor(){return 0x82422b;}
     // Профиль от подбородка до темени. Отдельные линии скул, челюсти, висков и затылка.
-    const width=.96+.035*(k%4),faceW=width*(woman?.94:1);
+    const faceW=wide*(woman?.94:1);
     const head=KubachiAtlas.head(T,id,faceW,woman,beard,mask);
     add(head,'head',skin,0,0,0,1,1,1);head.dispose();
     const shade=new T.Color(skin).multiplyScalar(.79);
@@ -187,17 +189,15 @@ window.KubachiPeople=function(T,hero){
     }
     if(glasses)add(box,'head',0x433637,0,1.47,.153,.042,.005,.006);
     if(scarf){
-      const silk=k===9?0xe7e2d6:0xfff8ea;
-      oval(silk,0,1.493,-.106,.178,.218,.128);
-      oval(silk,0,1.622,-.022,.157,.087,.167);
+      // Облегающий платок с кантом и застёжкой под подбородком.
+      oval(silk,0,1.485,-.096,.15*faceW,.196,.116);
+      oval(silk,0,1.611,-.028,.152*faceW,.077,.162);
       for(const s of [-1,1]){
-        oval(silk,s*.143,1.442,-.017,.038,.2,.127,s*.12);
-        oval(silk,s*.124,1.289,.007,.079,.068,.132,s*-.3);
-        for(let i=0;i<7;i++)add(box,'head',0xd4a142,s*(.128+.003*i),1.577-i*.043,.082+.026*Math.sin(i*.45),.013,.013,.009,.78);
+        oval(silk,s*.13*faceW,1.46,-.016,.029,.166,.109,s*.078);
+        oval(silk,s*.073,1.315,-.026,.095,.06,.112,-s*.47);
+        for(let i=0;i<6;i++)add(box,'head',0xd4a142,s*(.125+.002*i)*faceW,1.57-i*.041,.085+.012*Math.sin(i*.7),.011,.011,.008,.78);
       }
-      oval(silk,0,1.262,-.109,.203,.153,.08);
-      oval(0xdba44a,-.128,1.271,.135,.022,.024,.01);
-      oval(0x255561,-.128,1.271,.144,.012,.014,.006);
+      oval(0xdba44a,-.082,1.296,.092,.019,.019,.01);
     }else if(k===0){
       band('head',0x25222a,1.666,.157,.158,.161,1.09);
       oval(0x33313a,0,1.745,0,.171,.025,.174);
@@ -208,15 +208,15 @@ window.KubachiPeople=function(T,hero){
       oval(trim,0,1.701,-.014,.015,.009,.015);
     }else{
       if(woman){
-        oval(hair,0,1.411,-.113,.147,.249,.096);
-        for(const s of [-1,1])oval(hair,s*.125,1.435,.004,.034,.177,.077,-s*.05);
+        oval(hair,0,1.468,-.118,.141,.16,.089);
+        for(const s of [-1,1])oval(hair,s*.125,1.474,.004,.03,.115,.07,-s*.05);
       }
       if(woman){
         for(const s of [-1,1]){
           oval(hair,.068*s,1.615,.063,.087,.052,.074,-s*.55);
-          for(let j=0;j<4;j++)oval(j%2?sheen:hair,s*(.105+j*.01),1.493-j*.018,.074-j*.012,.019,.12+j*.006,.022,s*-.06);
+          for(let j=0;j<4;j++)oval(j%2?sheen:hair,s*(.105+j*.01),1.503-j*.012,.074-j*.012,.019,.071+j*.006,.022,s*-.06);
         }
-        if(k===12)oval(hair,0,1.546,-.199,.092,.087,.103);
+        if(id%2)oval(hair,0,1.436,-.189,.09,.082,.088);
       }else if(old||k%3===1){
         oval(hair,0,1.611,.035,.126,.055,.076);
         for(let j=0;j<7;j++)oval(j%2?sheen:hair,-.071+.022*j,1.605+.006*Math.sin(j),.090-.003*(j-3)**2,.054,.026,.032,.19);

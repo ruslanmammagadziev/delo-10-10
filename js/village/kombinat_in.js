@@ -156,57 +156,48 @@
   function rr(c, x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2)); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   const lines = (c, x, y, w, n, step, col, R) => { c.fillStyle = col; for (let i = 0; i < n; i++) c.fillRect(x, y + i * step, w * (i === n - 1 ? 0.55 : 0.82 + R() * 0.18), Math.max(1, step * 0.32)); };   // «текст» штрихами
 
-  // зверь-мастер по пояс, как на старом снимке (голова — радиус s, центр cx, cy); черкеска с газырями, у кого-то папаха
+  // Поясные портреты мастеров в тёплой сепии.
   function bust(c, kind, cx, cy, s, P) {
-    const E = (x, y, rx, ry, rot, f) => ell(c, cx + x * s, cy + y * s, rx * s, ry * s, rot, f);
     const T3 = (a, b, d, f) => poly(c, [[cx + a[0] * s, cy + a[1] * s], [cx + b[0] * s, cy + b[1] * s], [cx + d[0] * s, cy + d[1] * s]], f);
     c.beginPath(); c.moveTo(cx - 2.5 * s, cy + 3.4 * s); c.bezierCurveTo(cx - 2.5 * s, cy + 1.45 * s, cx - 1.25 * s, cy + 0.95 * s, cx, cy + 0.95 * s);
     c.bezierCurveTo(cx + 1.25 * s, cy + 0.95 * s, cx + 2.5 * s, cy + 1.45 * s, cx + 2.5 * s, cy + 3.4 * s); c.closePath(); c.fillStyle = P.dk; c.fill();
     T3([-0.45, 0.82], [0.45, 0.82], [0, 1.8], P.wh); T3([-0.15, 0.88], [0.15, 0.88], [0, 2.05], P.dk);
     [-1, 1].forEach(sd => { for (let i = 0; i < 4; i++) { c.fillStyle = P.lt; c.fillRect(cx + sd * (0.8 + i * 0.21) * s - 0.045 * s, cy + 1.6 * s, 0.09 * s, 0.42 * s); } });   // газыри
-    const eye = (x, y, r, ring) => { if (ring) E(x, y, r * 1.6, r * 1.6, 0, ring); E(x, y, r, r, 0, P.dk); E(x - r * 0.3, y - r * 0.35, r * 0.34, r * 0.34, 0, P.wh); };
-    let hat = false;
-    switch (kind) {
-      case 'badger':
-        E(-0.74, -0.62, 0.24, 0.2, 0, P.dk); E(0.74, -0.62, 0.24, 0.2, 0, P.dk); E(0, 0, 0.95, 0.88, 0, P.wh);
-        E(-0.36, -0.2, 0.2, 0.62, 0.28, P.dk); E(0.36, -0.2, 0.2, 0.62, -0.28, P.dk); E(0, 0.42, 0.36, 0.28, 0, P.lt);
-        eye(-0.34, 0.02, 0.08, P.md); eye(0.34, 0.02, 0.08, P.md); E(0, 0.33, 0.14, 0.09, 0, P.dk); hat = true; break;
-      case 'owl':
-        E(0, 0.15, 1.05, 1.02, 0, P.md); T3([-0.88, -0.5], [-0.5, -0.78], [-0.62, -1.25], P.dk); T3([0.88, -0.5], [0.5, -0.78], [0.62, -1.25], P.dk);
-        E(-0.4, -0.02, 0.42, 0.42, 0, P.lt); E(0.4, -0.02, 0.42, 0.42, 0, P.lt); eye(-0.4, -0.02, 0.16); eye(0.4, -0.02, 0.16);
-        T3([-0.11, 0.22], [0.11, 0.22], [0, 0.56], P.dk);
-        c.strokeStyle = P.lt; c.lineWidth = Math.max(1, s * 0.06); for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(cx + (-0.3 + i * 0.3) * s - 0.08 * s, cy + 0.72 * s); c.lineTo(cx + (-0.3 + i * 0.3) * s, cy + 0.8 * s); c.lineTo(cx + (-0.3 + i * 0.3) * s + 0.08 * s, cy + 0.72 * s); c.stroke(); }
-        // круглые очки — хранительница
-        c.strokeStyle = P.dk; c.lineWidth = Math.max(1, s * 0.05); [-0.4, 0.4].forEach(x => { c.beginPath(); c.arc(cx + x * s, cy - 0.02 * s, 0.3 * s, 0, TAU); c.stroke(); }); break;
-      case 'hedgehog':
-        for (let i = 0; i <= 14; i++) { const a = PI * (1.08 + i / 14 * 0.84) + PI * 0.0, a1 = a - 0.11, a2 = a + 0.11;
-          T3([Math.cos(a1) * 0.82, Math.sin(a1) * 0.78 + 0.05], [Math.cos(a2) * 0.82, Math.sin(a2) * 0.78 + 0.05], [Math.cos(a) * 1.5, Math.sin(a) * 1.4 + 0.05], i % 2 ? P.dk : P.md); }
-        E(0, 0.08, 0.9, 0.82, 0, P.md); E(0, 0.32, 0.62, 0.56, 0, P.lt); E(0, 0.66, 0.22, 0.18, 0, P.lt); E(0, 0.74, 0.1, 0.08, 0, P.dk);
-        E(-0.62, -0.42, 0.16, 0.14, 0, P.lt); E(0.62, -0.42, 0.16, 0.14, 0, P.lt); eye(-0.3, 0.14, 0.08); eye(0.3, 0.14, 0.08); break;
-      case 'fox':
-        T3([-0.86, -0.2], [-0.24, -0.66], [-0.78, -1.38], P.md); T3([0.86, -0.2], [0.24, -0.66], [0.78, -1.38], P.md);
-        T3([-0.72, -0.4], [-0.4, -0.66], [-0.72, -1.08], P.dk); T3([0.72, -0.4], [0.4, -0.66], [0.72, -1.08], P.dk);
-        E(0, 0, 0.9, 0.78, 0, P.md); E(-0.45, 0.35, 0.42, 0.3, 0.3, P.wh); E(0.45, 0.35, 0.42, 0.3, -0.3, P.wh); T3([-0.3, 0.18], [0.3, 0.18], [0, 0.86], P.wh);
-        E(0, 0.8, 0.1, 0.08, 0, P.dk); eye(-0.32, -0.06, 0.08); eye(0.32, -0.06, 0.08); break;
-      case 'bear':
-        E(-0.72, -0.68, 0.28, 0.26, 0, P.dk); E(0.72, -0.68, 0.28, 0.26, 0, P.dk); E(0, 0, 1.0, 0.92, 0, P.md);
-        E(0, 0.38, 0.45, 0.34, 0, P.lt); E(0, 0.25, 0.16, 0.11, 0, P.dk); eye(-0.38, -0.12, 0.08); eye(0.38, -0.12, 0.08); hat = true; break;
-      case 'ram':
-        [-1, 1].forEach(sd => { E(sd * 0.82, -0.08, 0.52, 0.52, 0, P.dk); E(sd * 0.82, -0.08, 0.36, 0.36, 0, P.md); E(sd * 0.82, -0.08, 0.2, 0.2, 0, P.dk); });
-        E(0, 0.08, 0.74, 0.96, 0, P.lt); for (let i = 0; i < 6; i++) E(-0.5 + i * 0.2, -0.72 + (i % 2) * 0.06, 0.17, 0.15, 0, P.wh);
-        eye(-0.32, 0.02, 0.08); eye(0.32, 0.02, 0.08); E(0, 0.66, 0.2, 0.12, 0, P.md); hat = true; break;
-      case 'hare':
-        E(-0.32, -1.32, 0.2, 0.76, 0.12, P.md); E(0.32, -1.32, 0.2, 0.76, -0.12, P.md); E(-0.32, -1.28, 0.09, 0.56, 0.12, P.lt); E(0.32, -1.28, 0.09, 0.56, -0.12, P.lt);
-        E(0, 0, 0.86, 0.8, 0, P.lt); E(-0.3, 0.38, 0.3, 0.22, 0, P.wh); E(0.3, 0.38, 0.3, 0.22, 0, P.wh); eye(-0.36, -0.06, 0.09); eye(0.36, -0.06, 0.09); E(0, 0.3, 0.1, 0.07, 0, P.dk); break;
-      default:   // енот
-        T3([-0.85, -0.25], [-0.35, -0.7], [-0.78, -1.15], P.md); T3([0.85, -0.25], [0.35, -0.7], [0.78, -1.15], P.md);
-        E(0, 0, 0.95, 0.82, 0, P.md); E(0, -0.04, 0.86, 0.26, 0, P.dk); E(0, 0.4, 0.36, 0.28, 0, P.wh);
-        eye(-0.36, -0.05, 0.08, P.lt); eye(0.36, -0.05, 0.08, P.lt); E(0, 0.34, 0.12, 0.08, 0, P.dk);
+    c.save();c.translate(cx,cy);c.scale(s,s);
+    const i=kind%8;
+    const oval=(x,y,w,h,f,a=0)=>ell(c,x,y,w,h,a,f);
+    const stroke=(w,...path)=>{
+      c.strokeStyle=P.dk;c.lineWidth=w;c.lineCap='round';c.beginPath();
+      c.moveTo(path[0],path[1]);for(let j=2;j<path.length;j+=2)c.lineTo(path[j],path[j+1]);c.stroke();
+    };
+    c.scale(.9+(i%4)*.064,1);
+    const complexion=c.createLinearGradient(-.7,0,.8,.15);
+    complexion.addColorStop(0,P.lt);complexion.addColorStop(.44,P.wh);complexion.addColorStop(1,P.md);
+    oval(0,.89,.38,.39,P.md);
+    oval(0,-.23,.86,1.01,P.dk);
+    for(const side of [-1,1])oval(side*.765,.06,.122,.23,P.lt);
+    oval(0,.02,.76,1.01,complexion);
+    oval(-.18,-.88,.67,.224,i===6?P.md:P.dk,-.17);
+    if([0,3,5].includes(i)){
+      rr(c,-.97,-1.58,1.94,1,.21);c.fillStyle=P.dk;c.fill();
+      for(let j=0;j<32;j++)oval(-.86+j%8*.238,-1.45+Math.floor(j/8)*.205,.078,.098,P.md);
     }
-    if (hat) {   // папаха: тёмная, с кудряшками
-      rr(c, cx - 0.82 * s, cy - 1.62 * s, 1.64 * s, 0.86 * s, 0.3 * s); c.fillStyle = P.dk; c.fill();
-      c.fillStyle = P.md; for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) { c.beginPath(); c.arc(cx + (-0.66 + i * 0.22 + (j % 2) * 0.1) * s, cy + (-1.45 + j * 0.24) * s, 0.06 * s, 0, TAU); c.fill(); }
+    const eye=.287+i%3*.032;
+    for(const side of [-1,1]){
+      const x=eye*side;
+      stroke(.068,x-side*.191,-.144,x,-.206-i%2*.046,x+side*.18,-.135);
+      oval(x,-.023,.147,.064,P.wh);oval(x,-.023,.065,.072,P.dk);
+      if(i===2||i===7){c.beginPath();c.ellipse(x,-.007,.238,.175,0,0,TAU);c.lineWidth=.033;c.stroke();stroke(.035,-.09,-.07,.09,-.07)}
+      if(i%3)oval(.225*side,.48,.274,.092,P.dk,side*.275);
     }
+    stroke(.038,.014,.01,-.093,.291,.07,.337);
+    stroke(.041,-.177,.624,0,.64,.175,.624);
+    if([0,4,5,7].includes(i)){
+      c.fillStyle=i===4?P.md:P.dk;c.beginPath();c.moveTo(-.74,.13);
+      c.quadraticCurveTo(0,1.32,.74,.13);c.quadraticCurveTo(.61,1.04,0,1.16);
+      c.quadraticCurveTo(-.62,1.01,-.74,.13);c.fill();
+    }
+    c.restore();
   }
   function paintPhoto(c, r, kind, R) {
     const { x, y, w, h } = r;
@@ -303,7 +294,7 @@
       c.fillStyle = '#E8E4D2'; c.fillRect(x + w * 0.62, y + h * 0.12, w * 0.26, h * 0.4); c.fillStyle = '#9FBBD4'; c.fillRect(x + w * 0.64, y + h * 0.15, w * 0.1, h * 0.16); c.fillRect(x + w * 0.76, y + h * 0.15, w * 0.1, h * 0.16); c.fillRect(x + w * 0.64, y + h * 0.33, w * 0.1, h * 0.16); c.fillRect(x + w * 0.76, y + h * 0.33, w * 0.1, h * 0.16);
       c.fillStyle = '#6B4A2E'; c.fillRect(x + w * 0.08, y + h * 0.66, w * 0.84, h * 0.07); c.fillRect(x + w * 0.12, y + h * 0.73, w * 0.04, h * 0.27); c.fillRect(x + w * 0.84, y + h * 0.73, w * 0.04, h * 0.27);
       const bP = { dk: '#3E3A38', md: '#7E7A76', lt: '#B9B4AE', wh: '#F0ECE6' };
-      c.save(); c.beginPath(); c.rect(x, y, w, y + h * 0.66 - y); c.clip(); bust(c, 'badger', x + w * 0.36, y + h * 0.38, h * 0.11, bP); c.restore();
+      c.save(); c.beginPath(); c.rect(x, y, w, y + h * 0.66 - y); c.clip(); bust(c, 1, x + w * 0.36, y + h * 0.38, h * 0.11, bP); c.restore();
       ell(c, x + w * 0.5, y + h * 0.64, w * 0.05, h * 0.02, 0, '#D9DEE4'); g = c.createRadialGradient(x + w * 0.52, y + h * 0.5, 2, x + w * 0.52, y + h * 0.5, w * 0.2); g.addColorStop(0, 'rgba(255,235,180,0.7)'); g.addColorStop(1, 'rgba(255,235,180,0)'); c.fillStyle = g; c.fillRect(x, y, w, h);
       brush(160, ['#5A3E28', '#E8D2A0'], 8);
     }
@@ -460,7 +451,7 @@
       for (let i = 0; i < 8; i++) add('por' + i, 104, 136);
       add('band', 256, 32);
       SPEC.doors.forEach((d, i) => add('plq' + i, 128, 40)); ['plqM', 'plqW', 'plqJ'].forEach(id => add(id, 128, 40)); }
-    const MASTERS = ['badger', 'owl', 'hedgehog', 'fox', 'bear', 'ram', 'hare', 'raccoon'];
+    const MASTERS = [0,1,2,3,4,5,6,7];
     MASTERS.forEach((k, i) => paintPhoto(ac, RECT['por' + i], k, R));
     for (let i = 0; i < 4; i++) { paintSketch(ac, RECT['sk' + i], i, R); paintPicture(ac, RECT['pa' + i], i, R); }
     paintRug(ac, RECT.rug, R); paintRunner(ac, RECT.runner); paintBand(ac, RECT.band);
@@ -487,9 +478,9 @@
       ac.drawImage(acv, RECT.emb.x, RECT.emb.y, RECT.emb.w, RECT.emb.h, x + 6, y + 3, 28, 28);
       ac.strokeStyle = NAVY; ac.lineWidth = 2; ac.beginPath(); ac.moveTo(x + 20, y + 62); ac.lineTo(x + w - 20, y + 62); ac.stroke(); [x + 20, x + w / 2 + 6, x + w - 20].forEach(px => { ac.beginPath(); ac.arc(px, y + 62, 4, 0, TAU); ac.fillStyle = NAVY; ac.fill(); });
       digits(ac, '1924', x + 18, y + 40, 16, NAVY, 2.4); digits(ac, '1960', x + w / 2 + 12, y + 40, 16, NAVY, 2.4);
-      // сепия-«фото»: артель (три зверя-мастера) и корпус комбината
+      // сепия-«фото»: артель (три мастера) и корпус комбината
       const sep = (px, py, pw, ph) => { const g = ac.createLinearGradient(0, py, 0, py + ph); g.addColorStop(0, SEP.bg0); g.addColorStop(1, SEP.bg1); ac.fillStyle = g; ac.fillRect(px, py, pw, ph); ac.strokeStyle = '#FFFFFF'; ac.lineWidth = 3; ac.strokeRect(px, py, pw, ph); };
-      sep(x + 16, y + 74, 128, 70); ac.save(); ac.beginPath(); ac.rect(x + 16, y + 74, 128, 70); ac.clip(); ['bear', 'badger', 'fox'].forEach((k, i) => bust(ac, k, x + 40 + i * 40, y + 100, 9, SEP)); ac.restore();
+      sep(x + 16, y + 74, 128, 70); ac.save(); ac.beginPath(); ac.rect(x + 16, y + 74, 128, 70); ac.clip(); [4,0,3].forEach((k, i) => bust(ac, k, x + 40 + i * 40, y + 100, 9, SEP)); ac.restore();
       sep(x + w / 2 + 8, y + 74, 136, 70); { const bx = x + w / 2 + 22, by = y + 136; ac.fillStyle = '#B49A72'; ac.fillRect(bx, by - 48, 108, 48); ac.fillStyle = '#E9DFC8'; ac.fillRect(bx + 10, by - 56, 88, 22); ac.fillStyle = '#7C6449'; for (let i = 0; i < 7; i++) { ac.fillRect(bx + 6 + i * 15, by - 26, 8, 10); } ac.fillRect(bx + 72, by - 14, 12, 14); ac.fillStyle = '#C9B48E'; ac.fillRect(bx + 66, by - 18, 30, 18); }
       lines(ac, x + 16, y + 154, 128, 4, 10, 'rgba(60,60,70,0.55)', R); lines(ac, x + w / 2 + 8, y + 154, 136, 4, 10, 'rgba(60,60,70,0.55)', R); }
     // стенд в тамбуре: выставка — синяя рамка, кувшин, «текст» и часы работы

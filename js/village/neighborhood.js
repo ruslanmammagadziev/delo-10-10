@@ -38,7 +38,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   }
   setLight();
   const neighbors=residents.map((r,i)=>{
-    const npc=people?.neighbor(r.model);
+    const npc=people?.neighbor(r.model,KubachiAtlas.face(r.model,'square'+i));
     if(!npc)return null;
     group.add(npc.root);npc.root.name=r.name;
     const [x,z]=stops[r.go[phase()]];

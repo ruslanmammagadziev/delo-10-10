@@ -65,7 +65,7 @@ window.KubachiVisits=function({ctx,memory,residents,passers,btn,row,el,panel,wal
     function render(){
       const list=all.filter(r=>(filter==='Все'||(filter==='Друзья'?memory.friend(r.i):r.category===filter))&&
         [r.name,r.role,r.address,topic(r)[0]].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
-      el.querySelector('.contact-list').innerHTML=list.map(r=>btn('town-person'+r.i,KubachiAtlas.portrait(r.model,r.child)+
+      el.querySelector('.contact-list').innerHTML=list.map(r=>btn('town-person'+r.i,KubachiAtlas.portrait(r.model,r.child,r.key)+
         '<span>'+r.name+'<em>'+r.role+' · '+(r.address||r.category)+'</em></span><b>'+memory.status(r.i)+' ›</b>','item contact')).join('')||'<p>Никого не нашли. Попробуй другой раздел.</p>';
     }
     input.value=search;input.oninput=()=>{search=input.value;render();};
@@ -80,7 +80,7 @@ window.KubachiVisits=function({ctx,memory,residents,passers,btn,row,el,panel,wal
     const r=all[i];if(!r)return;
     const p=r.p;
     panel('friends',row(btn('town-book','‹ Все жители','tag'),wallet())+
-      '<article class="board contacts"><div class="person-line">'+KubachiAtlas.portrait(r.model,r.child)+'<div><small>'+r.role+' · '+memory.status(i)+'</small><h2>'+r.name+'</h2></div></div>'+
+      '<article class="board contacts"><div class="person-line">'+KubachiAtlas.portrait(r.model,r.child,r.key)+'<div><small>'+r.role+' · '+memory.status(i)+'</small><h2>'+r.name+'</h2></div></div>'+
       '<p>'+(r.address||r.category)+' · '+topic(r)[0]+' · Встреч за чаем '+(p.visits||0)+'</p>'+
       (memory.angry(i)?'<p>Сначала стоит поговорить и помириться.</p>':'')+links(i)+
       (r.stop?btn('town-door'+i,'Подойти к двери · '+r.address,'thread'):'')+
@@ -93,7 +93,7 @@ window.KubachiVisits=function({ctx,memory,residents,passers,btn,row,el,panel,wal
     const p=r.p,angry=memory.angry(i);
     if(mine&&angry)return profile(i);
     session={r,mine,fromStreet,text:angry?'Заходи. Поговорим о том, что случилось?':mine?(p.host?'Теперь моя очередь прийти в гости!':'Спасибо за приглашение!'):(p.invited?'Наконец-то ты у меня!':'Заходи, чай уже на столе.'),stage:'tea'};
-    const guest=people.neighbor(r.model,r.child?(r.model===6?14:15):undefined,true);
+    const guest=people.neighbor(r.model,KubachiAtlas.face?.(r.model,r.key,r.child),true);
     guest.root.scale.setScalar(r.child?.78:1);
     S.farm.receive(session,guest,controls,act,()=>{session=null;});
   }

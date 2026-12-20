@@ -6,7 +6,7 @@ globalThis.window=globalThis;
 const T=createRequire(import.meta.url)('../js/vendor/three.min.js');
 for(const file of ['memory','visits','cast','passers'])
   runInThisContext(readFileSync(new URL('../js/village/'+file+'.js',import.meta.url),'utf8'));
-globalThis.KubachiAtlas={portrait:()=>''};
+globalThis.KubachiAtlas={portrait:()=>'',face:()=>0};
 const blank=()=>'',people={neighbor:()=>({root:new T.Group()})};
 function game(data){
   let session,act,done;

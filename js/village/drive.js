@@ -344,6 +344,7 @@
       collider.off = S.mode === 'drive' || S.mode === 'stopping';
     }
     function teleport(t) {
+      S.recoilX=S.recoilZ=S.recoilYaw=0;
       if (typeof t === 'number' && road) {
         const q = road.sample(clamp(t, 0, road.len));
         S.x = q.x; S.z = q.z; S.ry = q.th; S.s = clamp(t, 0, road.len); S.e = 0; S.along = 1; S.rid = 0;
@@ -577,7 +578,12 @@
         const wT = S.u * yawCap() * Math.sign(S.v);
         S.w += (wT - S.w) * damp(1 / cfg.yawTau, dt); w = S.w;
       } else { const wLim = yawLimit(); w = S.v / cfg.wb * Math.tan(S.steer); w = clamp(w, -wLim, wLim); S.w = w; }
-      let ry = S.ry + w * dt, nx = S.x + Math.sin(ry) * S.v * dt, nz = S.z + Math.cos(ry) * S.v * dt;
+      let ry = S.ry + (w+(S.recoilYaw||0)) * dt;
+      let nx=S.x+(Math.sin(ry)*S.v+(S.recoilX||0))*dt,nz=S.z+(Math.cos(ry)*S.v+(S.recoilZ||0))*dt;
+      if(S.recoilYaw||S.recoilX||S.recoilZ){
+        const fade=Math.exp(-6*dt);
+        for(const k of ['recoilYaw','recoilX','recoilZ'])S[k]=Math.abs(S[k])>.008?S[k]*fade:0;
+      }
 
       /* --- мягкий край: ни ограждений, ни обрыва — машина в «мягком щебне» у края гасит скорость и ползёт вдоль --- */
       let bumped = false, onRoad = false, edge = false, edgeAt = null;
@@ -643,7 +649,11 @@
           colHit=true;
           const speed=((nx-S.x)*Math.sin(ry)+(nz-S.z)*Math.cos(ry))/dt;
           if(Math.abs(S.v)>1.2 && Math.abs(speed)<Math.abs(S.v)*.65)bumped=true;
-          S.v=Math.sign(S.v)*Math.min(Math.abs(S.v),Math.max(0,speed*Math.sign(S.v)));
+          const kick=driving&&p.impact?.c.impact(S,p.impact,cfg);
+          if(kick){
+            S.v=kick.forward;S.recoilX=kick.x;S.recoilZ=kick.z;S.recoilYaw=kick.yaw;
+            bumped=true;
+          }else S.v=Math.sign(S.v)*Math.min(Math.abs(S.v),Math.max(0,speed*Math.sign(S.v)));
           const q=road.project(nx,nz,S.s);S.s=q.s;S.e=q.e;
         }
       }else for (let pass = 0; pass < 2; pass++) {

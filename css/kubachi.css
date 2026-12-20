@@ -347,7 +347,7 @@ body:not(.drive) #day [data-go=signal]{display:none}
   .drive #day[data-mode=walk]>.row .coin{padding:7px}
 }
 /* Личные встречи */
-#day .portrait{display:block;width:54px;aspect-ratio:1;flex:none;border-radius:50%;background:var(--faces) no-repeat;background-size:400% 400%;box-shadow:0 0 0 2px #e0c99e}
+#day .portrait{display:block;width:54px;aspect-ratio:1;flex:none;border-radius:50%;background:var(--faces) no-repeat;background-size:800% 500%;box-shadow:0 0 0 2px #e0c99e}
 #day .person-line{display:flex;align-items:center;gap:15px;margin-bottom:15px}
 #day .person-line h2{margin:4px 0 0;font-size:32px}
 #day .person-line small{color:var(--umber);font-size:11px;letter-spacing:1.05px}
@@ -408,3 +408,16 @@ body.at-tea #ui,body.at-tea #day .snapshot{display:none!important}
   #farmHud .live-room span{max-width:185px}
   #farmHud:has(.live-room) nav{bottom:calc(8px + env(safe-area-inset-bottom))}
 }
+/* На узком экране каждая пара занимает меньше половины ширины. */
+body.drive #ui #joy{display:none!important}
+#ui .pedals{--key:min(19.5vw,76px);right:max(12px,env(safe-area-inset-right));gap:clamp(5px,2vw,11px);bottom:calc(19px + env(safe-area-inset-bottom));pointer-events:none}
+#ui .pedals.steering{right:auto;left:max(12px,env(safe-area-inset-left))}
+#ui .pedals .pedal{width:var(--key);height:clamp(61px,17vh,86px);border:1px solid #fff1c76b;border-radius:21px;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;padding:0 2px 10px;line-height:1.2;letter-spacing:0;font-size:clamp(12px,3.5vw,15px);background:linear-gradient(#213f41e6,#132b2be8);box-shadow:0 4px 0 #0c17194d,0 6px 18px #101e2326,inset 0 1px #fff3}
+#ui .steering .pedal{align-items:center;padding:0}
+#ui .steering svg{fill:none;stroke:#fff3d1;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;width:54%;pointer-events:none}
+#ui .pedals .pedal:after{display:none}
+#ui #pedals .pedal:before{content:'';position:absolute;top:16%;width:15px;height:15px;border:solid currentColor;border-width:3px 3px 0 0;transform:rotate(135deg)}
+#ui #pedals .gas:before{transform:rotate(-45deg);top:25%}
+#ui #pedals .gas{background:linear-gradient(#ffe5ac,#e9b164);color:#283936}
+#ui .pedals .pedal.down{border-color:#ffe2a4;box-shadow:inset 0 0 0 3px #ffd78788;background:#457065;transform:scale(.96) translateY(2px)}
+@media(max-height:480px){body.drive #ui #act{bottom:calc(92px + env(safe-area-inset-bottom))}body.drive #ui #act2{bottom:calc(143px + env(safe-area-inset-bottom))}}

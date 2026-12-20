@@ -370,8 +370,8 @@ window.KubachiView = (() => {
       e.preventDefault();setZoom(e.deltaY>0);
     },{passive:false});
     const pref='kubachi.camera.v1';
-    let overhead=true, active=null, decoration, lights, yaw=0, wasDrive=false, height=19;
-    try { overhead=localStorage.getItem(pref)!=='third'; } catch {}
+    let overhead=false, active=null, decoration, lights, yaw=0, wasDrive=false, height=19;
+    try { overhead=localStorage.getItem(pref)==='iso'; } catch {}
     const allowed=()=>!S.farm?.custom&&!S.firstDayBlocked && !S.paused && !S.view && !S.inShop && !S.sitting &&
       !S.dance && !S.look && !S.golf && !S.climb && !S.zip && (S.mode==='walk'||S.mode==='drive');
     const label=()=>KubachiShell.control(button,overhead?'third':'layers',overhead?'Вид от третьего лица (C)':'Изометрия (C)');

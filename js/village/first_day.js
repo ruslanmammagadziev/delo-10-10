@@ -169,7 +169,7 @@ window.FirstDay = {
         (ctx.quality==='high'?btn('detail','Графика<b>'+ctx.live.preset+'  ⇄</b>','item'):'')+
         (ctx.quality==='high'?'<p>'+({'Ультра':'Больше деталей и более плавные края. Требуется мощная видеокарта.','Высокая':'Чёткая картинка с постоянным разрешением сцены.','Баланс':'Разрешение меняется в зависимости от нагрузки.'})[ctx.live.preset]+'</p>':'')+
         btn('weather','Погода<b>'+ctx.live.weather.label+'  ⇄</b>','item')+
-        '<div class="town-line">Управление</div><p>WASD или джойстик для движения. Shift для разбега, пробел для прыжка. На телефоне потяни джойстик до края.</p><p>F для действия, C для смены камеры. Застрял? Нажми R или круглую стрелку рядом с камерой. Поворачивай вид пальцем или клавишами Q и E.</p>'+
+        '<div class="town-line">Управление</div><p>WASD или джойстик для движения. Shift для разбега, пробел для прыжка. На телефоне потяни джойстик до края для бега. За рулём поворачивай стрелками слева, справа держи ↑ для газа или ↓ для торможения и заднего хода.</p><p>F для действия, C для смены камеры. Застрял? Нажми R или круглую стрелку рядом с камерой. Поворачивай вид пальцем или клавишами Q и E.</p>'+
         row(btn(settingsBack,'Готово','main'))+'</article>','p1');
     }
     function board(){
@@ -336,7 +336,7 @@ window.FirstDay = {
       const d=ctx.driver();
       d.heroIn(hero,{instant:true});S.mode='drive';S.px=d.S.x;S.py=d.S.y;S.pz=d.S.z;
       document.body.classList.add('drive');ctx.snap();
-      toast(ctx.getCar()?.cycle?'Педали — W · Звонок — H · Тормоз — S':'Газ — W · Тормоз — S · Сигнал — H',2800);
+      toast(matchMedia('(pointer:coarse)').matches?'← → Руль · ↑ Газ · ↓ Тормоз и назад':ctx.getCar()?.cycle?'Педали — W · Звонок — H · Тормоз — S':'Газ — W · Тормоз — S · Сигнал — H',2800);
     }
     function result(label,heading,body,actions) {
       body+=bonusText;bonusText='';

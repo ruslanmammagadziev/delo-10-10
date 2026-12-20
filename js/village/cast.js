@@ -148,7 +148,7 @@ window.KubachiCast=function(T,people){
   function guest(a){
     const {role,B,spec}=a,sit=role==='sit',kid=role==='kid',dance=role==='dance';
     const k=roles[a.id]?.[1]??(spec.outfit==='dress'?[5,19,6,9][(a.idx>>1)%4]:[2,0,15,4][(a.idx>>1)%4]);
-    const {root,anim}=people.neighbor(k,kid?15:undefined);
+    const {root,anim}=people.neighbor(k,KubachiAtlas.face(k,a.id,kid));
     root.name='wedding:'+a.id;B.root.add(root);
     root.scale.setScalar((kid?.73:.98)/a.scale);
     root.position.y=sit?-.225/a.scale:0;
@@ -197,7 +197,7 @@ window.KubachiCast=function(T,people){
         continue;
       }
       if(!n.body)continue;
-      const {root,anim}=people.neighbor(k,scale<.8?(k===6?14:15):undefined);
+      const {root,anim}=people.neighbor(k,KubachiAtlas.face(k,n.contact,scale<.8));
       n.body.visible=false;n.outlines=[];n.root.add(root);n.body=root;root.name='resident:'+name;
       root.scale.setScalar(scale);root.position.y=sit?-.79*scale:0;
       const pose={speed:0,sitting:!!sit,idle:true};
