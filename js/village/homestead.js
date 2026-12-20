@@ -43,7 +43,8 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
   function endVisit(){
     if(!visit)return;
     const old=visit;visit=null;
-    old.guest.root.removeFromParent();old.guest.root.skeleton?.dispose();
+    if(old.online)old.session.stop();
+    else {old.guest.root.removeFromParent();old.guest.root.skeleton?.dispose();}
     old.done();seat=null;last='';tab='';
     document.body.classList.remove('at-tea');
     if(!old.session.mine||old.session.refresh)rebuild();
@@ -52,6 +53,21 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     const x=99.21-(visit.decor.layout?.94:0);
     S.px=x+.44;S.pz=4.36;S.ang=Math.PI+.49;
     seat={h:.98,tea:true};visit.roam=false;clearKeys();last='';
+  }
+  function standOnline(){
+    locate(1);
+    S.px=visit.session.mine?97.05:99.13;S.pz=1.55;
+    S.ang=visit.session.mine?1.57:-1.57;
+  }
+  function connect(session){
+    endVisit();
+    if(S.rid!=='kubachi')ctx.loadRegion('kubachi','start');
+    setView(null);panel('walk',walkBar());S.level='ground';tab='';locate(1);
+    const house=session.home,decor=house?.farm||f;
+    if(house)view.rebuild(decor,i=>house.bought.includes(i),house);
+    visit={online:true,session,decor,roam:true,done:()=>{}};
+    standOnline();
+    session.start();
   }
   function receive(session,guest,controls,act,done){
     endVisit();
@@ -131,6 +147,19 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     f.veg-=p[0];f.milk-=p[1];f.sold+=p[2];change(p[2],'Продано · +'+p[2]+' серебра');
   }
   function action(id){
+    if(visit?.online){
+      const session=visit.session;
+      if(id==='stand'||id==='dance')standOnline();
+      if(id==='tea'){
+        if(seat)standOnline();
+        else{
+          S.px=(session.mine?99.65:98.74)-(visit.decor.layout?.94:0);
+          S.pz=4.36;S.ang=Math.PI+(session.mine?.49:-.53);
+          seat={h:.98,tea:true};clearKeys();
+        }
+      }
+      session.action(id,!!seat);last='';return;
+    }
     if(id==='company'){close();S.town.visits.directory();return;}
     if(visit){
       if(id==='social-walk'){locate(1);visit.roam=true;}
@@ -243,6 +272,11 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(visit){
       document.body.classList.toggle('at-tea',!visit.roam);
       document.body.classList.add('in-room');
+      if(visit.online){
+        const html=visit.session.controls(button,!!seat);
+        if(last!==html)hud.innerHTML=last=html;
+        return;
+      }
       if(!last)hud.innerHTML=visit.roam?'<div class="farm-rooms">'+button('social-back','К столу','chosen')+button('social-bye','Попрощаться')+'</div>':visit.controls();
       last='visit';return;
     }
@@ -264,6 +298,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
   function nearest(cand){
     if(!active||tab)return;
     if(visit){
+      if(visit.online)return;
       if(visit.roam)cand('farm','social-back',99.08-(visit.decor.layout?.94:0),S.py,3.18,1.66,'Сесть за чай');
       return;
     }
@@ -289,14 +324,16 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
   }
   function move(dir,dt){
     if(tab||visit&&!visit.roam||!dir||!dt){S.vx=S.vz=0;return;}
-    if(seat){locate(room);return;}
+    if(seat){if(visit?.online)action('stand');else locate(room);return;}
     const furniture=visit?.decor||f;
     const v=3.65*dir[2],minX=room===1&&furniture.wing?-6.73:-3.8;
     const valid=(x,z)=>{
+      if(visit?.online&&visit.session.blocked(x+98,z))return false;
       if(x<minX||x>3.84||z>5.03||z<(room===2&&f.balcony?-1.98:.19))return false;
       const shift=furniture.layout?.94:0;
-      if(visit&&!visit.session.mine)return !(x>2.74&&z>1&&z<3.68||x>-.18-shift&&x<2.5-shift&&z>3.9||Math.hypot(x-1.08+shift,z-3.18)<.78);
-      if(room===1)return !(x>2.74&&z>1&&z<3.68||x>-.18-shift&&x<2.5-shift&&z>3.9||x< -5.25&&z>1.35||Math.hypot(x-1.08+shift,z-3.18)<.78||f.upper&&x< -2.59&&x> -4.12&&z<4.23||owned(7)&&Math.abs(x+(f.upper?1.65:3.32))<.82&&Math.abs(z-(f.layout?1.05:3.1))<.8||owned(5)&&Math.abs(x+(f.upper?1.65:2.93))<.78&&Math.abs(z-(f.layout?3.1:1.05))<.58);
+      if(visit&&!visit.online&&!visit.session.mine)return !(x>2.74&&z>1&&z<3.68||x>-.18-shift&&x<2.5-shift&&z>3.9||Math.hypot(x-1.08+shift,z-3.18)<.78);
+      const owns=visit?.session.home?i=>visit.session.home.bought.includes(i):owned;
+      if(room===1)return !(x>2.74&&z>1&&z<3.68||x>-.18-shift&&x<2.5-shift&&z>3.9||x< -5.25&&z>1.35||Math.hypot(x-1.08+shift,z-3.18)<.78||furniture.upper&&x< -2.59&&x> -4.12&&z<4.23||owns(7)&&Math.abs(x+(furniture.upper?1.65:3.32))<.82&&Math.abs(z-(furniture.layout?1.05:3.1))<.8||owns(5)&&Math.abs(x+(furniture.upper?1.65:2.93))<.78&&Math.abs(z-(furniture.layout?3.1:1.05))<.58);
       if(f.balcony&&z<.19){
         if(z>-.74&&Math.abs(x)>.67)return false;
         if(f.tea&&(x< -1.14||Math.hypot(x-1.96,z+1.46)<.86))return false;
@@ -338,7 +375,8 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(!now&&active&&!S.paused)close();
     if(now&&!active){active=true;hud.hidden=false;document.body.classList.add('in-farm');last='';}
     if(view.root.visible){view.update(visit?.decor||f,room,t);if(!visit)yardCat(dt);}
-    if(visit){
+    if(visit?.online)visit.session.tick(dt);
+    else if(visit){
       visit.guest.anim.update(dt,{speed:0,sitting:true,sitPose:'chair',idle:true});
       const head=visit.guest.anim.bones.head;
       head.rotation.y=-.38+.065*Math.cos(t*.91);
@@ -354,6 +392,14 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(t>=refreshAt||!last){draw();refreshAt=t+.25;}
     if(!room&&!overview&&!tab)return;
     const portrait=innerWidth<780&&innerHeight>510;
+    if(visit?.online&&visit.session.closeup){
+      const tea=visit.session.closeup==='tea',cx=tea?99.21-(visit.decor.layout?.94:0):98;
+      const z=tea?4.17:1.58,aspect=innerWidth/innerHeight,span=Math.max(tea?2.85:3.45,(tea?2.65:4.25)/aspect);
+      camera.left=-span*aspect/2;camera.right=-camera.left;camera.top=span/2;camera.bottom=-span/2;
+      camera.position.set(cx-.48,tea?2.39:2.65,z-4.65);
+      camera.lookAt(cx,1.18,z);
+      camera.updateProjectionMatrix();camera.updateMatrixWorld();return camera;
+    }
     if(visit&&!visit.roam){
       const x=99.21-(visit.decor.layout?.94:0),aspect=innerWidth/innerHeight;
       const span=Math.max(2.91,(portrait?2.36:2.92)/aspect);
@@ -373,6 +419,6 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     camera.position.set(x-25*Math.sin(S.yaw),y+19.7,z-25*Math.cos(S.yaw));
     camera.lookAt(x,y,z);camera.updateMatrixWorld();return camera;
   }
-  return {receive,endVisit,rescue:()=>visit?sitTogether():locate(room),get root(){return view.root;},go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
+  return {receive,connect,endVisit,rescue:()=>visit?.online?action('stand'):visit?sitTogether():locate(room),get root(){return view.root;},go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
     get seat(){return seat;},get goal(){return objective();},get active(){return active;},get room(){return room;},get locked(){return !!tab||!!visit&&!visit.roam;},get custom(){return active&&(room||overview||tab);}};
 };

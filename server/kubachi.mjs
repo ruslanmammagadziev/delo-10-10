@@ -1,0 +1,112 @@
+import {createPublicKey, verify, randomBytes} from 'node:crypto';
+
+const botId='8869150423';
+const telegramKey=createPublicKey({format:'der',type:'spki',key:Buffer.from(
+  '302a300506032b6570032100'+'e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d','hex')});
+const nonce=()=>randomBytes(18).toString('base64url');
+export class GameError extends Error {
+  constructor(status,message){super(message);this.status=status}
+}
+const check=(ok,status=400,code='invalid')=>{if(!ok)throw new GameError(status,code)};
+export function identity(raw,key=telegramKey){
+  check(typeof raw==='string'&&raw.length<=12000,401,'telegram');
+  const entries=new URLSearchParams(raw);
+  check(new Set(entries.keys()).size===entries.size,401,'telegram');
+  const sig=entries.get('signature');
+  entries.delete('signature');entries.delete('hash');
+  const age=Date.now()/1000-Number(entries.get('auth_date'));
+  const signed=botId+':WebAppData\n'+[...entries].map(([k,v])=>k+'='+v).sort().join('\n');
+  check(sig&&age>=-60&&age<86400&&verify(null,Buffer.from(signed),key,Buffer.from(sig,'base64url')),401,'telegram');
+  let user;
+  try{user=JSON.parse(entries.get('user'))}catch{}
+  check(Number.isSafeInteger(user?.id)&&user.id>0,401,'telegram');
+  return {id:String(user.id),name:String(user.first_name||'Гость').replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim().slice(0,22)||'Гость'};
+}
+export async function schema(sql){
+  await sql`CREATE TABLE IF NOT EXISTS kb_players (
+    uid text PRIMARY KEY, nick text NOT NULL, rev integer NOT NULL DEFAULT 0,
+    state jsonb, changed timestamptz NOT NULL DEFAULT now())`;
+  await sql`CREATE TABLE IF NOT EXISTS kb_bonds (
+    a text NOT NULL, b text NOT NULL, since timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(a,b))`;
+  await sql`CREATE TABLE IF NOT EXISTS kb_rooms (
+    owner text PRIMARY KEY, room text UNIQUE NOT NULL, invite text UNIQUE,
+    guest text, host_pose jsonb, guest_pose jsonb,
+    seen timestamptz NOT NULL DEFAULT now(), guest_seen timestamptz,
+    until_at timestamptz NOT NULL DEFAULT now()+interval '1 hour')`;
+}
+function publicHome(state){
+  const f=state?.farm||{},farm={beds:[0,0],hidden:[],paint:[0,1,2].includes(f.paint)?f.paint:0};
+  for(const k of ['flooring','wing','upper','balcony','layout','tea','pots','garden','well','cow','souvenir0','souvenir1'])farm[k]=!!f[k];
+  const bought=Array.from({length:8},(_,i)=>i).filter(i=>Array.isArray(state?.bought)&&state.bought.includes(i)&&!(Array.isArray(f.hidden)&&f.hidden.includes(i)));
+  return {farm,bought,pattern:!!state?.pattern,days:state?.days>=7?7:0,cases:{solved:[0,1].map(i=>!!state?.cases?.solved?.[i])},town:{trust:[0,1,2].map(i=>state?.town?.trust?.[i]>=2?2:0)}};
+}
+function pose(p,name){
+  check([p?.x,p?.z,p?.a].every(Number.isFinite));
+  const limit=(n,min,max)=>Math.round(100*Math.min(max,Math.max(min,n)))/100;
+  return {name,x:limit(p.x,91.2,101.9),z:limit(p.z,.18,5.1),a:limit(p.a,-7,7),
+    model:[0,1,5,6,9,19].includes(p.model)?p.model:5,
+    act:['tea','dance','wave','gift'].includes(p.act)?p.act:'',mark:Number.isSafeInteger(p.mark)?p.mark:0};
+}
+export async function play(sql,{id,name},q){
+  check(q&&typeof q==='object');
+  const {op,room,invite}=q;
+  if(op==='load'){
+    const [p]=await sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})
+      ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING rev,state`;
+    return {...p,name,profile:id};
+  }
+  if(op==='save'){
+    const s=q.state;
+    check(s&&Number.isSafeInteger(q.rev)&&q.rev>=0&&Number.isFinite(s.silver)&&s.silver>=0&&Array.isArray(s.bought)&&Array.isArray(s.wins));
+    const text=JSON.stringify(s);
+    check(Buffer.byteLength(text)<=120000&&!/"(?:__proto__|constructor|prototype)":/.test(text));
+    const [p]=await sql`UPDATE kb_players SET rev=rev+1,changed=now(),state=${text}::jsonb
+      WHERE uid=${id} AND rev=${q.rev} RETURNING rev`;
+    check(p,409,'conflict');return p;
+  }
+  if(op==='friends'){
+    const rows=await sql`SELECT p.nick, CASE WHEN r.seen>now()-interval '40 seconds' AND r.until_at>now()
+      AND (r.guest IS NULL OR r.guest=${id} OR r.guest_seen<now()-interval '40 seconds') THEN r.room END AS room
+      FROM kb_bonds b JOIN kb_players p ON p.uid=CASE WHEN b.a=${id} THEN b.b ELSE b.a END
+      LEFT JOIN kb_rooms r ON r.owner=p.uid WHERE b.a=${id} OR b.b=${id}
+      ORDER BY room NULLS LAST,b.since DESC LIMIT 100`;
+    return {friends:rows};
+  }
+  if(op==='open'){
+    const [r]=await sql`INSERT INTO kb_rooms(owner,room,invite,host_pose)
+      VALUES(${id},${nonce()},${nonce()},${JSON.stringify(pose(q.pose,name))}::jsonb)
+      ON CONFLICT(owner) DO UPDATE SET room=excluded.room,invite=excluded.invite,host_pose=excluded.host_pose,
+      guest=NULL,guest_pose=NULL,guest_seen=NULL,seen=now(),until_at=excluded.until_at
+      RETURNING room,invite`;
+    return {...r,mine:true};
+  }
+  const token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{24}$/.test(v);
+  if(op==='join'){
+    check(token(room)||token(invite));
+    // A single row lock admits only one guest. The invitation is consumed together with the friendship.
+    const [r]=await sql`WITH admitted AS (
+      UPDATE kb_rooms r SET guest=${id}, guest_seen=now(), guest_pose=${JSON.stringify(pose(q.pose,name))}::jsonb, invite=NULL
+      WHERE owner<>${id} AND until_at>now() AND seen>now()-interval '40 seconds'
+      AND (guest IS NULL OR guest=${id} OR guest_seen<now()-interval '40 seconds')
+      AND (invite=${token(invite)?invite:null} OR (room=${token(room)?room:null} AND EXISTS (
+        SELECT 1 FROM kb_bonds WHERE a=least(r.owner,${id}) AND b=greatest(r.owner,${id}))))
+      RETURNING owner,room,host_pose
+    ), bond AS (INSERT INTO kb_bonds(a,b) SELECT least(owner,${id}),greatest(owner,${id}) FROM admitted ON CONFLICT DO NOTHING)
+    SELECT room,host_pose AS peer,p.state FROM admitted JOIN kb_players p ON owner=p.uid`;
+    check(r,409,'closed');return {room:r.room,peer:r.peer,home:publicHome(r.state),mine:false};
+  }
+  check(token(room));
+  if(op==='leave'){
+    await sql`DELETE FROM kb_rooms WHERE owner=${id} AND room=${room}`;
+    await sql`UPDATE kb_rooms SET guest=NULL,guest_pose=NULL,guest_seen=NULL WHERE guest=${id} AND room=${room}`;
+    return {};
+  }
+  check(op==='sync');
+  const raw=JSON.stringify(pose(q.pose,name));
+  const [r]=q.mine
+    ?await sql`UPDATE kb_rooms SET seen=now(),host_pose=${raw}::jsonb WHERE owner=${id} AND room=${room} AND until_at>now()
+      RETURNING CASE WHEN guest_seen>now()-interval '12 seconds' THEN guest_pose END AS peer`
+    :await sql`UPDATE kb_rooms SET guest_seen=now(),guest_pose=${raw}::jsonb WHERE guest=${id} AND room=${room}
+      AND seen>now()-interval '40 seconds' AND until_at>now() RETURNING host_pose AS peer`;
+  check(r,409,'closed');return r;
+}

@@ -638,6 +638,16 @@ body.at-tea #ui,body.at-tea #day .snapshot{display:none!important}
   #farmHud .tea-party button{padding:10px}
   #day .contact-list{max-height:35dvh}
 }
+#farmHud .live-room{display:flex;align-items:center;justify-content:center;max-width:96vw;gap:6px}
+#farmHud .live-room span{padding:10px 13px;border-radius:14px;background:var(--glass);color:var(--paper);font:600 14px var(--sans);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#farmHud .live-room button{white-space:nowrap}
+#day [data-cloud]{font-size:12px;letter-spacing:0;text-transform:none;line-height:1.35}
+#day [data-go=net-list].item{background:#296355;color:#fff6dc}
+@media(max-width:700px){
+  #farmHud .live-room{width:96vw;flex-wrap:wrap}
+  #farmHud .live-room span{max-width:185px}
+  #farmHud:has(.live-room) nav{bottom:calc(8px + env(safe-area-inset-bottom))}
+}
 </style>
   <style>
     :root { --cherry: #B5520E; --cherry-d: #6B3517; --ink: #3B2A20; --ink-2: #735E4E; --paper: #FFFDF9; --sky: #CFE0F0; }
@@ -56202,7 +56212,8 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
   function endVisit(){
     if(!visit)return;
     const old=visit;visit=null;
-    old.guest.root.removeFromParent();old.guest.root.skeleton?.dispose();
+    if(old.online)old.session.stop();
+    else {old.guest.root.removeFromParent();old.guest.root.skeleton?.dispose();}
     old.done();seat=null;last='';tab='';
     document.body.classList.remove('at-tea');
     if(!old.session.mine||old.session.refresh)rebuild();
@@ -56211,6 +56222,21 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     const x=99.21-(visit.decor.layout?.94:0);
     S.px=x+.44;S.pz=4.36;S.ang=Math.PI+.49;
     seat={h:.98,tea:true};visit.roam=false;clearKeys();last='';
+  }
+  function standOnline(){
+    locate(1);
+    S.px=visit.session.mine?97.05:99.13;S.pz=1.55;
+    S.ang=visit.session.mine?1.57:-1.57;
+  }
+  function connect(session){
+    endVisit();
+    if(S.rid!=='kubachi')ctx.loadRegion('kubachi','start');
+    setView(null);panel('walk',walkBar());S.level='ground';tab='';locate(1);
+    const house=session.home,decor=house?.farm||f;
+    if(house)view.rebuild(decor,i=>house.bought.includes(i),house);
+    visit={online:true,session,decor,roam:true,done:()=>{}};
+    standOnline();
+    session.start();
   }
   function receive(session,guest,controls,act,done){
     endVisit();
@@ -56290,6 +56316,19 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     f.veg-=p[0];f.milk-=p[1];f.sold+=p[2];change(p[2],'Продано · +'+p[2]+' серебра');
   }
   function action(id){
+    if(visit?.online){
+      const session=visit.session;
+      if(id==='stand'||id==='dance')standOnline();
+      if(id==='tea'){
+        if(seat)standOnline();
+        else{
+          S.px=(session.mine?99.65:98.74)-(visit.decor.layout?.94:0);
+          S.pz=4.36;S.ang=Math.PI+(session.mine?.49:-.53);
+          seat={h:.98,tea:true};clearKeys();
+        }
+      }
+      session.action(id,!!seat);last='';return;
+    }
     if(id==='company'){close();S.town.visits.directory();return;}
     if(visit){
       if(id==='social-walk'){locate(1);visit.roam=true;}
@@ -56402,6 +56441,11 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(visit){
       document.body.classList.toggle('at-tea',!visit.roam);
       document.body.classList.add('in-room');
+      if(visit.online){
+        const html=visit.session.controls(button,!!seat);
+        if(last!==html)hud.innerHTML=last=html;
+        return;
+      }
       if(!last)hud.innerHTML=visit.roam?'<div class="farm-rooms">'+button('social-back','К столу','chosen')+button('social-bye','Попрощаться')+'</div>':visit.controls();
       last='visit';return;
     }
@@ -56423,6 +56467,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
   function nearest(cand){
     if(!active||tab)return;
     if(visit){
+      if(visit.online)return;
       if(visit.roam)cand('farm','social-back',99.08-(visit.decor.layout?.94:0),S.py,3.18,1.66,'Сесть за чай');
       return;
     }
@@ -56448,14 +56493,16 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
   }
   function move(dir,dt){
     if(tab||visit&&!visit.roam||!dir||!dt){S.vx=S.vz=0;return;}
-    if(seat){locate(room);return;}
+    if(seat){if(visit?.online)action('stand');else locate(room);return;}
     const furniture=visit?.decor||f;
     const v=3.65*dir[2],minX=room===1&&furniture.wing?-6.73:-3.8;
     const valid=(x,z)=>{
+      if(visit?.online&&visit.session.blocked(x+98,z))return false;
       if(x<minX||x>3.84||z>5.03||z<(room===2&&f.balcony?-1.98:.19))return false;
       const shift=furniture.layout?.94:0;
-      if(visit&&!visit.session.mine)return !(x>2.74&&z>1&&z<3.68||x>-.18-shift&&x<2.5-shift&&z>3.9||Math.hypot(x-1.08+shift,z-3.18)<.78);
-      if(room===1)return !(x>2.74&&z>1&&z<3.68||x>-.18-shift&&x<2.5-shift&&z>3.9||x< -5.25&&z>1.35||Math.hypot(x-1.08+shift,z-3.18)<.78||f.upper&&x< -2.59&&x> -4.12&&z<4.23||owned(7)&&Math.abs(x+(f.upper?1.65:3.32))<.82&&Math.abs(z-(f.layout?1.05:3.1))<.8||owned(5)&&Math.abs(x+(f.upper?1.65:2.93))<.78&&Math.abs(z-(f.layout?3.1:1.05))<.58);
+      if(visit&&!visit.online&&!visit.session.mine)return !(x>2.74&&z>1&&z<3.68||x>-.18-shift&&x<2.5-shift&&z>3.9||Math.hypot(x-1.08+shift,z-3.18)<.78);
+      const owns=visit?.session.home?i=>visit.session.home.bought.includes(i):owned;
+      if(room===1)return !(x>2.74&&z>1&&z<3.68||x>-.18-shift&&x<2.5-shift&&z>3.9||x< -5.25&&z>1.35||Math.hypot(x-1.08+shift,z-3.18)<.78||furniture.upper&&x< -2.59&&x> -4.12&&z<4.23||owns(7)&&Math.abs(x+(furniture.upper?1.65:3.32))<.82&&Math.abs(z-(furniture.layout?1.05:3.1))<.8||owns(5)&&Math.abs(x+(furniture.upper?1.65:2.93))<.78&&Math.abs(z-(furniture.layout?3.1:1.05))<.58);
       if(f.balcony&&z<.19){
         if(z>-.74&&Math.abs(x)>.67)return false;
         if(f.tea&&(x< -1.14||Math.hypot(x-1.96,z+1.46)<.86))return false;
@@ -56497,7 +56544,8 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(!now&&active&&!S.paused)close();
     if(now&&!active){active=true;hud.hidden=false;document.body.classList.add('in-farm');last='';}
     if(view.root.visible){view.update(visit?.decor||f,room,t);if(!visit)yardCat(dt);}
-    if(visit){
+    if(visit?.online)visit.session.tick(dt);
+    else if(visit){
       visit.guest.anim.update(dt,{speed:0,sitting:true,sitPose:'chair',idle:true});
       const head=visit.guest.anim.bones.head;
       head.rotation.y=-.38+.065*Math.cos(t*.91);
@@ -56513,6 +56561,14 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(t>=refreshAt||!last){draw();refreshAt=t+.25;}
     if(!room&&!overview&&!tab)return;
     const portrait=innerWidth<780&&innerHeight>510;
+    if(visit?.online&&visit.session.closeup){
+      const tea=visit.session.closeup==='tea',cx=tea?99.21-(visit.decor.layout?.94:0):98;
+      const z=tea?4.17:1.58,aspect=innerWidth/innerHeight,span=Math.max(tea?2.85:3.45,(tea?2.65:4.25)/aspect);
+      camera.left=-span*aspect/2;camera.right=-camera.left;camera.top=span/2;camera.bottom=-span/2;
+      camera.position.set(cx-.48,tea?2.39:2.65,z-4.65);
+      camera.lookAt(cx,1.18,z);
+      camera.updateProjectionMatrix();camera.updateMatrixWorld();return camera;
+    }
     if(visit&&!visit.roam){
       const x=99.21-(visit.decor.layout?.94:0),aspect=innerWidth/innerHeight;
       const span=Math.max(2.91,(portrait?2.36:2.92)/aspect);
@@ -56532,7 +56588,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     camera.position.set(x-25*Math.sin(S.yaw),y+19.7,z-25*Math.cos(S.yaw));
     camera.lookAt(x,y,z);camera.updateMatrixWorld();return camera;
   }
-  return {receive,endVisit,rescue:()=>visit?sitTogether():locate(room),get root(){return view.root;},go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
+  return {receive,connect,endVisit,rescue:()=>visit?.online?action('stand'):visit?sitTogether():locate(room),get root(){return view.root;},go,action,close,tick,plot,map,nearest,move,earn(){if(f.upper)f.cash+=f.tea?60:40;},
     get seat(){return seat;},get goal(){return objective();},get active(){return active;},get room(){return room;},get locked(){return !!tab||!!visit&&!visit.roam;},get custom(){return active&&(room||overview||tab);}};
 };
 
@@ -59719,7 +59775,7 @@ window.FirstDay = {
   mount(ctx) {
     const {S,V,T,renderer,hero,quality,season,resize,setView,placeHero,useSpot,hideHint,toast}=ctx;
     let cleanup;
-    const tg=window.KubachiTG;
+    const tg=window.KubachiTG, cloud=window.KubachiCloud;
     let challenge=tg?.goal||0;
     const people=KubachiPeople(T,hero);
     if(people){
@@ -59750,8 +59806,9 @@ window.FirstDay = {
     let data = { silver:0, bought:[], wins:[], tower:false, hotel:false, dance:0,records:[],splits:[],pattern:false,paints:[0],color:0,look:'',feast:false,days:0,lastDay:null };
     let memory = false, mode, run, poll, activeRoute, audio;
     const sfx = V.runnerUI.sound({audio:()=>audio,bus:()=>audio?.destination});
-    try { Object.assign(data, JSON.parse(localStorage.getItem(key))); } catch { memory = true; }
+    try { Object.assign(data, cloud?.active?cloud.initial:JSON.parse(localStorage.getItem(key))); } catch { memory = true; }
     function save() {
+      if(cloud?.active){cloud.queue(data);return;}
       try { localStorage.setItem(key, JSON.stringify(data)); } catch { memory = true; }
     }
     const el = document.createElement('div');
@@ -59790,7 +59847,7 @@ window.FirstDay = {
       if (view) setView(view,false);
       el.innerHTML = html;
       KubachiShell.decorate(next,el);
-      const backModes=['settings','board','town','garage','looks','runs','places','brief','friends','album','meet','result'];
+      const backModes=['online','settings','board','town','garage','looks','runs','places','brief','friends','album','meet','result'];
       tg?.back(backModes.includes(next)?back:null);
     }
     const jobs=KubachiCourier.jobs;
@@ -59819,6 +59876,7 @@ window.FirstDay = {
     S.roofs=KubachiRoofs({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el});
     const mystery=KubachiMystery.create({ctx,btn,row,el,panel,wallet,data,save,ping,board,result});
     S.farm=KubachiHomestead({ctx,data,save,ping,items,el,panel,walkBar,studio,mode:()=>mode});
+    const online=cloud&&window.KubachiOnline({ctx,people,data,save,panel,board,btn,row,el,wallet,cloud});
     function photo(){
       if(S.onPhoto||document.getElementById('souvenir'))return;
       const room=mode==='home', here=mode;
@@ -59869,9 +59927,10 @@ window.FirstDay = {
     }
     let settingsBack='title';
     function settings(){
-      if(mode!=='settings')settingsBack=mode;
+      if(mode!=='settings')settingsBack=mode||'title';
       panel('settings',row(btn(settingsBack,'‹ Назад','tag'),wallet())+
         '<article class="board"><small>Кубачи</small><h2>Настройки</h2>'+
+        (cloud?'<p data-cloud>'+cloud.label+'</p>'+(cloud.conflict?'<p>Выбери, какой прогресс оставить. Вторая версия будет заменена.</p>'+row(btn('cloud-remote','С сервера'),btn('cloud-local','С устройства')):''):'')+
         (ctx.quality==='high'?btn('detail','Графика<b>'+ctx.live.preset+'  ⇄</b>','item'):'')+
         (ctx.quality==='high'?'<p>'+({'Ультра':'Больше деталей и более плавные края. Требуется мощная видеокарта.','Высокая':'Чёткая картинка с постоянным разрешением сцены.','Баланс':'Разрешение меняется в зависимости от нагрузки.'})[ctx.live.preset]+'</p>':'')+
         btn('weather','Погода<b>'+ctx.live.weather.label+'  ⇄</b>','item')+
@@ -59887,6 +59946,7 @@ window.FirstDay = {
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
+        (online?task('net-list','Друзья в Telegram',false,'В гости')+'<small data-cloud>'+cloud.label+'</small>':'')+
         dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
         task('craft','Брошь для невесты',data.pattern,town.memory.friend(1)?'до +225 ✦':'до +180 ✦')+
@@ -60197,6 +60257,16 @@ window.FirstDay = {
     el.onclick = e => {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
+      if(id==='reload')return location.reload();
+      if(id.startsWith('net-'))return online?.click(id.slice(4));
+      if(id.startsWith('cloud-')){
+        if(id==='cloud-local'&&cloud.conflict){
+          return result('Конфликт сохранений','Заменить прогресс на сервере?',
+            'На остальных устройствах будет открываться локальная копия из этого окна.',
+            row(btn('cloud-replace','Заменить','main'),btn('settings','Отмена')));
+        }
+        return cloud?.resolve(id==='cloud-replace').catch(()=>toast('Сервер недоступен'));
+      }
       if(id==='challenge')return tg?.share(S.lastDance?.hits);
       if(id!=='dance')challenge=0;
       if(mode==='settings'&&(id==='weather'||id==='detail')){
@@ -60254,6 +60324,7 @@ window.FirstDay = {
       if(e.key==='Escape')back();
     });
     function back(){
+        if(mode==='online')return board();
         if(mode==='result'){challenge=0;return board();}
         if(S.course?.investigation)return S.course.cancel();
         if(S.farm.locked)S.farm.action('dismiss');
@@ -60263,7 +60334,14 @@ window.FirstDay = {
         else if(mode==='board')title();
         else if(['town','garage','looks','runs','places','brief'].includes(mode))board();
     }
-    if(challenge)result('Вызов друга · Лезгинка','Рекорд друга — '+challenge,
+    if(cloud?.active&&!cloud.ready){
+      memory=true;
+      result('Связь с сервером','Прогресс не загружен',
+        'Проверь интернет и открой игру из Telegram ещё раз. Временная игра не сохранится и не заменит твой профиль.',
+        row(btn('reload','Повторить','main'),btn('title','Играть временно')));
+    }else if(cloud?.conflict)settings();
+    else if(cloud?.invitation)online.invitation();
+    else if(challenge)result('Вызов друга · Лезгинка','Рекорд друга — '+challenge,
       'Нажимай «Хоп!» в такт музыке. Чтобы выиграть, набери больше попаданий за 12 секунд.',
       row(btn('dance','Принять вызов','main'),btn('title','Меню')));
     else title();
@@ -60401,6 +60479,7 @@ window.FirstDay = {
         const st2 = IA ? IA.animState(st) : st; S.animSt = st2;
         R.anim.update(dt, S.dance?.slot.center?{speed:0}:st2);
         if(S.dance?.slot.center)KubachiLezginka.pose(R.anim.bones,S.dance.slot.beat,hero.male);
+        if(S.onlineDance)KubachiLezginka.pose(R.anim.bones,Date.now()/500,hero.male);
         if(chair?.tea&&R.anim.bones?.head){
           const head=R.anim.bones.head;
           head.rotation.y=.43+.14*Math.sin(tAnim*.85);
@@ -61860,6 +61939,7 @@ window.FirstDay = {
         try { S.dnToggle = DayNight.mountToggle($('ui'), { className: 'dnbtn',clockText:live?'Время телефона':null,morningText:live?'Вернуть утро':null, onSet: (to, line) => toast(line, 2400) }); if(live)S.dnToggle.el.title='Сменить время суток'; } catch (e) { /* без кнопки */ } }
       if (Q.get('zip') === '1' && S.rid === 'hotel') setTimeout(() => window.__village.zip(), 600);
       if (Q.get('spot') && S.region.spots.find(q => q.id === Q.get('spot'))) setTimeout(() => window.__village.spot(Q.get('spot')), 400);
+      if(window.KubachiCloud)window.KubachiCloud.initial=await window.KubachiCloud.boot;
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
       if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, camera, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast,

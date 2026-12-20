@@ -398,3 +398,13 @@ body.at-tea #ui,body.at-tea #day .snapshot{display:none!important}
   #farmHud .tea-party button{padding:10px}
   #day .contact-list{max-height:35dvh}
 }
+#farmHud .live-room{display:flex;align-items:center;justify-content:center;max-width:96vw;gap:6px}
+#farmHud .live-room span{padding:10px 13px;border-radius:14px;background:var(--glass);color:var(--paper);font:600 14px var(--sans);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#farmHud .live-room button{white-space:nowrap}
+#day [data-cloud]{font-size:12px;letter-spacing:0;text-transform:none;line-height:1.35}
+#day [data-go=net-list].item{background:#296355;color:#fff6dc}
+@media(max-width:700px){
+  #farmHud .live-room{width:96vw;flex-wrap:wrap}
+  #farmHud .live-room span{max-width:185px}
+  #farmHud:has(.live-room) nav{bottom:calc(8px + env(safe-area-inset-bottom))}
+}

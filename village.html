@@ -272,6 +272,7 @@
         const st2 = IA ? IA.animState(st) : st; S.animSt = st2;
         R.anim.update(dt, S.dance?.slot.center?{speed:0}:st2);
         if(S.dance?.slot.center)KubachiLezginka.pose(R.anim.bones,S.dance.slot.beat,hero.male);
+        if(S.onlineDance)KubachiLezginka.pose(R.anim.bones,Date.now()/500,hero.male);
         if(chair?.tea&&R.anim.bones?.head){
           const head=R.anim.bones.head;
           head.rotation.y=.43+.14*Math.sin(tAnim*.85);
@@ -1731,6 +1732,7 @@
         try { S.dnToggle = DayNight.mountToggle($('ui'), { className: 'dnbtn',clockText:live?'Время телефона':null,morningText:live?'Вернуть утро':null, onSet: (to, line) => toast(line, 2400) }); if(live)S.dnToggle.el.title='Сменить время суток'; } catch (e) { /* без кнопки */ } }
       if (Q.get('zip') === '1' && S.rid === 'hotel') setTimeout(() => window.__village.zip(), 600);
       if (Q.get('spot') && S.region.spots.find(q => q.id === Q.get('spot'))) setTimeout(() => window.__village.spot(Q.get('spot')), 400);
+      if(window.KubachiCloud)window.KubachiCloud.initial=await window.KubachiCloud.boot;
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
       if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, camera, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast,

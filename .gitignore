@@ -9,3 +9,5 @@ node_modules
 tools/node_modules
 *.orig
 *.rej
+.vercel
+.env*

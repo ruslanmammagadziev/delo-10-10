@@ -1,0 +1,105 @@
+// The signed launch string stays in memory and goes only to the same-origin game API.
+window.KubachiCloud=(()=>{
+  const hash=new URLSearchParams(location.hash.slice(1));
+  const launch=()=>window.Telegram?.WebApp?.initData||hash.get('tgWebAppData')||'';
+  const start=new URLSearchParams(location.search).get('tgWebAppStartParam')||window.Telegram?.WebApp?.initDataUnsafe?.start_param||'';
+  const invitation=/^home_[A-Za-z0-9_-]{24}$/.test(start)?start.slice(5):'';
+  const base='kubachi.first-day.v1';
+  let account,rev=0,key,writing=false,pending='',timer,conflict=false,backup,ready=false;
+  let label='На этом устройстве';
+  const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
+  const put=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+  function status(text){
+    label=text;
+    for(const el of document.querySelectorAll('[data-cloud]'))el.textContent=text;
+  }
+  async function api(op,args={},keepalive=false){
+    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),10000);
+    try{
+      const r=await fetch('/api/kubachi',{method:'POST',cache:'no-store',credentials:'omit',keepalive,
+        signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({...args,op,init:launch()})});
+      const body=await r.json();
+      if(!r.ok)throw Error(body.error||'unavailable');
+      return body;
+    }finally{clearTimeout(timeout)}
+  }
+  function remember(){
+    if(key)put(key,JSON.stringify({rev,pending}));
+  }
+  function queue(state){
+    if(!ready)return;
+    if(conflict){status('Есть другая версия · выбери в настройках');return;}
+    pending=JSON.stringify(state);remember();
+    status('Сохраняем…');
+    clearTimeout(timer);timer=setTimeout(flush,480);
+  }
+  async function flush(){
+    if(!pending||writing||conflict||!ready)return;
+    writing=true;const sent=pending;
+    let retry=0;
+    try{
+      const result=await api('save',{rev,state:JSON.parse(sent)},sent.length<32000);
+      rev=result.rev;
+      if(pending===sent)pending='';
+      remember();if(!pending)status('На сервере ✓');
+    }catch(e){
+      if(e.message==='conflict'){
+        conflict=true;status('Есть другая версия · выбери в настройках');
+      }else{
+        status('Ждём сеть · копия на устройстве');retry=12000;
+      }
+    }finally{
+      writing=false;
+      if(!conflict&&pending)timer=setTimeout(flush,retry||400);
+    }
+  }
+  async function load(){
+    if(!launch())return;
+    try{
+      account=await api('load');
+      key=base+'.tg.'+account.profile;
+      rev=account.rev;
+      try{backup=JSON.parse(read(key))}catch{}
+      ready=true;
+      let state=account.state;
+      if(backup?.pending){
+        if(backup.rev===rev){state=JSON.parse(backup.pending);queue(state)}
+        else if(backup.pending!==JSON.stringify(state)){
+          conflict=true;status('Есть другая версия · выбери в настройках');
+        }
+      }
+      if(!state&&!conflict){
+        // Import a pre-online local save once, for the first verified account on this device.
+        if(!read(base+'.owner')||read(base+'.owner')===account.profile){
+          try{state=JSON.parse(read(base))}catch{}
+          put(base+'.owner',account.profile);
+          if(state)queue(state);
+        }
+      }
+      if(!pending&&!conflict)status('На сервере ✓');
+      return state||{};
+    }catch{
+      ready=false;status('Сервер недоступен · перезапусти игру');return {};
+    }
+  }
+  async function resolve(local){
+    if(!conflict)return;
+    const snapshot=JSON.parse(read(key)||'{}');
+    if(local&&snapshot.pending){
+      const latest=await api('load');
+      await api('save',{rev:latest.rev,state:JSON.parse(snapshot.pending)});
+    }
+    put(key,'');location.reload();
+  }
+  function invite(code){
+    const params=new URLSearchParams({url:'https://t.me/delo1010_bot/delo?startapp=home_'+code,
+      text:'Заходи ко мне в гости в Кубачи! Ссылка для одного друга, пока я дома.'});
+    window.Telegram.WebApp.openTelegramLink('https://t.me/share/url?'+params);
+  }
+  window.addEventListener('online',flush);
+  window.addEventListener('pagehide',flush);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+  return {api,invite,invitation,boot:load(),queue,flush,resolve,
+    get active(){return !!launch()},get ready(){return ready},get label(){return label},
+    get conflict(){return conflict},get saved(){return ready&&!conflict&&!pending&&!writing}};
+})();

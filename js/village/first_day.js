@@ -3,7 +3,7 @@ window.FirstDay = {
   mount(ctx) {
     const {S,V,T,renderer,hero,quality,season,resize,setView,placeHero,useSpot,hideHint,toast}=ctx;
     let cleanup;
-    const tg=window.KubachiTG;
+    const tg=window.KubachiTG, cloud=window.KubachiCloud;
     let challenge=tg?.goal||0;
     const people=KubachiPeople(T,hero);
     if(people){
@@ -34,8 +34,9 @@ window.FirstDay = {
     let data = { silver:0, bought:[], wins:[], tower:false, hotel:false, dance:0,records:[],splits:[],pattern:false,paints:[0],color:0,look:'',feast:false,days:0,lastDay:null };
     let memory = false, mode, run, poll, activeRoute, audio;
     const sfx = V.runnerUI.sound({audio:()=>audio,bus:()=>audio?.destination});
-    try { Object.assign(data, JSON.parse(localStorage.getItem(key))); } catch { memory = true; }
+    try { Object.assign(data, cloud?.active?cloud.initial:JSON.parse(localStorage.getItem(key))); } catch { memory = true; }
     function save() {
+      if(cloud?.active){cloud.queue(data);return;}
       try { localStorage.setItem(key, JSON.stringify(data)); } catch { memory = true; }
     }
     const el = document.createElement('div');
@@ -74,7 +75,7 @@ window.FirstDay = {
       if (view) setView(view,false);
       el.innerHTML = html;
       KubachiShell.decorate(next,el);
-      const backModes=['settings','board','town','garage','looks','runs','places','brief','friends','album','meet','result'];
+      const backModes=['online','settings','board','town','garage','looks','runs','places','brief','friends','album','meet','result'];
       tg?.back(backModes.includes(next)?back:null);
     }
     const jobs=KubachiCourier.jobs;
@@ -103,6 +104,7 @@ window.FirstDay = {
     S.roofs=KubachiRoofs({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el});
     const mystery=KubachiMystery.create({ctx,btn,row,el,panel,wallet,data,save,ping,board,result});
     S.farm=KubachiHomestead({ctx,data,save,ping,items,el,panel,walkBar,studio,mode:()=>mode});
+    const online=cloud&&window.KubachiOnline({ctx,people,data,save,panel,board,btn,row,el,wallet,cloud});
     function photo(){
       if(S.onPhoto||document.getElementById('souvenir'))return;
       const room=mode==='home', here=mode;
@@ -153,9 +155,10 @@ window.FirstDay = {
     }
     let settingsBack='title';
     function settings(){
-      if(mode!=='settings')settingsBack=mode;
+      if(mode!=='settings')settingsBack=mode||'title';
       panel('settings',row(btn(settingsBack,'‹ Назад','tag'),wallet())+
         '<article class="board"><small>Кубачи</small><h2>Настройки</h2>'+
+        (cloud?'<p data-cloud>'+cloud.label+'</p>'+(cloud.conflict?'<p>Выбери, какой прогресс оставить. Вторая версия будет заменена.</p>'+row(btn('cloud-remote','С сервера'),btn('cloud-local','С устройства')):''):'')+
         (ctx.quality==='high'?btn('detail','Графика<b>'+ctx.live.preset+'  ⇄</b>','item'):'')+
         (ctx.quality==='high'?'<p>'+({'Ультра':'Больше деталей и более плавные края. Требуется мощная видеокарта.','Высокая':'Чёткая картинка с постоянным разрешением сцены.','Баланс':'Разрешение меняется в зависимости от нагрузки.'})[ctx.live.preset]+'</p>':'')+
         btn('weather','Погода<b>'+ctx.live.weather.label+'  ⇄</b>','item')+
@@ -171,6 +174,7 @@ window.FirstDay = {
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
+        (online?task('net-list','Друзья в Telegram',false,'В гости')+'<small data-cloud>'+cloud.label+'</small>':'')+
         dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
         task('craft','Брошь для невесты',data.pattern,town.memory.friend(1)?'до +225 ✦':'до +180 ✦')+
@@ -481,6 +485,16 @@ window.FirstDay = {
     el.onclick = e => {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
+      if(id==='reload')return location.reload();
+      if(id.startsWith('net-'))return online?.click(id.slice(4));
+      if(id.startsWith('cloud-')){
+        if(id==='cloud-local'&&cloud.conflict){
+          return result('Конфликт сохранений','Заменить прогресс на сервере?',
+            'На остальных устройствах будет открываться локальная копия из этого окна.',
+            row(btn('cloud-replace','Заменить','main'),btn('settings','Отмена')));
+        }
+        return cloud?.resolve(id==='cloud-replace').catch(()=>toast('Сервер недоступен'));
+      }
       if(id==='challenge')return tg?.share(S.lastDance?.hits);
       if(id!=='dance')challenge=0;
       if(mode==='settings'&&(id==='weather'||id==='detail')){
@@ -538,6 +552,7 @@ window.FirstDay = {
       if(e.key==='Escape')back();
     });
     function back(){
+        if(mode==='online')return board();
         if(mode==='result'){challenge=0;return board();}
         if(S.course?.investigation)return S.course.cancel();
         if(S.farm.locked)S.farm.action('dismiss');
@@ -547,7 +562,14 @@ window.FirstDay = {
         else if(mode==='board')title();
         else if(['town','garage','looks','runs','places','brief'].includes(mode))board();
     }
-    if(challenge)result('Вызов друга · Лезгинка','Рекорд друга — '+challenge,
+    if(cloud?.active&&!cloud.ready){
+      memory=true;
+      result('Связь с сервером','Прогресс не загружен',
+        'Проверь интернет и открой игру из Telegram ещё раз. Временная игра не сохранится и не заменит твой профиль.',
+        row(btn('reload','Повторить','main'),btn('title','Играть временно')));
+    }else if(cloud?.conflict)settings();
+    else if(cloud?.invitation)online.invitation();
+    else if(challenge)result('Вызов друга · Лезгинка','Рекорд друга — '+challenge,
       'Нажимай «Хоп!» в такт музыке. Чтобы выиграть, набери больше попаданий за 12 секунд.',
       row(btn('dance','Принять вызов','main'),btn('title','Меню')));
     else title();
