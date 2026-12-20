@@ -387,7 +387,7 @@
       } else if (h.drive && h.drive.road && V.drive) {
         // волна 6: по селу тоже ездим — тот же контроллер drive.js, «дорога» — сеть проездов села (h.drive.road), машина на стоянке
         scene.add(c.root || c);
-        drv = V.drive.create({ THREE: T, car: c, ground: h.drive.ground || h.ground, colliders: h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg) });   // по селу — свой предел скорости
+        drv = V.drive.create({ THREE: T, car: c, limitSpeed:(d,v)=>S.town?.safeSpeed(d,v)??v, ground: h.drive.ground || h.ground, colliders: h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg) });   // по селу — свой предел скорости
         chase = V.drive.chase({ THREE: T, camera, ground: h.ground });
         S.dir = 'village'; S.exitArmed = {};
         if (heroInCar) { if (drv.heroIn && hero) drv.heroIn(hero, { instant: true }); S.mode = 'drive'; S.px = drv.S.x; S.pz = drv.S.z; S.py = drv.S.y; if (chase) chase.snap(); }
@@ -1012,7 +1012,7 @@
       if (S.inShop) { shopMenu(S.inShop); return; }
       if (S.sitting || S.view) { standUp(); setView(null); updAct(); return; }
       const n = S.town ? (S.near=nearest()) : S.near; if (!n) return;
-      if (n.kind === 'town'||n.kind === 'estate') return S.town.action(n.kind,n.ref);
+      if (n.kind === 'town'||n.kind === 'estate'||n.kind==='passer') return S.town.action(n.kind,n.ref);
       if (n.kind === 'npc') { if (n.ref.id === 'roof_cat' && S.flags.bread && S.region.feedCat) { S.region.feedCat(); const ev = V.eventLine('catFed', named); bubble(npcHead(n.ref), ev ? ev.text : 'Мур.', n.ref.name, 2600); S.flags.bread = false; } else talk(n.ref); }
       else if (n.kind === 'spot') { if (S.mode === 'drive') sitRoad(n.ref); else useSpot(n.ref); }
       else if (n.kind === 'exit') useExit(n.ref);
@@ -1592,7 +1592,7 @@
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
       if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, camera, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast,
-        getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
+        bubble, getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
       requestAnimationFrame(tick);
     })();
   })();

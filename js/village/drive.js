@@ -556,6 +556,7 @@
       const gAcc = moving && !brake ? -9.8 * Math.sin(S.pitchG) * cfg.gravK : 0;
       S.v += dv + gAcc * dt;
       S.v = clamp(S.v, -cfg.vrev * 1.2, cfg.vCap);
+      if(driving&&o.limitSpeed)S.v=o.limitSpeed(S,S.v);
       if (Math.abs(target) < 0.05 && Math.abs(S.v) < 0.06) S.v = 0;
       let w;
       if (cfg.yawSteer) {

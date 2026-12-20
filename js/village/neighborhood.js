@@ -17,6 +17,9 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   ];
   const gifts=['Блюдо с фруктами','Самовар','Старинный фотоаппарат'];
   const stops=[[21.9,-7.68],[7.55,-9.56],[14.6,-8.33]],where=['у фруктов','у мастера','у музея'];
+  const traffic=KubachiTraffic(ctx),passers=KubachiPassers(ctx,people,traffic);
+  const pigeons=KubachiPigeons(ctx,traffic);
+  const stories=KubachiStories({ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn});
   const parcel=KubachiParcels(ctx);
   const estate=KubachiEstate(T,scene);
   const group=new T.Group();group.name='kubachi:neighbors';scene.add(group);
@@ -55,6 +58,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     panel('town',row(btn('board','‹ Задания','tag'),wallet())+
       '<article class="board town"><small>Площадь · '+part()+'</small><h2>Моё село</h2>'+
       '<p>'+milestone()+' · '+Math.min(6,d.count)+' / 6</p>'+orders+
+      btn('town-album','Истории села<b>'+stories.mark()+' / 5</b>','item')+
       '<div class="town-line">Недвижимость · '+d.level.filter(Boolean).length+' / 3</div>'+
       sites.map((s,i)=>btn('town-site'+i,s.name+'<b>'+(d.level[i]?'Ур. '+d.level[i]:s.price+' ✦')+'</b>','item'+(d.level[i]?' owned':''))).join('')+
       '<p>'+(revenue()?'Каждое выполненное дело приносит в кассу ещё '+revenue()+' серебра.':'Купи лавку или дом, чтобы получать долю с выполненных дел.')+'</p>'+
@@ -152,11 +156,13 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
       const p=n.root.position;
       cand('town',i,p.x,p.y,p.z,2,'Поговорить · '+residents[i].name);
     });
+    passers.nearest(cand);
     sites.forEach((s,i)=>cand('estate',i,s.x,0,s.z,1.85,s.name));
   }
   function action(kind,i){
     if(S.course||S.busy||mode()!=='walk')return;
     for(const k in ctx.keys)ctx.keys[k]=false;
+    if(kind==='passer')return passers.phrase(i);
     if(kind==='town')chat(i);else property(i);
   }
   let last=d.seconds;
@@ -166,9 +172,17 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     estate.root.visible=group.visible=here;
     S.carryParcel=!!(here&&d.order&&mode()==='walk'&&S.mode==='walk'&&!S.course&&!S.sitting&&!S.busy&&!S.inShop&&!S.dance&&!S.golf&&!S.look&&!S.view&&!S.flags.jug);
     parcel(S.carryParcel?d.order.from*2+d.trust[d.order.from]%2:-1);
+    const free=here&&!S.course&&mode()==='walk';
+    traffic.setActive(free);pigeons.root.visible=passers.group.visible=free;
+    if(!free)stories.step(dt,cam,false,false,[]);
     if(!here)return;
     const walking=mode()==='walk'&&!S.course&&!S.busy&&!S.view&&!S.sitting&&!S.dance&&!S.zip&&!S.climb&&!S.inShop&&!S.golf;
+    const crowd=passers.actors.map(n=>n.root.position).concat(neighbors.filter(Boolean).map(n=>n.root.position));
+    if(free)stories.step(dt,cam,true,walking,crowd);
     if(walking&&!document.hidden){
+      passers.step(dt,stories.active);
+      traffic.step(dt,crowd);
+      pigeons.step(dt);
       const prev=phase();
       d.seconds+=dt;
       if(prev!==phase()){
@@ -229,6 +243,9 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   }
   function click(id){
     const num=Number(id.slice(-1));
+    if(id==='town-album')return stories.albumPanel();
+    if(id==='town-surprise')return stories.launch();
+    if(id.startsWith('town-replay'))return stories.launch(num);
     if(id.startsWith('town-buy'))return buy(num);
     if(id.startsWith('town-site'))return property(num);
     if(id.startsWith('town-visit'))return visit(num);
@@ -239,5 +256,5 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     actions[id]?.();
   }
   estate.refresh(d);
-  return {update,nearest,action,click,earn};
+  return {update,nearest,action,click,earn,safeSpeed:traffic.safeSpeed};
 };
