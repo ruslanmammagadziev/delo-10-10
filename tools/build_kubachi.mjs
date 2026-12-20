@@ -8,10 +8,11 @@ const read = f => readFileSync(f,'utf8').replace(/\r\n/g,'\n');
 const uri = (f,type) => 'data:'+type+';base64,'+readFileSync(f).toString('base64');
 const fonts = read('css/fonts.css').replace(/url\(\.\.\/(fonts\/[^)]+)\)/g, (_,f) => 'url('+uri(f,'font/woff2')+')');
 const study = process.argv.includes('--study');
-const modules = study ? ['light_study'] : ['runner_eggs','runner_kit','runner_actors','runner_ui','runner','live_view','first_day'];
+const modules = study ? ['light_study'] : ['runner_eggs','runner_kit','runner_actors','runner_ui','runner','live_view','courier','house','engraving','postcard','first_day'];
 let html = read('village.html')
   .replace(/<title>.*?<\/title>/, '<title>Кубачи · Первый день</title>')
   .replace(/<link rel="stylesheet" href="css\/fonts.css" \/>/, () => '<style>'+fonts+'\n'+read('css/first_day.css')+'</style>')
+  .replace('Поднимаемся в горы…','<div class="welcome"><span>Кубачи</span><strong>До свадьбы один день</strong><div class="loading-track"></div><small>Поднимаемся в горы…</small></div>')
   .replace('<!-- first-day-modules -->', modules.map(m => '<script src="js/village/'+m+'.js"></script>').join('\n'))
   .replace(/<script src="(js\/[^"]+)"[^>]*><\/script>/g, (_,f) => {
     const js = read(f).replace(/audio\/[\w.]+\.mp3/g, p => uri(p,'audio/mpeg'))

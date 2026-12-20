@@ -45,10 +45,10 @@ window.KubachiView = (() => {
   function verge(mat) {
     mat.transparent=true;
     mat.onBeforeCompile = shader => {
-      shader.vertexShader='attribute vec3 aVerge; varying vec3 vEdge; varying vec2 vRoad;\n'+
+      shader.vertexShader='attribute vec4 aVerge; varying vec4 vEdge; varying vec2 vRoad;\n'+
         shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvEdge=aVerge; vRoad=position.xz;');
       shader.fragmentShader=`
-        varying vec3 vEdge; varying vec2 vRoad;
+        varying vec4 vEdge; varying vec2 vRoad;
         float grit(vec2 p){
           vec3 t=fract(p.xyx*.1031);
           t+=dot(t,t.yzx+33.33);
@@ -65,18 +65,19 @@ window.KubachiView = (() => {
         float loose=earth(vRoad*.62);
         float track=abs(abs(vEdge.y+.23*(loose-.5)+.08*(broad-.5))-.84);
         float wheel=(1.-smoothstep(.065,.34,track))*(.55+.45*loose);
-        float feather=shoulder+(.46*broad+.33*sand+.21*fine-.5)*.60;
+        float feather=shoulder+(.46*broad+.33*sand+.21*fine-.5)*.69+.14*(loose-.5);
+        float endFade=smoothstep(.10,.91,vEdge.w+(broad-.5)*.20+(sand-.5)*.10);
         float dust=smoothstep(.14,.65,feather);
         float soil=clamp(vEdge.z+.34*(loose-.5)+.55*dust+.2*wheel,0.,1.);
         vec3 clay=vec3(.644,.543,.423)*(.82+.15*broad+.095*sand+.09*fine);
         vec3 gravel=diffuseColor.rgb*(.84+.17*earth(vRoad*.34)+.065*fine);
         diffuseColor.rgb=mix(gravel,clay,soil*.85)*(1.-.13*wheel);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.415,.22)*(.78+.36*sand),smoothstep(.48,.92,feather)*.62);
-        diffuseColor.a*=(1.-smoothstep(.44,.99,feather))*(1.-smoothstep(.86,1.,shoulder));
+        diffuseColor.a*=(1.-endFade)*(1.-smoothstep(.32,.94,feather))*(1.-smoothstep(.86,1.,shoulder));
         if(diffuseColor.a<.012) discard;
       `);
     };
-    mat.customProgramCacheKey=()=> 'kubachi-verge-v1';
+    mat.customProgramCacheKey=()=> 'kubachi-verge-v2';
   }
 
   function foliage(T,S,scene){

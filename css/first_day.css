@@ -42,3 +42,90 @@ body.day-lock #ui,body.day-lock .toast,body.day-lock .bubble{visibility:hidden!i
 #day .meter i{display:block;background:#ffcd68;height:100%;border-radius:4px}
 #dayRun{position:fixed;inset:0;z-index:12;pointer-events:none}
 @media(max-height:600px){#day .hero{display:none}#day .board{max-height:72dvh}#day .item{padding:7px 10px;margin:4px 0}#day p{font-size:14px;margin:6px 0}#day button{padding:10px}#day .view{left:0;width:45%;height:100%}#day .view+article{margin-left:auto;width:55%}}
+
+#day .plain{width:100%;color:#ffdfa4;background:none;font-size:15px}
+#day .hub h2{font-size:26px}
+#day .hub .meter{margin:10px 0 13px}
+#day .hub .item{padding:10px 13px}
+#day .hub .solved{background:#c6e6d5}
+#day .feast{width:100%;margin:0 0 6px}
+#day .board .row button{padding:12px 14px;font-size:15px;white-space:nowrap}
+#day .room-window{flex:1;min-height:10px;width:100%;pointer-events:auto;cursor:grab;touch-action:none}
+#day .house-controls{max-height:43dvh}
+#day .furnish{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
+#day .furnish .item{padding:10px;font-size:14px;margin:0}
+#day .furnish .item b{font-size:13px}
+#day .item.selected{background:#ffca60}
+#day .swatches{display:flex;gap:5px}
+#day .paint{flex:1;display:grid;justify-items:center;font-size:13px;padding:7px 2px;gap:5px;border-radius:12px}
+#day .paint i{width:28px;height:28px;border-radius:100%;box-shadow:inset 0 -4px 5px #0418243d,0 1px 4px #1027394d}
+#day .workshop{margin:auto;max-height:86dvh;text-align:center;background:radial-gradient(ellipse at 50% 40%,#315065,#0c2336)}
+#day .engrave{width:min(100%,46dvh);touch-action:none;cursor:crosshair}
+#day .craft-note{font-weight:900;color:#ffdf9a}
+#day .spark{filter:drop-shadow(0 0 5px #ffa831)}
+.on-course :is(#act,#act2,#kazBtn,#toast,.say,.dnbtn){display:none!important}
+#day .course-top{width:min(100%,440px);display:flex;align-items:center;justify-content:space-between;gap:9px}
+#day .course-top,#day .guide{background:#102a40ef;padding:6px 9px;border-radius:20px;font-weight:900;font-size:14px}
+#day .course-top .tag{background:#ffffff21;padding:8px 10px}
+#day .route-card{flex:1;text-align:center}
+#day .route-time{min-width:53px;color:#ffdc85;text-align:right}
+#day .guide{margin:7px auto auto;display:flex;gap:8px;align-items:center;padding:6px 15px}
+#day .route-arrow{font:900 24px/1 system-ui;color:#ffda60}
+#day .route-count{position:absolute;top:28%;font:900 48px Nunito,system-ui;text-shadow:0 2px 6px #142637,0 0 20px #13273a}
+@media(max-width:395px){
+#day{padding-inline:10px}
+#day .board{padding:14px}
+#day .board .row button,#day .row button{padding:11px 9px;font-size:14px}
+#day .furnish .item{font-size:13px;padding:8px}
+#day .course-top{font-size:12px}
+}
+@media(max-height:550px) and (orientation:landscape){
+#day .house-controls{position:absolute;right:12px;bottom:12px;width:48%;max-height:75dvh}
+#day .room-window{width:50%;align-self:flex-start}
+#day .workshop{max-height:76dvh;width:75%;display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#day .engrave{grid-column:2;grid-row:1/5;justify-self:center;width:min(100%,60dvh)}
+#day .guide{margin:3px auto auto}
+.on-course #liveZoom,.on-course #liveCamera{top:112px}
+}
+
+#day .challenge{background:#27495b;padding:10px 12px;border-radius:15px;margin:12px 0}
+#day .challenge p{font-size:13px;line-height:1.2;margin:5px 0}
+#day .challenge button{background:#ffce78}
+#day .hub .challenge .item{margin:5px 0;padding:8px}
+#day .hub:has(.challenge) .item{padding-block:7px;margin-block:5px}
+#day .hub:has(.challenge){max-height:calc(100dvh - 115px)}
+#day .row:has([data-go="photo"]) .tag,#day .row:has([data-go="photo"]) .coin{font-size:clamp(11px,3.4vw,14px);padding:10px 11px;white-space:nowrap}
+#day .row:has([data-go="photo"]){gap:5px}
+#souvenir{border:none;background:transparent;padding:0;max-height:98dvh;max-width:95vw;color:white}
+#souvenir::backdrop{background:#061527db;backdrop-filter:blur(8px)}
+#souvenir img{display:block;max-width:94vw;max-height:78dvh;margin:auto;user-select:auto;-webkit-touch-callout:default;pointer-events:auto}
+#souvenir>div{display:flex;gap:10px;justify-content:center;margin-top:16px}
+#souvenir button,#souvenir a{font:900 15px Nunito,system-ui;cursor:pointer;border:none;background:#fff7df;border-radius:18px;padding:13px 17px;color:#183247;text-decoration:none}
+#souvenir a{background:#ffcc66}
+
+
+@media(min-aspect-ratio:6/5){
+#day:is([data-mode=garage],[data-mode=looks],[data-mode=home]) article{margin:auto 0 auto auto;width:min(46%,430px);max-height:calc(100dvh - 110px)}
+#day:is([data-mode=garage],[data-mode=looks]){background:linear-gradient(180deg,#152b426b,transparent 35%),linear-gradient(90deg,transparent 30%,#122b3a96)}
+#day[data-mode=home] .room-window{position:absolute;left:0;bottom:0;width:51%;height:calc(100% - 55px)}
+#day[data-mode=home] article{position:relative;right:auto;bottom:auto}
+}
+#load{background:linear-gradient(175deg,#193d59,#447897 44%,#ffce98 90%);color:#fff6db;overflow:hidden;text-align:center}
+#load:has(.welcome)::after,#load:has(.welcome)::before{content:'';position:absolute;bottom:0;width:100%;height:45%;clip-path:polygon(0 5%,22% 41%,32% 35%,55% 67%,74% 46%,82% 52%,100% 12%,100% 100%,0 100%);background:#456272}
+#load:has(.welcome)::after{height:31%;background:#14364d;transform:scaleX(-1)}
+#load .welcome{z-index:1;margin-bottom:13vh;text-shadow:0 2px 14px #122c44a6}
+#load span,#load strong{display:block}
+#load span{font:700 clamp(48px,13vw,86px)/1.16 Comfortaa,system-ui}
+#load strong{font:700 32px Caveat,cursive;color:#ffde92}
+#load .loading-track{margin:38px auto 12px;width:200px;height:5px;border-radius:8px;background:#ffffff4d;overflow:hidden}
+#load .loading-track::after{display:block;content:'';width:40%;height:100%;background:#ffe394;border-radius:8px;animation:uphill 1.55s infinite alternate ease-in-out}
+@keyframes uphill{to{transform:translateX(150%)}}
+
+
+#day .guide{margin-bottom:5px}
+#day .pace{font-size:13px;background:#192b3edb;color:#ffdb89;font-weight:900;padding:6px 11px;border-radius:18px;margin-bottom:auto}
+#day .pace.ahead{color:#a3f7cc}
+#day .pace.behind{color:#ffb7ab}
+#day .passed{animation:gate .45s ease-out}
+@keyframes gate{from{box-shadow:0 0 10px 3px #ffdd88}}
+@media(max-width:420px){#day .course-top~.pace{align-self:flex-start}#day .paint{font-size:11px}}

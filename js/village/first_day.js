@@ -1,14 +1,16 @@
 /* «Первый день» — самостоятельный маршрут на сцене села. */
 window.FirstDay = {
-  mount({ S, V, T, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast }) {
+  mount(ctx) {
+    const {S,V,T,renderer,hero,quality,season,resize,setView,placeHero,useSpot,hideHint,toast}=ctx;
+    let cleanup;
     const key = 'kubachi.first-day.v1';
-    const items = [['Герань',60],['Ковёр',100],['Фонари',140],['Гирлянда',180],['Чеканный кувшин',220]];
+    const items = [['Герань',60],['Ковёр',100],['Фонари',140],['Гирлянда',180],['Чеканный кувшин',220],['Сундук',260],['Картина',310],['Верстак',390]];
     const routes = [
       { name:'Улица мастеров', stage:1, length:180, reward:100 },
       { name:'Базарная площадь', stage:2, length:240, reward:150 },
       { name:'По крышам', stage:5, length:300, reward:220 }
     ];
-    let data = { silver:0, bought:[], wins:[], tower:false, hotel:false, dance:0 };
+    let data = { silver:0, bought:[], wins:[], tower:false, hotel:false, dance:0,records:[],splits:[],pattern:false,paints:[0],color:0,look:'',feast:false,days:0,lastDay:null };
     let memory = false, mode, run, poll, activeRoute, audio;
     const sfx = V.runnerUI.sound({audio:()=>audio,bus:()=>audio?.destination});
     try { Object.assign(data, JSON.parse(localStorage.getItem(key))); } catch { memory = true; }
@@ -28,46 +30,237 @@ window.FirstDay = {
     const wallet = () => '<span class="coin">'+data.silver+' серебра</span>';
     const warning = () => memory ? '<p>Сохранение недоступно. Прогресс действует до закрытия игры.</p>' : '';
     function panel(next,html,view) {
+      if(cleanup){cleanup();cleanup=null;}
       mode = next;
       S.firstDayBlocked = !['walk','dance'].includes(mode);
       document.body.classList.toggle('day-lock',S.firstDayBlocked);
       document.body.classList.toggle('day-dance',mode==='dance');
       el.className = view ? 'story' : '';
+      el.dataset.mode = next;
       if (view) setView(view,false);
       el.innerHTML = html;
     }
-    function title() {
-      panel('title','<div class="hero"><h1>Кубачи</h1><div class="script">Первый день</div></div>'+
-        '<article><small>Свадебный двор</small><h2>А ты быстро бегаешь?</h2>'+
-        '<p>Пальтар уже за спиной! Продержись 180 метров, пока он тебя не поймал.</p>'+
-        row(btn('run0','Убежать от пальтара','main'),btn('walk','Гулять'))+'</article>', 'wedding');
+    const jobs=KubachiCourier.jobs;
+    const paints=[['Заводской',null],['Бирюза','#11978e'],['Перламутр','#f9f6ef'],['Графит','#414b60'],['Вишня','#b72146'],['Старое золото','#c99645']];
+    const gold=i=>!!data.records[i]&&data.records[i]<=jobs[i].gold;
+    const medals=()=>jobs.filter((_,i)=>gold(i)).length;
+    const canPaint=i=>i===5?medals()===jobs.length:data.paints.includes(i);
+    function ping(){
+      if(!window.AudioContext)return;
+      audio ||= new AudioContext();
+      audio.resume().catch(()=>{});
+      const osc=audio.createOscillator(), gain=audio.createGain(), t=audio.currentTime;
+      osc.frequency.setValueAtTime(660,t);osc.frequency.setValueAtTime(990,t+.065);
+      gain.gain.setValueAtTime(.045,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.26);
+      osc.connect(gain).connect(audio.destination);osc.start(t);osc.stop(t+.27);
     }
-    function board() {
-      const quests = data.tower && data.hotel ? 'Башня и отель открыты ✓' :
-        'За первое посещение '+[!data.tower && 'вершины башни',!data.hotel && 'отеля'].filter(Boolean).join(' и ')+' получишь по 120 серебра.';
-      panel('board',row('<span class="tag">Кубачи</span>',wallet())+
-        '<article class="board"><small>Первый день</small><h2>Куда дальше?</h2>'+
-        routes.map((r,i) => btn('run'+i, (data.wins[i]?'✓ ':'')+r.name+' · '+r.length+' м<b>+'+r.reward+' ✦</b>','item')).join('')+
-        btn('dance','Танец на свадьбе<b>до +90 ✦</b>','item')+
-        '<p>'+quests+'</p>'+warning()+row(btn('home','Мой балкон','main'),btn('walk','Гулять'))+'</article>', 'p1');
+    const photoButton=()=>btn('photo','Открытка','tag');
+    const walkBar=()=>row(btn('back','‹ Задания','tag'),photoButton(),wallet());
+    function photo(){
+      if(S.onPhoto||document.getElementById('souvenir'))return;
+      const room=mode==='home', here=mode;
+      if(!room&&(S.busy||S.paused||S.zip||S.climb||S.dance||S.golf)){
+        toast('Сначала закончи действие.',1700);return;
+      }
+      const subtitle=room?'Мой дом':here==='result'?'На свадьбе':S.rid==='hotel'?'Горный отель':S.rid==='serpentine'?'Серпантин':S.level==='top'?'С башни':S.mode==='drive'?'В дороге':'Прогулка по селу';
+      const capture=()=>{
+        if(mode!==here)return;
+        const rect=room?el.querySelector('.room-window').getBoundingClientRect():null;
+        KubachiPostcard({renderer,S,subtitle,rect,ping});
+      };
+      if(room){cleanup.render();capture();}
+      else S.onPhoto=capture;
     }
-    function balcony() {
-      const owns = i => data.bought.includes(i);
-      const svg = '<svg viewBox="0 0 360 280" preserveAspectRatio="none">'+
-        '<path fill="#673c2b" d="M0 0h16v280H0zM344 0h16v280h-16zM0 0h360v12H0zM0 222h360v58H0z"/>'+
-        '<path stroke="#c68b55" stroke-width="7" stroke-dasharray="5 14" d="M0 233H360M0 246H360M0 259H360"/>'+
-        '<path stroke="#e1a66f" stroke-width="7" d="M0 222H360"/>'+
-        (owns(0)?'<path fill="#bc562e" d="M25 189h40l-6 30H31z"/><path fill="#377655" d="M45 193Q8 148 44 173Q79 144 49 193"/><g fill="#ff6864"><circle cx="32" cy="163" r="9"/><circle cx="55" cy="158" r="12"/><circle cx="46" cy="172" r="8"/></g>':'')+
-        (owns(1)?'<path fill="#a63439" stroke="#ecb359" stroke-width="4" d="M126 219h108v57H126z"/><path fill="#f3c37c" d="M138 247l42-21 42 21-42 21z"/><path fill="#16566b" d="M161 247l19-13 19 13-19 13z"/>':'')+
-        (owns(2)?[35,325].map(x => '<path stroke="#603724" stroke-width="3" d="M'+x+' 12v38"/><rect x="'+(x-10)+'" y="48" width="20" height="33" rx="8" fill="#ffdb7d" stroke="#773d26" stroke-width="4"/>').join(''):'')+
-        (owns(3)?'<path d="M16 14Q180 104 344 14" fill="none" stroke="#664330" stroke-width="2"/>'+Array.from({length:11},(_,i)=>'<circle cx="'+(30+30*i)+'" cy="'+(63-1.5*(i-5)**2)+'" r="5" fill="#fff5ad"/>').join(''):'')+
-        (owns(4)?'<path d="M300 185Q321 164 320 193Q318 204 304 204" fill="none" stroke="#dbe7ec" stroke-width="5"/><path fill="#cedae4" d="M283 167h22l-5 13Q328 206 300 219h-16Q261 206 282 186l-17-14 21 7z"/><path stroke="#356283" stroke-width="6" d="M276 200h34M283 174h20"/>':'')+'</svg>';
-      panel('home',row('<span class="tag">Мой балкон · '+data.bought.length+'/5</span>',wallet())+
-        '<div class="view">'+svg+'</div><article class="board"><small>Дом над селом</small>'+
-        items.map(([name,cost],i)=>btn('buy'+i,name+'<b>'+(owns(i)?'Уже дома':cost+' ✦')+'</b>','item', owns(i)||data.silver<cost)).join('')+
-        warning()+row(btn('board','К заданиям','main'),btn('walk','Гулять'))+'</article>','p1');
+    // Номер календарного дня в локальном часовом поясе, без зависимости от перевода часов.
+    const dailyGoals=[
+      ['job0','Доставь чуду за 15 с',15],
+      ['run1','Пробеги 240 м по базару',1],
+      ['job1','Донеси ключ за 16 с',16],
+      ['craft','Сделай брошь без ошибок',40],
+      ['job2','Довези мячи за 21 с',21],
+      ['dance','Попади в ритм 6 раз',6],
+      ['job3','Пройди серпантин за 38 с',38]
+    ];
+    function daily(){
+      const d=new Date(),day=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;
+      const [id,label,goal]=dailyGoals[day%dailyGoals.length];
+      return {day,id,label,goal,done:data.lastDay===day};
+    }
+    function dailyLine(){
+      if(!data.feast)return '';
+      const q=daily();
+      return '<div class="challenge"><small>Испытание дня · '+data.days+' ✓</small>'+
+        (q.done?'<p>+150 ✦ получено. Новое задание завтра.</p>':btn(q.id,q.label+'<b>+150 ✦</b>','item'))+
+        (data.days<7?'<p>Выполни испытания в 7 разных дней и получи кубок для дома.</p>':'<p>Кубок уже в гостиной!</p>')+'</div>';
+    }
+    let bonusText='';
+    function award(id,value){
+      const q=daily();
+      if(!data.feast||q.done||q.id!==id||(id.startsWith('job')?value>q.goal:value<q.goal))return;
+      data.silver+=150;data.days++;data.lastDay=q.day;
+      bonusText=' Испытание дня пройдено! Ещё +150 ✦.'+(data.days===7?' Кубок ждёт дома!':'');
+    }
+    function title(){
+      panel('title','<div class="hero"><h1>Кубачи</h1><div class="script">До свадьбы один день</div></div>'+
+        '<article><small>Записка из пекарни</small><h2>Выручишь со свадьбой?</h2>'+
+        '<p>Гости уже во дворе, а угощение всё ещё у меня. Бери ключи, машина за углом!</p>'+
+        row(btn('job0','Забрать чуду','main'),btn('walk','Гулять'))+
+        btn('board','Все задания и забеги  ›','plain')+'</article>','wedding');
+    }
+    function board(){
+      const total=jobs.length+3, count=data.records.filter(Boolean).length+Number(data.wins.some(Boolean))+Number(!!data.pattern)+Number(data.dance>0);
+      const quests=[!data.tower&&'на башню',!data.hotel&&'в отель'].filter(Boolean);
+      const task=(id,name,ok,value)=>btn(id,'<span>'+(ok?'✓  ':'')+name+'</span><b>'+value+'</b>','item'+(ok?' solved':''));
+      panel('board',row(btn('walk','Гулять по селу','tag'),wallet())+
+        '<article class="board hub"><small>Свадьба в Кубачи · '+count+' из '+total+'</small>'+
+        '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
+        '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
+        (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
+        dailyLine()+jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
+        task('craft','Брошь для невесты',data.pattern,'до +180 ✦')+
+        task('runs','Убежать от пальтара',data.wins.some(Boolean),data.wins.filter(Boolean).length+' / 3')+
+        task('dance','Свадебный танец',data.dance,'до +90 ✦')+
+        (quests.length?'<p>За первый визит '+quests.join(' и ')+' получишь по 120 серебра.</p>':'<p>Башня и отель открыты ✓</p>')+warning()+
+        row(btn('home','Мой дом','main'),btn('garage','Гараж'),btn('looks','Образы','sub',!S.changeLook))+'</article>','p1');
+    }
+    function runs(){
+      panel('runs',row(btn('board','‹ Задания','tag'),wallet())+
+        '<article class="board"><small>Три забега</small><h2>Пальтар уже близко!</h2><p>Уйди от погони на любом маршруте, чтобы успеть на свадьбу.</p>'+
+        routes.map((r,i)=>btn('run'+i,(data.wins[i]?'✓ ':'')+r.name+' · '+r.length+' м<b>+'+r.reward+' ✦</b>','item')).join('')+'</article>','wedding');
+    }
+    function feast(){
+      const first=!data.feast;
+      if(first){data.silver+=500;data.feast=true;save();ping();}
+      result('Финал · Свадебный двор',first?'За тебя! +500 ✦':'За тебя!',
+        'Невеста приколола брошь. Тренер уже в кругу, фотограф ловит кадр. Зайка подмигнула и положила тебе на тарелку десятое чуду. «Без тебя бы точно не успели!»',
+        row(btn('home','Домой','main'),btn('board','Задания'),photoButton()));
+      const w=S.region.places.wedding, y=S.region.ground(w.x,w.z);
+      const bits=new T.InstancedMesh(new T.PlaneGeometry(.10,.18),new T.MeshBasicMaterial({side:T.DoubleSide}),200);
+      const obj=new T.Object3D(),colors=[0xffc042,0xf04855,0x40ccc4,0xfff6de];
+      const flakes=Array.from({length:bits.count},(_,i)=>{
+        bits.setColorAt(i,new T.Color(colors[i%4]));
+        return {x:w.x+(Math.random()-.5)*14,z:w.z+(Math.random()-.5)*12,y:3+Math.random()*10,v:1+Math.random()*1.6};
+      });
+      bits.frustumCulled=false;ctx.scene.add(bits);
+      let t=0;
+      S.confetti=dt=>{
+        t+=dt;
+        flakes.forEach((f,i)=>{
+          f.y-=dt*f.v;
+          if(f.y<.1)f.y=11;
+          obj.position.set(f.x+Math.sin(i+t*1.7),y+f.y,f.z+.7*Math.cos(i+t*2.2));
+          obj.rotation.set(t*f.v+i,i+t*3,t+i);obj.updateMatrix();
+          bits.setMatrixAt(i,obj.matrix);
+        });
+        bits.instanceMatrix.needsUpdate=true;
+      };
+      cleanup=()=>{
+        S.confetti=null;ctx.scene.remove(bits);bits.geometry.dispose();bits.material.dispose();bits.dispose?.();
+      };
+    }
+    function job(i){
+      const j=jobs[i],record=data.records[i];
+      panel('brief',row(btn('board','‹ Задания','tag'),wallet())+
+        '<article class="board"><small>'+j.person+'</small><h2>'+j.name+'</h2><p>'+j.line+'</p><p>'+j.hint+'</p>'+
+        '<p>'+(j.foot?'Джойстик или WASD.':'Газ и тормоз справа, поворот джойстиком. На клавиатуре — WASD.')+' Следуй за золотой стрелкой.</p>'+
+        '<p>Финиш +'+j.reward+' ✦ · За '+j.par+' с или быстрее ещё +60 ✦<br>★ Золото за '+j.gold+' с'+(record?'<br>Личный рекорд — '+record.toFixed(1)+' с':'')+'</p>'+
+        row(btn('course'+i,j.foot?'Побежали!':'Поехали!','main'),j.foot?btn('looks','Образы','sub',!S.changeLook):btn('garage','Гараж'))+'</article>',j.view);
+    }
+    function course(i){
+      const j=jobs[i];
+      ping();
+      panel('walk','<div class="course-top">'+btn('quit','Выйти','tag')+
+        '<div class="route-card"><div class="route-label"></div><div class="meter"><i class="route-fill"></i></div></div>'+
+        '<span class="route-time">0.0 с</span></div><div class="guide"><span class="route-arrow">↑</span><span class="route-dist"></span></div><div class="pace"></div><strong class="route-count">3</strong>');
+      KubachiCourier.begin({...ctx,el,ping,splits:data.splits[i]},i,(ok,t,splits)=>{
+        if(!ok)return job(i);
+        const reward=j.reward+(t<=j.par?60:0), record=!data.records[i]||t<data.records[i];
+        const newGold=!gold(i)&&t<=j.gold;
+        if(record||t===data.records[i]){data.records[i]=t;data.splits[i]=splits;}
+        data.silver+=reward;award('job'+i,t);save();ping();
+        result(j.name+' · '+t.toFixed(1)+' с',(t<=j.gold?'★ Золото!':record?'Новый рекорд!':'Успели!')+' +'+reward+' ✦',j.ending+
+          (newGold&&medals()===jobs.length?' В гараже открылась краска «Старое золото»!':t<=j.par?' В награду вошёл бонус за скорость.':' Пройди за '+j.par+' с и получишь ещё 60 серебра.'),
+          row(btn('board','Задания','main'),btn('course'+i,'Ещё раз'),btn('home','Домой')));
+      });
+    }
+    function craft(){
+      panel('craft',row(btn('board','‹ Задания','tag'),wallet())+
+        '<article class="board workshop"><small>Мастерская · Серебро</small><h2>Брошь для невесты</h2><p>Веди пальцем по золотым точкам или нажимай на них по очереди. Замкни лепесток, чтобы проявился весь узор.</p>'+
+        '<svg class="engrave" viewBox="-120 -120 240 240"></svg><div class="craft-note"></div></article>','tower_near');
+      cleanup=KubachiEngrave(el,ping,bonus=>{
+        data.pattern=true;data.silver+=140+bonus;award('craft',bonus);save();
+        result('Мастерская','Брошь готова! +'+(140+bonus)+' ✦','Один экземпляр для невесты, второй для твоей гостиной. За точность — '+bonus+' серебра.',
+          row(btn('home','Посмотреть дома','main'),btn('board','Задания')));
+      });
+    }
+    function home(){
+      panel('home',row(btn('board','‹ Задания','tag'),photoButton(),wallet())+
+        '<div class="room-window"></div>'+
+        '<article class="board house-controls"><small>Мой дом · '+data.bought.length+' / '+items.length+'</small>'+
+        '<p>Потяни комнату в сторону, чтобы осмотреть её.</p><div class="furnish">'+
+        items.map(([name,price],i)=>btn('buy'+i,name+'<b>'+(data.bought.includes(i)?'✓':price+' ✦')+'</b>','item',data.bought.includes(i)||data.silver<price)).join('')+
+        '</div>'+warning()+'</article>');
+      cleanup=KubachiHouse({...ctx,data,el});
+    }
+    function repaint(){
+      const hex=paints[data.color][1]||(S.carId==='sedan'?'#df3830':'#ffca24');
+      ctx.getCar()?.setColor?.(hex);
+    }
+    // Ставим объект по центру свободной от карточки части кадра.
+    function preview(car){
+      const cam=ctx.camera, view=S.view.v;
+      const fit=()=>{
+        const card=el.querySelector('article').getBoundingClientRect(),bar=el.querySelector('.row').getBoundingClientRect();
+        const w=innerWidth,h=innerHeight,side=w/h>=1.2;
+        const fw=side?card.x:w,fh=(side?h:card.y)-bar.bottom;
+        cam.setViewOffset(w,h,(w-fw)/2,h/2-bar.bottom-fh/2,w,h);
+        const distance=(size)=>size*h/(2*Math.tan(Math.PI*view.fov/360));
+        if(car){
+          const c=S.region.carSpawn,a=c.ry+.84;
+          const d=Math.max(distance(5.6)/fw,distance(3.65)/Math.max(1,fh),6.5);
+          view.pos=[c.x+d*Math.sin(a),view.target[1]+.34*d,c.z+d*Math.cos(a)];
+        }else{
+          view.pos[2]=view.target[2]+Math.max(3.35,distance(2.50)/Math.max(1,fh),distance(1.65)/fw);
+        }
+      };
+      fit();
+      const observer=new ResizeObserver(fit);
+      observer.observe(el);observer.observe(el.querySelector('article'));
+      cleanup=()=>{observer.disconnect();cam.clearViewOffset();};
+    }
+    function garage(){
+      const c=S.region.carSpawn;
+      ctx.driver().teleport(c);
+      const y=S.region.ground(c.x,c.z);
+      S.region.camera.views.garage={pos:[c.x,y+4,c.z+8],target:[c.x,y+.75,c.z],fov:47};
+      panel('garage',row(btn('board','‹ Задания','tag'),wallet())+
+        '<article class="board"><small>Гараж · Выбери машину</small>'+
+        row(...['Кабриолет','Седан'].map((name,i)=>btn('car'+i,name,(S.carId==='sedan')===!!i?'main':'sub')))+
+        '<p>Цвет для обеих машин · '+paints[data.color][0]+'</p><div class="swatches">'+
+        paints.map(([name,hex],i)=>btn('paint'+i,'<i style="background:'+(hex||(S.carId==='sedan'?'#df3830':'#ffca24'))+'"></i>'+(data.color===i?'✓':canPaint(i)?'Взять':i===5?'★':'90 ✦'),'paint',!canPaint(i)&&(i===5||data.silver<90))).join('')+'</div>'+
+        '<p>★ '+medals()+' из 4 · '+(canPaint(5)?'«Старое золото» открыто':'Собери 4 звезды, чтобы открыть «Старое золото»')+'</p>'+
+        row(btn('ride','За руль','main'),btn('looks','Образы','sub',!S.changeLook))+'</article>','garage');
+      preview(true);
+    }
+    function looks(){
+      const x=12,z=-6;
+      placeHero(x,z,.1,Math.PI);
+      S.region.camera.views.portrait={pos:[x+.32,S.py+1.32,z+4.25],target:[x,S.py+1.05,z],fov:46};
+      panel('looks',row(btn('board','‹ Задания','tag'),wallet())+
+        '<article class="board"><small>Гардероб</small><div class="furnish">'+
+        HeroLooks.LIST.map((l,i)=>btn('look'+i,l.name,'item'+(l.id===(data.look||HeroLooks.DEFAULT)?' selected':''))).join('')+
+        '</div>'+row(btn('walk','Гулять','main'),btn('garage','Гараж'))+'</article>','portrait');
+      preview(false);
+    }
+    function ride(){
+      walk();
+      const d=ctx.driver();
+      d.heroIn(hero,{instant:true});S.mode='drive';S.px=d.S.x;S.py=d.S.y;S.pz=d.S.z;
+      document.body.classList.add('drive');ctx.snap();
+      toast('Газ — W · Тормоз — S · Поворот — A и D',2800);
     }
     function result(label,heading,body,actions) {
+      body+=bonusText;bonusText='';
       panel('result',row('<span class="tag">Первый день</span>',wallet())+'<article><small>'+label+'</small><h2>'+heading+
         '</h2><p>'+body+'</p>'+warning()+actions+'</article>','wedding');
     }
@@ -96,14 +289,14 @@ window.FirstDay = {
         const d = Math.max(0,Math.min(route.length,r.dist));
         const reward = won ? route.reward + Math.min(50,r.coins) : 0;
         if (won) {
-          data.silver += reward;
+          data.silver += reward;award('run'+i,1);
           data.wins[i] = Math.max(data.wins[i] || 0,1,r.coins);
           save();
         }
         result(route.name+' · '+d+' м',won?'Оторвались! +'+reward+' ✦':'Пальтар догнал!',
-          won?'За финиш — '+route.reward+', за монеты — ещё '+(reward-route.reward)+'. Загляни домой и выбери что-нибудь для балкона.':
+          won?'За финиш — '+route.reward+', за монеты — ещё '+(reward-route.reward)+'. Загляни домой и выбери что-нибудь для гостиной.':
           'До финиша осталось '+(route.length-d)+' м. Сначала обходи препятствия, потом собирай монеты.',
-          row(won?btn('home','На балкон','main'):btn('start','Ещё раз','main'),btn('board','Задания')));
+          row(won?btn('home','Домой','main'):btn('start','Ещё раз','main'),btn('board','Задания')));
       }
       try {
         if (window.AudioContext) {
@@ -137,7 +330,7 @@ window.FirstDay = {
       const sp = S.region.spawn;
       placeHero(sp.x,sp.z,sp.ry,sp.ry);
       S.pitch = sp.pitch || 0;
-      panel('walk',row(btn('back','‹ Задания','tag'),wallet()));
+      panel('walk',walkBar());
       toast('WASD или джойстик · Вид — C или кнопка камеры',3200);
     }
     function dance() {
@@ -156,7 +349,7 @@ window.FirstDay = {
         if (S.dance) return requestAnimationFrame(watch);
         const hits = S.lastDance?.hits || 0;
         const earned = 10*Math.min(hits,9);
-        data.silver += earned;
+        data.silver += earned;award('dance',hits);
         data.dance = Math.max(hits,data.dance);
         save();
         result('Свадебный круг','Попаданий — '+hits,'Заработано '+earned+' серебра. Лучший танец — '+data.dance+' попаданий.',
@@ -165,29 +358,56 @@ window.FirstDay = {
       watch();
     }
     function returnToYard() {
-      if (S.busy || S.paused || S.zip || S.dance || S.golf || S.climb || S.inShop || S.sitting || S.look || S.view || S.treat || S.mode!=='walk') {
-        toast('Сначала закончи действие или выйди из машины.',2200);
+      if (S.busy || S.paused || S.zip || S.dance || S.golf || S.climb || S.inShop || S.sitting || S.look || S.view || S.treat || S.course) {
+        toast('Сначала закончи действие.',2200);
         return;
       }
-      if (S.rid!=='kubachi') { toast('Вернись в Кубачи, чтобы продолжить задания.',2400); return; }
+      if(S.rid!=='kubachi')ctx.loadRegion('kubachi','start');
+      if(S.mode==='drive'){
+        ctx.heroToScene();S.mode='walk';document.body.classList.remove('drive');
+      }
+      const d=ctx.driver();
+      d.teleport(S.region.carSpawn);d.S.mode='parked';
+      for(const k in ctx.keys)ctx.keys[k]=false;
+      ctx.ped.gas=ctx.ped.brk=false;
       S.level='ground';
       const w = S.region.places.wedding;
       placeHero(w.x,w.z+4,Math.PI,Math.PI);
       board();
     }
     setInterval(() => {
-      if (mode!=='walk'||S.busy||S.paused) return;
+      if (mode!=='walk'||S.course||S.busy||S.paused) return;
       const quest = S.rid==='hotel'?'hotel':S.rid==='kubachi'&&S.level==='top'?'tower':null;
       if (!quest||data[quest]) return;
       data[quest]=true;
       data.silver+=120;
       save();
-      el.innerHTML=row(btn('back','‹ Задания','tag'),wallet());
+      el.innerHTML=walkBar();
       toast((quest==='hotel'?'Отель':'Башня')+' · +120 серебра!',3000);
     },500);
     el.onclick = e => {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
+      if(id==='quit')return S.course?.cancel();
+      if(id==='runs')return runs();
+      if(id.startsWith('job'))return job(+id.slice(3));
+      if(id.startsWith('course'))return course(+id.slice(6));
+      if(id.startsWith('paint')){
+        const i=+id.slice(5);
+        if(!canPaint(i)){
+          if(i===5||data.silver<90)return;
+          data.silver-=90;data.paints.push(i);
+        }
+        data.color=i;repaint();save();return garage();
+      }
+      if(id.startsWith('car')){
+        ctx.setCar(id==='car1'?'sedan':'coupe');repaint();return garage();
+      }
+      if(id.startsWith('look')&&id!=='looks'){
+        if(!S.changeLook)return;
+        data.look=HeroLooks.IDS[+id.slice(4)];
+        S.changeLook(data.look);save();return looks();
+      }
       if (id.startsWith('run')) return startRun(Number(id.slice(3)));
       if (id.startsWith('buy')) {
         const i = Number(id.slice(3)), cost = items[i][1];
@@ -195,13 +415,15 @@ window.FirstDay = {
         data.silver-=cost;
         data.bought.push(i);
         save();
-        return balcony();
+        ping();return home();
       }
-      ({board,home:balcony,walk,back:returnToYard,dance,start:race})[id]?.();
+      ({board,home,photo,craft,garage,looks,ride,feast,walk,back:returnToYard,dance,start:race})[id]?.();
     };
     const w = S.region.places.wedding;
     placeHero(w.x,w.z+4,Math.PI,Math.PI);
-    if (data.wins.length || data.silver || data.bought.length) board();
+    repaint();
+    if(data.look)S.changeLook?.(data.look);
+    if (data.records.length || data.pattern || data.wins.length || data.silver || data.bought.length) board();
     else title();
   }
 };

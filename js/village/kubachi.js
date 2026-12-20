@@ -3104,7 +3104,7 @@
         const po = { map, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: units }, mat = K.BAKED ? K.keep(new T.MeshBasicMaterial(po)) : K.toon('#FFFFFF', po);
         if (window.KubachiView && !WIN) KubachiView.verge(mat);
         const bufs = new Map(), buf = k => { let B = bufs.get(k); if (!B) bufs.set(k, B = { Pp: [], Nn: [], Uu: [], Cc: [], Ii: [], nv: 0 }); return B; };
-        const vert = (B, x, y, z, c) => { B.Pp.push(x, y, z); B.Nn.push(0, 1, 0); B.Uu.push(x / 2.6, z / 2.6); if (window.KubachiView && !WIN) (B.edge ||= []).push(c.verge || 0, c.cross || 0, c.earth || 0); B.Cc.push(c[0], c[1], c[2]); return B.nv++; };
+        const vert = (B, x, y, z, c) => { B.Pp.push(x, y, z); B.Nn.push(0, 1, 0); B.Uu.push(x / 2.6, z / 2.6); if (window.KubachiView && !WIN) (B.edge ||= []).push(c.verge || 0, c.cross || 0, c.earth || 0, c.end || 0); B.Cc.push(c[0], c[1], c[2]); return B.nv++; };
         // полоса по рядам (ряд — точки поперёк [x, y, z, цвет] или null): отрезок между рядами — в кусок keys[r] (null — не рисуем), вершины — свои у куска
         const strip = (rows, keys) => { let pB = null, pr = -1, pid = null;
           for (let r = 0; r < rows.length - 1; r++) { const A = rows[r], Bn = rows[r + 1]; if (!A || !Bn || keys[r] === null) continue; const B = buf(keys[r]);
@@ -3131,6 +3131,12 @@
                 c.cross = e;
                 c.earth = R.kind === 'earth' ? 0.84 : 0.13;
                 c.verge = Math.max(c.verge, 1-ek);
+                // Прячем прямой срез у примыкания. Коллизии остаются на оси дороги.
+                const fromEnd = Math.min(R.s[i], R.s[R.n-1] - R.s[i]);
+                if (fromEnd < 3 && R.len > 6) {
+                  c.end = 1 - sst(0, 2.4, fromEnd);
+                  c.earth += (0.28 - c.earth) * c.end;
+                }
               } else if (ek < 1) c = mix(c, mix(mul(tn, 0.84), grassT, 0.7), (1 - ek) * 0.85);
               return [x, G(x, z) + (kk === 'edge' ? 0.1 : 0.06), z, c]; }); };
           const keep = []; for (let i = 0; i < R.n; i++) if (i % (far && !bend(i) ? 4 : 2) === 0 || i === R.n - 1 || brk(i)) keep.push(i);
@@ -3151,7 +3157,7 @@
         });
         const mk = B => { if (!B.Ii.length) return null; const g = new T.BufferGeometry();
           g.setAttribute('position', new T.Float32BufferAttribute(B.Pp, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(B.Nn, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(B.Uu, 2)); g.setAttribute('color', new T.Float32BufferAttribute(B.Cc, 3));
-          if (window.KubachiView && !WIN) g.setAttribute('aVerge', new T.Float32BufferAttribute(B.edge, 3));
+          if (window.KubachiView && !WIN) g.setAttribute('aVerge', new T.Float32BufferAttribute(B.edge, 4));
           g.setIndex(B.Ii); g.computeBoundingSphere(); const m = new T.Mesh(K.keep(g), mat); m.name = name; m.renderOrder = 1; return m; };
         const m0 = mk(D0); if (!lod) return m0;
         const by = new Map(); bufs.forEach((B, k) => { if (!k) return; const f = k[0] === 'F', ck = f ? k.slice(1) : k, sc = RF_LOD.sec(ck); if (!by.has(sc)) by.set(sc, []); by.get(sc).push([ck, B, f ? 2 : 1]); });   // ленты кусков — по 30° (подробная и дальняя — одной сеткой)

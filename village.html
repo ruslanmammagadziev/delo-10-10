@@ -159,7 +159,12 @@
     /* ---------- рендер ---------- */
     const canvas = $('c');
     const lowDpr = +(Q.get('dpr') || (quality === 'high' ? Math.min(window.devicePixelRatio || 1, 1.6) : Math.min(window.devicePixelRatio || 1, 1)));
-    const renderer = new T.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'default' });
+    let renderer;
+    try { renderer = new T.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'default' }); }
+    catch (error) {
+      $('load').textContent = 'Не удалось запустить 3D. Открой игру в браузере с поддержкой WebGL.';
+      throw error;
+    }
     renderer.setPixelRatio(lowDpr);
     renderer.info.autoReset = false;
     if (quality === 'high') { renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; }
@@ -187,6 +192,7 @@
       try { if (window.WORLD && WORLD.createKit) { H = WORLD.createKit({ rim: ['#FFE8D0', 0.22] }); A = WORLD.makeActors(H); } } catch (e) { console.warn('village: world kit', e); H = null; A = null; }
       let H3 = null;
       if (A && window.HERO3D && T.GLTFLoader && Q.get('hero') !== 'off') { try { H3 = await Promise.race([HERO3D.load(), new Promise(r => setTimeout(() => r(null), 9000))]); } catch (e) { H3 = null; } }
+      if(window.FirstDay && H3) S.changeLook = look => HeroOutfits.wear(H3,hero,{look});
       if (H3 && A) { try { hero = A.buildHeroRig(null, H3); if (hero) heroKind = 'rig'; } catch (e) { console.warn('village: hero rig', e); hero = null; } }
       if (!hero && H3 && A) { try { hero = A.buildHeroGLB(null, H3); heroKind = 'statue'; } catch (e) { hero = null; } }
       if (!hero) { hero = dollHero(); heroKind = 'doll'; }
@@ -414,7 +420,7 @@
     /* ---------- ввод: джойстик слева внизу (закреплён), остальное — камера, клавиши; в «Осмотреться» — палец крутит взгляд, два — ближе/дальше ---------- */
     const keys = {}, joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, cam = { id: null, lx: 0, ly: 0 }, pts = new Map();
     const KM = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyQ: 'q', KeyE: 'e' };
-    window.addEventListener('keydown', e => { if (S.firstDayBlocked) return; if (KM[e.code]) { keys[KM[e.code]] = true; e.preventDefault(); } if (e.code === 'Space' || e.code === 'Enter') { act(); e.preventDefault(); } });
+    window.addEventListener('keydown', e => { if (S.firstDayBlocked || S.paused) return; if (KM[e.code]) { keys[KM[e.code]] = true; e.preventDefault(); } if (e.code === 'Space' || e.code === 'Enter') { act(); e.preventDefault(); } });
     window.addEventListener('keyup', e => { if (KM[e.code]) keys[KM[e.code]] = false; });
     const joyEl = $('joy');
     // ручка — отклонение пальца от базы, до 46 px (дальше упирается в край кружка)
@@ -920,13 +926,14 @@
         S.trip.down = S.dir === 'down' || S.trip.down; S.trip.city++;
         await fade('Город…', () => { if (drv) { drv.S.v = 0; } });
         S.cityCard = true;
-        await card('Город', ['Серпантин позади — впереди улицы города.', 'В игре дальше — город. Здесь, в стенде, можно снова поехать в горы.'], [{ t: 'Снова в горы', main: true }]);
+        await card('Город', ['Серпантин позади — впереди улицы города.', 'Свадьба в Кубачи уже близко. Пора обратно в горы!'], [{ t: 'Снова в горы', main: true }]);
         S.cityCard = false;
         await fade('', () => placeCarStart());
       }
     }
     // выходы серпантина срабатывают сами, когда машина въезжает в облако (вооружаются, когда машина от них отъехала)
     function checkExits() {
+      if(S.course) return;
       const h = S.region; if (!h || S.mode !== 'drive' || !drv || S.busy) return null;
       for (const ex of h.exits) {
         if (ex.walk || (ex.level && ex.level !== 'ground')) continue;   // волна 6: «Сесть в машину» у стоянки — только пешком
@@ -995,6 +1002,7 @@
       return best;
     }
     function act() {
+      if(S.course) return;
       if (S.busy || S.zip) return;
       if (S.dance) { danceTap(); return; }
       if (S.golf) { stopGolf(); updAct(); return; }
@@ -1049,7 +1057,7 @@
       S.iaCancel = false;
       if (S.dance) { const sl = S.dance.slot; S.px = sl.x; S.pz = sl.z; S.ang = sl.ry; S.vx = S.vz = 0; S.walking = false; if (moveInput() && !S.danceAuto) endDance(S.dance.W.dance.stop()); return; }
       if (S.golf) { S.vx = S.vz = 0; S.walking = false; return; }
-      if (S.busy || S.sitting || S.view || S.look || S.inShop) { S.vx = S.vz = 0; S.walking = false; return; }
+      if (S.busy || S.sitting || S.view || S.look || S.inShop || S.course?.hold) { S.vx = S.vz = 0; S.walking = false; return; }
       const dir = moveInput(), speed = dir ? 1.2 + (live ? 4.1 : 2.2) * dir[2] : 0;
       const tvx = dir ? dir[0] * speed : 0, tvz = dir ? dir[1] * speed : 0, k = Math.min(1, dt * 10);
       S.vx += (tvx - S.vx) * k; S.vz += (tvz - S.vz) * k;
@@ -1176,7 +1184,7 @@
     }
     // волна 4: без помощников — газ, тормоз и руль только от игрока (drive.touchInput); автопилот — только для QA
     function driveInput() {
-      if (S.busy || S.sitting || S.view) return { brake: true };
+      if (S.busy || S.sitting || S.view || S.course?.hold) return { brake: true };
       if (S.auto) return { auto: true, thr: S.auto, road: S.autoRoad };
       if (keys.u || keys.d || keys.l || keys.r) return { thr: (keys.u ? 1 : 0) - (keys.d ? 1 : 0), str: (keys.r ? 1 : 0) - (keys.l ? 1 : 0), brake: ped.brk };
       if (V.drive && V.drive.touchInput) return V.drive.touchInput({ jx: joy.x, jy: joy.y, gas: ped.gas, brake: ped.brk, v: drv.S.v });
@@ -1245,6 +1253,8 @@
       const iso = live?.follow(dt);
       if (!iso) updCamera(dt);
       const current = iso || camera;
+      if(S.course) S.course.step(dt,current);
+      if(S.confetti) S.confetti(dt);
       S.region.update(dt, { x: S.px, y: S.py, z: S.pz }, current);
       songStep(dt);
       pollEvents();
@@ -1252,6 +1262,7 @@
         const lo = dn.lampsOn(); if (car && car.setNight && lo !== S.carLamps) { S.carLamps = lo; try { car.setNight(lo ? 1 : 0); } catch (e) { /* ok */ } } }
       renderer.info.reset();
       if (live) live.draw(current); else renderer.render(scene, camera);
+      if(S.onPhoto){const capture=S.onPhoto;S.onPhoto=null;capture();}
       S.info = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
       S.frames++;
       if (S.frames % 6 === 0) { updAct(); if (S.mode === 'drive' && drv) $('speed').textContent = Math.round(Math.abs(drv.S.v) * 3.6) + ' км/ч'; }
@@ -1576,7 +1587,8 @@
       if (Q.get('spot') && S.region.spots.find(q => q.id === Q.get('spot'))) setTimeout(() => window.__village.spot(Q.get('spot')), 400);
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
-      if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast });
+      if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, camera, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast,
+        getCar:()=>car, driver:()=>drv, setCar, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
       requestAnimationFrame(tick);
     })();
   })();
