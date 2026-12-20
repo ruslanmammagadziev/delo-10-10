@@ -1,5 +1,5 @@
 // Случайные уличные истории. Мир не останавливается, любую встречу можно пропустить.
-window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn}){
+window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn}){
   const {T,S,scene,driver,hero,toast}=ctx;
   const album=data.stories ||= {wins:[0,0,0,0,0],previous:-1};
   const titles=['Перепись овец','Абрикосовый дождь','Шапка улетела!','Барабанщик','Свадебный гудок','Котёнок в траве','Один дубль','Музыкант без зурны','Кто проехал?','Чужая коробка','Горное эхо'];
@@ -138,6 +138,13 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     const screen=p.clone();screen.y+=1.67;screen.project(cam);
     return screen.z<1&&screen.z>0&&Math.abs(screen.x)<.89&&Math.abs(screen.y)<.84;
   }
+  let lastCall=-Infinity;
+  function phone(offer){
+    lastCall=data.town.seconds;
+    ev={id:11,end:32,t:0,source:'drive',offer};
+    sound(495,.17,'sine',784);
+    card(offer.title,offer.text,offer.options.map(([name,,pay],i)=>btnS('take'+i,name+' · '+pay+' ✦')).join(''));
+  }
   function roadStart(id,cam){
     ev={id,end:22,t:0,done:0,source:'drive'};
     if(id===5||id===7){
@@ -169,6 +176,13 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     if(ev){album.previous=id;queued=null;}
   }
   function roadButton(action){
+    if(ev.offer){
+      if(ev.dest||!/^take[01]$/.test(action))return;
+      ev.side=Number(action.at(-1));ev.dest=true;ev.t=0;ev.end=88;
+      setGoal(places[ev.offer.options[ev.side][1]]);
+      card(ev.offer.title,'Ждут '+ev.goal[0]+'. Остановись в круге.');
+      return;
+    }
     if(action==='film'){
       ev.filming=true;
       card('Дубль первый','Набирай скорость…');return;
@@ -282,12 +296,22 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     if(!ev||ev.over)return;
     const id=ev.id;
     clear();ev.over=true;ev.t=0;ev.end=4.7;
+    if(ev.offer){
+      const result=win&&memory.deliverCall(ev.offer.i,ev.side);
+      if(!result)return dismiss();
+      earn();save();ping();
+      const coin=el.querySelector('.coin');if(coin)(coin.querySelector('b')||coin).textContent=data.silver;
+      card('+'+result.pay+' ✦  ·  '+ev.offer.title,result.line);
+      return;
+    }
     if(win){
-      const prize=awards[id],full=!album.complete&&mark()===4&&!album.wins[id];
+      const bonus=id>=4&&memory?.friend(2)?30:0;
+      const note=memory?.street(id)||'';
+      const prize=awards[id]+bonus,full=!album.complete&&mark()===4&&!album.wins[id];
       if(full)album.complete=true;
       album.wins[id]++;data.silver+=prize+(full?300:0);earn();save();ping();
       const coin=el.querySelector('.coin');if(coin)(coin.querySelector('b')||coin).textContent=data.silver;
-      card('+'+prize+' ✦  ·  Истории '+mark()+' / '+titles.length,endings[id]+(full?' Пять разных историй! Ещё +300 ✦.':''));
+      card('+'+prize+' ✦  ·  Истории '+mark()+' / '+titles.length,endings[id]+note+(bonus?' Включая 30 ✦ от Камиля.':'')+(full?' Пять разных историй! Ещё +300 ✦.':''));
       sparks.forEach(s=>s.visible=true);
       ev.center=[S.px,S.py,S.pz];S.cheerT=.8;
     }else card(titles[id],miss||'Случай ушёл. Встретимся на другой улице!');
@@ -419,6 +443,10 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       if(cooldown>0)return;
       let id=queued;
       if(S.mode==='drive'){
+        if(memory&&data.town.seconds-lastCall>65){
+          const offer=memory.call();
+          if(offer){phone(offer);return;}
+        }
         // В пути встречаются прежде всего ещё не пройденные эпизоды.
         const near=traffic.fleet.some(c=>!c.cycle&&Math.hypot(c.box.x-S.px,c.box.z-S.pz)<19);
         const list=[6,9,10];

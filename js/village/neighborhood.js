@@ -17,9 +17,15 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   ];
   const gifts=['Блюдо с фруктами','Самовар','Старинный фотоаппарат'];
   const stops=[[21.9,-7.68],[7.55,-9.56],[14.6,-8.33]],where=['у фруктов','у мастера','у музея'];
-  const traffic=KubachiTraffic(ctx,people),passers=KubachiPassers(ctx,people,traffic);
+  const memory=KubachiMemory(data);
+  const traffic=KubachiTraffic(ctx,people),passers=KubachiPassers(ctx,people,traffic,(i,lines)=>{
+    const before=data.silver,line=memory.talk(i,lines);
+    if(before!==data.silver){ping();const coin=el.querySelector('.coin b');if(coin)coin.textContent=data.silver;}
+    save();return line;
+  });
+  const names=Object.fromEntries(passers.actors.map(p=>[p.i,p.name]));
   const pigeons=KubachiPigeons(ctx,traffic);
-  const stories=KubachiStories({ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn});
+  const stories=KubachiStories({memory,ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn});
   const parcel=KubachiParcels(ctx);
   const estate=KubachiEstate(T,scene);
   const group=new T.Group();group.name='kubachi:neighbors';scene.add(group);
@@ -54,7 +60,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   function hub(){
     estate.refresh(d);
     const target=d.order?residents[d.order.to]:null;
-    const orders=!people?'<p>Для встреч с соседями нужен загруженный 3D-персонаж. Перезагрузи игру.</p>':target?btn('town-route','Найти · '+target.name+'<b>+'+d.order.pay+' ✦</b>','item'):btn('town-friends','Поручения соседей<b>›</b>','item');
+    const orders=!people?'<p>Для встреч с соседями нужен загруженный 3D-персонаж. Перезагрузи игру.</p>':target?btn('town-route','Найти · '+target.name+'<b>+'+d.order.pay+' ✦</b>','item'):btn('town-friends','Соседи и отношения<b>›</b>','item');
     panel('town',row(btn('board','‹ Задания','tag'),wallet())+
       '<article class="board town"><small>Площадь · '+part()+'</small><h2>Моё село</h2>'+
       '<p>'+milestone()+' · '+Math.min(6,d.count)+' / 6</p>'+orders+
@@ -91,42 +97,88 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   }
   function friends(){
     if(!people)return hub();
+    const notes=memory.messages(names);
     panel('friends',row(btn('town','‹ Моё село','tag'),wallet())+
       '<article class="board town"><small>'+part()+' · Жизнь площади</small><h2>Соседи</h2>'+
-      '<p>Поговори с соседями. За два поручения от одного человека получишь подарок для дома.</p>'+
-      residents.map((r,i)=>btn('town-find'+i,'<span>'+r.name+' · '+r.role+'<em>'+r.work[phase()]+'</em><em>'+(d.trust[i]>=2?'✓ '+gifts[i]:'До подарка · '+d.trust[i]+' / 2')+'</em></span><b>'+(d.order?.to===i?'Доставить':'Найти')+'</b>','item')).join('')+
-      '<p>Доверие растёт с каждым поручением и увеличивает награду.</p>'+
+      '<p>Соседи запоминают твои решения. За два поручения у одного человека получишь подарок для дома.</p>'+
+      residents.map((r,i)=>{
+        const t=memory.pending(i);
+        return btn('town-find'+i,KubachiAtlas.portrait(r.model)+'<span>'+r.name+' · '+memory.status(i)+'<em>'+
+          (t?'◆ '+t.title:r.work[phase()])+'</em><em>'+(memory.friend(i)?memory.benefits[i]:memory.angry(i)?'Можно помириться':r.role+' · '+d.trust[i]+' поруч.')+
+          '</em></span><b>'+(d.order?.to===i?'Передать':'В гости')+'</b>','item contact');
+      }).join('')+
+      '<p>Зайди в гости или встреть соседа на площади. Загляни в «Память», чтобы вспомнить прошлые встречи.</p>'+
+      '<div class="town-line">Передай привет</div><p>'+(notes.length?notes.join('<br>'):'Заговори с прохожим дважды. У него может быть просьба к знакомому.')+'</p>'+
       row(btn('town-square','На площадь','main'))+'</article>','square');
   }
-  let tracking=null;
   function travel(x,z,ry){
     setView(null);placeHero(x,z,ry,ry);S.pitch=0;S.vx=S.vz=0;
     panel('walk',walkBar());ctx.snap();
   }
   function find(i){
-    tracking=i;
     const p=neighbors[i]?.root.position;
     if(!p)return;
     travel(p.x,p.z+1.58,Math.PI);
+    chat(i);
   }
   function visit(i){
-    tracking=null;const s=sites[i],sign=i===2?-1:1;
+    const s=sites[i],sign=i===2?-1:1;
     travel(s.x,s.z+1.45*sign,i===2?0:Math.PI);
   }
   let meeting=-1;
-  function chat(i){
-    const n=residents[i],p=neighbors[i].root.position;
+  function portrait(i){
+    const r=residents[i];
+    return '<div class="person-line">'+KubachiAtlas.portrait(r.model)+'<div><small>'+r.role+' · '+memory.status(i)+'</small><h2>'+r.name+'</h2></div></div>';
+  }
+  function show(i,body){
+    const p=neighbors[i].root.position;
     meeting=i;
-    neighbors[i].root.rotation.y=0;
-    const trust=d.trust[i],type=trust%2,to=(i+1+type)%3;
-    const pay=95+15*Math.min(trust,5);
-    const text=d.order?d.order.to===i?'Как раз вовремя! Передай спасибо. У меня тоже есть для тебя дело.':'Тебя уже ждут. Получатель — '+residents[d.order.to].name+'.':n.requests[type];
-    S.region.camera.views.meet={pos:[p.x+.5,1.6,p.z+4.2],target:[p.x,.43,p.z],fov:47};
-    S.talkHidden=true;ctx.hero.root.visible=false;
-    panel('meet',row(btn('town-resume','‹ Назад','tag'),wallet())+
-      '<article class="board"><small>'+n.role+' · Доверие '+trust+'</small><h2>'+n.name+'</h2><p>'+text+'</p>'+
-      row(d.order?d.order.to===i?btn('town-deliver','Передать · +'+d.order.pay+' ✦','main'):btn('town-resume','Продолжить путь','main'):
-        btn('town-accept','Взяться · +'+pay+' ✦','main'),btn('town','Моё село'))+'</article>','meet');
+    neighbors[i].root.rotation.y=.08;
+    const narrow=innerWidth<760&&innerHeight>540;
+    S.region.camera.views.meet=narrow?
+      {pos:[p.x+.11,p.y+1.55,p.z+1.31],target:[p.x,p.y+1.1,p.z],fov:60}:
+      {pos:[p.x+.23,p.y+1.54,p.z+1.42],target:[p.x+Math.min(.59,.22*innerWidth/innerHeight),p.y+1.32,p.z],fov:40};
+    panel('meet',row(btn('town-resume','‹ К прогулке','tag'),wallet())+
+      '<article class="board conversation">'+portrait(i)+body+'</article>','meet');
+  }
+  function chat(i){
+    const n=residents[i],p=memory.people[i],t=memory.pending(i),angry=memory.angry(i);
+    const trust=d.trust[i],type=trust%2,pay=95+15*Math.min(trust,5);
+    const gift=trust>=2?'Дома · '+gifts[i]:'До подарка · '+trust+' / 2';
+    const order=d.order,canDeliver=order?.to===i;
+    const intro=canDeliver?'Это мне? Спасибо, уже заждались.':order?'Тебя ждёт '+residents[order.to].name+'.':
+      angry?['Пока без заказов. Хочешь помириться? Отнеси яблоки без оплаты.','Сначала давай помиримся. Отнесёшь мой свёрток просто так?','По работе пока тишина. Поможешь разнести фотографии без оплаты?'][i]:n.requests[type];
+    const reply=canDeliver?btn('town-deliver',order.peace?'Передать и помириться':'Передать · +'+order.pay+' ✦','main'):
+      order?btn('town-resume','Продолжить путь','main'):
+      btn('town-accept',angry?'Помочь без оплаты':'Взяться · +'+pay+' ✦','main');
+    show(i,(p.log.length?'<p class="recall">'+p.log[0]+'</p>':'')+
+      (t?btn('town-story','Поговорить · '+t.title+'<b>›</b>','thread'):'')+
+      '<p>'+intro+'</p>'+row(reply,btn('town-history','Память'))+
+      '<div class="footnote">'+gift+'</div>');
+  }
+  function history(){
+    const i=meeting,log=memory.people[i].log;
+    show(i,'<p>'+(memory.friend(i)?'Бонус друга · ':'При дружбе · ')+memory.benefits[i]+'</p>'+
+      (log.length?log.map(s=>'<p class="recall">'+s+'</p>').join(''):'<p>Ваша история только начинается.</p>')+
+      row(btn('town-next','Назад'),btn('town-friends','Все соседи','main')));
+  }
+  function story(){
+    const i=meeting,t=memory.pending(i);
+    if(!t)return chat(i);
+    show(i,'<div class="town-line">'+t.title+'</div><p>'+t.text+'</p>'+
+      t.options.map(([label,pay],n)=>btn('town-pick-'+t.id+'-'+n,label+(pay?' · +'+pay+' ✦':''),'thread')).join('')+
+      row(btn('town-next','Решить позже','plain')));
+  }
+  function choose(id){
+    const [,,key,num]=id.split('-'),i=meeting;
+    const outcome=memory.choose(i,key,Number(num));
+    if(!outcome)return;
+    save();ping();
+    const {line,other,next,pay}=outcome;
+    show(i,'<p>'+line+(pay?' +'+pay+' ✦':'')+'</p>'+
+      (other!=null?'<p class="recall">'+residents[other].name+' · '+memory.status(other)+'<br>'+memory.people[other].log[0]+'</p>':'')+
+      (next!=null?btn('town-find'+next,'Узнать, что скажет '+residents[next].name+'<b>›</b>','thread'):'')+
+      row(btn('town-next','К разговору'),btn('town-resume','Гулять','main')));
   }
   function resume(){
     setView(null);panel('walk',walkBar());
@@ -134,15 +186,23 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   function accept(){
     if(d.order||meeting<0)return;
     const i=meeting,trust=d.trust[i];
-    d.order={from:i,to:(i+1+trust%2)%3,pay:95+15*Math.min(trust,5)};
-    tracking=null;save();resume();
+    const peace=memory.angry(i);
+    d.order={from:i,to:(i+1+trust%2)%3,pay:peace?0:95+15*Math.min(trust,5),peace};
+    save();resume();
     const p=neighbors[d.order.to].root.position;
     S.ang=S.yaw=Math.atan2(p.x-S.px,p.z-S.pz);
   }
   function deliver(){
     if(!d.order||meeting!==d.order.to)return;
     const {from,pay}=d.order;
-    data.silver+=pay;d.trust[from]++;d.order=null;d.count++;tracking=null;
+    if(d.order.peace){
+      d.order=null;memory.forgive(from);save();ping();
+      show(meeting,'<p>Посылка у меня. '+residents[from].name+' просит передать, что больше не держит обиды. Снова можно брать поручения.</p>'+
+        row(btn('town-find'+from,'Зайти в гости','main'),btn('town-resume','Гулять')));
+      return;
+    }
+    memory.remember(from,1,'Посылка дошла. Спасибо передаёт '+residents[meeting].name+'.');
+    data.silver+=pay;d.trust[from]++;d.order=null;d.count++;
     earn();save();ping();estate.refresh(d);
     const news=({1:'У музея появились цветы.',3:'На площади зажглись огни.',6:'На балконе музея открылась выставка ковров!'})[d.count];
     const present=d.trust[from]===2;
@@ -166,11 +226,11 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     if(kind==='passer')return passers.phrase(i);
     if(kind==='town')chat(i);else property(i);
   }
-  let last=d.seconds;
+  let last=d.seconds,greetAt=0,poseTime=0;
   const origin=new T.Vector3(),screen=new T.Vector3();
   const bodies=[];
   function update(dt,cam){
-    people?.tick(d.seconds);
+    poseTime+=dt;people?.tick(poseTime);
     const here=S.rid==='kubachi';
     estate.root.visible=group.visible=here;
     S.carryParcel=!!(here&&d.order&&mode()==='walk'&&S.mode==='walk'&&!S.course&&!S.sitting&&!S.busy&&!S.inShop&&!S.dance&&!S.golf&&!S.look&&!S.view&&!S.flags.jug);
@@ -205,7 +265,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
       for(const p of crowd)add(p,.235);
       for(const n of S.region.npcs)if(n.root?.visible&&!n.paw)add(n.root.position,.22);
     }
-    const target=d.order?.to??tracking;
+    const target=d.order?.to;
     const guide=el.querySelector('.town-guide');
     token.visible=false;
     if(guide&&(!walking||target==null))guide.hidden=true;
@@ -226,7 +286,18 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
         n.root.rotation.y=Math.atan2(x,z);
       }else if(mode()!=='meet')n.root.rotation.y=.22*Math.sin(i*2+d.seconds*.88);
       p.y=S.region.ground(p.x,p.z);
-      n.anim?.update(dt,{speed,idle:speed===0,waving:walking&&dist>2.4&&dist<4.2&&S.mode==='walk'});
+      if(walking&&dist<3.6&&S.mode==='walk'&&d.seconds>=greetAt&&memory.people[i].log.length){
+        greetAt=d.seconds+22;
+        const phrase=memory.angry(i)?'Нам надо поговорить.':memory.pending(i)?'Есть минутка? Тут такое дело…':
+          memory.friend(i)?['Тебе яблоки отложил!','Заходи за верстак, поработаем!','А вот и мой любимый водитель!'][i]:'Давно не виделись!';
+        ctx.bubble(()=>({x:p.x,y:p.y+2.03,z:p.z}),phrase,residents[i].name,2100);
+      }
+      n.anim?.update(dt,{speed,idle:speed===0,waving:!memory.angry(i)&&walking&&dist>2.4&&dist<4.2&&S.mode==='walk'});
+      if(mode()==='meet'&&meeting===i){
+        const head=n.anim.bones.head;
+        head.rotation.y*=.21;
+        head.rotation.x=head.rotation.x*.3+(memory.angry(i)?.09:0);
+      }
       if(walking&&i===target){
         token.visible=true;token.position.set(p.x,p.y+2.28+.08*Math.sin(d.seconds*4),p.z);
         token.rotation.y=d.seconds*2;
@@ -246,29 +317,31 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   }
   function route(){
     if(!d.order||!people)return;
-    tracking=null;
     if(mode()==='walk'){
       if(S.mode==='drive'||S.busy||S.view||S.climb||S.sitting||S.dance||S.course||S.zip||S.golf)return;
       const to=d.order.to,p=neighbors[to].root.position;
       if(Math.hypot(S.px-p.x,S.pz-p.z)<2)return chat(to);
-      toast('Ищи золотой ромб над головой. Подойди и нажми пробел.',2600);return;
+      toast('Ищи золотой ромб над головой. Подойди и нажми F.',2600);return;
     }
     travel(15.6,-5.15,Math.PI);
   }
   function click(id){
     const num=Number(id.slice(-1));
+    if(id.startsWith('town-pick-')&&mode()==='meet')return choose(id);
+    if(id==='town-story')return story();
+    if(id==='town-history')return history();
     if(id==='town-album')return stories.albumPanel();
     if(id==='town-surprise')return stories.launch();
     if(id.startsWith('town-replay'))return stories.launch(num);
     if(id.startsWith('town-buy'))return buy(num);
     if(id.startsWith('town-site'))return property(num);
     if(id.startsWith('town-visit'))return visit(num);
-    if(id.startsWith('town-find'))return d.order?.to===num?route():find(num);
-    const actions={'town-balcony':balcony,'town':hub,'town-square':()=>{tracking=null;travel(15.6,-5.15,Math.PI);},
+    if(id.startsWith('town-find'))return find(num);
+    const actions={'town-balcony':balcony,'town':hub,'town-square':()=>{travel(15.6,-5.15,Math.PI);},
       'town-cash':collect,'town-route':route,'town-friends':friends,'town-resume':resume,
       'town-next':()=>chat(meeting),'town-accept':accept,'town-deliver':deliver};
     actions[id]?.();
   }
   estate.refresh(d);
-  return {update,nearest,action,click,earn,bodies,honk:stories.honk,safeSpeed:traffic.safeSpeed};
+  return {memory,update,nearest,action,click,earn,bodies,honk:stories.honk,safeSpeed:traffic.safeSpeed};
 };

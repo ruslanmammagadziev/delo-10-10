@@ -144,7 +144,7 @@ window.FirstDay = {
       bonusText=' Испытание дня пройдено! Ещё +150 ✦.'+(data.days===7?' Кубок ждёт дома!':'');
     }
     function title(){
-      const played=!!(data.town.count||data.town.order||data.look||data.records.length||data.pattern||data.wins.length||data.silver||data.bought.length||data.farm.harvest||data.farm.beds[0]);
+      const played=!!(town.memory.count||data.town.count||data.town.order||data.look||data.records.length||data.pattern||data.wins.length||data.silver||data.bought.length||data.farm.harvest||data.farm.beds[0]);
       panel('title',KubachiShell.title(played),'wedding');
     }
     let settingsBack='title';
@@ -167,9 +167,9 @@ window.FirstDay = {
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
-        dailyLine()+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
+        dailyLine()+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
-        task('craft','Брошь для невесты',data.pattern,'до +180 ✦')+
+        task('craft','Брошь для невесты',data.pattern,town.memory.friend(1)?'до +225 ✦':'до +180 ✦')+
         task('runs','Убежать от пальтара',data.wins.some(Boolean),data.wins.filter(Boolean).length+' / '+routes.length)+
         task('dance','Свадебный танец',data.dance,'до +90 ✦')+
         (quests.length?'<p>За первый визит '+quests.join(' и ')+' получишь '+(quests.length>1?'по ':'')+'120 серебра.</p>':'<p>Башня и отель открыты ✓</p>')+warning()+
@@ -242,8 +242,9 @@ window.FirstDay = {
         '<article class="board workshop"><small>Мастерская · Серебро</small><h2>Брошь для невесты</h2><p>Веди пальцем по золотым точкам или нажимай на них по очереди. Замкни лепесток, чтобы проявился весь узор.</p>'+
         '<svg class="engrave" viewBox="-120 -120 240 240"></svg><div class="craft-note"></div></article>','tower_near');
       cleanup=KubachiEngrave(el,ping,bonus=>{
-        data.pattern=true;data.silver+=140+bonus;town.earn();award('craft',bonus);save();
-        result('Мастерская','Брошь готова! +'+(140+bonus)+' ✦','Один экземпляр для невесты, второй для твоей гостиной. За точность — '+bonus+' серебра.',
+        const gift=town.memory.friend(1)?45:0;
+        data.pattern=true;data.silver+=140+bonus+gift;town.earn();award('craft',bonus);save();
+        result('Мастерская','Брошь готова! +'+(140+bonus+gift)+' ✦','Один экземпляр для невесты, второй для твоей гостиной. За точность — '+bonus+' серебра.'+(gift?' Ахмед добавил 45 ✦ за дружбу.':''),
           row(btn('home','Посмотреть дома','main'),btn('board','Задания')));
       });
     }
@@ -536,6 +537,8 @@ window.FirstDay = {
       if(e.key==='Escape'){
         if(S.course?.investigation)return S.course.cancel();
         if(S.farm.locked)S.farm.action('dismiss');
+        else if(mode==='meet')town.click('town-resume');
+        else if(mode==='friends'||mode==='album')town.click('town');
         else if(mode==='settings')(settingsBack==='title'?title:board)();
         else if(mode==='board')title();
         else if(['town','garage','looks','runs','places','brief'].includes(mode))board();

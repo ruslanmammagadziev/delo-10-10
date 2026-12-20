@@ -11,9 +11,9 @@ runInNewContext(readFileSync(new URL('../js/village/homestead.js',import.meta.ur
   Date:class extends Date{constructor(){super(now);}static now(){return now;}},
   KubachiHomesteadModel:()=>({rebuild:noop})
 });
-function load(data){
+function load(data,town){
   const farm=api.KubachiHomestead({
-    ctx:{S:{},T:{OrthographicCamera:class{}},keys:{},placeHero:noop,toast:noop,live:{weather:{morning:noop}}},
+    ctx:{S:{town},T:{OrthographicCamera:class{}},keys:{},placeHero:noop,toast:noop,live:{weather:{morning:noop}}},
     data,items:[['Герань',60]],el:{querySelector:noop},ping:noop,save:()=>{saved=JSON.stringify(data);}
   });
   return {act:farm.action,f:data.farm,earn:farm.earn};
@@ -49,4 +49,8 @@ const start=data.silver;act('rent');act('rent');assert.equal(data.silver,start+1
 act('rest');act('rest');assert.equal(f.veg,4);
 now+=86400000;act('rest');assert.equal(f.veg,6);
 assert.equal(JSON.parse(saved).farm.cash,0);
+const harvest=load(data,{memory:{friend:i=>i===0}});
+const stock=harvest.f.veg;
+harvest.act('bed0');now+=45000;harvest.act('bed0');
+assert.equal(harvest.f.veg,stock+4);
 console.log('OK · грядки, корова, стройка, мебель, базар, заказы, касса и суточный бонус');

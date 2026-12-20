@@ -67,8 +67,9 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
       f.beds[i]=Date.now()+(f.well?20000:45000);
       change(0,f.well?'Полили из колодца. Урожай через 20 с':'Посадили! Возвращайся через 45 секунд.');
     }else if(!remaining(f.beds[i])){
-      f.beds[i]=0;f.veg+=3;f.harvest++;
-      change(0,'+3 овоща · Можно продать на базаре');
+      const extra=S.town?.memory?.friend(0);
+      f.beds[i]=0;f.veg+=extra?4:3;f.harvest++;
+      change(0,extra?'+4 овоща · Семена Расула':'+3 овоща · Можно продать на базаре');
     }
   }
   function milk(){

@@ -305,6 +305,7 @@
         else if (window.WORLD && WORLD.makeCar && H) car = WORLD.makeCar(H, {});
       } catch (e) { console.warn('village: car', e); car = null; }
       window.KubachiView?.lacquer(car?.paintMesh?.material);
+      if(car)window.KubachiAtlas?.garage(T).retrofit(car);
       return car;
     }
     // W4A: выбор машины «Ретро-купе / Красный седан» (в игре — у гаража в городе, st.world.car); здесь — меню ⚙️ стенда

@@ -8,7 +8,7 @@ globalThis.window=globalThis;
 const node={setAttribute(){},style:{},animate(){}};
 let ui;
 globalThis.document={body:{append(){}},createElement:()=>ui={querySelector:()=>node}};
-for(const file of ['cast','street_stories'])
+for(const file of ['cast','memory','street_stories'])
   runInThisContext(readFileSync(new URL('../js/village/'+file+'.js',import.meta.url),'utf8'));
 const people={neighbor:()=>({root:new T.Group(),anim:{update(){}}})};
 const cast=KubachiCast(T,people);
@@ -24,7 +24,10 @@ function run(id,fail=false,cycle=false,old=false){
   const scene=new T.Scene(),S={cast,level:'ground',mode:'drive',px:0,py:0,pz:0,region:{drive:road,ground:road.ground,collide:(x,z)=>[x,z]}};
   const car={v:0,ry:0,odo:0};
   const data={stories:{wins:old?[1,1,1,1,1]:wins,previous:-1},silver:0,town:{}};
-  const stories=KubachiStories({ctx:{T,S,scene,driver:()=>({S:car}),getCar:()=>({cycle})},people,traffic,data,
+  data.town={seconds:22,trust:[0,0,0]};
+  const memory=KubachiMemory(data);
+  if(id===11)memory.remember(0,3,'Друзья');
+  const stories=KubachiStories({memory,ctx:{T,S,scene,driver:()=>({S:car}),getCar:()=>({cycle})},people,traffic,data,
     mode:()=> 'walk',earn:empty,ping:empty,save:empty,el:{querySelector:()=>null}});
   if(old){
     assert.equal(data.stories.complete,true);
@@ -41,6 +44,15 @@ function run(id,fail=false,cycle=false,old=false){
   for(let i=0;i<205&&!stories.active;i++)step();
   assert.ok(stories.active);
   if(fail==='skip')click('close');
+  else if(id===11){
+    assert.ok(ui.innerHTML.includes('Просьба друга'));
+    click('take0');assert.equal(data.silver,0);
+    if(!fail)stop();
+    assert.equal(data.silver,fail?0:40);
+    assert.equal(memory.call()?.i,fail?0:undefined);
+    assert.equal(stories.total,11);
+    return;
+  }
   else if(id===5){stop();if(fail)stories.honk();else{click('call');step(60);}}
   else if(id===6){click('film');car.v=fail?12:4;step(136);}
   else if(id===7){stop();click('lift');if(!fail)stop();}
@@ -57,10 +69,12 @@ function run(id,fail=false,cycle=false,old=false){
     }
     assert.equal(notes.length,4);notes.reverse();if(fail)notes[0]=1-notes[0];notes.forEach(click);
   }
+  if(id===11){assert.equal(data.silver,0);assert.equal(memory.call().i,0);return;}
   assert.equal(data.silver,fail?0:awards[id],'award '+id+' '+ui.innerHTML);
   assert.equal(wins[id],fail?0:1);
   step(1600);assert.equal(data.silver,fail?0:awards[id]);
 }
 run(5,false,false,true);
+run(11);run(11,true);run(11,'skip');
 for(let i=5;i<=10;i++){run(i);run(i,true);run(i,'skip');if(i!==7)run(i,false,true);}
 console.log('OK · 6 дорожных историй, ошибки, пропуск, велосипед, миграция альбома');

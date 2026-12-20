@@ -1,5 +1,5 @@
 // У каждого прохожего свой маршрут с остановками. Проходы ищем по пешеходной сетке села.
-window.KubachiPassers=function(ctx,people,traffic){
+window.KubachiPassers=function(ctx,people,traffic,onTalk){
   const {S,T,scene,bubble,quality,driver}=ctx;
   const group=new T.Group();group.name='street:people';scene.add(group);
   const stops={
@@ -35,7 +35,7 @@ window.KubachiPassers=function(ctx,people,traffic){
     const [x,z]=stops[legs[0]];
     root.name='passer:'+name;root.position.set(x,S.region.ground(x,z),z);
     root.scale.setScalar(.88+.038*(i%4));group.add(root);
-    const who={...person,name,legs,i,at:0,lines:[a,b],line:0,wait:(i%3)*.43,rest:0,points:null,pace:1.08+(i%5)*.164,heading:0};
+    const who={...person,name,legs,i,at:0,lines:[a,b],wait:(i%3)*.43,rest:0,points:null,pace:1.08+(i%5)*.164,heading:0};
     who.head=()=>({x:root.position.x,y:root.position.y+root.scale.y*2.08,z:root.position.z});
     actors.push(who);
   });
@@ -52,7 +52,11 @@ window.KubachiPassers=function(ctx,people,traffic){
   function overhear(a){
     const p=a.root.position;
     const b=actors.find(n=>n!==a&&n.root.position.distanceTo(p)<2.65&&n.root.position.distanceTo(p)>.93);
-    if(!b)return phrase(a);
+    if(!b){
+      chatAt=time+15;
+      bubble(a.head,a.lines[0],a.name,2900);
+      return;
+    }
     const lines=exchanges[topic++%exchanges.length];
     a.wait=b.wait=5.9;
     a.partner=b;b.partner=a;
@@ -63,7 +67,8 @@ window.KubachiPassers=function(ctx,people,traffic){
     const p=who.root.position;
     if(S.busy||S.course||Math.hypot(S.px-p.x,S.pz-p.z)>9)return;
     reply=null;
-    bubble(who.head,who.lines[who.line++%2],who.name,3100);
+    const line=onTalk(who.i,who.lines);
+    bubble(who.head,line,who.name,4300);
     who.wait=3.3;chatAt=time+11;
   }
   function nearest(cand){

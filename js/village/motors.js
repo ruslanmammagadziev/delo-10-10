@@ -15,18 +15,12 @@ window.KubachiMotors=function(T){  const mat=new T.MeshStandardMaterial({vertexC
         b.add(tire,0x181c21,s*.73,0,z,1,1,1,0,0,Math.PI/2);
         b.add(tyre,0x181c21,s*.767,0,z,1,1,1,0,Math.PI/2);
         b.add(disk,chrome,s*.737,0,z,1,1,1,0,0,Math.PI/2);
-        for(let j=0;j<5;j++){
-          const a=j*2*Math.PI/5;
-          b.box(0xe5e4dd,s*.85,.109*Math.sin(a),.109*Math.cos(a),.018,.028,.174,-a);
-        }
-        b.add(round,dark,s*.843,0,z,.012,.088,.088);
-        for(let j=0;j<6;j++)b.add(round,0x405469,s*.841,.14*Math.sin(j*Math.PI/3),z+.14*Math.cos(j*Math.PI/3),.012,.031,.031);
       }
       tire.dispose();disk.dispose();
     }
     return b.finish();
   }
-  const wheelGeo=wheels();
+  const wheelGeo=wheels(),atlas=KubachiAtlas.garage(T);
   function body(color,type){
     const b=batch(),box=b.box,van=type===1,truck=type===2,wedding=type===3,classic=type===4,niva=type===5,bus=type===6,hatch=type===7;
     const boxy=bus||niva,old=classic||boxy;
@@ -73,6 +67,11 @@ window.KubachiMotors=function(T){  const mat=new T.MeshStandardMaterial({vertexC
         box(color,s*.722,1.41,-1.29,.102,.899,.47,0,0,s*.09);
         for(let j=0;j<4;j++)box(dark,s*.77,1.32+.042*j,-1.323,.015,.016,.25);
       }
+    }
+    if(!niva)for(const s of [-1,1]){
+      const arch=new T.TorusGeometry(.324,.019,5,22,Math.PI);
+      for(const z of [-1.14,1.14])b.add(arch,old?chrome:dark,s*.823,.304,z,1,1,1,0,Math.PI/2);
+      arch.dispose();
     }
     if(niva){
       for(const s of [-1,1]){
@@ -181,9 +180,9 @@ window.KubachiMotors=function(T){  const mat=new T.MeshStandardMaterial({vertexC
       box(color,0,.96,-1.673,1.516,.221,.109);
     }
     if(wedding)for(let j=-1;j<=1;j++)b.add(round,j===0?0xe33559:ivory,j*.107,.94,1.58,.104,.098,.114);
-    return b.finish();
+    return {geometry:b.finish(),trim:atlas.details(type,base,end,front,back,top,roof)};
   }
-  const lamps=new T.MeshBasicMaterial({color:0xffebae}),brakes=new T.MeshBasicMaterial({color:0xff3420});
+  const lamps=new T.MeshBasicMaterial({color:0xffebae,transparent:true,opacity:.66}),brakes=new T.MeshBasicMaterial({color:0xff3420,transparent:true,opacity:.74});
   function pair(z,y,w,h){
     const b=batch();for(const side of [-1,1])b.box(ivory,.57*side,y,z,w,h,.035);
     return b.finish();
@@ -191,13 +190,15 @@ window.KubachiMotors=function(T){  const mat=new T.MeshStandardMaterial({vertexC
   const head=pair(1.806,.616,.277,.136),tail=pair(-1.835,.653,.304,.139);
   function makeCar(color,type,root=new T.Group()){
     const group=new T.Group();root.add(group);
-    const shell=new T.Mesh(body(color,type),mat),tires=new T.Mesh(wheelGeo,rubber);
+    const {geometry,trim}=body(color,type);
+    const shell=new T.Mesh(geometry,mat),tires=new T.Mesh(wheelGeo,rubber);
+    shell.add(trim);tires.add(atlas.wheels(type));
     shell.castShadow=shell.receiveShadow=true;const rear=tires.clone();tires.position.set(0,.302,1.14);rear.position.set(0,.302,-1.14);
     const beam=new T.Mesh(head,lamps),stop=new T.Mesh(tail,brakes);stop.visible=false;
     if(type>=4&&type<=6){
       const lights=batch();
       for(const s of [-1,1])for(const x of type===4?[.46,.646]:[.558])
-        lights.add(circle,ivory,s*x,.619,1.878,.075,.013,.075,Math.PI/2);
+        lights.add(circle,ivory,s*x,.619,1.888,.075,.013,.075,Math.PI/2);
       beam.geometry=lights.finish();
     }
     group.add(shell,tires,rear,beam,stop);
