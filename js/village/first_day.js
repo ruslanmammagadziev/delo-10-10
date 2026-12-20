@@ -15,7 +15,15 @@ window.FirstDay = {
     const routes = [
       { name:'Улица мастеров', stage:1, length:180, reward:100 },
       { name:'Базарная площадь', stage:2, length:240, reward:150 },
-      { name:'По крышам', stage:5, length:300, reward:220 }
+      { name:'По крышам', stage:5, length:300, reward:220 },
+      { name:'Школьный двор', stage:3, length:270, reward:175 },
+      { name:'Комбинат и крыши', stage:4, length:290, reward:200 },
+      { name:'Вечер у башни', stage:6, length:320, reward:235 },
+      { name:'Свадебный двор', stage:7, length:340, reward:250 },
+      { name:'Серпантин над облаками', stage:8, length:360, reward:270 },
+      { name:'Двор отеля', stage:9, length:380, reward:290 },
+      { name:'Зимние Кубачи', stage:10, length:400, reward:310 },
+      { name:'Ночь над селом', stage:11, length:420, reward:330 }
     ];
     let data = { silver:0, bought:[], wins:[], tower:false, hotel:false, dance:0,records:[],splits:[],pattern:false,paints:[0],color:0,look:'',feast:false,days:0,lastDay:null };
     let memory = false, mode, run, poll, activeRoute, audio;
@@ -38,6 +46,7 @@ window.FirstDay = {
     const warning = () => memory ? '<p>Сохранение недоступно. Прогресс действует до закрытия игры.</p>' : '';
     function panel(next,html,view) {
       if(cleanup){cleanup();cleanup=null;}
+      if(next!=='walk')S.roofs?.stop();
       mode = next;
       S.talkHidden=next==='meet'||next==='site'||next==='balcony';
       if(S.mode==='walk')hero.root.visible=!S.talkHidden;
@@ -66,6 +75,8 @@ window.FirstDay = {
     const photoButton=()=>btn('photo','Открытка','tag');
     const walkBar=()=>row(btn('back','‹ Задания','tag'),photoButton(),wallet())+'<button hidden data-go="town-route" class="town-guide tag"></button>';
     const town=S.town=KubachiTown({ctx,people,btn,row,el,panel,data,save,ping,wallet,mode:()=>mode,walkBar,home,craft,board});
+    S.roofs=KubachiRoofs({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el});
+    const explore=()=>'<div class="explore">'+btn('roof','По крышам','tag')+btn('places','Все места','tag')+btn('runs','Забеги','tag')+'</div>';
     function photo(){
       if(S.onPhoto||document.getElementById('souvenir'))return;
       const room=mode==='home', here=mode;
@@ -115,7 +126,7 @@ window.FirstDay = {
         '<article><small>Записка из пекарни</small><h2>Выручишь со свадьбой?</h2>'+
         '<p>Гости уже во дворе, а угощение всё ещё у меня. Бери ключи, машина за углом!</p>'+
         row(btn('job0','Забрать чуду','main'),btn('walk','Гулять'))+
-        row(btn('board','Задания','plain'),btn('town','Моё село','plain'),btn('looks','Герои','plain',!S.changeLook))+'</article>','wedding');
+        explore()+row(btn('board','Задания','plain'),btn('town','Моё село','plain'),btn('looks','Герои','plain',!S.changeLook))+'</article>','wedding');
     }
     function board(){
       const total=jobs.length+3, count=data.records.filter(Boolean).length+Number(data.wins.some(Boolean))+Number(!!data.pattern)+Number(data.dance>0);
@@ -126,16 +137,16 @@ window.FirstDay = {
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
-        dailyLine()+jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
+        explore()+dailyLine()+jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
         task('craft','Брошь для невесты',data.pattern,'до +180 ✦')+
-        task('runs','Убежать от пальтара',data.wins.some(Boolean),data.wins.filter(Boolean).length+' / 3')+
+        task('runs','Убежать от пальтара',data.wins.some(Boolean),data.wins.filter(Boolean).length+' / '+routes.length)+
         task('dance','Свадебный танец',data.dance,'до +90 ✦')+
-        (quests.length?'<p>За первый визит '+quests.join(' и ')+' получишь по 120 серебра.</p>':'<p>Башня и отель открыты ✓</p>')+warning()+
+        (quests.length?'<p>За первый визит '+quests.join(' и ')+' получишь '+(quests.length>1?'по ':'')+'120 серебра.</p>':'<p>Башня и отель открыты ✓</p>')+warning()+
         row(btn('home','Мой дом','main'),btn('garage','Гараж'),btn('looks','Герои','sub',!S.changeLook))+'</article>','p1');
     }
     function runs(){
       panel('runs',row(btn('board','‹ Задания','tag'),wallet())+
-        '<article class="board"><small>Три забега</small><h2>Пальтар уже близко!</h2><p>Уйди от погони на любом маршруте, чтобы успеть на свадьбу.</p>'+
+        '<article class="board"><small>11 забегов</small><h2>Пальтар уже близко!</h2><p>Уйди от погони на любом маршруте, чтобы успеть на свадьбу.</p>'+
         routes.map((r,i)=>btn('run'+i,(data.wins[i]?'✓ ':'')+r.name+' · '+r.length+' м<b>+'+r.reward+' ✦</b>','item')).join('')+'</article>','wedding');
     }
     function feast(){
@@ -277,8 +288,8 @@ window.FirstDay = {
     function startRun(i) {
       activeRoute = i;
       const route = routes[i];
-      result('Забег · '+route.length+' м','Уйди от погони','Смахивай влево и вправо, чтобы сменить дорожку. Вверх — прыжок, вниз — подкат. На компьютере играй стрелками.',
-        row(btn('start','Старт · '+route.length+' м','main'),btn('board','Назад')));
+      result('Забег · '+route.length+' м',route.name,'Смахивай влево и вправо, чтобы сменить дорожку. Вверх — прыжок, вниз — подкат. На компьютере играй стрелками.',
+        row(btn('start','Старт · '+route.length+' м','main'),btn('runs','Назад')));
     }
     async function race() {
       const i = activeRoute, route = routes[i];
@@ -341,7 +352,7 @@ window.FirstDay = {
       placeHero(sp.x,sp.z,sp.ry,sp.ry);
       S.pitch = sp.pitch || 0;
       panel('walk',walkBar());
-      toast('WASD или джойстик · Вид — C или кнопка камеры',3200);
+      toast('Пробел — прыжок · Shift — бег · F — действие · C — вид',3200);
     }
     function dance() {
       const spot = S.region.spots.find(s => s.id==='wedding_dance');
@@ -398,6 +409,7 @@ window.FirstDay = {
     el.onclick = e => {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
+      if(id==='detail'||id==='places'||id.startsWith('roof')||id.startsWith('visit'))return S.roofs.click(id);
       if(id.startsWith('town'))return town.click(id);
       if(id==='quit')return S.course?.cancel();
       if(id==='runs')return runs();

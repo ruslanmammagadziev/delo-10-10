@@ -1538,6 +1538,10 @@
         qv(bk, F, [[-W / 2, yc, D / 2], [W / 2, yc, D / 2], [W / 2, yc, -D / 2], [-W / 2, yc, -D / 2]], mul(C('yard'), 0.95 + R() * 0.08), S.SLAB);
         qv(bk, F, [[-W / 2, H - 0.05, D / 2 + 0.01], [W / 2, H - 0.05, D / 2 + 0.01], [W / 2, yc, D / 2 + 0.01], [-W / 2, yc, D / 2 + 0.01]], mul(C('parapetCap'), 0.9), S.RUBBLE);
         if (h.tag === 'cafe_base') return 0.1;   // волна 10: под кофейней — без парапета (на крыше стоит кофейня)
+        if(window.KubachiView&&h.id?.startsWith('lq')){
+          // Торец плиты закрывает щель между верхом стены и плоской кровлей.
+          bk.box(F,0,H-.045,0,W+.015,.28,D+.015,{s:S.RUBBLE,col:C('parapetCap'),skip:{py:1,ny:1}});
+        }
         // парапет спереди и по открытым бокам
         const pc = { s: S.RUBBLE, cols: { py: mul(C('parapetCap'), 1.12) } };
         bk.box(F, 0, yc + 0.22, D / 2 - 0.15, W, 0.44, 0.3, Object.assign({ col: [0.98, 0.98, 0.98], skip: { ny: 1 } }, pc));
@@ -1589,8 +1593,16 @@
         const mid = new T.Vector3((A[0] + Bp[0]) / 2, A[1], (A[2] + Bp[2]) / 2), up = new T.Vector3(Tp[0] - mid.x, Tp[1] - mid.y, Tp[2] - mid.z);
         up.sub(e.clone().multiplyScalar(up.dot(e))); const slope = up.length(); up.normalize();
         const n = new T.Vector3().crossVectors(up, e).normalize(); if (n.y < 0) n.negate();
-        const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(e, n, up));
-        const add = (a, b, w, l, c) => sheets.push({ p: [mid.x + e.x * a + up.x * b + n.x * 0.03, mid.y + e.y * a + up.y * b + n.y * 0.03, mid.z + e.z * a + up.z * b + n.z * 0.03], q, s: [w, 0.02, l], c });
+        // Для поворота нужен правый ортонормированный базис. На вальмах лист сужаем по верхнему краю.
+        const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(e,n,new T.Vector3().crossVectors(e,n)));
+        const add = (a,b,w,l,c) => {
+          const end=Math.min(slope-.04,b+l*.5),start=Math.max(.04,b-l*.5);
+          const half=len*.5-.03-(h.roof==='hip'?end*.99:0);
+          if(half<.13||end<=start)return;
+          w=Math.min(w,half*2);a=Math.min(half-w/2,Math.max(-half+w/2,a));b=(start+end)/2;
+          const p=mid.clone().addScaledVector(e,a).addScaledVector(up,b).addScaledVector(n,.012);
+          sheets.push({p:p.toArray(),q,s:[w,.02,end-start],c:mix(c,rc,.58)});
+        };
         const rs = mat === 'silverRust' ? 1 : 0.4;
         for (let b = 0.9; b < slope - 0.3; b += 1.8 + R() * 0.4) if (R() < 0.85 * rs) add((R() - 0.5) * len * 0.3, b, len * (0.45 + R() * 0.45), 0.16, mix(C('rust'), C('rustStripe'), R() * 0.7));
         // ржавые листы — кучками по 1–3 рядом (рыжие «лоскуты» p5), бурее, чем полосы
@@ -2594,6 +2606,55 @@
         W9.stairs.push(rec);
       };
       // дом: ближняя сетка (как есть) и дальняя (без галерей; окна, трубы и листы — только у ближней), коллайдер, крыша-двор
+      // Террасы нижней улицы. Все детали входят в ближнюю сетку своего участка.
+      function dressTerrace(bk,h,top){
+        if(!window.KubachiView||!HI||h.roof!=='flat'||h.w<4||h.d<3.6)return;
+        const n=parseInt(h.id.slice(2),10),R=rng(2981+n);
+        const F=new K.Frame(h.x,top+.1,h.z,h.ry);
+        const box=(x,y,z,w,t,d,col)=>bk.box(F,x,y,z,w,t,d,{col:rgb(col),s:S.FLAT});
+        const clay=n%2?'#AE5939':'#457B82',gold='#F5C975',wine=n%3?'#9F3340':'#28566D';
+        function pot(x,z,k){
+          const c=F.p(x,0,z);
+          const cyl=(y,r1,r2,t,col,seg=12)=>bk.cyl(c[0],c[1]+y*k,c[2],r1*k,r2*k,t*k,{col:rgb(col),s:S.FLAT,seg,cap:true});
+          cyl(0,.127,.205,.31,clay);cyl(.22,.19,.20,.024,gold);cyl(.29,.218,.218,.055,clay);
+          cyl(.344,.19,.19,.008,'#46372B');
+          for(let j=0;j<14;j++){
+            const a=j*2.4,d=k*R()*.163;
+            const dx=Math.cos(a)*d,dz=Math.sin(a)*d,t=k*(.096+R()*.24);
+            const col=rgb(j%2?'#548643':'#7FA349'),u=c[0]+dx,v=c[2]+dz;
+            bk.cyl(u,c[1]+k*.35,v,.042*k,.078*k,t,{seg:5,s:S.FLAT,col});
+            if(j%3===0)bk.cyl(u,c[1]+k*.35+t,v,.068*k,.042*k,.075*k,{seg:7,s:S.FLAT,col:rgb(j%2?'#FBE4B1':'#EA4939')});
+          }
+        }
+        if(n%4!==1){
+          pot(-h.w/2+.66,h.d/2-.75,1.17);
+          if(n%3)pot(-h.w/2+1.15,h.d/2-.7,.83);
+        }
+        if(n%3===1||n%7===0){
+          // Тканая дорожка с ромбами. Проход по центру крыши остаётся свободным.
+          const x=-h.w/2+1.19,z=-.27;
+          box(x,.016,z,1.15,.03,2.19,wine);
+          for(const s of [-1,1]){
+            box(x+s*.49,.035,z,.035,.012,2.12,gold);
+            box(x,.035,z+s*.93,1.05,.012,.04,gold);
+            for(let j=0;j<18;j++)box(x-.52+j*.061,.013,z+s*1.14,.026,.02,.113,'#F3DBAB');
+          }
+          for(let j=-1;j<=1;j++)for(let l=-3;l<=3;l++){
+            const width=.115*(4-Math.abs(l)),zz=z+j*.6+l*.075;
+            box(x,.038,zz,width,.014,.076,gold);
+            if(Math.abs(l)<2)box(x,.047,zz,width*.46,.01,.076,'#274255');
+          }
+        }
+        if(n%4===0||n%5===2){
+          const z=h.d/2+.035,x=.56;
+          box(x,.46,z-.17,1.26,.04,.36,wine);
+          box(x,-.06,z,1.26,1.07,.038,wine);
+          for(const s of [-1,1])box(x+s*.51,-.06,z+.024,.057,1.05,.018,gold);
+          for(let j=-4;j<=4;j++)box(x,-.06+j*.082,z+.024,.134*(5-Math.abs(j)),.082,.018,gold);
+          for(let j=-2;j<=2;j++)box(x,-.06+j*.082,z+.036,.115*(3-Math.abs(j)),.082,.013,wine);
+          for(let j=0;j<19;j++)box(x-.575+j*.064,-.64,z,.025,.117,.026,'#F3DBAB');
+        }
+      }
       const build1 = r => {
         const h = r.h, Q = r.sec; Q.n++;
         h.h = h.storeys * ST; h.nbL = -99; h.nbR = -99; h.row = -2; h.phi = 0; h.blueBand = h.blueBand || false; h.tag = h.tag || '';
@@ -2613,6 +2674,7 @@
         if (h.roof === 'flat') { W9.roofs.push({ id: h.id, x: h.x, z: h.z, w: h.w, d: h.d, ry: h.ry, top, kind: r.kind === 'street' && r.chain ? 'chain' : r.kind }); camExtra.push({ type: 'box', x: h.x, z: h.z, w: h.w, d: h.d, ry: h.ry, y0: h.y0 - 0.5, y1: top + 0.4, id: 'camHouse', cam: true }); }
         if (r.kind === 'annex') W9.annex.push({ id: h.id, x: h.x, z: h.z, w: h.w, d: h.d, ry: h.ry, top, ground: r.ground !== undefined ? r.ground : null, glade: !!r.glade });
         else W9.houses.push(h);
+        if(r.kind!=='annex')dressTerrace(Q.near,h,top);
         if (r.stair) stair(h, Q.near, r.stair === 'back');
         if (r.lamp) wallLamp(h, r.stair ? h.w / 2 - 0.7 : 0.9, 2.4);
       };

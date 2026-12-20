@@ -139,6 +139,7 @@
   <script src="js/village/history_tympan.js" onerror="void 0"></script>
   <script src="js/village/history_case5.js" onerror="void 0"></script>
   <script src="js/vehicles/sedan.js" onerror="void 0"></script>
+  <script src="js/move.js"></script>
   <!-- first-day-modules -->
   <script>
   (function () {
@@ -256,7 +257,7 @@
       if (R && R.outline) R.outline.visible = !car_;   // волна 6: за рулём контур героини не рисуем (−28 тыс. треуг. в кадре следилки; сзади-сверху его не видно)
       if (!car_) { hero.root.position.set(S.px, S.py + (S.iaDy || 0), S.pz); hero.root.rotation.set(0, S.ang, 0); hero.root.visible = S.mode !== 'drive' || !drv || !drv.heroIn; }
       else if (!drv.heroIn) hero.root.visible = false;   // старая машинка без места водителя
-      if (blob) { blob.position.set(S.px, S.py + 0.03, S.pz); blob.visible = !car_ && S.mode !== 'drive'; }
+      if (blob) { blob.position.set(S.px, (S.freeStep?.floor??S.py) + 0.03, S.pz); blob.visible = !car_ && S.mode !== 'drive'; }
       if (R) {
         if (car_) { const cs = drv.animState(); S.animSt = cs; R.anim.update(dt, cs); hero.body.position.y = 0; return; }
         const dd = R.prev ? Math.hypot(S.px - R.prev.x, S.pz - R.prev.z) : 0;
@@ -265,6 +266,7 @@
         const tr = R.prev && dt > 0 ? angDiff(S.ang, R.prev.a) / dt : 0; R.prev = { x: S.px, z: S.pz, a: S.ang };
         R.sit += ((S.sitting ? 1 : 0) - R.sit) * Math.min(1, dt * 7);
         const st = { speed: R.spd, sitting: !!S.sitting, sitPose: 'chair', waving: S.waveT > 0, turnRate: tr, celebrate: S.cheerT > 0, idle: !S.walking && !S.sitting && !S.climb, parcel: !!S.carryParcel, carry: S.flags.jug || S.carryParcel ? 'item' : false };
+        if(S.freeStep)S.mv.animState(st);
         const st2 = IA ? IA.animState(st) : st; S.animSt = st2;
         R.anim.update(dt, st2);
         // волна 4: «вытереть ботинок о траву» после коровьей лепёшки — левая нога шаркает назад-вперёд
@@ -276,6 +278,7 @@
         const sk = R.sit, sitE = sk * sk * (3 - 2 * sk);
         const seatY = S.sitting ? S.sitting.h - S.py + R.seat - R.hip : 0;
         hero.body.position.y = seatY * sitE;
+        if(S.freeStep)S.mv.pose(dt);
       } else if (hero.statue) {
         const U = hero.statue.U; if (S.walking) S.phase = (S.phase || 0) + dt * 10.5; S.walkAmt = (S.walkAmt || 0) + ((S.walking ? 1 : 0) - (S.walkAmt || 0)) * Math.min(1, dt * 10);
         U.hdSwing.value = Math.sin(S.phase || 0) * S.walkAmt * 0.42; U.hdSit.value = S.sitting ? 1 : 0;
@@ -332,6 +335,7 @@
     const REG = { kubachi: () => V.regions.kubachi, serpentine: () => V.regions.serpentine, hotel: () => V.regions.hotel };
     function haveRegion(id) { return !!(V.regions && V.regions[id] && V.regions[id].build); }
     function loadRegion(id, from) {
+      S.mv?.dispose();S.mv=null;S.freeStep=null;
       if (!haveRegion(id)) { toast(id === 'serpentine' ? 'Серпантина пока нет в этой сборке.' : id === 'hotel' ? 'Отеля пока нет в этой сборке.' : 'Региона нет.'); return false; }
       if (IA) { try { IA.cancel(); IA.drop && IA.drop(); } catch (e) { /* ok */ } }
       // W4A: каз остаётся в селе (иначе берет так и останется спрятанным — сетка героини общая); танец и гольф — закончить
@@ -348,6 +352,7 @@
       if (renderer.shadowMap.enabled) renderer.shadowMap.autoUpdate = true;
       S.rid = id; S.level = 'ground'; S.sitting = null; S.view = null; S.camInit = false; S.lastGreet = {}; S.onceGreet = new Set(); S.railK = 0; S.climb = null; S.look = null; S.inShop = null; S.iaDy = 0;
       const h = S.region;
+      if(live&&id==='hotel'&&V.sports)h.spots.push(...V.sports.spotsFor(h));
       live?.attach(h, id);
       if (h.camera && h.camera.far) { camera.far = h.camera.far; camera.near = h.camera.near || 0.1; camera.updateProjectionMatrix(); }
       if (hero && hero.root.parent !== scene) { scene.add(hero.root); } if (blob && blob.parent !== scene) scene.add(blob);
@@ -419,8 +424,51 @@
 
     /* ---------- ввод: джойстик слева внизу (закреплён), остальное — камера, клавиши; в «Осмотреться» — палец крутит взгляд, два — ближе/дальше ---------- */
     const keys = {}, joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, cam = { id: null, lx: 0, ly: 0 }, pts = new Map();
-    const KM = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyQ: 'q', KeyE: 'e' };
-    window.addEventListener('keydown', e => { if (S.firstDayBlocked || S.paused) return; if (KM[e.code]) { keys[KM[e.code]] = true; e.preventDefault(); } if (e.code === 'Space' || e.code === 'Enter') { act(); e.preventDefault(); } });
+    // В свободной прогулке используем ту же физику опор и прыжков, что и в большой игре.
+    const jumpButton=document.createElement('button');
+    jumpButton.id='jumpFree';jumpButton.textContent='↑ Прыжок';jumpButton.hidden=true;
+    if(live)$('ui').append(jumpButton);
+    function freeWalk(){
+      return live&&window.Move&&S.rid==='kubachi'&&S.mode==='walk'&&S.level==='ground'&&
+        !S.firstDayBlocked&&!S.paused&&!S.course&&!S.busy&&!S.sitting&&!S.inShop&&!S.view&&!S.look&&
+        !S.climb&&!S.dance&&!S.golf&&!S.treat&&!S.springT&&!IA?.busy();
+    }
+    function jump(){if(freeWalk())S.jumpQueued=true;}
+    jumpButton.onpointerdown=e=>{e.preventDefault();jump();};
+    jumpButton.onclick=e=>{if(e.detail===0)jump();};
+    window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;S.jumpQueued=false;});
+    function moveFree(h,dir,dt,speed){
+      if(!S.mv){
+        const dynamic=[],parked={type:'car',src:drv,kind:S.carId};
+        S.mv=Move.create({THREE:T,scene,hero,anim:hero.rig?.anim,face:false,camera,host:$('ui'),
+          ground:(x,z)=>h.ground(x,z),colliders:()=>h.moveColliders?.()||h.colliders,
+          safe:h.walkable?(x,z)=>h.walkable(x,z):null,
+          dynColliders:()=>{
+            dynamic.length=0;
+            for(const o of h.dynamic||[])if(!o.off){
+              if(o.id==='car'&&drv){parked.src=drv;parked.kind=S.carId;dynamic.push(parked);}
+              else dynamic.push(o);
+            }
+            return dynamic;
+          },
+          say:t=>heroSay(t,1400),
+          onFall:kind=>{if(kind==='back'){S.camInit=false;if(hero.rig)hero.rig.prev=null;}}
+        });
+        S.resetFeet=true;
+      }
+      const m=S.mv,p=m.state.pos;
+      if(S.resetFeet||Math.hypot(p.x-S.px,p.y-S.py,p.z-S.pz)>.01){
+        m.teleport({x:S.px,y:S.py,z:S.pz},S.ang);S.resetFeet=false;
+      }
+      const sprint=keys.shift||joy.id!=null&&dir?.[2]>.96;
+      if(S.jumpQueued)m.jump();
+      S.jumpQueued=false;
+      const st=m.update(dt,{x:dir?.[0]||0,z:dir?.[1]||0,speed:sprint&&dir?6.8:speed,run:!!sprint});
+      S.px=st.pos.x;S.py=st.pos.y;S.pz=st.pos.z;S.vx=st.vx;S.vz=st.vz;
+      S.freeStep=st;
+    }
+    const KM = { ShiftLeft:'shift',ShiftRight:'shift',KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyQ: 'q', KeyE: 'e' };
+    window.addEventListener('keydown', e => { if (S.firstDayBlocked || S.paused||S.zip) return; if (KM[e.code]) { keys[KM[e.code]] = true; e.preventDefault(); } if((e.code==='Space'||e.code==='KeyJ')&&freeWalk()){if(!e.repeat)jump();e.preventDefault();return;} if (e.code === 'Space' || e.code === 'Enter'||e.code==='KeyF') { act(); e.preventDefault(); } });
     window.addEventListener('keyup', e => { if (KM[e.code]) keys[KM[e.code]] = false; });
     const joyEl = $('joy');
     // ручка — отклонение пальца от базы, до 46 px (дальше упирается в край кружка)
@@ -551,6 +599,7 @@
     // W4A: поставить героиню и СРАЗУ корень сцены — до IA.play: слой рук запоминает корень в начале действия (иначе вернёт старый поворот)
     function placeHero(x, z, ang, yaw) {
       S.pitch = 0;   // волна «въезд»: в другом месте — обычная камера (взгляд при въезде — только у въезда)
+      S.followY=null;
       S.px = x; S.pz = z; S.py = S.region.ground(x, z); if (ang !== undefined) S.ang = ang; if (yaw !== undefined) S.yaw = yaw; S.camInit = false; S.iaDy = 0;
       if (hero) { hero.root.position.set(S.px, S.py, S.pz); hero.root.rotation.y = S.ang; hero.root.updateMatrixWorld(true); if (hero.rig) hero.rig.prev = null; }
     }
@@ -562,9 +611,33 @@
         pause: () => { S.paused = true; }, resume: () => { S.paused = false; if (hero && hero.rig) hero.rig.prev = null; last = performance.now(); } }, o);
       return S.lastHistory;
     }
+    function startSport(kind,d){
+      if(S.sport||S.busy||!hero)return;
+      const h=S.region,G=h.golf,host=document.createElement('div');
+      host.id='sportHost';document.body.append(host);
+      const back={x:S.px,y:S.py,z:S.pz,ry:S.ang},yaw=S.yaw;
+      function finish(){
+        host.remove();document.body.classList.remove('playing-sport');
+        S.sport=null;S.busy=false;S.firstDayBlocked=false;S.resetFeet=true;
+        placeHero(back.x,back.z,back.ry,yaw);S.py=back.y;resize();updAct();
+      }
+      S.busy=true;S.firstDayBlocked=true;S.freeStep=null;S.jumpQueued=false;S.vx=S.vz=0;
+      for(const k in keys)keys[k]=false;
+      document.body.classList.add('playing-sport');
+      try{
+        S.sport=V.sports.start(kind,{THREE:T,scene,camera,hero,anim:hero.rig?.anim,ia:IA,ui:{host},
+          court:d.court||V.sports.HOTEL[kind],variant:d.variant,coach:d.coach,
+          returnTo:back,ground:(x,z)=>h.ground(x,z),
+          hide:[G?.ball,G?.putter,G?.arrow,...(d.hide||[])].filter(Boolean),onEnd:finish});
+        if(!S.sport)finish();
+      }catch(err){finish();console.error(err);toast('Не удалось выйти на поле',2100);}
+    }
     async function useSpot(sp) {
       const A = ACT(), a = A[sp.id] || {}, h = S.region;
       const d = sp.use ? sp.use({ named, flags: S.flags }) : null;
+      if(live&&V.sports&&d&&(d.kind==='sport'||d.kind==='golf')){
+        return startSport(d.kind==='golf'?'golf':d.sport||'padel',d);
+      }
       S.lastUse = d;   // описание действия от региона (см. README): стенд ниже делает то же руками
       // волна 4: лавки, лестница в башне, «Осмотреться», родник с крышкой — по полям описания
       if (d && d.shop) return enterShop(d.shop);
@@ -791,14 +864,16 @@
       if (!V.zipline || !V.zipline.ride || !hero) { toast(d.text || 'Зиплайн'); return; }
       S.busy = true;
       if (IA) { try { IA.cancel(); if (IA.drop) IA.drop(); } catch (e) { /* ok */ } if (IA.canPocket && IA.canPocket()) { try { await IA.play('pocket'); } catch (e) { /* ok */ } } }
-      const n = d.npc && npcBy(d.npc); if (n && d.line) { bubble(npcHead(n), d.line.text, n.name, 2600); n.faceHero = 3; }
+      const n = d.npc && npcBy(d.npc); if (n && d.line) { if(!live)bubble(npcHead(n), d.line.text, n.name, 2600); n.faceHero = 3; }
       S.sitting = null; S.view = null; S.look = null; S.busy = false;
       if (h.idleTrolley) h.idleTrolley.visible = false;
       $('skip').style.display = 'block'; S.zipEv = []; updKazBtn();
-      S.zip = V.zipline.ride({ THREE: T, scene, camera, hero, anim: hero.rig && hero.rig.anim, ia: IA, route: d.route || h.zipline, external: true, ground: h.ground, duration: +(Q.get('zipdur') || 27),
+      S.zip = V.zipline.ride({ THREE: T, scene, camera, hero, anim: hero.rig && hero.rig.anim, ia: IA, route: d.route || h.zipline, external: true, clearLaunch:!!live, ground: h.ground, duration: +(Q.get('zipdur') || 27),
         onEvent: (e, data) => { S.zipEv.push(e); if (data && data.line && e !== 'done') heroSay(data.line, 1800); } });
       S.mode = 'zip';
+      document.body.classList.add('zip-flight');
       const r = await S.zip;
+      document.body.classList.remove('zip-flight');
       $('skip').style.display = 'none'; S.zipResult = r;
       await fade(named ? 'Финиш! Добро пожаловать в Кубачи…' : 'Финиш! Добро пожаловать в село…', () => { S.zip = null; loadRegion('kubachi', 'zipline'); });
       if (IA && IA.pocketed && IA.pocketed()) later(700, () => { try { IA.play('unpocket'); } catch (e) { /* ok */ } });
@@ -933,7 +1008,7 @@
     }
     // выходы серпантина срабатывают сами, когда машина въезжает в облако (вооружаются, когда машина от них отъехала)
     function checkExits() {
-      if(S.course) return;
+      if(S.course||S.freeStep&&!S.freeStep.grounded) return;
       const h = S.region; if (!h || S.mode !== 'drive' || !drv || S.busy) return null;
       for (const ex of h.exits) {
         if (ex.walk || (ex.level && ex.level !== 'ground')) continue;   // волна 6: «Сесть в машину» у стоянки — только пешком
@@ -1037,7 +1112,7 @@
     }
     function updAct() {
       const a = $('act'), a2 = $('act2');
-      if (S.busy || S.shopBuy || S.springT || S.zip || S.treat || (IA && IA.busy())) { a.style.display = 'none'; a2.style.display = 'none'; return; }
+      if ((S.freeStep&&!S.freeStep.grounded)||S.busy || S.shopBuy || S.springT || S.zip || S.treat || (IA && IA.busy())) { a.style.display = 'none'; a2.style.display = 'none'; return; }
       if (S.dance) { a.style.display = 'none'; a2.style.display = 'block'; a2.textContent = 'Хватит танцевать'; return; }
       if (S.golf) { a.style.display = 'block'; a.classList.add('soft'); a.textContent = 'Встать'; a2.style.display = 'none'; return; }
       if (S.climb) { a.style.display = 'block'; a.classList.add('soft'); a.textContent = S.climb.auto > 0 ? '⏸ Стоп' : '▲ Вверх'; a2.style.display = 'block'; a2.textContent = S.climb.auto < 0 ? '⏸ Стоп' : '▼ Вниз'; return; }
@@ -1061,6 +1136,8 @@
       if (S.golf) { S.vx = S.vz = 0; S.walking = false; return; }
       if (S.busy || S.sitting || S.view || S.look || S.inShop || S.course?.hold) { S.vx = S.vz = 0; S.walking = false; return; }
       const dir = moveInput(), speed = dir ? 1.2 + (live ? 4.1 : 2.2) * dir[2] : 0;
+      if(freeWalk())moveFree(h,dir,dt,speed);
+      else{
       const tvx = dir ? dir[0] * speed : 0, tvz = dir ? dir[1] * speed : 0, k = Math.min(1, dt * 10);
       S.vx += (tvx - S.vx) * k; S.vz += (tvz - S.vz) * k;
       // W4A: шаг больше 12 см (медленный кадр, 10 кадров/с) — по частям, чтобы не «протиснуться» сквозь угол дома
@@ -1069,6 +1146,7 @@
       // героиня не «проваливается»: шаг вверх/вниз больше 0,6 м — стоп (на случай чужого региона без обрывов)
       const ny = h.ground(nx, nz);
       if (Math.abs(ny - S.py) < 0.7 || S.level === 'top') { S.px = nx; S.pz = nz; S.py += (ny - S.py) * Math.min(1, dt * 16); if (Math.abs(ny - S.py) > 0.3) S.py = ny; }
+      }
       const sp = Math.hypot(S.vx, S.vz); S.walking = sp > 0.25;
       if (sp > 0.25) { S.ang += angDiff(Math.atan2(S.vx, S.vz), S.ang) * Math.min(1, dt * 11); S.moveT += dt; } else S.moveT = 0;
       // жители здороваются сами, когда подходишь
@@ -1126,8 +1204,8 @@
         const th = -Math.atan2(hgt - 1.35, dist) + S.pitch, R = Math.hypot(dist, hgt - 1.35) * (1 - 0.45 * Math.max(0, th) / 0.62);
         dist = R * Math.cos(th); hgt = 1.35 - R * Math.sin(th); thP = th;
       }
-      look.set(S.px, S.py + 1.35, S.pz);
-      want.set(S.px - Math.sin(S.yaw) * dist, S.py + hgt, S.pz - Math.cos(S.yaw) * dist);
+      look.set(S.px, (S.followY??S.py) + 1.35, S.pz);
+      want.set(S.px - Math.sin(S.yaw) * dist, (S.followY??S.py) + hgt, S.pz - Math.cos(S.yaw) * dist);
       const rl = !top && h.camRail ? h.camRail(S.px, S.pz, S.py, S.yaw) : null; let rk = rl ? rl.k : 0;   // правка r1: вход в кофейню — «рельс»
       const gy = h.ground(want.x, want.z); if (want.y < gy + 1.2) want.y = gy + 1.2;
       // склон/бугор между героиней и камерой (рельеф, не коллайдер): поднять камеру над линией взгляда, не больше чем на 3,5 м
@@ -1233,6 +1311,14 @@
       frame(dt);
     }
     function frame(dt) {
+      if(S.sport){
+        S.sport.update(dt);
+        if(!S.sport)return;
+        S.region.update(dt,hero.root.position,camera);
+        if(shadowProxy){hero.root.updateMatrixWorld(true);shadowProxy.update();}
+        if(blob)blob.visible=false;
+        dn?.update(dt,camera);renderer.info.reset();live.draw(camera);return;
+      }
       if (S.zip && S.mode === 'zip') {
         S.zip.update(dt);
         if (hero) { S.px = hero.root.position.x; S.py = hero.root.position.y; S.pz = hero.root.position.z; }
@@ -1243,19 +1329,26 @@
         renderer.info.reset(); renderer.render(scene, camera); S.info = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; S.frames++;
         if (S.frames % 6 === 0) updAct(); updBubbles(); return;
       }
+      S.freeStep=null;
       if (S.mode === 'climb') stepClimb(dt);
       else if (S.mode === 'walk') { if (drv) drv.update(dt, { brake: true }); stepWalk(dt); }
       else stepDrive(dt);
+      jumpButton.hidden=!S.freeStep;
+      if(!S.freeStep){S.jumpQueued=false;S.resetFeet=true;}
       animHero(dt);
       if (IA) { IA.update(dt); if (!IA.busy() && S.iaDy) { S.iaDy *= 0.7; if (Math.abs(S.iaDy) < 0.01) S.iaDy = 0; } }
       if (S.golf && hero && hero.rig) { S.walking = false; S.golf.G.heroPose(hero.rig.anim, dt, hero.root); }
       if (kazWorn()) { try { V.kaz.update(dt, S.animSt || {}); } catch (e) { if (!S.kazErr) { S.kazErr = true; console.warn('village: kaz update', e); } } }
       if (hero && hero._outfit && window.HeroOutfits) HeroOutfits.update(hero, dt, Object.assign({ drive: S.mode === 'drive' }, S.animSt, S.golf ? { sport: true } : null));
       if (shadowProxy) { hero.root.updateMatrixWorld(true); shadowProxy.update(); }
+      // При прыжке камера следует за телом с задержкой, без рывка в верхней точке.
+      S.followY=!S.freeStep||!S.camInit||S.followY==null||Math.abs(S.py-S.followY)>3?
+        S.py:S.followY+(S.py-S.followY)*(1-Math.exp(-(S.freeStep.grounded?13:4)*dt));
       const iso = live?.follow(dt);
       if (!iso) updCamera(dt);
       const current = iso || camera;
       if(S.course) S.course.step(dt,current);
+      S.roofs?.tick(dt);
       if(S.confetti) S.confetti(dt);
       S.town?.update(dt,current);
       if(S.talkHidden)hero.root.visible=false;
@@ -1592,7 +1685,7 @@
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
       if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, camera, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast,
-        bubble, getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
+        bubble, historyGo, live, getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
       requestAnimationFrame(tick);
     })();
   })();

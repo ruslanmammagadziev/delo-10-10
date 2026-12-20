@@ -178,7 +178,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     if(!here)return;
     const walking=mode()==='walk'&&!S.course&&!S.busy&&!S.view&&!S.sitting&&!S.dance&&!S.zip&&!S.climb&&!S.inShop&&!S.golf;
     const crowd=passers.actors.map(n=>n.root.position).concat(neighbors.filter(Boolean).map(n=>n.root.position));
-    if(free)stories.step(dt,cam,true,walking,crowd);
+    if(free)stories.step(dt,cam,!S.roofs?.active,walking&&!S.paused,crowd);
     if(walking&&!document.hidden){
       passers.step(dt,stories.active);
       traffic.step(dt,crowd);

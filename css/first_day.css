@@ -140,6 +140,21 @@ body.day-lock #ui,body.day-lock .toast,body.day-lock .bubble{visibility:hidden!i
 #day[data-mode=title] .plain{padding-inline:6px}
 @media(max-height:720px){#day[data-mode=looks] .furnish .item{padding:7px;font-size:13px}}
 
+body.zip-flight #ui>:not(#skip):not(.say),body.zip-flight #day{display:none!important}
+#sportHost{position:fixed;inset:0;z-index:41;touch-action:none}
+body.playing-sport :is(#ui,#day,#street-story){display:none!important}
+body.drive #kazBtn,body:has(.roof-panel) #kazBtn{display:none!important}
+#day .explore,.roof-panel{display:flex;gap:6px;justify-content:center;margin:11px 0}
+#day .explore button,#day .roof-panel button{font-size:14px;padding:10px 12px}
+#day .explore button{background:#284c62;color:white;flex:auto;border:1px solid #afdded4a}
+#day .explore button:first-child{background:#ffcd72;color:#422e19}
+#jumpFree{position:absolute;bottom:calc(89px + env(safe-area-inset-bottom));right:16px;border-radius:24px;border:1px solid #ffeac480;background:#153149f5;box-shadow:0 3px 0 #08172685;color:#fff4da;font:900 16px Nunito,system-ui;padding:13px 19px;touch-action:none;cursor:pointer}
+#jumpFree:active{background:#be5816}
+#ui:has(#act2[style*="block"]) #jumpFree{bottom:calc(147px + env(safe-area-inset-bottom))}
+#day .roof-panel{position:absolute;top:calc(148px + env(safe-area-inset-top));left:12px;flex-direction:column;align-items:start}
+@media(max-width:390px){#day .explore button{padding:9px 8px;font-size:13px}}
+@media(max-height:510px){#day .roof-panel{top:41px;flex-direction:row}#day .roof-panel button{font-size:12px;padding:7px 10px}}
+@media(max-width:759px) and (min-height:541px){body:not(.drive):has(#act2[style*="block"]) #street-story{bottom:calc(205px + env(safe-area-inset-bottom))}}
 #street-story{position:fixed;z-index:22;bottom:calc(136px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:#fffcf4;background:#112c41f2;box-shadow:0 5px 23px #10233150;border-radius:19px;overflow:hidden;font:800 15px/1.27 Nunito,system-ui;padding:13px 38px 15px 17px;box-sizing:border-box;width:min(356px,92vw);pointer-events:none}
 #street-story[hidden],body.day-lock #street-story,body.on-course #street-story{display:none}
 #street-story .story-kicker{color:#ffda87;letter-spacing:.55px;font-size:13px;font-weight:900;margin-bottom:3px}

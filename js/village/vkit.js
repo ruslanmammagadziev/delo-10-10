@@ -69,7 +69,7 @@
   function rrect(c, x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2)); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   const css = (rgb, a) => `rgba(${Math.round(clamp(rgb[0], 0, 1) * 255)},${Math.round(clamp(rgb[1], 0, 1) * 255)},${Math.round(clamp(rgb[2], 0, 1) * 255)},${a === undefined ? 1 : a})`;
 
-  function paintAtlas() {
+  function paintAtlas(refined) {
     const [cv, c] = cnv(512, 1024);
     const R = rng(1010);
     // полоса i: рисуем «вверх ногами», чтобы y вверх в полосе = вверх в мире (текстура без flipY)
@@ -153,6 +153,28 @@
     });
     // плиты: крупные неровные плиты 0,6–1,2 м, тёмные швы
     strip(S.SLAB, () => {
+      // Известняк с узким швом, лёгкой фаской и разными оттенками камней.
+      if(refined){
+        c.fillStyle='#bdb5a5';c.fillRect(0,0,512,128);
+        let y=0;
+        for(const h of [36,51,41]){
+          let x=R()*110,left=512;
+          while(left>0){
+            let w=68+R()*68;if(left-w<64)w=left;
+            const l=Math.round(222+R()*28),r=1.25+R()*2;
+            wrap((dx,dy)=>{
+              c.fillStyle='rgb('+[l,l-3,l-10]+')';
+              rrect(c,x+dx+.8,y+dy+.9,w-1.6,h-1.8,r);c.fill();
+              c.strokeStyle='rgba(94,72,50,.13)';c.lineWidth=.75;c.stroke();
+              c.fillStyle='rgba(255,255,255,.53)';c.fillRect(x+dx+3,y+h+dy-2.5,w-6,1.3);
+            });
+            x+=w;left-=w;
+          }
+          y+=h;
+        }
+        for(let j=0;j<1400;j++){c.fillStyle=R()<.5?'#b1946e16':'#ffffff36';c.fillRect(512*R(),128*R(),1+R()*2,.85);}
+        return;
+      }
       c.fillStyle = 'rgb(150,142,128)'; c.fillRect(0, 0, 512, 128);
       const rows = [52, 40, 36]; let y0 = 0;
       rows.forEach(h => { let x = R() * 60; const xEnd = x + 512;
@@ -350,7 +372,7 @@
   function makeKit(T, o = {}) {
     const disposables = [];
     const keep = x => { disposables.push(x); return x; };
-    const GV = [100, 100, 100, 104, 128, 160, 166, 168, 176, 212, 236, 244, 255, 255, 255, 255];
+    const GV = window.KubachiView&&o.hi?[58,64,72,82,94,107,121,137,154,171,188,204,218,231,244,255]:[100, 100, 100, 104, 128, 160, 166, 168, 176, 212, 236, 244, 255, 255, 255, 255];
     const gd = new Uint8Array(64); GV.forEach((v, i) => gd.set([v, v, v, 255], i * 4));
     const GRAD = keep(new T.DataTexture(gd, 16, 1, T.RGBAFormat)); GRAD.minFilter = GRAD.magFilter = T.LinearFilter; GRAD.generateMipmaps = false; GRAD.needsUpdate = true;
     const RIM = { col: { value: new T.Color(o.rim ? o.rim[0] : '#FFE8D0') }, str: { value: o.rim ? o.rim[1] : 0.22 } };
@@ -370,8 +392,9 @@
     const tex = (cv, x = {}) => { const t = keep(new T.CanvasTexture(cv)); t.anisotropy = x.aniso || ANISO; if (x.flipY === false) t.flipY = false; if (x.repeat) t.wrapS = t.wrapT = T.RepeatWrapping; return t; };
 
     /* --- атлас полос и его материал --- */
-    const atlasTex = tex(paintAtlas(), { flipY: false });
-    atlasTex.wrapS = T.RepeatWrapping; atlasTex.wrapT = T.ClampToEdgeWrapping; atlasTex.anisotropy = ANISO;
+    const refined=!!(window.KubachiView&&o.hi&&!o.baked);
+    const atlasTex = tex(paintAtlas(refined), { flipY: false });
+    atlasTex.wrapS = T.RepeatWrapping; atlasTex.wrapT = T.ClampToEdgeWrapping; atlasTex.anisotropy = refined?8:ANISO;
     function stripPatch(mat, tag) {
       mat.onBeforeCompile = (sh, r) => {
         const isGl2 = !!(r && r.capabilities && r.capabilities.isWebGL2), gl2 = GRADS && isGl2, dup = !GRADS && isGl2;

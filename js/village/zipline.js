@@ -405,6 +405,15 @@
       else if (mode === 'chase') { wantOff.set(0, 0, 0).addScaledVector(DIR, -6.2).addScaledVector(SIDE, 1.7).add(U(1.5 + 6.2 * g)); lookOff.set(0, 0, 0).addScaledVector(DIR, 26).add(U(-4.5 - 26 * g * 0.75)); }
       else if (mode === 'front') { wantOff.set(0, 0, 0).addScaledVector(DIR, 5.6).addScaledVector(SIDE, -2.4).add(U(0.35 - 2.8 * g)); lookOff.set(0, 0, 0).add(U(-0.55)).addScaledVector(DIR, -1.2); }   // лицом к героине: за ней — трос вверх к отелю
       else { const L = landP; wantOff.set(L.x, L.y, L.z).addScaledVector(SIDE, 2.9).addScaledVector(DIR, 4.2).add(U(2.3)).sub(P); lookOff.set(0, 0, 0).lerp(new T.Vector3(L.x, L.y + 1.2, L.z).sub(P), S.phase === 'settle' ? 0.6 : 0.25); }
+      // Пока трос идёт над площадкой, камера держится сбоку от крыши стартовой вышки.
+      if(o.clearLaunch&&(mode==='prep'||mode==='chase')){
+        const d=Math.hypot(P.x-launch.x,P.z-launch.z);
+        if(d<12){
+          const k=clamp((12-d)/7,0,1);
+          wantOff.lerp(camWant.copy(SIDE).multiplyScalar(4.8).addScaledVector(DIR,3.6).add(U(2.1)),k);
+          lookOff.lerp(lookWant.set(0,-.35,0),k);
+        }
+      }
       if (!camInit) { offCur.copy(wantOff); lookCur.copy(lookOff); camInit = true; camPos.copy(P).add(offCur); }
       const kk = 1 - Math.exp(-dt * 2.4 * (0.35 + S.camW));
       // финиш: к точке у настила камера едет в мировых осях (от прошлого кадра), а не «относительно героини»: на 14–20 м/с
