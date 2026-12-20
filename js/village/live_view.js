@@ -503,6 +503,8 @@ window.KubachiView = (() => {
       const preset=localStorage.getItem('kubachi.detail');
       detailed=preset!=='balanced';ultra=preset==='ultra'&&enabled;
     }catch{}
+    const syncGlass=()=>document.documentElement.classList.toggle('simple-glass',!enabled||!detailed);
+    syncGlass();
     function shadowResolution(sh){
       const width=Math.min(r.capabilities.maxTextureSize,ultra?3072:detailed?2048:1536);
       if(sh.mapSize.x===width)return;
@@ -510,6 +512,7 @@ window.KubachiView = (() => {
     }
     function setDetail(on){
       detailed=!!on;ultra=on==='ultra'&&enabled;
+      syncGlass();
       if(r.shadowMap.enabled&&lights?.sun)shadowResolution(lights.sun.shadow);
       try{localStorage.setItem('kubachi.detail',ultra?'ultra':detailed?'high':'balanced');}catch{}
     }

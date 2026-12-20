@@ -240,7 +240,10 @@ body.drive #kazBtn,body:has(.roof-panel) #kazBtn{display:none!important}
   --ivory:linear-gradient(114deg,#fff8e9,#f8ecd2);
 }
 .sign{display:inline-block;width:1.33em;height:1.33em;flex:none;vertical-align:middle}
-#day button,#farmHud button,#ui button{transition:background-color .16s,box-shadow .2s,filter .18s,transform .18s;-webkit-tap-highlight-color:transparent}
+#day button,#farmHud button,#ui button{
+  transition:background-position .32s ease-out,background-color .16s,box-shadow .2s,filter .18s,transform .16s;
+  -webkit-tap-highlight-color:transparent
+}
 :is(#day,#farmHud,#ui) button:focus-visible{outline:3px solid #f3bc60;outline-offset:2px}
 #day[data-mode=title],#load:has(.arrival){padding:0;background:#182e38;overflow:hidden}
 .arrival{position:absolute;inset:0;display:grid;align-items:center;justify-items:start;background:var(--arrival) 54% center/cover no-repeat;color:var(--paper);isolation:isolate;--col:47vw}
@@ -382,14 +385,9 @@ body.drive #kazBtn,body:has(.roof-panel) #kazBtn{display:none!important}
 #ui #liveCamera:before{color:var(--honey)}
 #ui .speed{right:var(--inset);top:calc(177px + env(safe-area-inset-top));font-variant-numeric:tabular-nums}
 #ui :is(#act,#act2,#jumpFree){right:var(--inset);font:800 15px var(--sans);padding:12px 20px;border-radius:12px;box-shadow:var(--depth);border:var(--stroke)}
-#ui :is(#act,#tapBtn){color:#273c37;background:linear-gradient(#ffe2a3,#ebba70);border:1px solid #ffe1a5;box-shadow:inset 0 0 0 3px #fff3c532,var(--depth)}
-#ui #act2{color:var(--paper);background:var(--glass)}
+#ui #tapBtn{color:#273c37;background:linear-gradient(#ffe2a3,#ebba70);border:1px solid #ffe1a5;box-shadow:inset 0 0 0 3px #fff3c532,var(--depth)}
 #ui #jumpFree{padding:12px 17px;border-radius:23px;font-size:14px}
-#ui .joy{background:#19383963;border:1px solid #ffefc682;box-shadow:inset 0 0 0 6px #17292329}
-#ui .joy i{background:#fff2cc96;border:1px solid #fff5daac;box-shadow:0 3px 9px #0b24272b}
-#ui .pedal{background:var(--glass);color:var(--paper);font:800 14px var(--sans);letter-spacing:.05em;border:var(--stroke);border-radius:14px;box-shadow:var(--depth);position:relative}
-#ui .gas{background:#29635ce6}
-#ui .pedal:after{content:'';position:absolute;inset:14px 16px 40px;background:repeating-linear-gradient(0deg,transparent 0 6px,#fff8d85e 6px 9px)}
+#ui .pedal{position:relative}
 #ui .say{background:var(--ivory);border:1px solid #cbbb93;box-shadow:var(--depth);border-radius:10px;font-weight:700;color:var(--ink)}
 #ui .say:after{border-top-color:#f7ecd3}
 /* Встречи появляются одной строкой между часами и камерой. */
@@ -547,7 +545,6 @@ body.in-farm #ui #jumpFree{bottom:calc(170px + env(safe-area-inset-bottom))}
 #ui #jumpFree .sign{margin-right:6px;color:var(--honey);width:18px;height:18px}
 #ui #jumpFree[hidden],#ui #liveZoom[hidden]{display:none}
 #ui.ui :is(.dnbtn,#liveCamera,#liveZoom){font-size:0;border-radius:50%;height:43px;width:43px;padding:0;line-height:0;overflow:hidden}
-#ui.ui .dnbtn{color:transparent}
 body:has(#farmHud .farm-rooms [data-farm=relax]:only-child) #ui #act{display:none!important}
 #ui .dnbtn:after{content:'';display:block;margin:auto;width:17px;height:17px;border:1.65px solid var(--honey);border-radius:50%;background:linear-gradient(var(--honey),var(--honey)) 48% 34%/1.5px 6px no-repeat,linear-gradient(var(--honey),var(--honey)) 69% 56%/5px 1.5px no-repeat}
 #ui .dnbtn[data-state=clock]:after{box-shadow:0 0 9px #f6c987;transform:scale(.75);background:var(--honey)}
@@ -681,17 +678,98 @@ body.at-tea #ui,body.at-tea #day .snapshot{display:none!important}
 }
 /* На узком экране каждая пара занимает меньше половины ширины. */
 body.drive #ui #joy{display:none!important}
-#ui .pedals{--key:min(19.5vw,76px);right:max(12px,env(safe-area-inset-right));gap:clamp(5px,2vw,11px);bottom:calc(19px + env(safe-area-inset-bottom));pointer-events:none}
+#ui .pedals{--key:min(19.5vw,76px);right:max(12px,env(safe-area-inset-right));gap:clamp(5px,2vw,11px);bottom:calc(24px + env(safe-area-inset-bottom));pointer-events:none}
 #ui .pedals.steering{right:auto;left:max(12px,env(safe-area-inset-left))}
-#ui .pedals .pedal{width:var(--key);height:clamp(61px,17vh,86px);border:1px solid #fff1c76b;border-radius:21px;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;padding:0 2px 10px;line-height:1.2;letter-spacing:0;font-size:clamp(12px,3.5vw,15px);background:linear-gradient(#213f41e6,#132b2be8);box-shadow:0 4px 0 #0c17194d,0 6px 18px #101e2326,inset 0 1px #fff3}
+#ui .pedals .pedal{
+  --hit-height:clamp(61px,17vh,86px);--tile:min(var(--key) - 4px,var(--hit-height));
+  width:calc(var(--key) - 4px);height:var(--tile);margin-inline:2px;border-radius:clamp(21px,7vw,27px);
+  pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;
+  padding:0 1px 10px;font:800 clamp(12px,3.35vw,14px)/1.1 var(--sans);letter-spacing:0;
+}
+/* Оставляем высокую область касания, даже когда сама кнопка компактнее. */
+#ui .pedals .pedal:after{content:'';position:absolute;inset:min(0px,var(--tile) - var(--hit-height) + 4px) -3px -6px}
 #ui .steering .pedal{align-items:center;padding:0}
-#ui .steering svg{fill:none;stroke:#fff3d1;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;width:54%;pointer-events:none}
-#ui .pedals .pedal:after{display:none}
-#ui #pedals .pedal:before{content:'';position:absolute;top:16%;width:15px;height:15px;border:solid currentColor;border-width:3px 3px 0 0;transform:rotate(135deg)}
-#ui #pedals .gas:before{transform:rotate(-45deg);top:25%}
-#ui #pedals .gas{background:linear-gradient(#ffe5ac,#e9b164);color:#283936}
-#ui .pedals .pedal.down{border-color:#ffe2a4;box-shadow:inset 0 0 0 3px #ffd78788;background:#457065;transform:scale(.96) translateY(2px)}
-@media(max-height:480px){body.drive #ui #act{bottom:calc(92px + env(safe-area-inset-bottom))}body.drive #ui #act2{bottom:calc(143px + env(safe-area-inset-bottom))}}
+#ui .steering svg{fill:none;stroke:currentColor;stroke-width:2.55;stroke-linecap:round;stroke-linejoin:round;width:50%;pointer-events:none;filter:drop-shadow(0 1px 2px #0c1a3280)}
+#ui #pedals .pedal:before{content:'';position:absolute;top:14%;width:14px;height:14px;border:solid currentColor;border-width:2.8px 2.8px 0 0;transform:rotate(135deg);filter:drop-shadow(0 0 2px #10182570)}
+#ui #pedals .gas:before{transform:rotate(-45deg);top:24%}
+#ui #pedals .gas{--tint:rgba(172,105,21,.54);border-color:#fff3cfcc #ffe3a782 #ffd482a6 #fff1b991}
+#ui .pedals .pedal.down{--tint:#37699999;filter:none}
+#ui #pedals .gas.down{--tint:#ea9c25c9}
+#ui #pedals .brk.down{--tint:#b4443aa6}
+@media(max-height:480px){
+  body.drive #ui #act{bottom:calc(clamp(61px,17vh,72px) + 35px + env(safe-area-inset-bottom))}
+  body.drive #ui #act2{bottom:calc(clamp(61px,17vh,72px) + 90px + env(safe-area-inset-bottom))}
+}
+/* Полупрозрачная оптика поверх сцены. Блик сдвигается лишь при нажатии. */
+:root{
+  --lens-blur:blur(7px) saturate(148%);
+  --lens-tint:rgba(21,29,43,.4);
+  --lens-edge:inset 0 1px 0 #ffffff63,inset 0 -1px 0 #ffffff29,
+    inset 1px 0 2px #def6ff38,inset -1px -2px 5px #fcfaff26,
+    0 2px 5px #0a122426,0 5px 15px #0a122414;
+  --lens-text:0 1px 2px #0a10248c,0 0 5px #10162942;
+}
+#day .row:has([data-go=photo]) :is(.tag,.coin),#day>.row :is(.tag,.coin),
+#ui :is(#liveCamera,#liveZoom,.dnbtn,.speed,.kazbtn,#skip,#jumpFree,#act,#act2,#toast,.joy),
+#ui .pedals .pedal,#street-story.compact,#day .town-guide,#day .course-top,#day .guide,#day .pace,
+#day.journal .atlas,#farmHud nav,#farmHud .farm-rooms button,#farmHud .live-room span,
+#day .main:enabled,#day .hub .feast:enabled,#souvenir a{
+  background:
+    radial-gradient(ellipse 14% 29% at 38% 0%,#ffffff85,transparent) var(--shine,48%) 0/200% 100% no-repeat,
+    radial-gradient(ellipse 29% 81% at 38% 0%,#f5faff3b,transparent 96%) var(--shine,48%) 0/200% 100% no-repeat,
+    radial-gradient(ellipse 95% 57% at 90% 110%,#c5e5ff45,transparent),
+    linear-gradient(130deg,#ffffff21,transparent 42%,#13182c12 69%,#fff4eb18),
+    var(--contrast-tint,var(--tint,var(--lens-tint)));
+  border:1px solid;border-color:#ffffffab #ffffff45 #ffffff62 #ffffff77;
+  box-shadow:var(--lens-edge);
+  -webkit-backdrop-filter:var(--lens-blur);backdrop-filter:var(--lens-blur);
+  color:#fff;text-shadow:var(--lens-text);
+}
+#day>.row :is(.tag,.coin),#day .row:has([data-go=photo]) .coin,#day .row:has([data-go=photo]) [data-go=back],
+#ui :is(.speed,#act,#act2,#jumpFree,#toast),#day .town-guide{border-radius:32px}
+#day>.row .sign,#day>.row [data-go=signal] svg,#ui :is(#liveCamera,#liveZoom,#jumpFree) .sign,
+#street-story.compact [data-event=toggle] svg{color:white;filter:drop-shadow(0 1px 1px #11192c80)}
+#day>.row [data-go=signal] svg{stroke:currentColor}
+#day>.row .coin .sign{color:#ffe3a2}
+#ui.ui .dnbtn{--honey:#fff;color:transparent;text-shadow:none}
+#ui .dnbtn:after{filter:drop-shadow(0 1px 1px #11192c80)}
+#ui .joy{--tint:#161d2829;--lens-blur:none}
+#ui .joy i{background:linear-gradient(145deg,#ffffffa6,#e4f3ff52);border:1px solid #fffc;box-shadow:var(--lens-edge)}
+#ui #act{height:48px;padding:0 17px;--tint:rgba(92,59,27,.4)}
+#ui #act2{height:48px;padding:0 17px}
+#ui .speed{padding:8px 12px}
+#ui #toast{box-sizing:border-box;max-width:min(480px,100% - 2 * var(--inset) - 104px)}
+body.drive #ui #toast{max-width:min(480px,100% - 2 * var(--inset) - 162px)}
+@media(max-width:410px){
+  body.drive #ui #toast{left:calc(var(--inset) + 51px);transform:none;max-width:calc(100% - 2 * var(--inset) - 106px)}
+  body.drive:has(#street-story.compact:not([hidden])) #ui #toast{
+    left:var(--inset);max-width:calc(100% - 2 * var(--inset) - 94px)
+  }
+}
+#ui:has(#liveZoom[hidden]) .speed{top:calc(var(--inset) + env(safe-area-inset-top) + 105px)}
+#street-story.compact{border-radius:24px;--tint:#14213385}
+#street-story.compact .story-clock{inset:auto 15px 0;width:auto}
+#day.journal .atlas,#farmHud nav{border-radius:27px;--tint:#151d2b8a}
+#day .main:enabled,#day .hub .feast:enabled,#souvenir a{
+  --tint:#283447cd;--lens-blur:none;border-radius:23px;font-weight:800
+}
+#ui button:is(:active,.down),#day>.row button:active,#day .main:active:enabled,#farmHud .farm-rooms button:active{
+  --shine:0%;
+  box-shadow:var(--lens-edge),inset 0 0 17px #fff5;
+  transform:scale(.95);
+}
+@media(prefers-reduced-motion:reduce){
+  #day button,#farmHud button,#ui button{transition:none}
+  #ui button:is(:active,.down),#day>.row button:active,#day .main:active:enabled,#farmHud .farm-rooms button:active{transform:none}
+}
+:root.simple-glass{--lens-blur:none;--lens-tint:#19253799}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--lens-tint:#19253799}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  :root{--lens-blur:none}
+  :root{--contrast-tint:#192537f2}
+}
 </style>
   <style>
     :root { --cherry: #B5520E; --cherry-d: #6B3517; --ink: #3B2A20; --ink-2: #735E4E; --paper: #FFFDF9; --sky: #CFE0F0; }
@@ -55127,6 +55205,8 @@ window.KubachiView = (() => {
       const preset=localStorage.getItem('kubachi.detail');
       detailed=preset!=='balanced';ultra=preset==='ultra'&&enabled;
     }catch{}
+    const syncGlass=()=>document.documentElement.classList.toggle('simple-glass',!enabled||!detailed);
+    syncGlass();
     function shadowResolution(sh){
       const width=Math.min(r.capabilities.maxTextureSize,ultra?3072:detailed?2048:1536);
       if(sh.mapSize.x===width)return;
@@ -55134,6 +55214,7 @@ window.KubachiView = (() => {
     }
     function setDetail(on){
       detailed=!!on;ultra=on==='ultra'&&enabled;
+      syncGlass();
       if(r.shadowMap.enabled&&lights?.sun)shadowResolution(lights.sun.shadow);
       try{localStorage.setItem('kubachi.detail',ultra?'ultra':detailed?'high':'balanced');}catch{}
     }
