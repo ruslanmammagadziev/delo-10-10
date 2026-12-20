@@ -160,13 +160,11 @@ window.KubachiLandscape=function(T,M,people){
         }
       }
       if(hotel&&len>25){
-        for(let k=0;k<1;k++){
-          const a=top-2.55;
-          for(let s=len*2.5/9;s<len*.78;s+=len/9){
-            cross(s,a,.45,2.77,.12,1.05,0x443d3a);
-            cross(s,a+.97,.91,2.77,.07,.09,0x383538);
-            for(let j=-5;j<=5;j++)cross(s+j*.25,a+.51,.91,.04,.93,.055,0x353336);
-          }
+        const y=top-2.55;
+        for(let s=len*2.5/9;s<len*.78;s+=len/9){
+          cross(s,y,.45,2.77,.12,1.05,0x443d3a);
+          cross(s,y+.97,.91,2.77,.07,.09,0x383538);
+          for(let j=-5;j<=5;j++)cross(s+j*.25,y+.51,.91,.04,.93,.055,0x353336);
         }
       }
       if(balcony&&!hotel){

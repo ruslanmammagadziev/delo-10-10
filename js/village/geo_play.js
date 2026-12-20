@@ -376,7 +376,7 @@ window.KubachiMap=function(ctx,el,leave,credit){
     camera.position.set(x-camDist*sin(a),camY+b*camDist,z-camDist*cos(a));
     const facing=sites[choice],distance=hypot(x-facing.x,z-facing.z);
     const near=clamp((50-distance)/7,0,1)*clamp((camDist-2.4)/3,0,1);
-    const lift=free?4:onTower?-.08:driving?.86:1.06+near*(({2:1.28,3:.72,5:.96,7:1.53})[choice]||0)+(near&&innerWidth>innerHeight&&choice===7?.46:0);
+    const lift=free?4:onTower?-.08:driving?.86:1.06+near*(({2:1.28,3:.72,5:.96,7:1.53})[choice]||0)+near*(innerWidth>innerHeight&&choice===7?.46:0);
     camera.lookAt(x+1.3*sin(a),camY+lift+tilt*(camDist+1.3),z+1.3*cos(a));
     camera.aspect=innerWidth/innerHeight;camera.fov=innerWidth<innerHeight?75:66;camera.updateProjectionMatrix();
     world.update(x,y,z,dt);renderer.info.reset();
@@ -386,9 +386,10 @@ window.KubachiMap=function(ctx,el,leave,credit){
     cool-=dt;if(cool<=0&&note.textContent)note.textContent='';
     const lane=M.near(x,z);
     let loc=lane&&lane.d<9&&lane.s.road.name||'Кубачи',nearest=60;
-    for(const s of sites){
-      const distance=hypot(x-s.x,z-s.z);
-      if(distance<nearest&&distance<([5,6,7].includes(sites.indexOf(s))?60:36)){nearest=distance;loc=s.name}
+    for(let i=0;i<sites.length;i++){
+      const s=sites[i],d=hypot(x-s.x,z-s.z);
+      const radius=i===1?15:i>=5&&i<=7?60:36;
+      if(d<nearest&&d<radius){nearest=d;loc=s.name}
     }
     if(onTower)loc='Башня';
     const label=loc.replace('улица ','ул. ')+' · '+Math.round(1640+y)+' м';
