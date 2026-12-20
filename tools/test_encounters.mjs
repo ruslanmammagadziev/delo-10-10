@@ -43,10 +43,21 @@ function run(id,fail=false,cycle=false,old=false){
   node.textContent='';
   for(let i=0;i<205&&!stories.active;i++)step();
   assert.ok(stories.active);
+  assert.equal(ui.className,'compact');
+  assert.ok(node.hidden);
+  step(110); // Время до открытия не расходует время на игру.
+  assert.equal(data.silver,0);
+  if(fail==='ignore'){
+    step(400);assert.equal(stories.active,false);assert.equal(data.silver,0);return;
+  }
+  if(fail!=='skip'){
+    click('toggle');assert.equal(ui.className,'expanded');assert.equal(node.hidden,false);
+    click('toggle');assert.equal(ui.className,'compact');click('toggle');
+  }
   if(fail==='skip')click('close');
   else if(id===11){
     assert.ok(ui.innerHTML.includes('Просьба друга'));
-    click('take0');assert.equal(data.silver,0);
+    click('take0');assert.equal(ui.className,'compact');assert.equal(data.silver,0);
     if(!fail)stop();
     assert.equal(data.silver,fail?0:40);
     assert.equal(memory.call()?.i,fail?0:undefined);
@@ -75,6 +86,6 @@ function run(id,fail=false,cycle=false,old=false){
   step(1600);assert.equal(data.silver,fail?0:awards[id]);
 }
 run(5,false,false,true);
-run(11);run(11,true);run(11,'skip');
-for(let i=5;i<=10;i++){run(i);run(i,true);run(i,'skip');if(i!==7)run(i,false,true);}
+run(11,'ignore');run(11);run(11,true);run(11,'skip');
+for(let i=5;i<=10;i++){run(i,'ignore');run(i);run(i,true);run(i,'skip');if(i!==7)run(i,false,true);}
 console.log('OK · 6 дорожных историй, ошибки, пропуск, велосипед, миграция альбома');

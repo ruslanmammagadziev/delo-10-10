@@ -225,18 +225,7 @@ body.drive #kazBtn,body:has(.roof-panel) #kazBtn{display:none!important}
 #day .roof-panel{position:absolute;top:calc(148px + env(safe-area-inset-top));left:12px;flex-direction:column;align-items:start}
 @media(max-width:390px){#day .explore button{padding:9px 8px;font-size:13px}}
 @media(max-height:510px){#day .roof-panel{top:41px;flex-direction:row}#day .roof-panel button{font-size:12px;padding:7px 10px}}
-@media(max-width:759px) and (min-height:541px){body:not(.drive):has(#act2[style*="block"]) #street-story{bottom:calc(205px + env(safe-area-inset-bottom))}}
-#street-story{position:fixed;z-index:22;bottom:calc(136px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:#fffcf4;background:#112c41f2;box-shadow:0 5px 23px #10233150;border-radius:19px;overflow:hidden;font:800 15px/1.27 Nunito,system-ui;padding:13px 38px 15px 17px;box-sizing:border-box;width:min(356px,92vw);pointer-events:none}
 #street-story[hidden],body.day-lock #street-story,body.on-course #street-story{display:none}
-#street-story .story-kicker{color:#ffda87;letter-spacing:.55px;font-size:13px;font-weight:900;margin-bottom:3px}
-#street-story button{pointer-events:auto;cursor:pointer;font:900 15px Nunito,system-ui;border:0;color:#14324b;background:#fff6de;padding:9px 8px;border-radius:12px;flex:1}
-#street-story button[data-event=close]{position:absolute;right:2px;top:3px;font-size:21px;padding:3px 10px;color:white;background:none}
-#street-story .story-buttons{display:flex;gap:7px;margin:9px -20px 0 0}
-#street-story .story-clock{position:absolute;bottom:0;left:0;height:4px;width:100%;background:#ffffff22}
-#street-story .story-clock i{display:block;height:100%;width:100%;background:#ffc55c;transform-origin:left}
-@media(max-width:759px) and (min-height:541px){body.drive #street-story{bottom:calc(188px + env(safe-area-inset-bottom))}}
-@media(min-width:760px){#street-story{bottom:28px}}
-@media(max-height:540px){#street-story{bottom:10px;width:min(320px,50vw);font-size:13px;padding:10px 30px 11px 12px}#street-story button{padding:6px}}
 
 /* Кубачи. Панорама, дневник и управление */
 :root{
@@ -303,7 +292,7 @@ body.drive #kazBtn,body:has(.roof-panel) #kazBtn{display:none!important}
 #day{padding:calc(var(--inset) + env(safe-area-inset-top)) var(--inset) calc(var(--inset) + env(safe-area-inset-bottom));font-family:var(--sans);color:var(--paper)}
 #day.story{background:linear-gradient(180deg,#0923286b,transparent 25%,transparent 56%,#102d339c)}
 #day.story.journal{background:linear-gradient(90deg,#13282f80,transparent 65%),linear-gradient(0deg,#071b26b0,transparent 32%)}
-#day button,#farmHud button,#street-story button,#souvenir button,#souvenir a{font:700 16px/1.24 var(--sans);border:0;border-radius:9px;box-shadow:none;color:var(--ink);background:#f9efd9;padding:13px 17px}
+#day button,#farmHud button,#souvenir button,#souvenir a{font:700 16px/1.24 var(--sans);border:0;border-radius:9px;box-shadow:none;color:var(--ink);background:#f9efd9;padding:13px 17px}
 #day .main,#day .hub .feast,#souvenir a{background:linear-gradient(110deg,#29615d,#194745);box-shadow:inset 0 0 0 1px #12332d40;color:#fff8e7;font-weight:800}
 #day .main .sign{margin-left:7px;width:18px}
 #day .main:disabled{background:#c4c6ba;color:#596963}
@@ -322,7 +311,7 @@ body.drive #kazBtn,body:has(.roof-panel) #kazBtn{display:none!important}
 #day .row .snapshot,#day .row:has([data-go="photo"]) .snapshot{width:43px;padding:8px;border-radius:50%}
 #day .row .snapshot .sign{width:21px;height:21px}
 #day :is(.tag,.town-guide)[hidden]{display:none}
-#day .board,#day>article:not(.board),#farmHud article,#street-story{
+#day .board,#day>article:not(.board),#farmHud article{
   --px:clamp(18px,2vw,32px);
   color:var(--ink);background:var(--ivory);border:1px solid #fff3db;border-radius:15px;
   box-shadow:inset 0 0 0 4px #fff5de,inset 0 0 0 5px #bc995d6b,0 15px 54px #081f2945,0 2px 7px #081f2930;
@@ -331,7 +320,7 @@ body.drive #kazBtn,body:has(.roof-panel) #kazBtn{display:none!important}
 }
 #day>article{pointer-events:auto;overflow:auto;touch-action:pan-y}
 #day>article:not(.board){width:min(100%,485px);margin: auto 0 0;max-height:calc(100dvh - 116px)}
-#day article>small,#farmHud header small,#street-story .story-kicker,#day .town-line,#day .challenge small{display:block;color:var(--umber);font:800 11px/1.35 var(--sans);letter-spacing:.155em;text-transform:uppercase}
+#day article>small,#farmHud header small,#day .town-line,#day .challenge small{display:block;color:var(--umber);font:800 11px/1.35 var(--sans);letter-spacing:.155em;text-transform:uppercase}
 #day .town-line{margin:21px 0 7px}
 #day h2,#day .hub h2,#farmHud header strong{font:400 clamp(28px,2.7vw,43px)/1.1 var(--serif);margin:6px 0 13px;color:#173e3e;letter-spacing:-.022em}
 #day p,#day .board p{font:600 15px/1.43 var(--sans);color:#53605b;margin:9px 0 14px}
@@ -403,10 +392,42 @@ body.drive #kazBtn,body:has(.roof-panel) #kazBtn{display:none!important}
 #ui .pedal:after{content:'';position:absolute;inset:14px 16px 40px;background:repeating-linear-gradient(0deg,transparent 0 6px,#fff8d85e 6px 9px)}
 #ui .say{background:var(--ivory);border:1px solid #cbbb93;box-shadow:var(--depth);border-radius:10px;font-weight:700;color:var(--ink)}
 #ui .say:after{border-top-color:#f7ecd3}
-#street-story{animation:none;width:min(92vw,369px);padding:17px 36px 17px 20px;font-size:15px;line-height:1.42}
-#street-story button[data-event=close]{color:var(--ink)}
-#street-story .story-buttons button{color:var(--paper);background:var(--jade);font-size:14px;padding:10px}
-#street-story .story-clock i{background:#af7b39}
+/* Встречи появляются одной строкой между часами и камерой. */
+#street-story{
+  position:fixed;z-index:22;left:50%;transform:translateX(-50%);
+  top:calc(var(--inset) + env(safe-area-inset-top) + 53px);
+  box-sizing:border-box;overflow:hidden;max-width:calc(100vw - 2 * var(--inset) - 100px);
+  width:max-content;border:var(--stroke);border-radius:13px;
+  color:var(--paper);background:var(--glass);backdrop-filter:blur(12px);box-shadow:var(--depth);
+  font:700 14px/1.38 var(--sans);
+}
+#street-story button{cursor:pointer;touch-action:manipulation;color:inherit;border:0;background:none;font:inherit;padding:0;-webkit-tap-highlight-color:transparent}
+#street-story button:focus-visible{outline:2px solid var(--honey);outline-offset:-3px}
+#street-story [data-event=toggle]{display:flex;align-items:center;gap:8px;width:100%;padding:0 46px 0 12px;height:41px;box-sizing:border-box;font-size:13px;white-space:nowrap}
+#street-story [data-event=toggle] svg{flex:none;width:18px;height:18px;stroke:var(--honey);stroke-width:1.8;fill:none;stroke-linejoin:round;stroke-linecap:round}
+#street-story [data-event=toggle] span{overflow:hidden;text-overflow:ellipsis}
+#street-story [data-event=toggle] i{width:6px;height:6px;flex:none;border:solid var(--honey);border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg);margin-left:auto}
+#street-story [data-event=close]{position:absolute;right:0;top:0;width:39px;height:41px;font:400 21px/1 var(--sans);color:#fff5decc}
+#street-story .story-clock{position:absolute;bottom:0;left:0;height:2px;width:100%;background:#fff2;pointer-events:none}
+#street-story .story-clock i{display:block;height:100%;width:100%;background:var(--honey);transform-origin:left}
+#street-story.compact .story-kicker,#street-story.expanded .story-label{display:none}
+#street-story.expanded{width:min(366px,100vw - 2 * var(--inset));max-width:none;background:#142f32f5}
+#street-story.expanded [data-event=toggle]{color:var(--honey)}
+#street-story.expanded [data-event=toggle] i{transform:translateY(2px) rotate(225deg)}
+#street-story #story-detail{padding:0 13px 13px;max-height:calc(100dvh - 190px);overflow:auto;touch-action:pan-y}
+#street-story .story-buttons{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+#street-story .story-buttons button{font-size:13px;flex:1 0 auto;padding:8px;min-height:40px;background:#fff0d0;color:var(--ink);border-radius:8px}
+#street-story button:active{filter:brightness(.87)}
+body:has(#street-story:not([hidden])) #ui #toast{top:calc(var(--inset) + env(safe-area-inset-top) + 105px)}
+@media(max-width:360px){
+  #street-story.compact [data-event=toggle]{gap:6px;padding-left:9px;padding-right:40px;font-size:12px}
+  #street-story.compact [data-event=toggle] svg{display:none}
+}
+@media(max-height:545px) and (orientation:landscape){
+  #street-story{top:calc(60px + env(safe-area-inset-top))}
+  #street-story.expanded{width:min(348px,100vw - 155px)}
+}
+
 #farmHud .farm-rooms{top:calc(env(safe-area-inset-top) + var(--inset));gap:6px}
 #farmHud .farm-rooms button,#farmHud .farm-swatches button{background:var(--glass);color:var(--paper);font-size:14px;border:var(--stroke);padding:11px 16px;box-shadow:var(--depth)}
 #farmHud .farm-rooms .chosen{background:var(--honey);color:var(--ink)}
@@ -492,7 +513,6 @@ body.in-farm #ui #jumpFree{bottom:calc(170px + env(safe-area-inset-bottom))}
   #ui :is(#jumpFree,#act,#act2){font-size:14px}
   #day .town-guide{top:calc(177px + env(safe-area-inset-top))}
   #day .roof-panel{top:calc(123px + env(safe-area-inset-top))}
-  #street-story{max-width:90vw;padding:13px 32px 14px 17px;font-size:14px}
   #day .course-top{font-size:12px}
 }
 @media(max-height:545px) and (orientation:landscape){
@@ -516,7 +536,6 @@ body.in-farm #ui #jumpFree{bottom:calc(170px + env(safe-area-inset-bottom))}
   #ui .dnbtn{top:110px}
   body.in-farm:not(.farm-open) #ui #act{bottom:15px}
   body.in-farm:not(.farm-open) #ui #jumpFree{bottom:84px}
-  #street-story{width:47vw;font-size:13px;padding:10px 28px 11px 12px}
 }
 @media(prefers-reduced-motion:reduce){#day article,#farmHud article{animation:none!important}}
 /* Небольшая панель камеры, вне центра кадра */
@@ -583,8 +602,20 @@ body:not(.drive) #day [data-go=signal]{display:none}
   #day .fleet-grid{margin:9px 0;gap:4px}
   #day .fleet-grid button{font-size:12px;padding:8px 1px}
   .drive #day[data-mode=walk]>.row{gap:4px}
-  .drive #day[data-mode=walk]>.row .snapshot{width:36px;padding:5px}
   .drive #day[data-mode=walk]>.row .coin{padding:7px}
+}
+#day[data-mode=walk]>.row .snapshot{
+  flex:none;width:43px;height:43px;min-height:0;box-sizing:border-box;padding:0;border-radius:50%;
+}
+@media(max-width:370px){
+  #day[data-mode=walk]>.row{gap:4px}
+  #day[data-mode=walk]>.row :is(.tag,.coin){padding:6px;gap:4px}
+  #day[data-mode=walk]>.row .snapshot{width:40px;height:40px;padding:0}
+  #day[data-mode=walk]>.row .coin b{font-size:13px}
+}
+@media(max-width:345px){
+  #day[data-mode=walk]>.row [data-go=back]{font-size:0;gap:0;width:40px;min-height:40px;margin:0}
+  #day[data-mode=walk]>.row [data-go=back] .sign{width:18px;height:18px}
 }
 /* Личные встречи */
 #day .portrait{display:block;width:54px;aspect-ratio:1;flex:none;border-radius:50%;background:var(--faces) no-repeat;background-size:800% 500%;box-shadow:0 0 0 2px #e0c99e}
@@ -58713,11 +58744,32 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
     g.gain.exponentialRampToValueAtTime(.0001,t+duration);
     osc.connect(g).connect(ac.destination);osc.start(t);osc.stop(t+duration+.01);
   }
+  // До первого нажатия идёт только отсчёт приглашения. Время на ответ
+  // и последовательности звуков начинаются с открытия сообщения.
+  const shortTitles=['Посчитай овец','Абрикосы Расула','Шапка улетела!','Барабанщик','Свадебный гудок','Котёнок в траве','Камиль · Съёмка','Попутчик','Кто проехал?','Чужая коробка','Горное эхо'];
+  function reveal(open){
+    ev.expanded=open;
+    ui.className=open?'expanded':'compact';
+    ui.querySelector('[data-event=toggle]').setAttribute('aria-expanded',String(open));
+    ui.querySelector('#story-detail').hidden=!open;
+  }
+  function summary(text){
+    const label=ui.querySelector('.story-label');
+    if(label.textContent!==text)label.textContent=text;
+  }
   function card(title,body,controls=''){
     ui.hidden=false;
-    ui.innerHTML=btnS('close','×')+'<div class="story-kicker">'+title+'</div><div class="story-words">'+body+'</div>'+
-      (controls?'<div class="story-buttons">'+controls+'</div>':'')+'<div class="story-clock"><i></i></div>';
-    ui.querySelector('[data-event=close]').setAttribute('aria-label','Пропустить');
+    const label=ev.over||ev.offer?title:shortTitles[ev.id];
+    ui.innerHTML='<button data-event="toggle" aria-controls="story-detail">'+
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M8 9h8m-8 4h5"/></svg>'+
+      '<span class="story-label">'+label+'</span><span class="story-kicker">'+title+'</span><i aria-hidden="true"></i></button>'+
+      btnS('close','×')+'<div id="story-detail"><div class="story-words">'+body+'</div>'+
+      (controls?'<div class="story-buttons">'+controls+'</div>':'')+'</div><div class="story-clock"><i></i></div>';
+    ui.querySelector('[data-event=close]').setAttribute('aria-label',ev.over?'Закрыть':'Пропустить');
+    reveal(!!ev.expanded&&!ev.over&&!ev.dest&&!ev.called&&!ev.filming);
+    if(ev.dest)summary('Ждут '+ev.goal[0]);
+    if(ev.called)summary('Не трогайся');
+    if(ev.filming)summary('Держи '+ev.lo+'–'+ev.hi+' км/ч');
   }
   // Случайные дорожные сцены привязаны к дороге, а не к направлению камеры.
   const extra=people?.neighbor(1),kitty=S.cast?.animal('roof_cat');
@@ -58766,7 +58818,6 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
   function phone(offer){
     lastCall=data.town.seconds;
     ev={id:11,end:32,t:0,source:'drive',offer};
-    sound(495,.17,'sine',784);
     card(offer.title,offer.text,offer.options.map(([name,,pay],i)=>btnS('take'+i,name+' · '+pay+' ✦')).join(''));
   }
   function roadStart(id,cam){
@@ -58775,7 +58826,6 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       const stop=roadside(),to=id===7?nextPlace([1,3,4]):null;
       if(!stop||id===7&&!to){ev=null;cooldown=1.1;return;}
       ev.to=to;setGoal(stop,id===5?kitty.root:extra.root);
-      if(id===5)sound(582,.48,'triangle',923);
       card(titles[id],id===5?'Из травы слышно «мяу». Остановись рядом, только тихо!':'Музыкант голосует у дороги. Остановишься? Он переживает, что без него уже начали.');
     }
     if(id===6){
@@ -58787,7 +58837,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       if(!c){ev=null;cooldown=2;return;}
       ev.other=c;ev.end=21;
       card('Кому передать привет?','У машины с золотым ромбом потерялся звук. Посмотри на кузов и запомни его. Будет вопрос!');
-      pennant.visible=true;
+      pennant.visible=false;
     }
     if(id===9){
       ev.end=18;ev.guest=rand(2);
@@ -58847,9 +58897,11 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       const ok=v>=ev.lo&&v<=ev.hi;
       ev.done=ok?ev.done+dt:Math.max(0,ev.done-1.28*dt);
       if(ev.done>=6)return finish(true);
+      summary((ok?'В кадре':v<ev.lo?'Быстрее':'Медленнее')+' · '+Math.floor(ev.done)+'/6 с');
       words((ok?'В кадре':v<ev.lo?'Чуть быстрее':'Сбавь ход')+' · '+ev.lo+'–'+ev.hi+' км/ч · '+ev.done.toFixed(1)+' / 6 с');
     }
     if(id===8){
+      if(!ev.asked)pennant.visible=true;
       const p=ev.other.group.position;
       pennant.position.set(p.x,p.y+2.9+.14*Math.sin(t*4),p.z);pennant.rotation.y=t*3;
       if(t>5&&!ev.asked){
@@ -58898,6 +58950,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       cam.getWorldDirection(forward);
       const angle=Math.atan2(forward.x,forward.z)-Math.atan2(goal[1]-S.px,goal[2]-S.pz);
       const arrow='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8];
+      summary(arrow+' '+Math.ceil(distM)+' м · '+goal[0]);
       words('Остановись '+goal[0]+' · '+arrow+' '+Math.ceil(distM)+' м'+(id===5?' · Не сигналь!':''));
     }
   }
@@ -58907,7 +58960,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
     lastSignal=performance.now();
     if(ev?.id===4&&ev.ready&&!ev.over){ui.querySelector('[data-event=horn]')?.click();return;}
     if(cycle())ctx.getCar().ring();else{sound(355,.23,'triangle');sound(442,.24,'triangle');}
-    if(ev?.id===5&&!ev.over)return finish(false,'Котёнок испугался и убежал под забор.');
+    if(ev?.id===5&&ev.seen&&!ev.over)return finish(false,'Котёнок испугался и убежал под забор.');
     const c=traffic.fleet.find(c=>Math.hypot(c.box.x-S.px,c.box.z-S.pz)<12);
     if(c){c.greet=1.1;setTimeout(()=>{if(S.mode==='drive'&&!document.hidden&&mode()==='walk'&&!ev)sound(545,.18,'triangle');},410);}
   }
@@ -58984,7 +59037,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
         sheep.position.set(pos.x,ground(pos),pos.z);
         sheep.rotation.y=Math.atan2(S.px-pos.x,S.pz-pos.z);
       });
-      card('Пастух сбился со счёта','Сколько чёрных овечек в стаде?',btnS(1,'Одна')+btnS(2,'Две')+btnS(3,'Три'));sound(695);
+      card('Пастух сбился со счёта','Сколько чёрных овечек в стаде?',btnS(1,'Одна')+btnS(2,'Две')+btnS(3,'Три'));
     }else if(id===1){
       ev.end=30;fruits.forEach((o,i)=>{o.visible=true;const p=spots[i];o.position.set(p.x,ground(p),p.z);});
       card('Расул уронил ящик','Подбери пять абрикосов, пока их не раскатали!');
@@ -59007,7 +59060,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
         const score=Math.hypot(p.x-S.px,p.z-S.pz)+(screen.z>1||Math.abs(screen.x)>1||Math.abs(screen.y)>1?12:0);
         if(score<best){ev.wedding=c;best=score;}
       }
-      bouquet.visible=true;
+      bouquet.visible=false;
       ev.end=14;ev.horns=2+rand(3);ev.play=-1;
       card('Свадебный привет','Молодожёны сигналят! Ответь столько же раз.',btnS('horn','Би-бип!'));
     }
@@ -59023,7 +59076,14 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
     const id=e.target.closest('button')?.dataset.event;
     if(id==null||!ev)return;
     if(id==='close'){dismiss();return;}
-    if(ev.over)return;
+    if(id==='toggle'){
+      if(ev.over&&!ev.read){ev.read=true;ev.t=0;ev.end=9;}
+      if(!ev.seen&&ev.id===5)sound(582,.48,'triangle',923);
+      ev.seen=true;
+      reveal(!ev.expanded);
+      return;
+    }
+    if(ev.over||(!ev.expanded&&!(ev.id===4&&id==='horn'&&ev.ready)))return;
     if(ev.id>=5)return roadButton(id);
     if(ev.id===0)return finish(+id===ev.dark,'Пастух пересчитал. Чёрных овечек — '+ev.dark+'!');
     if(!ev.ready)return;
@@ -59090,7 +59150,22 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       if(id>=5)roadStart(id,cam);else begin(id,cam);
       if(!ev)return;
     }
-    ui.hidden=false;ev.t+=dt;
+    ui.hidden=false;
+    if(!ev.seen&&!ev.over){
+      ev.wait=(ev.wait||0)+dt;
+      const left=1-ev.wait/(ev.offer?24:14);
+      ui.querySelector('.story-clock i').style.transform='scaleX('+Math.max(0,left)+')';
+      if(left<=0||S.mode!==ev.source||ev.mid&&ev.id!==4&&Math.hypot(S.px-ev.mid.x,S.pz-ev.mid.z)>20)return dismiss();
+      if(ev.id===8&&!inSight(ev.other,cam)){
+        ev.other=traffic.fleet.find(c=>inSight(c,cam));
+        if(!ev.other)return dismiss();
+      }
+      if(ev.actor)crowd.push(ev.actor.position);
+      if(ev.sheep)for(const o of ev.sheep)crowd.push(o.sheep.position);
+      if(ev.id===3)crowd.push(drum.root.position);
+      return;
+    }
+    ev.t+=dt;
     const {id,t,mid}=ev;
     ui.querySelector('.story-clock i').style.transform='scaleX('+Math.max(0,1-t/ev.end)+')';
     if(ev.over){
@@ -59133,6 +59208,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
         const label='Абрикосы · '+ev.done+' / 5 · '+arrow+' '+Math.ceil(near)+' м';
         const words=ui.querySelector('.story-words');
         if(words.textContent!==label)words.textContent=label;
+        summary(label);
       }
     }else if(id===2){
       const p=hat.position,a=ev.spots[Math.floor(t/2.45)%5],b=ev.spots[(Math.floor(t/2.45)+1)%5],k=(1-Math.cos(Math.PI*(t%2.45)/2.45))/2;
@@ -59149,6 +59225,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
         crowd.push(p);
       }
       if(id===4){
+        bouquet.visible=true;
         const car=ev.wedding;
         bouquet.position.copy(car.group.position);
         bouquet.position.y+=([1,6].includes(car.type)?2.42:car.type===5?1.68:1.44)+.08*Math.sin(5*t);

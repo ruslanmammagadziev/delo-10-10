@@ -89,11 +89,32 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
     g.gain.exponentialRampToValueAtTime(.0001,t+duration);
     osc.connect(g).connect(ac.destination);osc.start(t);osc.stop(t+duration+.01);
   }
+  // До первого нажатия идёт только отсчёт приглашения. Время на ответ
+  // и последовательности звуков начинаются с открытия сообщения.
+  const shortTitles=['Посчитай овец','Абрикосы Расула','Шапка улетела!','Барабанщик','Свадебный гудок','Котёнок в траве','Камиль · Съёмка','Попутчик','Кто проехал?','Чужая коробка','Горное эхо'];
+  function reveal(open){
+    ev.expanded=open;
+    ui.className=open?'expanded':'compact';
+    ui.querySelector('[data-event=toggle]').setAttribute('aria-expanded',String(open));
+    ui.querySelector('#story-detail').hidden=!open;
+  }
+  function summary(text){
+    const label=ui.querySelector('.story-label');
+    if(label.textContent!==text)label.textContent=text;
+  }
   function card(title,body,controls=''){
     ui.hidden=false;
-    ui.innerHTML=btnS('close','×')+'<div class="story-kicker">'+title+'</div><div class="story-words">'+body+'</div>'+
-      (controls?'<div class="story-buttons">'+controls+'</div>':'')+'<div class="story-clock"><i></i></div>';
-    ui.querySelector('[data-event=close]').setAttribute('aria-label','Пропустить');
+    const label=ev.over||ev.offer?title:shortTitles[ev.id];
+    ui.innerHTML='<button data-event="toggle" aria-controls="story-detail">'+
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M8 9h8m-8 4h5"/></svg>'+
+      '<span class="story-label">'+label+'</span><span class="story-kicker">'+title+'</span><i aria-hidden="true"></i></button>'+
+      btnS('close','×')+'<div id="story-detail"><div class="story-words">'+body+'</div>'+
+      (controls?'<div class="story-buttons">'+controls+'</div>':'')+'</div><div class="story-clock"><i></i></div>';
+    ui.querySelector('[data-event=close]').setAttribute('aria-label',ev.over?'Закрыть':'Пропустить');
+    reveal(!!ev.expanded&&!ev.over&&!ev.dest&&!ev.called&&!ev.filming);
+    if(ev.dest)summary('Ждут '+ev.goal[0]);
+    if(ev.called)summary('Не трогайся');
+    if(ev.filming)summary('Держи '+ev.lo+'–'+ev.hi+' км/ч');
   }
   // Случайные дорожные сцены привязаны к дороге, а не к направлению камеры.
   const extra=people?.neighbor(1),kitty=S.cast?.animal('roof_cat');
@@ -142,7 +163,6 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
   function phone(offer){
     lastCall=data.town.seconds;
     ev={id:11,end:32,t:0,source:'drive',offer};
-    sound(495,.17,'sine',784);
     card(offer.title,offer.text,offer.options.map(([name,,pay],i)=>btnS('take'+i,name+' · '+pay+' ✦')).join(''));
   }
   function roadStart(id,cam){
@@ -151,7 +171,6 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       const stop=roadside(),to=id===7?nextPlace([1,3,4]):null;
       if(!stop||id===7&&!to){ev=null;cooldown=1.1;return;}
       ev.to=to;setGoal(stop,id===5?kitty.root:extra.root);
-      if(id===5)sound(582,.48,'triangle',923);
       card(titles[id],id===5?'Из травы слышно «мяу». Остановись рядом, только тихо!':'Музыкант голосует у дороги. Остановишься? Он переживает, что без него уже начали.');
     }
     if(id===6){
@@ -163,7 +182,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       if(!c){ev=null;cooldown=2;return;}
       ev.other=c;ev.end=21;
       card('Кому передать привет?','У машины с золотым ромбом потерялся звук. Посмотри на кузов и запомни его. Будет вопрос!');
-      pennant.visible=true;
+      pennant.visible=false;
     }
     if(id===9){
       ev.end=18;ev.guest=rand(2);
@@ -223,9 +242,11 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       const ok=v>=ev.lo&&v<=ev.hi;
       ev.done=ok?ev.done+dt:Math.max(0,ev.done-1.28*dt);
       if(ev.done>=6)return finish(true);
+      summary((ok?'В кадре':v<ev.lo?'Быстрее':'Медленнее')+' · '+Math.floor(ev.done)+'/6 с');
       words((ok?'В кадре':v<ev.lo?'Чуть быстрее':'Сбавь ход')+' · '+ev.lo+'–'+ev.hi+' км/ч · '+ev.done.toFixed(1)+' / 6 с');
     }
     if(id===8){
+      if(!ev.asked)pennant.visible=true;
       const p=ev.other.group.position;
       pennant.position.set(p.x,p.y+2.9+.14*Math.sin(t*4),p.z);pennant.rotation.y=t*3;
       if(t>5&&!ev.asked){
@@ -274,6 +295,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       cam.getWorldDirection(forward);
       const angle=Math.atan2(forward.x,forward.z)-Math.atan2(goal[1]-S.px,goal[2]-S.pz);
       const arrow='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8];
+      summary(arrow+' '+Math.ceil(distM)+' м · '+goal[0]);
       words('Остановись '+goal[0]+' · '+arrow+' '+Math.ceil(distM)+' м'+(id===5?' · Не сигналь!':''));
     }
   }
@@ -283,7 +305,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
     lastSignal=performance.now();
     if(ev?.id===4&&ev.ready&&!ev.over){ui.querySelector('[data-event=horn]')?.click();return;}
     if(cycle())ctx.getCar().ring();else{sound(355,.23,'triangle');sound(442,.24,'triangle');}
-    if(ev?.id===5&&!ev.over)return finish(false,'Котёнок испугался и убежал под забор.');
+    if(ev?.id===5&&ev.seen&&!ev.over)return finish(false,'Котёнок испугался и убежал под забор.');
     const c=traffic.fleet.find(c=>Math.hypot(c.box.x-S.px,c.box.z-S.pz)<12);
     if(c){c.greet=1.1;setTimeout(()=>{if(S.mode==='drive'&&!document.hidden&&mode()==='walk'&&!ev)sound(545,.18,'triangle');},410);}
   }
@@ -360,7 +382,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
         sheep.position.set(pos.x,ground(pos),pos.z);
         sheep.rotation.y=Math.atan2(S.px-pos.x,S.pz-pos.z);
       });
-      card('Пастух сбился со счёта','Сколько чёрных овечек в стаде?',btnS(1,'Одна')+btnS(2,'Две')+btnS(3,'Три'));sound(695);
+      card('Пастух сбился со счёта','Сколько чёрных овечек в стаде?',btnS(1,'Одна')+btnS(2,'Две')+btnS(3,'Три'));
     }else if(id===1){
       ev.end=30;fruits.forEach((o,i)=>{o.visible=true;const p=spots[i];o.position.set(p.x,ground(p),p.z);});
       card('Расул уронил ящик','Подбери пять абрикосов, пока их не раскатали!');
@@ -383,7 +405,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
         const score=Math.hypot(p.x-S.px,p.z-S.pz)+(screen.z>1||Math.abs(screen.x)>1||Math.abs(screen.y)>1?12:0);
         if(score<best){ev.wedding=c;best=score;}
       }
-      bouquet.visible=true;
+      bouquet.visible=false;
       ev.end=14;ev.horns=2+rand(3);ev.play=-1;
       card('Свадебный привет','Молодожёны сигналят! Ответь столько же раз.',btnS('horn','Би-бип!'));
     }
@@ -399,7 +421,14 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
     const id=e.target.closest('button')?.dataset.event;
     if(id==null||!ev)return;
     if(id==='close'){dismiss();return;}
-    if(ev.over)return;
+    if(id==='toggle'){
+      if(ev.over&&!ev.read){ev.read=true;ev.t=0;ev.end=9;}
+      if(!ev.seen&&ev.id===5)sound(582,.48,'triangle',923);
+      ev.seen=true;
+      reveal(!ev.expanded);
+      return;
+    }
+    if(ev.over||(!ev.expanded&&!(ev.id===4&&id==='horn'&&ev.ready)))return;
     if(ev.id>=5)return roadButton(id);
     if(ev.id===0)return finish(+id===ev.dark,'Пастух пересчитал. Чёрных овечек — '+ev.dark+'!');
     if(!ev.ready)return;
@@ -466,7 +495,22 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
       if(id>=5)roadStart(id,cam);else begin(id,cam);
       if(!ev)return;
     }
-    ui.hidden=false;ev.t+=dt;
+    ui.hidden=false;
+    if(!ev.seen&&!ev.over){
+      ev.wait=(ev.wait||0)+dt;
+      const left=1-ev.wait/(ev.offer?24:14);
+      ui.querySelector('.story-clock i').style.transform='scaleX('+Math.max(0,left)+')';
+      if(left<=0||S.mode!==ev.source||ev.mid&&ev.id!==4&&Math.hypot(S.px-ev.mid.x,S.pz-ev.mid.z)>20)return dismiss();
+      if(ev.id===8&&!inSight(ev.other,cam)){
+        ev.other=traffic.fleet.find(c=>inSight(c,cam));
+        if(!ev.other)return dismiss();
+      }
+      if(ev.actor)crowd.push(ev.actor.position);
+      if(ev.sheep)for(const o of ev.sheep)crowd.push(o.sheep.position);
+      if(ev.id===3)crowd.push(drum.root.position);
+      return;
+    }
+    ev.t+=dt;
     const {id,t,mid}=ev;
     ui.querySelector('.story-clock i').style.transform='scaleX('+Math.max(0,1-t/ev.end)+')';
     if(ev.over){
@@ -509,6 +553,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
         const label='Абрикосы · '+ev.done+' / 5 · '+arrow+' '+Math.ceil(near)+' м';
         const words=ui.querySelector('.story-words');
         if(words.textContent!==label)words.textContent=label;
+        summary(label);
       }
     }else if(id===2){
       const p=hat.position,a=ev.spots[Math.floor(t/2.45)%5],b=ev.spots[(Math.floor(t/2.45)+1)%5],k=(1-Math.cos(Math.PI*(t%2.45)/2.45))/2;
@@ -525,6 +570,7 @@ window.KubachiStories=function({memory,ctx,people,traffic,btn,row,el,panel,walle
         crowd.push(p);
       }
       if(id===4){
+        bouquet.visible=true;
         const car=ev.wedding;
         bouquet.position.copy(car.group.position);
         bouquet.position.y+=([1,6].includes(car.type)?2.42:car.type===5?1.68:1.44)+.08*Math.sin(5*t);

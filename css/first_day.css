@@ -202,15 +202,4 @@ body.drive #kazBtn,body:has(.roof-panel) #kazBtn{display:none!important}
 #day .roof-panel{position:absolute;top:calc(148px + env(safe-area-inset-top));left:12px;flex-direction:column;align-items:start}
 @media(max-width:390px){#day .explore button{padding:9px 8px;font-size:13px}}
 @media(max-height:510px){#day .roof-panel{top:41px;flex-direction:row}#day .roof-panel button{font-size:12px;padding:7px 10px}}
-@media(max-width:759px) and (min-height:541px){body:not(.drive):has(#act2[style*="block"]) #street-story{bottom:calc(205px + env(safe-area-inset-bottom))}}
-#street-story{position:fixed;z-index:22;bottom:calc(136px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:#fffcf4;background:#112c41f2;box-shadow:0 5px 23px #10233150;border-radius:19px;overflow:hidden;font:800 15px/1.27 Nunito,system-ui;padding:13px 38px 15px 17px;box-sizing:border-box;width:min(356px,92vw);pointer-events:none}
 #street-story[hidden],body.day-lock #street-story,body.on-course #street-story{display:none}
-#street-story .story-kicker{color:#ffda87;letter-spacing:.55px;font-size:13px;font-weight:900;margin-bottom:3px}
-#street-story button{pointer-events:auto;cursor:pointer;font:900 15px Nunito,system-ui;border:0;color:#14324b;background:#fff6de;padding:9px 8px;border-radius:12px;flex:1}
-#street-story button[data-event=close]{position:absolute;right:2px;top:3px;font-size:21px;padding:3px 10px;color:white;background:none}
-#street-story .story-buttons{display:flex;gap:7px;margin:9px -20px 0 0}
-#street-story .story-clock{position:absolute;bottom:0;left:0;height:4px;width:100%;background:#ffffff22}
-#street-story .story-clock i{display:block;height:100%;width:100%;background:#ffc55c;transform-origin:left}
-@media(max-width:759px) and (min-height:541px){body.drive #street-story{bottom:calc(188px + env(safe-area-inset-bottom))}}
-@media(min-width:760px){#street-story{bottom:28px}}
-@media(max-height:540px){#street-story{bottom:10px;width:min(320px,50vw);font-size:13px;padding:10px 30px 11px 12px}#street-story button{padding:6px}}
