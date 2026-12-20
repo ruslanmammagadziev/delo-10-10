@@ -335,3 +335,14 @@ body:has(#farmHud .farm-rooms [data-farm=relax]:only-child) #ui #act{display:non
 #day .case-overlay .item:disabled{opacity:1;color:#477469;background:#c0d1ac40}
 #day .case-overlay .main{margin-top:9px}
 #day .cargo{margin-top:3px;font-variant-numeric:tabular-nums}
+
+#day .fleet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:15px 0}
+#day .fleet-grid button{font-size:14px;padding:10px 2px;min-width:0}
+body:not(.drive) #day [data-go=signal]{display:none}
+@media(max-width:560px){
+  #day .fleet-grid{margin:9px 0;gap:4px}
+  #day .fleet-grid button{font-size:12px;padding:8px 1px}
+  .drive #day[data-mode=walk]>.row{gap:4px}
+  .drive #day[data-mode=walk]>.row .snapshot{width:36px;padding:5px}
+  .drive #day[data-mode=walk]>.row .coin{padding:7px}
+}

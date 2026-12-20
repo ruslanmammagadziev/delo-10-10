@@ -365,6 +365,25 @@
       const fig = (x, z, ry, s, kind, acc, role, bkx) => {
         const bk = bkx || bkC, n0 = bk.n, y = G(x, z), F = new K.Frame(x, y, z, ry), [bc, lc, kk] = kind, sp = (lx, ly, lz, rx, ryy, rz, c) => { const q = F.p(lx * s, ly * s, lz * s); const m = Math.max(rx, ryy, rz) * s; bk.sph(q[0], q[1], q[2], rx * s, ryy * s, rz * s, c, m < 0.07 ? { seg: HI ? 5 : 4, rings: 3 } : m < 0.16 ? { seg: HI ? 6 : 5, rings: HI ? 4 : 3 } : { seg: HI ? 8 : 7, rings: HI ? 5 : 4 }); };   // 4B: на low — на грань меньше   // мелочь (глазки, носики, ушки) — меньше граней
         const B = rgb(bc), L = rgb(lc), A = rgb(acc), INK = rgb('#2E2A3B');
+        if(window.KubachiCast&&role!=='donkey'){
+          const skin=rgb(['#D79772','#DFAC84','#C38460'][ranges.length%3]);
+          const wrap=ranges.length%3===1,hair=wrap?rgb('#FFF4E6'):INK;
+          sp(0,.91,0,.184,.316,.146,A);
+          sp(0,1.29,0,.124,.163,.126,skin);
+          sp(0,1.395,-.028,.136,.097,.144,hair);
+          sp(0,1.29,.13,.02,.033,.022,skin);
+          for(const sign of [-1,1]){
+            sp(sign*.05,1.31,.117,.015,.009,.01,INK);
+            sp(sign*.192,.94,.025,.056,.239,.061,A);
+            sp(sign*.193,.698,.05,.039,.061,.042,skin);
+            sp(sign*.081,.411,0,.082,.409,.092,INK);
+            sp(sign*.081,.055,.041,.082,.055,.132,INK);
+            if(wrap)sp(sign*.133,1.29,-.045,.05,.192,.125,hair);
+          }
+          if(wrap)sp(0,.59,0,.217,.343,.165,A);
+          if(bk===bkC)ranges.push([n0,bk.n,R()*6]);
+          return;
+        }
         if (kk === 'donkey') { sp(0, 0.62, 0, 0.24, 0.24, 0.45, B); sp(0, 0.98, 0.45, 0.15, 0.17, 0.2, B); sp(0, 0.92, 0.62, 0.1, 0.08, 0.09, L); [-1, 1].forEach(sd => { sp(sd * 0.07, 1.28, 0.4, 0.04, 0.16, 0.035, B); sp(sd * 0.07, 1.02, 0.6, 0.022, 0.022, 0.022, INK); }); [[-0.13, 0.3], [0.13, 0.3], [-0.13, -0.3], [0.13, -0.3]].forEach(([lx, lz]) => { const q = F.p(lx * s, 0, lz * s); bk.cyl(q[0], q[1], q[2], 0.05 * s, 0.05 * s, 0.42 * s, { seg: 6, col: B }); }); if (bk === bkC) ranges.push([n0, bk.n, R() * 6]); return; }
         sp(0, 0.42, 0, 0.24, 0.3, 0.22, B); sp(0, 0.38, 0.12, 0.14, 0.17, 0.11, L);
         [-1, 1].forEach(sd => sp(sd * 0.1, 0.07, 0.05, 0.08, 0.06, 0.11, mul(B, 0.85)));

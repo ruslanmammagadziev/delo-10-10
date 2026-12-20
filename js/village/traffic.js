@@ -1,128 +1,7 @@
 // Местные машины. Кузов, стёкла и багаж собраны в одну геометрию на автомобиль.
-window.KubachiTraffic=function({T,scene,S,driver,quality}){
+window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
   const root=new T.Group();root.name='street:traffic';scene.add(root);
-  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.08});
-  KubachiView.lacquer(mat);
-  const rubber=new T.MeshStandardMaterial({vertexColors:true,roughness:.78});
-  const unit=new T.BoxGeometry(),round=new T.SphereGeometry(1,9,7);
-  const dark=0x182632,chrome=0xbecad0,glass=0x254458,ivory=0xf9ead6;
-  function batch(){
-    const p=[],n=[],c=[],idx=[],obj=new T.Object3D(),v=new T.Vector3(),normal=new T.Matrix3();
-    function add(g,col,x,y,z,a,b,d,rx=0,ry=0,rz=0){
-      const color=new T.Color(col),off=p.length/3;
-      obj.position.set(x,y,z);obj.scale.set(a,b,d);obj.rotation.set(rx,ry,rz);
-      obj.updateMatrix();normal.getNormalMatrix(obj.matrix);
-      for(let i=0;i<g.attributes.position.count;i++){
-        v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(obj.matrix).toArray(p,p.length);
-        v.fromBufferAttribute(g.attributes.normal,i).applyNormalMatrix(normal).toArray(n,n.length);
-        c.push(color.r,color.g,color.b);
-      }
-      for(const j of g.index.array)idx.push(off+j);
-    }
-    function finish(){
-      const g=new T.BufferGeometry();
-      for(const [k,a] of [['position',p],['normal',n],['color',c]])g.setAttribute(k,new T.Float32BufferAttribute(a,3));
-      g.setIndex(idx);g.computeBoundingSphere();return g;
-    }
-    return {add,finish,box:(...a)=>add(unit,...a)};
-  }
-  function wheels(){
-    const b=batch();
-    for(const s of [-1,1]){
-      const tire=new T.CylinderGeometry(.292,.292,.195,16);
-      const disk=new T.CylinderGeometry(.198,.198,.2,16);
-      for(const z of [0]){
-        b.add(tire,0x181c21,s*.73,0,z,1,1,1,0,0,Math.PI/2);
-        b.add(disk,chrome,s*.737,0,z,1,1,1,0,0,Math.PI/2);
-        b.add(round,dark,s*.843,0,z,.012,.088,.088);
-        for(let j=0;j<6;j++)b.add(round,0x405469,s*.841,.14*Math.sin(j*Math.PI/3),z+.14*Math.cos(j*Math.PI/3),.012,.031,.031);
-      }
-      tire.dispose();disk.dispose();
-    }
-    return b.finish();
-  }
-  const wheelGeo=wheels();
-  function body(color,type){
-    const b=batch(),box=b.box,van=type===1,truck=type===2,wedding=type===3;
-    // Скруглённые углы и сужение к крыше.
-    function hull(col,levels){
-      const points=[],faces=[];
-      for(const [y,x,z1,z2] of levels){
-        const edge=Math.min(.13,(z2-z1)*.15);
-        points.push(-x+edge,y,z1,x-edge,y,z1,x,y,z1+edge,x,y,z2-edge,x-edge,y,z2,-x+edge,y,z2,-x,y,z2-edge,-x,y,z1+edge);
-      }
-      for(let i=0;i<levels.length-1;i++)for(let j=0;j<8;j++){
-        const a=8*i+j,k=i*8+(j+1)%8;
-        faces.push(a,a+8,k,k,a+8,k+8);
-      }
-      const t=8*(levels.length-1);
-      for(let j=1;j<7;j++)faces.push(t,t+j+1,t+j,0,j,j+1);
-      const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(faces);g.computeVertexNormals();
-      b.add(g,col,0,0,0,1,1,1);g.dispose();
-    }
-    hull(color,[[.255,.721,-1.72,1.7],[.475,.816,-1.82,1.81],[.775,.796,-1.8,1.76],[.87,.75,-1.71,1.64]]);
-    const end=truck?-.22:van?-1.71:-1.43,top=van?1.69:1.36,front=van?1.47:1.06;
-    hull(glass,[[.85,.748,end,front],[top,.664,end+(van||truck?.04:.29),front-.34]]);
-    const back=end+(truck||van?.04:.29);
-    hull(van?ivory:color,[[top-.02,.696,back-.05,front-.32],[top+.07,.647,back,front-.36]]);
-    box(dark,0,.55,1.794,.79,.18,.044);
-    for(let j=0;j<3;j++)box(chrome,0,.507+j*.043,1.82,.72,.014,.015);
-    for(const s of [-1,1]){
-      box(chrome,0,.369,s*1.786,1.5,.099,.108);
-      box(ivory,0,s>0?.36:.573,s*1.851,.402,.113,.02);
-      box(dark,s*.81,.495,0,.022,.073,2.97);
-      box(chrome,s*.794,.779,-.13,.018,.032,2.84);
-      for(const z of (van?[-1.31,-.59,.22,.9]:truck?[-.14]:[-1.03,-.22,.61])){
-        box(van?ivory:color,s*.71,(top+.86)/2,z,.075,top-.83,.074,0,0,s*.145);
-      }
-      box(color,s*.82,.957,front-.22,.19,.105,.129);
-      box(chrome,s*.833,.96,front-.289,.152,.074,.012);
-      box(0xff9d38,s*.715,.655,1.806,.057,.089,.026);
-      box(ivory,s*.59,.66,-1.829,.131,.043,.013);
-      box(chrome,s*.51,.29,-1.83,.102,.075,.156);
-      box(dark,s*.51,.29,-1.913,.079,.051,.014);
-      box(dark,s*.803,.636,front-.68,.026,.25,.013);
-      for(let j=0;j<5;j++)box(dark,s*(.028+j*.032),.57,-1.866,.016,.06,.008);
-      box(chrome,s*.806,.687,.014,.033,.04,.146);
-      box(dark,s*.57,.61,1.76,.35,.205,.076);
-      box(0xbc3422,s*.58,.653,-1.8,.332,.19,.043);
-      box(color,s*.62,(top+.843)/2,front-.17,.061,Math.hypot(top-.84,.34),.065,-Math.atan2(.34,top-.84));
-      if(van)box(dark,s*.512,top+.117,-.23,.047,.097,2.17);
-      if(truck)box(color,s*.716,.925,-.996,.108,.192,1.45);
-      if(wedding){
-        box(0xffd5b2,s*.33,.893,1.32,.064,.025,.86,0,-s*.83);
-        for(let j=0;j<3;j++)b.add(round,j===1?ivory:0xd93042,s*.819,.884,.18*j-.3,.086,.084,.088);
-      }
-    }
-    if(van){
-      for(const z of [-1.12,.4])box(chrome,0,top+.18,z,1.22,.055,.085);
-      box(0xb86031,-.24,top+.357,-.34,.57,.307,1.33);
-      box(0x287874,.319,top+.31,-.31,.49,.255,1.15);
-      for(const z of [-.77,.065])box(0x453532,0,top+.506,z,1.014,.029,.068);
-    }
-    if(truck){
-      box(0x723f2b,0,.881,-1,.98,.053,1.3);
-      for(let i=0;i<3;i++)for(let j=0;j<4;j++)b.add(round,(i+j)%2?0xf4a333:0xb0c841,(i-1)*.358,1.014,-.51-j*.331,.179,.179,.171);
-      box(color,0,.96,-1.673,1.516,.221,.109);
-    }
-    if(wedding)for(let j=-1;j<=1;j++)b.add(round,j===0?0xe33559:ivory,j*.107,.94,1.58,.104,.098,.114);
-    return b.finish();
-  }
-  const lamps=new T.MeshBasicMaterial({color:0xffebae}),brakes=new T.MeshBasicMaterial({color:0xff3420});
-  function pair(z,y,w,h){
-    const b=batch();for(const side of [-1,1])b.box(ivory,.57*side,y,z,w,h,.035);
-    return b.finish();
-  }
-  const head=pair(1.806,.616,.277,.136),tail=pair(-1.835,.653,.304,.139);
-  function makeCar(color,type){
-    const group=new T.Group();root.add(group);
-    const shell=new T.Mesh(body(color,type),mat),tires=new T.Mesh(wheelGeo,rubber);
-    shell.castShadow=shell.receiveShadow=true;const rear=tires.clone();tires.position.set(0,.302,1.14);rear.position.set(0,.302,-1.14);
-    const beam=new T.Mesh(head,lamps),stop=new T.Mesh(tail,brakes);stop.visible=false;
-    group.add(shell,tires,rear,beam,stop);
-    return {group,stop,beam,tires,rear,type,speed:3,wait:0,box:{type:'box',w:1.66,d:3.66,off:true}};
-  }
-
+  const {makeCar,player}=S.motors ||= KubachiMotors(T);
   // Каждая петля следует оси дороги в обе стороны, с разворотами на концах.
   function circuit(points,hill){
     const line=[[],[]],end=points.length-1;
@@ -166,16 +45,25 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
   const high=quality==='high';
   const roadA=circuit(road('street').filter(p=>p[0]<=79).concat([[18,-4.7],[14,-4.2],[11,-3.65]],road('crest'),road('lower').slice(1,37)),false);
   const roadB=circuit(road('up').slice(7).concat(road('summit').slice(1,28)),true);
-  const colors=[0x518d81,0xd6b882,0xb45134,0xf7f0d6,0x477397,0x903e42,0x93b3b0,0xdca95b,0x346552,0xa04935];
+  const colors=[0x65714e,0x95373a,0x4b7591,0xf7f0d6,0x6b9988,0x903e42,0x93b3b0,0xdca95b,0x346552,0xa04935];
   const fleet=[];
   const a=new T.Vector3(),b=new T.Vector3(),p=new T.Vector3();
   for(const [route,slots] of [[roadA,[.018,.161,.29,.45,.615,.774,.86,.959]],[roadB,[.09,.334,.59,.84]]]){
     slots.forEach((u,i)=>{
       if(!high&&[2,4,7].includes(i))return;
-      const id=fleet.length,car=makeCar(colors[id%colors.length],[1,0,2,0,1,0,3,2][i]);
+      const id=fleet.length,car=makeCar(colors[id%colors.length],[5,4,2,7,6,0,3,1][i],root);
       Object.assign(car,{route,s:u*route.len,cruise:4.45+(id*3%5)*.48,id});
       fleet.push(car);car.group.name='street:car'+id;
     });
+  }
+  if(people&&kit){
+    const cycle=player('trail',kit),rider=people.neighbor(16);
+    cycle.body.add(rider.root);rider.root.position.copy(cycle.heroSeat);root.add(cycle.root);
+    cycle.root.name='street:cyclist';cycle.S.riding=true;cycle.place();
+    for(let i=0;i<10;i++)rider.anim.update(.05,{ride:cycle.rideInput()});
+    const axle=new T.Object3D();
+    fleet.push({group:cycle.root,cycle,rider,tires:axle,rear:axle,stop:{},beam:{},type:8,speed:3,wait:0,route:roadA,
+      cruise:4.65,s:.363*roadA.len,id:fleet.length,box:{type:'box',w:.64,d:1.7,off:true}});
   }
   let region=null,enabled=false;
   function pose(car){
@@ -200,9 +88,13 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
         p.x=ux;p.z=uz;
       }
     }
+    if(car.cycle){
+      car.cycle.S.spin=car.tires.rotation.x;car.cycle.S.v=car.speed;
+      car.cycle.place();
+    }
     group.position.set(p.x,y+.018,p.z);
     group.rotation.set(-Math.atan2(y1-y0,1.92),theta,0,'YXZ');
-    Object.assign(box,{x:p.x,z:p.z,ry:theta,y0:y-.23,y1:y+1.7,off:!enabled});
+    Object.assign(box,{x:p.x,z:p.z,ry:theta,y0:y-.23,y1:y+(car.type===6||car.type===1?2.1:1.7),off:!enabled});
     car.fx=Math.sin(theta);car.fz=Math.cos(theta);
     group.visible=Math.hypot(p.x-S.px,p.z-S.pz)<(high?103:64);
   }
@@ -228,6 +120,8 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
     const d=driver()?.S;
     for(const car of fleet){
       const {x,z}=car.box,r=car.route,s=car.s;
+      if(car.cycle&&car.group.visible)car.rider.anim.update(dt,{ride:car.cycle.rideInput()});
+      if(car.greet>0)car.greet-=dt;
       if(car.turn){
         const prev=car.turn,was=prev.t,blocked=occupied(car);
         car.turn.t+=dt/2.45;
@@ -286,25 +180,25 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
       if(!conflict&&occupied(car)){
         car.s=s;car.speed=0;car.yield=0;car.turn=null;pose(car);
       }
-      car.beam.visible=!!S.night&&S.night>.21||car.type===3;
+      car.beam.visible=car.greet>0?Math.sin(car.greet*12)>0:!!S.night&&S.night>.21||car.type===3;
     }
   }
   // Подтормаживаем только перед препятствием на курсе, задний ход остаётся доступным.
   function safeSpeed(d,speed){
     if(!enabled||speed===0)return speed;
-    const fx=Math.sin(d.ry),fz=Math.cos(d.ry);
+    const fx=Math.sin(d.ry),fz=Math.cos(d.ry),cfg=driver().cfg;
     let gap=Infinity;
     for(const car of fleet){
       const x=car.box.x-d.x,z=car.box.z-d.z,front=(x*fx+z*fz)*Math.sign(speed);
-      if(front<=0||front>18||Math.abs(x*fz-z*fx)>1.79||Math.abs(car.box.y0-d.y)>2)continue;
+      if(front<=0||front>18||Math.abs(x*fz-z*fx)>cfg.halfW+car.box.w*.5+.09||Math.abs(car.box.y0-d.y)>2)continue;
       if(speed<0)continue;
-      gap=Math.min(gap,Math.max(0,front-4.13));
+      gap=Math.min(gap,Math.max(0,front-cfg.halfL-car.box.d*.5-.33));
     }
     let cap=Math.abs(speed);
     for(const person of pedestrians){
       const x=person.x-d.x,z=person.z-d.z,front=(x*fx+z*fz)*Math.sign(speed);
-      if(front<=0||front>12||Math.abs(x*fz-z*fx)>1.23)continue;
-      cap=Math.min(cap,Math.max(.7,(front-2.25)*1.65));
+      if(front<=0||front>12||Math.abs(x*fz-z*fx)>cfg.halfW+.37)continue;
+      cap=Math.min(cap,Math.max(.7,(front-cfg.halfL-.35)*1.65));
     }
     return Math.sign(speed)*Math.min(cap,Math.sqrt(18*gap),gap*3);
   }

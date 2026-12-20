@@ -255,8 +255,9 @@
     // звук мотора (js/engine_sound.js): голос седана или кабриолета; один объект на машину — без новых объектов за кадр
     const ES = { kind: car && car.kind === 'sedan' ? 'sedan' : 'cabrio', speed: 0, vmax: cfg.vmax, throttle: 0, braking: false, onGround: true, driving: false };
     // запись мотора — загодя: въехали в место с машиной (≈ 60–80 КБ, один раз за игру)
-    if (window.EngineSound && EngineSound.preload) EngineSound.preload(ES.kind);
-    const collider = { type: 'box', x: 0, z: 0, w: 1.9, d: 4.1, ry: 0, y0: -1e4, y1: 1e4, id: 'car', kind: 'car', noCar: true, off: true };
+    if(car?.cycle)window.EngineSound?.stop();
+    else if (window.EngineSound && EngineSound.preload) EngineSound.preload(ES.kind);
+    const collider = { type: 'box', x: 0, z: 0, w: cfg.halfW*2, d: cfg.halfL*2, ry: 0, y0: -1e4, y1: 1e4, id: 'car', kind: 'car', noCar: true, off: true };
     // W6: лёгкое касание (камушек со скалы): кузов чуть вздрагивает на подвеске; скорость и курс не меняются
     function tap(k) { k = clamp(k == null ? 0.3 : k, 0, 1); S.svy -= 0.9 * k; S.svr += (Math.random() - 0.5) * 2.4 * k; S.svp += (Math.random() - 0.5) * 1.2 * k; S.taps = (S.taps || 0) + 1; return true; }
     collider.tap = tap;
@@ -267,7 +268,7 @@
       const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 2, 32, 32, 30);
       g.addColorStop(0, 'rgba(70,58,72,.42)'); g.addColorStop(0.6, 'rgba(70,58,72,.2)'); g.addColorStop(1, 'rgba(70,58,72,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
       const tx = new T.CanvasTexture(cv), m = new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false });
-      blob = new T.Mesh(new T.PlaneGeometry(2.4, 4.4), m); blob.rotation.x = -PI / 2; blob.position.y = 0.035; blob.renderOrder = 1; blob.castShadow = false; blob.receiveShadow = false;
+      blob = new T.Mesh(new T.PlaneGeometry(cfg.halfW*2.8, cfg.halfL*2.3), m); blob.rotation.x = -PI / 2; blob.position.y = 0.035; blob.renderOrder = 1; blob.castShadow = false; blob.receiveShadow = false;
       blob.userData.own = [tx, m, blob.geometry]; root.add(blob);
     }
     // колёса: FL, FR, RL, RR (x > 0 — слева, z > 0 — спереди)
@@ -333,7 +334,7 @@
     }
     function apply() {
       if (car && car.S && typeof car.place === 'function') {
-        const cs = car.S; cs.x = S.x; cs.z = S.z; cs.ry = S.ry; cs.v = S.v; cs.steer = S.steer; cs.spin = S.spin; cs.pitch = S.bp; cs.roll = S.br; cs.sq = S.sq; cs.braking = !!S.braking;
+        const cs = car.S; cs.x = S.x; cs.z = S.z; cs.ry = S.ry; cs.v = S.v; cs.steer = S.steer; cs.spin = S.spin; cs.pitch = S.bp; cs.roll = S.br; cs.sq = S.sq; cs.braking = !!S.braking;cs.riding=S.mode==='drive'||S.mode==='stopping';
         car.place();
       }
       if (root) { root.position.set(S.x, S.y, S.z); root.rotation.set(-(S.pitchG + S.sp), S.ry, S.rollG + S.sr, 'YXZ'); }
@@ -503,7 +504,7 @@
     function animState() {
       const tw = S.tween, k = tw ? tw.t / tw.dur : 0;
       const sit = S.mode === 'drive' || S.mode === 'stopping' || (S.mode === 'enter' && k > 0.55) || (S.mode === 'exit' && k < 0.35);
-      return { speed: S.mode === 'enter' && tw && tw.walk ? 1.4 : 0, sitting: !!sit, sitPose: 'chair', idle: false, turnRate: 0, waving: false, drive: sit ? driveOpt() : null };
+      return { speed: S.mode === 'enter' && tw && tw.walk ? 1.4 : 0, sitting: !!sit, sitPose: 'chair', idle: false, turnRate: 0, waving: false, drive: sit&&!car?.cycle ? driveOpt() : null,ride:sit&&car?.cycle?car.rideInput():null };
     }
 
     /* --- шаг физики --- */
@@ -691,7 +692,7 @@
       apply();
       emitFx(dt, edgeAt);
       // звук мотора: за рулём (и пока дотормаживает перед выходом) — обороты от скорости и газа; вышла — мотор глохнет
-      if (window.EngineSound) { ES.speed = S.v; ES.throttle = driving ? Math.abs(S.assist ? Math.min(thrPlayer, S.v * 0.5) : target) / cfg.vmax : 0; ES.braking = !!S.braking; ES.driving = driving || S.mode === 'stopping'; EngineSound.update(ES, dt); }
+      if (window.EngineSound&&!car?.cycle) { ES.speed = S.v; ES.throttle = driving ? Math.abs(S.assist ? Math.min(thrPlayer, S.v * 0.5) : target) / cfg.vmax : 0; ES.braking = !!S.braking; ES.driving = driving || S.mode === 'stopping'; EngineSound.update(ES, dt); }
       if (S.mode === 'stopping' && Math.abs(S.v) < 0.05 && S.onStop) S.onStop();
       return { bumped, edge, s: S.s, e: S.e, onRoad, surface: kind, rid: S.rid };
     }

@@ -4,6 +4,10 @@ window.FirstDay = {
     const {S,V,T,renderer,hero,quality,season,resize,setView,placeHero,useSpot,hideHint,toast}=ctx;
     let cleanup;
     const people=KubachiPeople(T,hero);
+    if(people){
+      S.cast=KubachiCast(T,people);
+      S.cast.install(S.region);
+    }
     function changeLook(id){
       const k=['murad','timur'].indexOf(id);
       if(k>=0)ctx.kazRemove();
@@ -85,7 +89,12 @@ window.FirstDay = {
     }
     const {icon}=KubachiShell;
     const photoButton=()=>'<button class="tag snapshot" data-go="photo" title="Открытка" aria-label="Открытка">'+icon('photo')+'</button>';
-    const walkBar=()=>row(btn('back',icon('board')+'Дневник','tag'),photoButton(),'<button data-go="rescue" class="tag snapshot" title="Выбраться (R)" aria-label="Выбраться">'+icon('rescue')+'</button>',wallet())+'<button hidden data-go="town-route" class="town-guide tag"></button>';
+    function signal(){
+      if(mode!=='walk'||S.busy||S.mode!=='drive')return;
+      town.honk();
+    }
+    window.addEventListener('keydown',e=>{if(e.code==='KeyH'&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey)signal();});
+    const walkBar=()=>row(btn('back',icon('board')+'Дневник','tag'),photoButton(),'<button data-go="rescue" class="tag snapshot" title="Выбраться (R)" aria-label="Выбраться">'+icon('rescue')+'</button>','<button data-go="signal" class="tag snapshot" aria-label="Сигнал" title="Сигнал (H)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffdb91" stroke-width="1.8"><path d="M3 10h4l6-5v14l-6-5H3zM16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button>',wallet())+'<button hidden data-go="town-route" class="town-guide tag"></button>';
     const town=S.town=KubachiTown({ctx,people,btn,row,el,panel,data,save,ping,wallet,mode:()=>mode,walkBar,home,craft,board});
     S.roofs=KubachiRoofs({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el});
     const mystery=KubachiMystery.create({ctx,btn,row,el,panel,wallet,data,save,ping,board,result});
@@ -176,7 +185,7 @@ window.FirstDay = {
       const first=!data.feast;
       if(first){data.silver+=500;data.feast=true;save();ping();}
       result('Финал · Свадебный двор',first?'За тебя! +500 ✦':'За тебя!',
-        'Невеста приколола брошь. Тренер уже в кругу, фотограф ловит кадр. Зайка подмигнула и положила тебе на тарелку десятое чуду. «Без тебя бы точно не успели!»',
+        'Невеста приколола брошь. Тренер уже в кругу, фотограф ловит кадр. Амин подмигнул и положил тебе на тарелку десятое чуду. «Без тебя бы точно не успели!»',
         row(btn('home','Домой','main'),btn('board','Задания'),photoButton()));
       const w=S.region.places.wedding, y=S.region.ground(w.x,w.z);
       const bits=new T.InstancedMesh(new T.PlaneGeometry(.10,.18),new T.MeshBasicMaterial({side:T.DoubleSide}),200);
@@ -248,8 +257,9 @@ window.FirstDay = {
         '</div>'+warning()+'</article>');
       cleanup=KubachiHouse({...ctx,data,el});
     }
+    const stock=()=>KubachiGarage.find(a=>a[0]===S.carId);
     function repaint(){
-      const hex=paints[data.color][1]||(S.carId==='sedan'?'#df3830':'#ffca24');
+      const hex=paints[data.color][1]||stock()[2];
       ctx.getCar()?.setColor?.(hex);
     }
     // Ставим объект по центру свободной от карточки части кадра.
@@ -263,7 +273,8 @@ window.FirstDay = {
         const distance=(size)=>size*h/(2*Math.tan(Math.PI*view.fov/360));
         if(car){
           const c=S.region.carSpawn,a=c.ry+.84;
-          const d=Math.max(distance(5.6)/fw,distance(3.65)/Math.max(1,fh),6.5);
+          const cycle=ctx.getCar()?.cycle;
+          const d=Math.max(distance(cycle?2.8:5.3)/fw,distance(cycle?2.2:3.55)/Math.max(1,fh),cycle?3.35:5.6);
           view.pos=[c.x+d*Math.sin(a),view.target[1]+.34*d,c.z+d*Math.cos(a)];
         }else{
           view.pos[2]=view.target[2]+Math.max(3.35,distance(2.50)/Math.max(1,fh),distance(1.65)/fw);
@@ -280,12 +291,12 @@ window.FirstDay = {
       const y=S.region.ground(c.x,c.z);
       S.region.camera.views.garage={pos:[c.x,y+4,c.z+8],target:[c.x,y+.75,c.z],fov:47};
       panel('garage',row(btn('board','‹ Задания','tag'),wallet())+
-        '<article class="board"><small>Гараж · Выбери машину</small>'+
-        row(...['Кабриолет','Седан'].map((name,i)=>btn('car'+i,name,(S.carId==='sedan')===!!i?'main':'sub')))+
-        '<p>Цвет для обеих машин · '+paints[data.color][0]+'</p><div class="swatches">'+
-        paints.map(([name,hex],i)=>btn('paint'+i,'<i style="background:'+(hex||(S.carId==='sedan'?'#df3830':'#ffca24'))+'"></i>'+(data.color===i?'✓':canPaint(i)?'Взять':i===5?'★':'90 ✦'),'paint',!canPaint(i)&&(i===5||data.silver<90))).join('')+'</div>'+
+        '<article class="board"><small>Гараж · '+stock()[1]+'</small>'+
+        '<div class="fleet-grid">'+KubachiGarage.map(([id,name],i)=>btn('car'+i,name,S.carId===id?'main':'sub')).join('')+'</div>'+
+        '<p>Цвет · '+paints[data.color][0]+'</p><div class="swatches">'+
+        paints.map(([name,hex],i)=>btn('paint'+i,'<i style="background:'+(hex||stock()[2])+'"></i>'+(data.color===i?'✓':canPaint(i)?'Взять':i===5?'★':'90 ✦'),'paint',!canPaint(i)&&(i===5||data.silver<90))).join('')+'</div>'+
         '<p>★ '+medals()+' из 4 · '+(canPaint(5)?'«Старое золото» открыто':'Собери 4 звезды, чтобы открыть «Старое золото»')+'</p>'+
-        row(btn('ride','За руль','main'),btn('looks','Образы','sub',!S.changeLook))+'</article>','garage');
+        row(btn('ride',ctx.getCar()?.cycle?'На велосипед':'За руль','main'),btn('looks','Образы','sub',!S.changeLook))+'</article>','garage');
       preview(true);
     }
     function looks(){
@@ -303,7 +314,7 @@ window.FirstDay = {
       const d=ctx.driver();
       d.heroIn(hero,{instant:true});S.mode='drive';S.px=d.S.x;S.py=d.S.y;S.pz=d.S.z;
       document.body.classList.add('drive');ctx.snap();
-      toast('Газ — W · Тормоз — S · Поворот — A и D',2800);
+      toast(ctx.getCar()?.cycle?'Педали — W · Звонок — H · Тормоз — S':'Газ — W · Тормоз — S · Сигнал — H',2800);
     }
     function result(label,heading,body,actions) {
       body+=bonusText;bonusText='';
@@ -477,6 +488,7 @@ window.FirstDay = {
       if(id==='places'||id.startsWith('roof')||id.startsWith('visit'))return S.roofs.click(id);
       if(id.startsWith('case'))return mystery.click(id);
       if(id.startsWith('town'))return town.click(id);
+      if(id==='signal')return signal();
       if(id==='rescue')return rescue();
       if(id==='quit')return S.course?.cancel();
       if(id==='runs')return runs();
@@ -491,7 +503,7 @@ window.FirstDay = {
         data.color=i;repaint();save();return garage();
       }
       if(id.startsWith('car')){
-        ctx.setCar(id==='car1'?'sedan':'coupe');repaint();return garage();
+        ctx.setCar(KubachiGarage[Number(id.slice(3))][0]);repaint();return garage();
       }
       if(id.startsWith('look')&&id!=='looks'){
         if(!S.changeLook)return;

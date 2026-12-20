@@ -5571,7 +5571,7 @@
     // футбол во дворе: место у мяча и Зайчонка (южные ворота), бьём в северные — у школы; play — кнопка игры важнее «Поговорить»,
     // poi — точка радара «Школьный двор» ведёт сюда
     if (W6.yard && W6.yard.pitch && W6.ball) { const b = W6.ball, P0 = W6.yard.pitch, g = new K.Frame(P0.x, 0, P0.z, P0.ry).p(P0.goalX, 0, 0), x = b[0] + 0.4, z = b[2] - 1.4;
-      S2({ id: 'school_football', x, y: YARD.y, z, r: 2.2, ry: Math.atan2(g[0] - x, g[2] - z), icon: '⚽', label: 'Футбол с Зайчонком', action: 'Пробить пенальти', play: true, poi: 'schoolYard' }); }
+      S2({ id: 'school_football', x, y: YARD.y, z, r: 2.2, ry: Math.atan2(g[0] - x, g[2] - z), icon: '⚽', label: 'Футбол с Мурадом', action: 'Пробить пенальти', play: true, poi: 'schoolYard' }); }
     if (W6.towerBench) { const b = W6.towerBench; S2({ id: 'tower_bench', x: b.x + Math.sin(b.ry) * 0.7, y: b.y, z: b.z + Math.cos(b.ry) * 0.7, r: 1.2, icon: '🪑', label: 'Скамейка у башни', action: 'Посидеть', seat: b.seat, ry: b.ry, view: 'tower_park' }); }
     // вершина: передохнуть по пути наверх — посидеть на скамейке или посмотреть на село со смотровой
     (W6.summitRest || []).forEach(r => S2({ id: r.id, x: r.at[0], y: r.y, z: r.at[2], r: 1.4, icon: r.kind === 'bench' ? '🪑' : '🔭', label: r.label, action: r.kind === 'bench' ? 'Посидеть' : 'Посмотреть на село',
@@ -5607,7 +5607,7 @@
         // тренер и пас-пас — Зайчонок (coach), мяч у южных ворот на время игры прячем (у игры свой); без модуля игр — тост text.
         // Сам Зайчонок на время игры тоже уходит (тело NPC): в пас-пасе мяч катит он же — в игре, в своей синей майке
         school_football: sp => { npcHop('pupil_bunny'); const P0 = W6.yard.pitch, pb = npcs.find(q => q.id === 'pupil_bunny');
-          return { kind: 'sport', sport: 'football', npc: 'pupil_bunny', coach: 'pupil_bunny', hide: [W6.ballMesh, pb && pb.body].filter(Boolean), text: 'Футбол с Зайчонком: пенальти и пас-пас.',
+          return { kind: 'sport', sport: 'football', npc: 'pupil_bunny', coach: 'pupil_bunny', hide: [W6.ballMesh, pb && pb.body].filter(Boolean), text: 'Футбол с Мурадом. Пенальти и пас-пас.',
             court: { x: P0.x, y: P0.y, z: P0.z, ry: P0.ry + PI / 2, w: P0.d, d: P0.w, goalW: P0.goalW, goalH: P0.goalH, goalD: P0.goalD, goalZ: P0.goalX, spotD: 6 },
             returnTo: { x: sp.x, y: G(sp.x, sp.z), z: sp.z, ry: sp.ry } }; },
         tower_bench: sp => ({ kind: 'sit', seat: sp.seat, ry: sp.ry, view: 'tower_park' }),

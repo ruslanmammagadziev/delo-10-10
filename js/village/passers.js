@@ -31,7 +31,7 @@ window.KubachiPassers=function(ctx,people,traffic){
   const actors=[],paths=new Map();
   if(people)list.forEach(([name,style,route,a,b],i)=>{
     if(quality==='low'&&[3,6,9,10,13,15].includes(i))return;
-    const person=people.neighbor(style),root=person.root,legs=route.split(' ');
+    const person=people.neighbor([5,7,8,6,13,9,16,14,2,12,10,19,1,17,18,4][i]??style),root=person.root,legs=route.split(' ');
     const [x,z]=stops[legs[0]];
     root.name='passer:'+name;root.position.set(x,S.region.ground(x,z),z);
     root.scale.setScalar(.88+.038*(i%4));group.add(root);

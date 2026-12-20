@@ -108,7 +108,7 @@
   }
 
   /* ---------- сборка модели ---------- */
-  function buildModel(T, H, color) {
+  function buildModel(T, H, color, sport=false) {
     const parts = [];
     const M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), V = new T.Vector3(), S3 = new T.Vector3();
     const SPH = new T.SphereGeometry(1, 10, 7), SPHL = new T.SphereGeometry(1, 7, 5);
@@ -162,8 +162,13 @@
     const hb0 = axisAt(0.70), hb1 = axisAt(0.845), bb = D.bb;
     rod(hb0, hb1, 0.036, C.paint, BN.root, { ol: true, paint: true, rad: 10 });
     sph(hb0, [0.038, 0.03, 0.038], C.paint, BN.root, { paint: true }); sph(hb1, [0.038, 0.03, 0.038], C.paint, BN.root, { paint: true });
+    if(sport){
+      rod(bb,hb0,.041,C.paint,BN.root,{paint:true});
+      rod([0,.66,-.3],hb1,.032,C.paint,BN.root,{paint:true});
+    }else{
     tube([axisAt(0.735), [0, 0.6, 0.25], [0, 0.45, 0.15], [0, 0.335, 0.02], bb], 0.03, C.paint, BN.root, { ol: true, paint: true, seg: 18 });
     tube([axisAt(0.81), [0, 0.7, 0.18], [0, 0.56, 0.03], [0, 0.505, -0.1], [0, 0.515, -0.2]], 0.024, C.paint, BN.root, { ol: true, paint: true, seg: 18 });
+    }
     const sc = [0, 0.675, -0.305];
     rod(bb, sc, 0.028, C.paint, BN.root, { ol: true, paint: true });
     sph(bb, [0.045, 0.045, 0.045], C.paint, BN.root, { paint: true });
@@ -193,6 +198,7 @@
     rbox([0, sd[1] - 0.06, sd[2] - 0.01], 0.17, 0.018, 0.2, 0.008, C.leatherD, BN.root);
     [-1, 1].forEach(s => { [0.705, 0.684].forEach(y => torus([s * 0.055, y, sd[2] - 0.085], 0.02, 0.0055, 4, 12, C.chrome, BN.root, null)); });
     // передний багажник (на раме, руль его не крутит), корзинка, бантик, фара-«глазок»
+    if(!sport){
     const bk = D.basket;
     rbox([0, bk[1] - 0.012, bk[2]], 0.28, 0.014, 0.31, 0.006, C.chrome, BN.root);
     [-1, 1].forEach(s => { rod([s * 0.1, bk[1] - 0.018, bk[2] - 0.13], [s * 0.025, 0.715, 0.3], 0.009, C.chrome, BN.root, { rad: 5 }); rod([s * 0.1, bk[1] - 0.018, bk[2] + 0.14], [s * 0.04, 0.6, 0.44], 0.008, C.chrome, BN.root, { rad: 5 }); });
@@ -221,6 +227,7 @@
     sph([0, 0.675, 0.728], [0.046, 0.046, 0.022], C.lens, BN.root, { emis: '#FFE2A0', ei: 0.7 });
     rod([0, 0.675, 0.69], [0, 0.723, 0.66], 0.009, C.chrome, BN.root, { rad: 5 });
 
+    }
     /* руль: вилка, переднее крыло, вынос, изогнутый назад руль, ручки, звонок (кость руля) */
     const st = BN.steer;
     const crown = axisAt(0.7);
@@ -334,7 +341,7 @@
     const L = () => o.layout || WORLD.LAYOUT || {};
     const colIdx = typeof o.color === 'number' ? o.color : WORLD.BIKE_COLORS.findIndex(c => c[1] === o.color);
     const paintHex = typeof o.color === 'string' ? o.color : WORLD.BIKE_COLORS[Math.max(0, colIdx)][1];
-    const model = buildModel(T, H, paintHex);
+    const model = buildModel(T, H, paintHex, o.sport);
 
     const group = new T.Group(); group.name = 'bike';
     const leanG = new T.Group(); group.add(leanG);

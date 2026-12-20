@@ -238,6 +238,25 @@
     const eyes = (y, z, dx, r) => [-1, 1].forEach(sd => { const q = p(sd * dx, y, z); bk.sph(q[0], q[1], q[2], r, r * 1.2, r * 0.6, INK, { seg: 4, rings: 2 }); });
     const limb = (a, b, t, col) => H.bar(bk, p(...a), p(...b), t, col);
     const wave = fn => { const n0 = bk.n; fn(); H.fx(bk, n0, 0, 2.6); };
+    if(window.KubachiCast&&['badger','hedgehog','fox','owl','bunny','kitten'].includes(kind)){
+      const kid=kind==='bunny'||kind==='kitten',scarf=kind==='hedgehog'||kind==='owl',skin=rgb('#de9e75');
+      const coat=rgb(({badger:'#70503f',hedgehog:'#872944',fox:'#29776d',owl:'#47516a',bunny:'#285786',kitten:'#c43f4c'})[kind]);
+      const y=kid?.85:1.08,hair=scarf?rgb('#fff6e3'):INK;
+      for(const s of [-1,1]){
+        limb([s*.061,y*.54,0],[s*.068,.06,.016],.095,INK);
+        S(s*.068,.04,.04,.064,.043,.09,INK);
+      }
+      S(0,y*.643,0,.152,y*.242,.121,coat,7);
+      S(0,y*.956,0,.113,.149,.114,skin,7);
+      S(0,y*1.043,-.018,.133,.09,.131,hair,7);
+      eyes(y*.967,.106,.045,.014);
+      S(0,y*.923,.119,.015,.021,.02,skin);
+      if(scarf)S(0,y*.94,-.076,.152,.189,.081,hair,7);
+      if(kid)S(0,y*.658,-.117,.148,.175,.105,rgb('#b96a36'));
+      limb([-.143,y*.77,0],[-.187,y*.525,.043],.08,coat);
+      wave(()=>{limb([.143,y*.77,0],[.221,y*.96,.067],.082,coat);S(.226,y*.997,.07,.044,.065,.042,skin);});
+      return;
+    }
     switch (kind) {
       case 'badger': {   // барсук-гравёр: серый, белая морда с чёрными полосами, кожаный фартук, лупа на лбу; правая лапа машет
         const G = rgb('#8C8A86'), W = rgb('#F2F0EA'), K = rgb('#2C2A2E'), AP = rgb('#8A5A3E');

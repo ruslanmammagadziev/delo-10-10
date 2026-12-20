@@ -20,8 +20,8 @@
        o.ia        — по желанию: Interact (лупа уходит в карман на время игры и возвращается в конце)
        o.returnTo  — {x,y,z,ry}: куда поставить героиню в конце (по умолчанию — где она стояла до игры: у места)
        o.hide      — [Object3D]: спрятать на время игры (например, h.golf.ball — мяч старого гольфа отеля)
-       o.variant   — футбол: 'penalty' (по умолчанию) | 'pass' (пас-пас с Зайкой)
-       o.coach     — кто тренер вместо енота отеля (и катит мяч в пас-пасе): 'pupil_bunny' — Зайчонок-футболист школьного двора
+       o.variant   — футбол: 'penalty' (по умолчанию) | 'pass' (пас-пас с Ильясом)
+       o.coach     — кто тренер вместо енота отеля (и катит мяч в пас-пасе): 'pupil_bunny' — Мурад-футболист школьного двора
        o.bubbles   — false: не рисовать свои облачка (реплики только через onEvent 'line' / 'hero')
        o.seed      — число: повторяемый случай (тесты)
      ctrl.update(dt) — раз в кадр ВМЕСТО своих anim.update / IA.update / камеры игры (как зиплайн с external:true):
@@ -62,9 +62,9 @@
      1. РЕПЛИКИ: { who, text } — литералы для озвучки (tools/voice_build.py); героиня — короткие строки облачком
      ===================================================================== */
   const SPEAKERS = {
-    sport_fox: { name: 'Лисичка', icon: '🦊', voice: 'звонкая, задорная, спортивная' },
-    sport_bear: { name: 'Мишка-вратарь', icon: '🐻', voice: 'добродушный, басовитый, смешливый' },
-    sport_bunny: { name: 'Зайка', icon: '🐰', voice: 'быстрая, радостная, тоненькая' },
+    sport_fox: { name: 'Зарина', icon: '🎾', voice: 'звонкая, задорная, спортивная' },
+    sport_bear: { name: 'Рустам-вратарь', icon: '🥅', voice: 'добродушный, басовитый, смешливый' },
+    sport_bunny: { name: 'Ильяс', icon: '⚽', voice: 'быстрая, радостная, тоненькая' },
   };
   const LINES = {
     padelStart: { who: 'hotel_raccoon', text: 'Падел! Играем до трёх очков. Бей, когда мячик в кружке!' },
@@ -76,8 +76,8 @@
     foxWin: { who: 'sport_fox', text: 'Хорошая игра! Ещё разок?' },
     foxLose: { who: 'sport_fox', text: 'Ты выиграла! Сыграем ещё?' },
     footStart: { who: 'hotel_raccoon', text: 'Пенальти! Пять ударов — проведи пальцем к воротам.' },
-    footPassStart: { who: 'hotel_raccoon', text: 'Пас-пас! Зайка катит мяч — бей с ходу!' },
-    bearSave: [{ who: 'sport_bear', text: 'Поймал!' }, { who: 'sport_bear', text: 'Хоп — и в лапах!' }],
+    footPassStart: { who: 'hotel_raccoon', text: 'Пас-пас! Ильяс катит мяч — бей с ходу!' },
+    bearSave: [{ who: 'sport_bear', text: 'Поймал!' }, { who: 'sport_bear', text: 'Хоп — и в руках!' }],
     bearParry: { who: 'sport_bear', text: 'Отбил! Фух!' },
     bearGoal: [{ who: 'sport_bear', text: 'Ой, не успел!' }, { who: 'sport_bear', text: 'Ух, какой удар!' }, { who: 'sport_bear', text: 'Я прыгнул не туда!' }],
     bearPost: { who: 'sport_bear', text: 'Дзынь! Штанга меня спасла.' },
@@ -89,7 +89,7 @@
     golfHoled: { who: 'hotel_raccoon', text: 'В лунке! Отлично!' },
     golfSand: { who: 'hotel_raccoon', text: 'Песочек мячик притормозил.' },
     golfEnd: { who: 'hotel_raccoon', text: 'Все три лунки пройдены! Сыграем ещё?' },
-    // школьный двор села (o.coach: 'pupil_bunny'): тренер и пас-пас — Зайчонок-футболист вместо енота отеля и Зайки
+    // школьный двор села (o.coach: 'pupil_bunny'): тренер и пас-пас — Мурад-футболист вместо енота отеля и Зайки
     pupil_footStart: { who: 'pupil_bunny', text: 'Пенальти! Пять ударов — проведи пальцем к воротам.' },
     pupil_footPassStart: { who: 'pupil_bunny', text: 'Пас-пас! Я качу мяч — бей с ходу!' },
     pupil_footEnd: { who: 'pupil_bunny', text: 'Вот это серия! Ещё пять ударов?' },
@@ -99,7 +99,7 @@
   // o.coach → приставка его реплик в LINES (нет своей — говорит енот-тренер отеля)
   const COACHES = { pupil_bunny: 'pupil_' };
   // кто катит мяч в пас-пасе: имя в подсказке и в карточке конца, наряд (kit) — у Зайчонка школьного двора синяя майка с номером
-  const PASSERS = { '': { nom: 'Зайка', ins: 'Зайкой', kit: null }, pupil_bunny: { nom: 'Зайчонок', ins: 'Зайчонком', kit: 'pupil' } };
+  const PASSERS = { '': { nom: 'Ильяс', ins: 'Ильясом', kit: null }, pupil_bunny: { nom: 'Мурад', ins: 'Мурадом', kit: 'pupil' } };
   const SAY = {
     perfect: 'Супер!', good: 'Есть!', weak: 'Достала!', reach: 'Не дотянулась!', early: 'Подожду мячик…', miss: 'Ой, мимо!', point: 'Очко!', win: 'Победа!', lose: 'Ничего, ещё сыграем!',
     goal: 'Гол!', saved: 'Почти!', post: 'Ой, штанга!', wide: 'Мимо… Ничего!', high: 'Высоковато!', serve: 'Подача!',
@@ -255,7 +255,7 @@
   const BREST = [[0, 0, 0], [0, 0.3, 0], [0, 0.74, 0], [0.21, 0.64, 0], [-0.21, 0.64, 0], [0.11, 0.06, 0.04], [-0.11, 0.06, 0.04]];
   const BPAR = [-1, 0, 1, 1, 1, 0, 0];
   const ANIMALS = {
-    fox: { who: 'sport_fox', name: 'Лисичка', headY: 1.28, build(K, o) {
+    fox: { who: 'sport_fox', name: 'Зарина', headY: 1.28, build(K, o) {
       const { G, part: P } = K, F = '#F08A3C', C = '#FFE9CF', D = '#5A3E36', ink = '#3A2E3F';
       const L = [
         P(G.sph, F, [0, 0.5, 0], 0, [0.27, 0.31, 0.25], { b: 1 }), P(G.sph, C, [0, 0.45, 0.12], 0, [0.17, 0.21, 0.14], { b: 1, ol: 0 }),
@@ -277,7 +277,7 @@
       }
       return L.concat(face(K, 2, 0.96, 0.2, 0.085, 0.235));
     } },
-    bear: { who: 'sport_bear', name: 'Мишка', headY: 1.32, build(K) {
+    bear: { who: 'sport_bear', name: 'Рустам', headY: 1.32, build(K) {
       const { G, part: P } = K, Br = '#A8774E', Lt = '#E9CFA8', J = '#6FB36A', Jd = '#4F8F4C', Gl = '#F2A23C', ink = '#3A2E3F';
       const L = [
         P(G.sph, J, [0, 0.5, 0], 0, [0.31, 0.33, 0.28], { b: 1 }), P(G.box, '#FFFFFF', [0, 0.52, 0.255], [0.05, 0, 0], [0.09, 0.2, 0.04], { b: 1, ol: 0 }),
@@ -293,8 +293,8 @@
       ];
       return L.concat(face(K, 2, 1.0, 0.215, 0.09, 0.245));
     } },
-    bunny: { who: 'sport_bunny', name: 'Зайка', headY: 1.42, build(K, o) {
-      const pu = o.kit === 'pupil', { G, part: P } = K, W = pu ? '#F2EEE6' : '#F7F3EE', Sh = pu ? '#3F78B8' : '#9DD3F0', Pk = '#F4A9B8', ink = '#3A2E3F';   // pupil — как Зайчонок-футболист двора (kubachi.js)
+    bunny: { who: 'sport_bunny', name: 'Ильяс', headY: 1.42, build(K, o) {
+      const pu = o.kit === 'pupil', { G, part: P } = K, W = pu ? '#F2EEE6' : '#F7F3EE', Sh = pu ? '#3F78B8' : '#9DD3F0', Pk = '#F4A9B8', ink = '#3A2E3F';   // pupil — как Мурад-футболист двора (kubachi.js)
       const L = [
         ...(pu ? [P(G.box, '#FFFFFF', [0, 0.55, 0.235], [0.1, 0, 0], [0.07, 0.14, 0.03], { b: 1, ol: 0 })] : []),   // номер на майке
         P(G.sph, Sh, [0, 0.5, 0], 0, [0.25, 0.3, 0.23], { b: 1 }), P(G.sph, W, [0, 0.32, -0.25], 0, 0.08, { b: 1 }),
@@ -328,6 +328,14 @@
     const B = {}; BONES.forEach((n, i) => { B[n] = bones[i]; });
     const a = { kind, who: A.who, name: A.name, headY: A.headY, root, mesh, B, ph: 0, seed: Math.random() * 6,
       st: { spd: 0, lean: 0, twist: 0, roll: 0, hop: 0, crouch: 0, nod: 0, look: 0, tilt: 0, armL: [0, 0, 0.12], armR: [0, 0, -0.12] } };
+    if(K.cast){
+      const p=K.cast.neighbor(kind==='fox'?12:kind==='bear'?1:16);
+      a.player=p;mesh.visible=false;root.add(p.root);bag(p.root.skeleton);
+      p.root.scale.setScalar(kind==='bunny'?.833:kind==='fox'?.954:.96);
+      if(o.racket){
+        const racket=makeRacket(K);p.anim.handR.add(racket);racket.rotation.z=Math.PI;
+      }
+    }
     return a;
   }
   function animalPose(a, dt, t) {
@@ -339,6 +347,12 @@
     B.head.rotation.set(s.nod + Math.sin(t * 1.7 + a.seed) * 0.03, s.look, Math.sin(t * 1.1 + a.seed) * 0.05 + s.tilt);
     B.armL.rotation.set(s.armL[0] - sw * 0.55 * mv, s.armL[1], s.armL[2]);
     B.armR.rotation.set(s.armR[0] + sw * 0.55 * mv, s.armR[1], s.armR[2]);
+    if(a.player){
+      const {root,anim}=a.player;
+      root.position.y=s.hop-s.crouch*.1;anim.update(dt,{speed:s.spd,idle:false});
+      anim.head.rotation.copy(B.head.rotation);anim.bones.spine.rotation.copy(B.body.rotation);
+      for(const side of ['L','R'])anim.bones['upperarm_'+side].rotation.copy(B['arm'+side].rotation);
+    }
     B.footL.position.set(0.11, 0.06 + Math.max(0, sw) * 0.08 * mv + s.hop * 0.4, 0.04 + Math.cos(a.ph) * 0.07 * mv);
     B.footR.position.set(-0.11, 0.06 + Math.max(0, -sw) * 0.08 * mv + s.hop * 0.4, 0.04 - Math.cos(a.ph) * 0.07 * mv);
   }
@@ -476,7 +490,7 @@
     const F = Frame(court);
     const owned = [];
     const bag = x => { owned.push(x); return x; };
-    const K = toyKit(T, bag);
+    const K = toyKit(T, bag);K.cast=o.cast;
     const IK = makeIK(T);
     const added = [];
     const add = obj => { scene.add(obj); added.push(obj); return obj; };
@@ -521,7 +535,7 @@
       if (!L) return; said.push(L.text); if (said.length > 40) said.shift();
       emit('line', { who: L.who, text: L.text, kind });
       if (!bubbles) return;
-      const sp = SPEAKERS[L.who] || (V.SPEAKERS && V.SPEAKERS[L.who]), nm = sp ? sp.name : L.who === 'hotel_raccoon' ? 'Енот-тренер' : '';
+      const sp = L.who==='pupil_bunny'?{name:'Мурад'}:SPEAKERS[L.who] || (V.SPEAKERS && V.SPEAKERS[L.who]), nm = sp ? sp.name : L.who === 'hotel_raccoon' ? 'Тренер Арсен' : '';
       const b = bub.a; b.el.innerHTML = (nm ? '<b>' + nm + '</b>' : '') + escapeHtml(L.text); b.t = sec || 2.6; b.obj = obj || null; b.y = obj && obj.userData && obj.userData.headY ? obj.userData.headY : 1.35; b.fixed = !obj;
     }
     function heroSay(text, sec) {
@@ -762,7 +776,7 @@
   function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   /* =====================================================================
-     6. ПАДЕЛ: 1 на 1 с Лисичкой, до 3 очков. Героиня сама бежит к мячу; жмёшь, когда кольцо сжалось.
+     6. ПАДЕЛ: 1 на 1 с Зариной, до 3 очков. Героиня сама бежит к мячу; жмёшь, когда кольцо сжалось.
         Мяч отскакивает от стеклянных стен (вот он, падел!); подача — снизу, после отскока.
      ===================================================================== */
   const HERO_V = 4.0;
@@ -865,7 +879,7 @@
       C.sideBtn(null);
       score();
     }
-    function score() { C.setScore('Ты ' + S.me + ' : ' + S.fox + ' Лисичка<small>до трёх очков</small>'); }
+    function score() { C.setScore('Ты ' + S.me + ' : ' + S.fox + ' Зарина<small>до трёх очков</small>'); }
     function newServe(first) {
       S.phase = 'serve'; S.serveT = 0; S.rally = 0; S.hitter = null;
       inc.on = false; sw.on = false; fsw.on = false; fsw.lunge = 0;
@@ -1148,7 +1162,7 @@
 
   /* =====================================================================
      7. МИНИ-ФУТБОЛ: пенальти — 5 ударов Мишке-вратарю (провести пальцем: куда и как сильно; или «Удар!» по метке);
-        «Пас-пас» — Зайка катит мяч, бьёшь с ходу по кольцу. Вратарь прыгает смешно, иногда угадывает.
+        «Пас-пас» — Ильяс катит мяч, бьёшь с ходу по кольцу. Вратарь прыгает смешно, иногда угадывает.
      ===================================================================== */
   const FOOT = { g: 6.9, r: 0.17, KICKS: 5, CONTACT: 0.24 };
   function footballGame(C) {
@@ -1295,7 +1309,7 @@
         if (S.auto === 'swipe') swipeKick(lerp(-90, 90, R()), -lerp(260, 420, R()), 0.22); else main();
       }
       if (S.auto && S.phase === 'pass' && Bl.live && !kick.on && C.t >= S.arrive - FOOT.CONTACT + (S.auto === 'perfect' ? 0 : (R() - 0.5) * 0.25)) main();
-      // пас-пас: Зайка пасует
+      // пас-пас: Ильяс пасует
       if (S.phase === 'pass') {
         S.passT += dt;
         if (!Bl.live && S.passT > 1.1) {

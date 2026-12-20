@@ -40,10 +40,10 @@
   };
   const CASES = [];
   const SPEAK = {
-    herald_rooster: { name: 'Петух-глашатай', icon: '🐓' },   // id говорящего — как в VILLAGE.SPEAKERS (озвучка: tools/voice_lines.js найдёт реплики сам)
+    herald_rooster: { name: 'Осман', icon: '📜' },   // id говорящего — как в VILLAGE.SPEAKERS (озвучка: tools/voice_lines.js найдёт реплики сам)
     hero: { name: '', icon: '' },
   };
-  if (V.SPEAKERS && !V.SPEAKERS.herald_rooster) V.SPEAKERS.herald_rooster = { name: 'Петух-глашатай', icon: '🐓', voice: 'звонкий, торжественный, чуть важный' };
+  if (V.SPEAKERS && !V.SPEAKERS.herald_rooster) V.SPEAKERS.herald_rooster = { name: 'Осман', icon: '📜', voice: 'звонкий, торжественный, чуть важный' };
 
   /* ---------- сохранение ---------- */
   const LS = 'delo1010_kub_stand';
@@ -155,7 +155,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
   function listHTML() {
     const cs = CASES.filter(c => progress(c.id).a || progress(c.id).k);
     let h = `<h2>Хроника Кубачи</h2><div class="sub">Блокнот дел. Статус и страница — на каждой карточке.</div>`;
-    if (!cs.length) h += `<div class="kh-card lock">Пока пусто. Дела раздаёт петух-глашатай на площади.</div>`;
+    if (!cs.length) h += `<div class="kh-card lock">Пока пусто. Дела раздаёт Осман на площади.</div>`;
     cs.forEach(c => {
       const p = progress(c.id), n = c.cards.filter((_, i) => hasCard(c, i)).length;
       h += `<div class="kh-case"><span>Дело ${c.n} · «${esc(c.title)}»</span><span>${n}/${c.cards.length}</span></div>`;
@@ -256,7 +256,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     $('.kh-x').addEventListener('click', async () => {
       if (!ses.alive || ses.asking) return; ses.asking = true; haptic('light');
       const m = el('div', 'kh-modal'); m.style.zIndex = 30;
-      m.innerHTML = '<div class="kh-sheet"><h3>Выйти из дела?</h3><p>Пройденные шаги и карточки уже в блокноте. Вернуться можно у петуха-глашатая на площади.</p><div class="kh-row"><button class="kh-btn soft" data-v="0">Остаться</button><button class="kh-btn" data-v="1">Выйти</button></div></div>';
+      m.innerHTML = '<div class="kh-sheet"><h3>Выйти из дела?</h3><p>Пройденные шаги и карточки уже в блокноте. Вернуться можно у Османа на площади.</p><div class="kh-row"><button class="kh-btn soft" data-v="0">Остаться</button><button class="kh-btn" data-v="1">Выйти</button></div></div>';
       root.appendChild(m);
       m.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; m.remove(); ses.asking = false; if (b.dataset.v === '1') exitRej(EXIT); });
     });
@@ -381,7 +381,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
       n.extra = t => { const k = Math.pow(Math.max(0, Math.sin(t * 0.55 + n.ph)), 14); if (n.head) n.head.rotation.x = -k * 0.5; n.tail.rotation.x = Math.sin(t * 1.7) * 0.06; };
     });
     const at = ctx.at || { x: 0, z: 0, ry: 0 };
-    const n = ctx.place('herald_rooster', at.x, at.z, at.ry, { make, scale: 1.2, headY: 1.1, talkR: 2.6, name: 'Петух-глашатай' });
+    const n = ctx.place('herald_rooster', at.x, at.z, at.ry, { make, scale: 1.2, headY: 1.1, talkR: 2.6, name: 'Осман' });
     // свиток над головой, пока есть незакрытое дело: глашатая видно издалека (текстура и материал — в общем списке села: уйдут с ним)
     try {
       const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
@@ -418,9 +418,9 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     const p = progress(c.id); if (p.d || (!p.a && p.o)) return null;
     const sp = h && h.spots ? h.spots.find(s => s.id === 'history_call') : null; if (!sp) return null;
     // дело ещё не предлагали: глашатай зовёт на площадь (один раз — до первого разговора с ним)
-    if (!p.a) return { icon: '📜', text: 'Сход на площади', title: 'Глашатай зовёт', full: 'Петух-глашатай кричит «Сход!» на базарной площади. Похоже, есть дело для следователя.', x: sp.x, z: sp.z };
+    if (!p.a) return { icon: '📜', text: 'Сход на площади', title: 'Глашатай зовёт', full: 'Осман кричит «Сход!» на базарной площади. Похоже, есть дело для следователя.', x: sp.x, z: sp.z };
     const st = c.steps[Math.min(p.s, c.steps.length - 1)];
-    return { icon: '📜', text: '«' + c.title + '»', title: 'Дело ' + c.n + ' · шаг ' + Math.min(p.s + 1, c.steps.length) + ' из ' + c.steps.length, full: 'Дальше — «' + st.title + '». Продолжить можно у петуха-глашатая на площади.', x: sp.x, z: sp.z };
+    return { icon: '📜', text: '«' + c.title + '»', title: 'Дело ' + c.n + ' · шаг ' + Math.min(p.s + 1, c.steps.length) + ' из ' + c.steps.length, full: 'Дальше — «' + st.title + '». Продолжить можно у Османа на площади.', x: sp.x, z: sp.z };
   }
 
   /* ---------- блокнот игры (☰ → «Блокнот»): строка-вход в «Хронику», если есть хоть одна карточка ---------- */

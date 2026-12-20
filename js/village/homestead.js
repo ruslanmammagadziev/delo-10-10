@@ -127,6 +127,12 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     else if(id==='outside'){tab='';overview=!overview;S.camInit=false;S.yaw=0;}
     else if(id==='rest')sleep();
     else if(id==='dismiss')tab='';
+    else if(id==='pet'&&data.stories?.wins?.[5]){
+      petUntil=t+8;tab='';
+      if(f.catGift!==dayKey()){
+        f.catGift=dayKey();change(25,'Рыжик выкопал у крыльца старую монету. +25 ✦');
+      }else toast('Рыжик мурлычет и трётся о ноги.');
+    }
     else if(id==='milk')milk();
     else if(id==='rent'&&f.cash>0){const total=f.cash;f.cash=0;change(total,'За ночлег · +'+total+' серебра');}
     else if(tabs[id]){
@@ -172,6 +178,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(tab==='field'){
       let a='';
       for(let i=0;i<(f.garden?2:1);i++)a+=line('bed'+i,'Грядка '+(i+1),'Семена бесплатно · 3 овоща',bedLabel(i),!!remaining(f.beds[i]));
+      if(data.stories?.wins?.[5])a+=line('pet','Рыжик','Тот самый котёнок с обочины','Позвать');
       if(f.cow)a+=line('milk','Бурёнка',f.dairy?'Будет 2 кувшина молока':'Нужен 1 овощ',f.dairy?(remaining(f.dairy)?remaining(f.dairy)+' с':'Подоить'):'Покормить',!!remaining(f.dairy)||!f.dairy&&!f.veg);
       a+=line('build','Строительство','Грядки, колодец, корова, этажи','Открыть');
       return a;
@@ -226,6 +233,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
       }
       return;
     }
+    if(kitten?.root.visible)spot(kitten.root.position.x,kitten.root.position.z,'pet','Погладить Рыжика',1.51);
     spot(0,-.68,'enter','Войти домой',2.24);
     for(let i=0;i<(f.garden?2:1);i++)spot(-3.49-i*2.53,-4.15,'bed'+i,bedLabel(i)+' · Грядка '+(i+1),2.16);
     if(f.cow)spot(5.78,-3.95,'milk',f.dairy?remaining(f.dairy)?'Молоко · '+remaining(f.dairy)+' с':'Подоить':'Покормить',2.2);
@@ -250,13 +258,36 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(valid(S.px-98,nz))S.pz=nz;
     S.vx=(S.px-98-x)/dt;S.vz=(S.pz-z)/dt;
   }
+  let kitten,petUntil=0;
+  function yardCat(dt){
+    if(!data.stories?.wins?.[5]||!S.cast)return;
+    if(!kitten){
+      kitten=S.cast.animal('roof_cat');kitten.root.name='yard:Рыжик';
+      kitten.root.position.set(1.53,.051,-3.03);
+    }
+    const {root,legs,head,tail}=kitten,p=root.position;
+    if(!root.parent)view.root.add(root);
+    root.visible=!room&&Math.hypot(S.px-98,S.pz)<27;
+    if(!root.visible)return;
+    const happy=petUntil>t,dx=S.px-98-p.x,dz=S.pz-p.z;
+    const u=happy?.68:1.64,v=happy?-2.34:-3.32-1.63*Math.sin(.74*t);
+    const len=Math.hypot(u-p.x,v-p.z);
+    const step=Math.min(1,dt*(happy?2:1.2)/Math.max(.001,len));
+    root.rotation.y=len>.13?Math.atan2(u-p.x,v-p.z):Math.atan2(dx,dz);
+    p.x+=(u-p.x)*step;p.z+=(v-p.z)*step;
+    p.y=(p.x<1?.094:.054)+(happy?.037*Math.max(0,Math.sin(7*t)):0);
+    legs.forEach((l,i)=>l.rotation.x=(i===1||i===2?1:-1)*(len>.03?.4:0)*Math.sin(12*t));
+    head.rotation.x=happy?-.36:.21*Math.sin(2*t);
+    head.rotation.z=happy?.29*Math.sin(t*3):0;
+    tail.rotation.z=.54*Math.sin(t*(happy?6:2.6));
+  }
   function tick(dt){
     t+=dt;
     view.root.visible=S.rid==='kubachi'&&Math.hypot(S.px-98,S.pz)<130;
     const now=S.rid==='kubachi'&&mode()==='walk'&&!S.course&&S.mode==='walk'&&!S.busy&&!S.sport&&!S.paused&&!S.view&&!S.sitting&&!S.roofs.active&&(room||plot(S.px,S.pz));
     if(!now&&active&&!S.paused)close();
     if(now&&!active){active=true;hud.hidden=false;document.body.classList.add('in-farm');last='';}
-    if(view.root.visible)view.update(f,room,t);
+    if(view.root.visible){view.update(f,room,t);yardCat(dt);}
     if(!active||S.paused)return;
     if(t>=refreshAt||!last){draw();refreshAt=t+.25;}
     if(!room&&!overview&&!tab)return;

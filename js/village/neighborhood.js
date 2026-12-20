@@ -17,7 +17,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   ];
   const gifts=['Блюдо с фруктами','Самовар','Старинный фотоаппарат'];
   const stops=[[21.9,-7.68],[7.55,-9.56],[14.6,-8.33]],where=['у фруктов','у мастера','у музея'];
-  const traffic=KubachiTraffic(ctx),passers=KubachiPassers(ctx,people,traffic);
+  const traffic=KubachiTraffic(ctx,people),passers=KubachiPassers(ctx,people,traffic);
   const pigeons=KubachiPigeons(ctx,traffic);
   const stories=KubachiStories({ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn});
   const parcel=KubachiParcels(ctx);
@@ -58,7 +58,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     panel('town',row(btn('board','‹ Задания','tag'),wallet())+
       '<article class="board town"><small>Площадь · '+part()+'</small><h2>Моё село</h2>'+
       '<p>'+milestone()+' · '+Math.min(6,d.count)+' / 6</p>'+orders+
-      btn('town-album','Истории села<b>'+stories.mark()+' / 5</b>','item')+
+      btn('town-album','Истории села<b>'+stories.mark()+' / '+stories.total+'</b>','item')+
       btn('home','Мой дом<b>'+(data.farm?.cash?'Касса · '+data.farm.cash+' ✦':'Двор и комнаты')+'</b>','item')+
       '<div class="town-line">Бизнес · '+d.level.filter(Boolean).length+' / 3</div>'+
       sites.map((s,i)=>btn('town-site'+i,s.name+'<b>'+(d.level[i]?'Ур. '+d.level[i]:s.price+' ✦')+'</b>','item'+(d.level[i]?' owned':''))).join('')+
@@ -170,6 +170,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   const origin=new T.Vector3(),screen=new T.Vector3();
   const bodies=[];
   function update(dt,cam){
+    people?.tick(d.seconds);
     const here=S.rid==='kubachi';
     estate.root.visible=group.visible=here;
     S.carryParcel=!!(here&&d.order&&mode()==='walk'&&S.mode==='walk'&&!S.course&&!S.sitting&&!S.busy&&!S.inShop&&!S.dance&&!S.golf&&!S.look&&!S.view&&!S.flags.jug);
@@ -269,5 +270,5 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     actions[id]?.();
   }
   estate.refresh(d);
-  return {update,nearest,action,click,earn,bodies,safeSpeed:traffic.safeSpeed};
+  return {update,nearest,action,click,earn,bodies,honk:stories.honk,safeSpeed:traffic.safeSpeed};
 };

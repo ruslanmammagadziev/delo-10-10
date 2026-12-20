@@ -1197,6 +1197,7 @@
     const skel = new T.Skeleton(bones);
     const crowd = [];
     const mkSkinned = (parts, mat, opts) => {
+      if(window.KubachiCast&&window.HERO3D?.rig)parts=parts.filter(p=>animals[p.idx]?.role==='paltar');
       if (!parts.length) return null;
       const geo = keep(bake(T, parts, opts || {}));
       geo.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), Math.hypot(HW, HD) + 2);
@@ -2891,6 +2892,7 @@
       });
       animals.forEach(a => {
         pose(a, t, dt);
+        a.perform?.(dt);
         a.blinkT -= dt;
         if (a.blinkT <= 0) { a.closed = !a.closed; BL.value[a.idx] = a.closed ? 1 : 0; a.blinkT = a.closed ? 0.13 : 2 + R2() * 3; }
       });
@@ -2965,7 +2967,7 @@
       dbg() { return { animals, pal, kids, st, PG, PV, trisBy }; },
       get paltars() { return pal.map(a => ({ id: a.id, mode: a.mode, x: +a.px.toFixed(2), z: +a.pz.toFixed(2), ry: +a.pry.toFixed(2), seg: a.seg })); },
       get prankState() { return st.prank ? { kind: st.prank.kind, phase: st.prank.phase, who: st.prank.a.id } : null; },
-      animals: animals.map(a => ({ id: a.id, role: a.role, sp: a.variant ? 'paltar:' + a.variant : a.spec.sp, bone: a.B.root })),
+      cast: animals, animals: animals.map(a => ({ id: a.id, role: a.role, sp: a.variant ? 'paltar:' + a.variant : a.spec.sp, bone: a.B.root })),
       speakers: SPEAKERS, lines: LINES, events: EV,
       info: { calls: [meshBody, meshOl, meshTex, meshFace, meshProps, meshCloth, meshLit, candyPts, ...flagMeshes].filter(Boolean).length, tris: Math.round(tris), animals: animals.length, bones: bones.length, buildMs: Math.round(performance.now() - t0), paintMs },
       dispose() {

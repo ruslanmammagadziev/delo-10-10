@@ -575,6 +575,17 @@ body:has(#farmHud .farm-rooms [data-farm=relax]:only-child) #ui #act{display:non
 #day .case-overlay .item:disabled{opacity:1;color:#477469;background:#c0d1ac40}
 #day .case-overlay .main{margin-top:9px}
 #day .cargo{margin-top:3px;font-variant-numeric:tabular-nums}
+
+#day .fleet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:15px 0}
+#day .fleet-grid button{font-size:14px;padding:10px 2px;min-width:0}
+body:not(.drive) #day [data-go=signal]{display:none}
+@media(max-width:560px){
+  #day .fleet-grid{margin:9px 0;gap:4px}
+  #day .fleet-grid button{font-size:12px;padding:8px 1px}
+  .drive #day[data-mode=walk]>.row{gap:4px}
+  .drive #day[data-mode=walk]>.row .snapshot{width:36px;padding:5px}
+  .drive #day[data-mode=walk]>.row .coin{padding:7px}
+}
 </style>
   <style>
     :root { --cherry: #B5520E; --cherry-d: #6B3517; --ink: #3B2A20; --ink-2: #735E4E; --paper: #FFFDF9; --sky: #CFE0F0; }
@@ -12462,6 +12473,767 @@ window.HERO_ZONES = {"v": 1, "n": 21805, "tris": 28096, "names": ["other", "face
 </script>
   <script>
 /* =====================================================================
+   ОТКРЫТЫЙ ГОРОД: велосипед-«голландец».
+   Низкая рама с двумя изогнутыми трубами, крылья, закрытая защита цепи, багажник, плетёная корзинка
+   на переднем багажнике (с бантиком), круглая фара-«глазок», седло на пружинках, звонок, подножка.
+   Цвета рамы: мятный, сливочный, лавандовый (WORLD.BIKE_COLORS). Без надписей и значков.
+
+   Модель — ОДНА сетка со скелетом (жёсткие веса) + контур той же сеткой: 2 вызова отрисовки; тень — от простой
+   невидимой «куклы» (≈ 300 треуг.): +1 вызов в главном проходе (или 0 со своим слоем, o.shadowLayer) и +1 в проходе теней.
+   Кости: рама, руль (вилка, крыло, переднее колесо, звонок), заднее колесо, шатун, педали (держатся
+   горизонтально), подножка. Колёса крутятся, руль поворачивается вокруг наклонной оси, педали крутятся,
+   пока она крутит, и замирают, когда катится накатом.
+
+   API
+     const bike = WORLD.Bike.create({ THREE, scene, kit, layout, colliders?, dyn?, doors?, color?, at? })
+       THREE — three.js (по умолчанию window.THREE); scene — куда поставить; kit — набор города (WORLD.createKit);
+       layout — WORLD.LAYOUT (rideable/drivable/walkable/bounds/spawnPoints/pois; всё необязательно): где rideable — едет
+         до 5,5 м/с; где только walkable (тротуар) — тихонько, до 2,2 м/с (к двери подъехать можно); без rideable —
+         дорога || тротуар || «в границах и не в коллайдере»;
+       colliders — { boxes:[{x0,x1,z0,z1}], circles:[{x,z,r}] } (MAP.colliders) — мягкие столкновения со скольжением;
+       dyn() — подвижные круги [{x,z,r}] (жители), doors — WORLD.makeDoors(...) (near(x,z,r,filter)) для «слезть у двери»
+       (doorFilter(d) — какие двери считать; по умолчанию все, кроме «Постучать»); camera — для LOD (контур гаснет дальше 24 м);
+       color — '#hex' или индекс в BIKE_COLORS; at — {x,z,ry} (иначе — стоянка из layout, см. WORLD.Bike.parkSpot).
+     bike.group               — корень (позиция и курс); bike.lean — группа наклона (внутри — седло и корзинка)
+     bike.mount(hero, {instant}) → Promise<bool>  — запрыгнула на седло: hero.root переезжает в bike.seat
+     bike.dismount({instant})   → Promise<{x,z,ry}|null> — слезла сбоку (там, где свободно); hero.root — обратно в сцену
+     bike.update(dt, input)     → { moved, bumped, door }  — каждый кадр (и когда стоит: подножка, плавность)
+        input = { dir: [dx, dz, mag] (мир, от камеры — как ходьба) | null, thr: -1..1, str: -1..1 (клавиши), brake }
+     bike.ring() → bool       — «Дзынь»: звонок (G.audioBus или свой WebAudio), звонок качается, событие 'bell'
+     bike.on(evt, fn) / off   — 'mount', 'dismount', 'bell', 'bump', 'door' ({door}), 'stopped'
+     чтение: pos {x,z}, ry, speed, crankPhase (рад), pedalPhase (0..1), lean (рад, + влево), steer (рад, + влево),
+        mounted, busy (идёт посадка), handPoints {L,R}, crankPoint, pedalPoints {L,R}, seatPoint — в осях корня героини
+        (героиня на седле: +z — вперёд, +x — влево), basketPoint / dogPoint(side) — в мире
+     bike.rideInput()  → { seat, pedalL, pedalR, crank, crankR, pedalPhase, handL, handR, steer, lean, speed, crankAngle } —
+        ровно opt.ride HeroAnim (волна 3); точки — в осях корня героини (bike.seat), pedalPhase: 0 — левая педаль вверху
+     bike.animState()  → то, что слить в anim.update(dt, s): { speed:0, sitting:true, sitPose:'chair', idle:false, turnRate:0, ride }
+     bike.carry(obj, 'basket') / bike.uncarry(obj, parent)   — кот в корзинке
+     bike.near(x, z, r=1.7), bike.mountPoint() → {x,z} (слева у седла), bike.setColor(hex|index), bike.dispose()
+     WORLD.Bike.applyRidePose(anim, heroRoot, ride, k=1) — запасная поза (ноги крутят педали, руки на руле), если в
+        HeroAnim нет opt.ride (старая сборка): вызвать сразу после anim.update(...); при HeroAnim.RIDE ничего не делает
+     WORLD.Bike.parkSpot(layout, colliders) → {x,z,ry} — стоянка: spawnPoints.bike → pois 'bikes' → у кинотеатра
+     WORLD.Bike.makeStand(kit, spot) → Group — дуги велопарковки (1 вызов), если нужна декорация
+     WORLD.Bike.makeRack(kit, spot, n=2) → Group — ряд велосипедов проката (статичная сетка: 1 вызов + контур), rack.lod(cam)
+   ===================================================================== */
+(function () {
+  'use strict';
+  const WORLD = window.WORLD = window.WORLD || {};
+  const PI = Math.PI;
+  WORLD.BIKE_COLORS = [['мятный', '#A8D8C4'], ['сливочный', '#F6E3B8'], ['лавандовый', '#C9B8E8']];
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const angDiff = (a, b) => { let d = (a - b) % (PI * 2); if (d > PI) d -= PI * 2; if (d < -PI) d += PI * 2; return d; };
+
+  /* ---------- размеры (метры, оси велосипеда: +z вперёд, +x влево, начало — на земле посередине между колёсами) ---------- */
+  const D = {
+    WR: 0.31, zR: -0.51, zF: 0.51, WB: 1.02,
+    bb: [0, 0.27, -0.07], LC: 0.15, GEAR: 2.1,
+    head: 22 * PI / 180, steerAt: [0, 0.31, 0.465],
+    saddle: [0, 0.762, -0.355],                       // верх седла
+    heroRoot: [0, 0.035, -0.325],                     // корень героини на седле (тазобедренные суставы над седлом)
+    grip: [0.262, 0.971, 0.012],                      // середина ручки (левая; правая — с −x)
+    basket: [0, 0.745, 0.53],                         // дно корзинки (центр)
+    VMAX: 5.5, RMIN: 1.45, PARK_LEAN: 0.065,
+  };
+  const AX = [0, Math.cos(D.head), -Math.sin(D.head)];    // ось руля: вверх и чуть назад
+
+  /* ---------- звук звонка: G.audioBus('sfx') (уважает «звук выкл»), иначе свой мягкий WebAudio ---------- */
+  let ownAC = null;
+  function bellSound() {
+    try {
+      let ac = null, out = null;
+      const g = window.G;
+      if (g && typeof g.audioBus === 'function') { out = g.audioBus('sfx'); if (!out) return false; ac = out.context; }
+      else { if (!ownAC) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false; ownAC = new AC(); } ac = ownAC; if (ac.state !== 'running') ac.resume(); const gg = ac.createGain(); gg.gain.value = 0.8; gg.connect(ac.destination); out = gg; }
+      const t = ac.currentTime + 0.01;
+      // «дзынь-дзынь»: два удара, негармоничные обертоны, лёгкое дрожание (вращающийся звонок), мягкий фильтр
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.connect(out);
+      const ding = (t0, vol) => [[1975, 1, 0.95], [4740, 0.32, 0.5], [8100, 0.08, 0.22]].forEach(([f, k, dur]) => {
+        const o = ac.createOscillator(), gn = ac.createGain(), tr = ac.createOscillator(), tg = ac.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(f, t0);
+        tr.frequency.value = 17; tg.gain.value = f * 0.004; tr.connect(tg); tg.connect(o.frequency);
+        gn.gain.setValueAtTime(0.0001, t0); gn.gain.linearRampToValueAtTime(vol * k, t0 + 0.004); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(gn); gn.connect(lp); o.start(t0); tr.start(t0); o.stop(t0 + dur + 0.05); tr.stop(t0 + dur + 0.05);
+      });
+      ding(t, 0.045); ding(t + 0.17, 0.035);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* ---------- стоянка: spawnPoints.bike → pois 'bikes' → у кинотеатра (тротуар Октябрьской) ---------- */
+  function freeAt(C, x, z, r) {
+    if (!C) return true;
+    for (const c of C.circles || []) if (Math.hypot(x - c.x, z - c.z) < c.r + r) return false;
+    for (const b of C.boxes || []) if (b.noWalk !== false && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return false;
+    return true;
+  }
+  function parkSpot(L, C) {
+    L = L || WORLD.LAYOUT || {};
+    const sp = L.spawnPoints && L.spawnPoints.bike;
+    if (sp && isFinite(sp.x) && isFinite(sp.z)) return { x: sp.x, z: sp.z, ry: isFinite(sp.ry) ? sp.ry : PI / 2, from: 'spawnPoints' };
+    const poi = (L.pois || []).find(p => p && p.kind === 'bikes');
+    if (poi) return { x: poi.x, z: poi.z, ry: isFinite(poi.ry) ? poi.ry : PI / 2, from: 'poi' };
+    // у кинотеатра: на тротуаре левее двери кинотеатра, вдоль бордюра, лицом на восток; если занято — ищем рядом
+    const want = [[-6.2, 2.75], [-7.4, 2.75], [-5.2, 2.75], [-8.6, 2.75], [-6.2, 2.2], [3.4, 2.75], [-10.4, 2.75]];
+    for (const [x, z] of want) {
+      const fx = 1, ok = freeAt(C, x, z, 0.32) && freeAt(C, x + fx * 0.55, z, 0.25) && freeAt(C, x - fx * 0.55, z, 0.25);
+      if (ok) return { x, z, ry: PI / 2, from: 'cinema' };
+    }
+    return { x: -6.2, z: 2.75, ry: PI / 2, from: 'cinema' };
+  }
+
+  /* ---------- сборка модели ---------- */
+  function buildModel(T, H, color, sport=false) {
+    const parts = [];
+    const M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), V = new T.Vector3(), S3 = new T.Vector3();
+    const SPH = new T.SphereGeometry(1, 10, 7), SPHL = new T.SphereGeometry(1, 7, 5);
+    const add = (g, col, bone, o) => { o = o || {}; parts.push({ g, col: new T.Color(col), emis: o.emis ? new T.Color(o.emis).multiplyScalar(o.ei || 0.6) : null, bone, ol: !!o.ol, paint: !!o.paint }); return g; };
+    const xf = (g, p, s, r) => { E.set(r ? r[0] : 0, r ? r[1] : 0, r ? r[2] : 0); Q.setFromEuler(E); M4.compose(V.set(p[0], p[1], p[2]), Q, S3.set(s ? s[0] : 1, s ? s[1] : 1, s ? s[2] : 1)); g.applyMatrix4(M4); return g; };
+    const sph = (p, s, col, bone, o, r) => add(xf((Math.max(s[0], s[1], s[2]) < 0.05 ? SPHL : SPH).clone(), p, s, r), col, bone, o);
+    const tube = (pts, r, col, bone, o) => {
+      o = o || {};
+      const c = new T.CatmullRomCurve3(pts.map(q => new T.Vector3(q[0], q[1], q[2])), false, 'centripetal');
+      add(new T.TubeGeometry(c, o.seg || 12, r, o.rad || 6, false), col, bone, o);
+      if (o.caps !== false) { const oc = Object.assign({}, o, { ol: false }); add(xf(SPHL.clone(), pts[0], [r, r, r]), col, bone, oc); add(xf(SPHL.clone(), pts[pts.length - 1], [r, r, r]), col, bone, oc); }
+    };
+    const rod = (a, b, r, col, bone, o) => {
+      o = o || {};
+      const A = new T.Vector3(a[0], a[1], a[2]), B = new T.Vector3(b[0], b[1], b[2]), d = B.clone().sub(A), L = d.length();
+      const g = new T.CylinderGeometry(o.r2 || r, r, L, o.rad || 7, 1, !!o.open);
+      Q.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); M4.compose(A.clone().add(B).multiplyScalar(0.5), Q, S3.set(1, 1, 1)); g.applyMatrix4(M4);
+      add(g, col, bone, o);
+    };
+    const rbox = (p, w, h, d, r, col, bone, o, rot) => add(xf(H.rboxGeo(w, h, d, r).clone(), p, null, rot), col, bone, o);
+    const torus = (p, R, t, rs, ts, col, bone, o, arc) => add(xf(new T.TorusGeometry(R, t, rs, ts, arc === undefined ? PI * 2 : arc).rotateY(PI / 2), p), col, bone, o);
+    // крыло: полоса-дуга вокруг оси колеса (сектор кольца, выдавленный по ширине), углы от +z к +y
+    const fender = (c, ri, th, w, a0, a1, col, bone, o) => {
+      const s = new T.Shape(), n = 12;
+      for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; const x = Math.cos(a) * (ri + th), y = Math.sin(a) * (ri + th); if (i) s.lineTo(x, y); else s.moveTo(x, y); }
+      for (let i = n; i >= 0; i--) { const a = a0 + (a1 - a0) * i / n; s.lineTo(Math.cos(a) * ri, Math.sin(a) * ri); }
+      const g = new T.ExtrudeGeometry(s, { depth: w - 0.012, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 1, curveSegments: 2 });
+      g.rotateY(-PI / 2); g.translate((w - 0.012) / 2, 0, 0); g.translate(c[0], c[1], c[2]);
+      add(g, col, bone, o);
+    };
+    const C = {
+      paint: color, chrome: '#EEF0F5', chromeD: '#B9BCC8', tire: '#5C5060', wall: '#F4E6D4', leather: '#9A6544', leatherD: '#7E4E34',
+      wicker: '#E0B47A', wickerD: '#BE8C55', bow: '#D9A441', bowD: '#B9822A', lens: '#FFF6DC', red: '#E2405E', dark: '#6E6272',
+    };
+    const BN = { root: 0, steer: 1, wf: 2, wr: 3, crank: 4, pl: 5, pr: 6, stand: 7, bell: 8 };
+    const axisAt = y => { const t = (y - D.steerAt[1]) / AX[1]; return [0, y, D.steerAt[2] + AX[2] * t]; };
+
+    /* колёса: шина, белая боковина, обод, спицы, втулка (кость колеса; переднее — внутри руля) */
+    const wheel = (zc, bone) => {
+      const c = [0, D.WR, zc];
+      torus(c, D.WR - 0.035, 0.035, 7, 26, C.tire, bone, { ol: true });
+      torus(c, D.WR - 0.064, 0.012, 4, 24, C.wall, bone);
+      torus(c, D.WR - 0.078, 0.011, 4, 24, C.chrome, bone);
+      for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2, sx = i % 2 ? 0.018 : -0.018; rod([sx, D.WR + Math.sin(a) * 0.03, zc + Math.cos(a) * 0.03], [0, D.WR + Math.sin(a + 0.25) * (D.WR - 0.085), zc + Math.cos(a + 0.25) * (D.WR - 0.085)], 0.0045, C.chromeD, bone, { rad: 3 }); }
+      rod([-0.05, D.WR, zc], [0.05, D.WR, zc], 0.024, C.chrome, bone, { rad: 8 });
+      sph([0, D.WR, zc], [0.018, 0.036, 0.036], C.chromeD, bone);
+    };
+    wheel(D.zR, BN.wr); wheel(D.zF, BN.wf);
+
+    /* рама (краска): рулевая труба, две изогнутые трубы «голландца», подседельная, перья, защита цепи */
+    const hb0 = axisAt(0.70), hb1 = axisAt(0.845), bb = D.bb;
+    rod(hb0, hb1, 0.036, C.paint, BN.root, { ol: true, paint: true, rad: 10 });
+    sph(hb0, [0.038, 0.03, 0.038], C.paint, BN.root, { paint: true }); sph(hb1, [0.038, 0.03, 0.038], C.paint, BN.root, { paint: true });
+    if(sport){
+      rod(bb,hb0,.041,C.paint,BN.root,{paint:true});
+      rod([0,.66,-.3],hb1,.032,C.paint,BN.root,{paint:true});
+    }else{
+    tube([axisAt(0.735), [0, 0.6, 0.25], [0, 0.45, 0.15], [0, 0.335, 0.02], bb], 0.03, C.paint, BN.root, { ol: true, paint: true, seg: 18 });
+    tube([axisAt(0.81), [0, 0.7, 0.18], [0, 0.56, 0.03], [0, 0.505, -0.1], [0, 0.515, -0.2]], 0.024, C.paint, BN.root, { ol: true, paint: true, seg: 18 });
+    }
+    const sc = [0, 0.675, -0.305];
+    rod(bb, sc, 0.028, C.paint, BN.root, { ol: true, paint: true });
+    sph(bb, [0.045, 0.045, 0.045], C.paint, BN.root, { paint: true });
+    sph(sc, [0.032, 0.03, 0.032], C.paint, BN.root, { paint: true });
+    rod(sc, [0, 0.725, -0.33], 0.017, C.chrome, BN.root);                                   // подседельный штырь
+    [-1, 1].forEach(s => {
+      tube([[s * 0.02, bb[1], bb[2]], [s * 0.055, 0.29, -0.3], [s * 0.06, D.WR, D.zR]], 0.016, C.paint, BN.root, { paint: true, seg: 8 });   // нижние перья
+      tube([[s * 0.022, 0.655, -0.3], [s * 0.05, 0.48, -0.41], [s * 0.06, D.WR, D.zR]], 0.014, C.paint, BN.root, { paint: true, seg: 8 });   // верхние перья
+    });
+    // закрытая защита цепи (справа, −x) и круглая крышка звезды
+    sph([-0.07, 0.288, -0.3], [0.02, 0.062, 0.27], C.paint, BN.root, { ol: true, paint: true }, [Math.atan2(0.04, 0.44), 0, 0]);
+    sph([-0.072, bb[1], bb[2] - 0.01], [0.024, 0.088, 0.088], C.paint, BN.root, { ol: true, paint: true });
+    sph([-0.097, bb[1], bb[2]], [0.005, 0.036, 0.036], C.chrome, BN.root);
+    // заднее крыло, багажник, фонарь
+    fender([0, D.WR, D.zR], D.WR + 0.03, 0.013, 0.085, 40 * PI / 180, 200 * PI / 180, C.paint, BN.root, { ol: true, paint: true });
+    rbox([0, 0.665, -0.535], 0.15, 0.016, 0.46, 0.007, C.chrome, BN.root);
+    [-1, 1].forEach(s => {
+      rod([s * 0.07, 0.66, -0.745], [s * 0.06, D.WR + 0.01, D.zR], 0.008, C.chrome, BN.root, { rad: 5 });
+      rod([s * 0.06, 0.66, -0.32], [s * 0.03, 0.655, -0.3], 0.008, C.chrome, BN.root, { rad: 5 });
+      rod([s * 0.075, 0.675, -0.76], [s * 0.075, 0.675, -0.32], 0.007, C.chrome, BN.root, { rad: 5 });
+    });
+    rbox([0, 0.64, -0.775], 0.08, 0.04, 0.025, 0.012, C.red, BN.root, { emis: '#E2405E', ei: 0.45 });
+    // седло на пружинках (кожа)
+    const sd = D.saddle;
+    sph([sd[0], sd[1] - 0.03, sd[2] - 0.005], [0.105, 0.032, 0.125], C.leather, BN.root, { ol: true });
+    sph([sd[0], sd[1] - 0.028, sd[2] + 0.115], [0.04, 0.024, 0.085], C.leather, BN.root, { ol: true });
+    rbox([0, sd[1] - 0.06, sd[2] - 0.01], 0.17, 0.018, 0.2, 0.008, C.leatherD, BN.root);
+    [-1, 1].forEach(s => { [0.705, 0.684].forEach(y => torus([s * 0.055, y, sd[2] - 0.085], 0.02, 0.0055, 4, 12, C.chrome, BN.root, null)); });
+    // передний багажник (на раме, руль его не крутит), корзинка, бантик, фара-«глазок»
+    if(!sport){
+    const bk = D.basket;
+    rbox([0, bk[1] - 0.012, bk[2]], 0.28, 0.014, 0.31, 0.006, C.chrome, BN.root);
+    [-1, 1].forEach(s => { rod([s * 0.1, bk[1] - 0.018, bk[2] - 0.13], [s * 0.025, 0.715, 0.3], 0.009, C.chrome, BN.root, { rad: 5 }); rod([s * 0.1, bk[1] - 0.018, bk[2] + 0.14], [s * 0.04, 0.6, 0.44], 0.008, C.chrome, BN.root, { rad: 5 }); });
+    {
+      // плетёная корзинка: тело вращения, сплющенное в овал; плетение — шахматка цветами по граням
+      const prof = [[0.001, 0], [0.108, 0], [0.118, 0.012], [0.122, 0.04], [0.126, 0.07], [0.131, 0.1], [0.136, 0.13], [0.141, 0.16], [0.146, 0.185], [0.153, 0.197], [0.151, 0.209], [0.142, 0.203], [0.136, 0.186], [0.128, 0.12], [0.118, 0.05], [0.108, 0.022], [0.001, 0.022]];
+      const SEG = 18, lg = new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)), SEG).toNonIndexed();
+      const pos = lg.attributes.position, n = pos.count, col = new Float32Array(n * 3);
+      const cA = new T.Color(C.wicker), cB = new T.Color(C.wickerD), cR = new T.Color('#D2A066');
+      for (let f = 0; f < n; f += 3) {
+        let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += pos.getX(f + k); y += pos.getY(f + k); z += pos.getZ(f + k); }
+        x /= 3; y /= 3; z /= 3;
+        const ai = Math.floor(((Math.atan2(z, x) + PI) / (PI * 2)) * SEG), yi = Math.floor(y / 0.03);
+        const c = y > 0.19 ? cR : ((ai + yi) % 2 ? cA : cB);
+        for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (f + k) * 3);
+      }
+      lg.setAttribute('color', new T.BufferAttribute(col, 3));
+      xf(lg, bk, [1.22, 1.05, 1.04]);
+      add(lg, '#FFFFFF', BN.root, { ol: true });
+      sph([0.045, bk[1] + 0.15, bk[2] + 0.155], [0.042, 0.026, 0.016], C.bow, BN.root, null, [0, 0, -0.45]);
+      sph([-0.045, bk[1] + 0.15, bk[2] + 0.155], [0.042, 0.026, 0.016], C.bow, BN.root, null, [0, 0, 0.45]);
+      sph([0, bk[1] + 0.148, bk[2] + 0.162], [0.017, 0.017, 0.014], C.bowD, BN.root);
+      [-1, 1].forEach(s => rod([s * 0.008, bk[1] + 0.142, bk[2] + 0.162], [s * 0.03, bk[1] + 0.09, bk[2] + 0.168], 0.007, C.bow, BN.root, { rad: 5 }));
+    }
+    sph([0, 0.675, 0.7], [0.058, 0.058, 0.045], C.chrome, BN.root, { ol: true });
+    sph([0, 0.675, 0.728], [0.046, 0.046, 0.022], C.lens, BN.root, { emis: '#FFE2A0', ei: 0.7 });
+    rod([0, 0.675, 0.69], [0, 0.723, 0.66], 0.009, C.chrome, BN.root, { rad: 5 });
+
+    }
+    /* руль: вилка, переднее крыло, вынос, изогнутый назад руль, ручки, звонок (кость руля) */
+    const st = BN.steer;
+    const crown = axisAt(0.7);
+    [-1, 1].forEach(s => tube([[s * 0.05, 0.69, crown[2] - 0.005], [s * 0.054, 0.52, 0.385], [s * 0.056, 0.4, 0.452], [s * 0.056, D.WR, D.zF]], 0.014, C.paint, st, { paint: true, seg: 10 }));
+    rbox([0, 0.7, crown[2]], 0.13, 0.03, 0.05, 0.012, C.paint, st, { paint: true });
+    fender([0, D.WR, D.zF], D.WR + 0.03, 0.013, 0.08, -25 * PI / 180, 145 * PI / 180, C.paint, st, { ol: true, paint: true });
+    const stemTop = axisAt(0.93);
+    rod(hb1, stemTop, 0.02, C.chrome, st);
+    rod([-0.03, stemTop[1], stemTop[2]], [0.03, stemTop[1], stemTop[2]], 0.024, C.chrome, st);
+    [-1, 1].forEach(s => {
+      tube([[0, stemTop[1], stemTop[2]], [s * 0.1, 0.946, 0.24], [s * 0.2, 0.962, 0.17], [s * 0.252, 0.969, 0.07], [s * 0.266, 0.972, -0.035]], 0.0125, C.chrome, st, { seg: 14, caps: false });
+      rod([s * 0.257, 0.9705, 0.06], [s * 0.268, 0.972, -0.045], 0.019, C.leather, st, { rad: 8 });
+      sph([s * 0.268, 0.972, -0.048], [0.02, 0.02, 0.012], C.leatherD, st);
+    });
+    // звонок: хромированный купол и розовая кнопочка (своя кость: качается от «дзынь»)
+    const bl = [0.17, 0.968, 0.205];
+    add(xf(new T.SphereGeometry(1, 10, 5, 0, PI * 2, 0, PI / 2), [bl[0], bl[1] + 0.012, bl[2]], [0.03, 0.026, 0.03]), C.chrome, BN.bell);
+    sph([bl[0], bl[1] + 0.039, bl[2]], [0.008, 0.008, 0.008], C.chromeD, BN.bell);
+    rbox([bl[0] - 0.035, bl[1] + 0.02, bl[2] - 0.01], 0.035, 0.012, 0.018, 0.005, C.bow, BN.bell);
+    rod([bl[0], bl[1] + 0.012, bl[2]], [bl[0] - 0.012, bl[1] - 0.004, bl[2] - 0.004], 0.006, C.chromeD, BN.bell, { rad: 5 });
+
+    /* шатун и педали; подножка */
+    const cb = BN.crank;
+    rod([-0.11, bb[1], bb[2]], [0.11, bb[1], bb[2]], 0.016, C.chromeD, cb, { rad: 8 });
+    rbox([0.088, bb[1] - D.LC / 2, bb[2]], 0.016, D.LC + 0.03, 0.03, 0.01, C.chrome, cb);
+    rbox([-0.088, bb[1] + D.LC / 2, bb[2]], 0.016, D.LC + 0.03, 0.03, 0.01, C.chrome, cb);
+    rbox([0.135, bb[1] - D.LC, bb[2]], 0.085, 0.024, 0.058, 0.01, C.dark, BN.pl);
+    rbox([-0.135, bb[1] + D.LC, bb[2]], 0.085, 0.024, 0.058, 0.01, C.dark, BN.pr);
+    tube([[0.07, 0.24, -0.13], [0.13, 0.11, -0.17], [0.17, 0.012, -0.205]], 0.011, C.chromeD, BN.stand, { seg: 6, rad: 5 });
+    sph([0.17, 0.012, -0.205], [0.022, 0.01, 0.03], C.chromeD, BN.stand);
+
+    /* скелет */
+    const bones = [];
+    const mk = (name, parent, p) => { const b = new T.Bone(); b.name = name; b.position.set(p[0], p[1], p[2]); if (parent >= 0) bones[parent].add(b); bones.push(b); return b; };
+    mk('root', -1, [0, 0, 0]);
+    mk('steer', 0, D.steerAt);
+    mk('wheelF', 1, [0, D.WR - D.steerAt[1], D.zF - D.steerAt[2]]);
+    mk('wheelR', 0, [0, D.WR, D.zR]);
+    mk('crank', 0, bb);
+    mk('pedalL', 4, [0.12, -D.LC, 0]);
+    mk('pedalR', 4, [-0.12, D.LC, 0]);
+    mk('stand', 0, [0.07, 0.24, -0.13]);
+    mk('bell', 1, [bl[0] - D.steerAt[0], bl[1] - D.steerAt[1], bl[2] - D.steerAt[2]]);
+
+    /* склейка: тело (цвет и свечение по вершинам) и контур (сглаженные нормали) — общий скелет */
+    function pack(list, outline) {
+      let n = 0, ni = 0; list.forEach(p => { const g = p.g; p.n = g.attributes.position.count; n += p.n; ni += g.index ? g.index.count : p.n; });
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+      const col = outline ? null : new Float32Array(n * 3), emi = outline ? null : new Float32Array(n * 3);
+      const idx = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+      let off = 0, io = 0; const paintRanges = [];
+      list.forEach(p => {
+        const g = p.g, c = p.n, vc = g.attributes.color;
+        pos.set(g.attributes.position.array, off * 3);
+        if (g.attributes.normal) nor.set(g.attributes.normal.array, off * 3);
+        for (let i = 0; i < c; i++) { si[(off + i) * 4] = p.bone; sw[(off + i) * 4] = 1; }
+        if (!outline) {
+          for (let i = 0; i < c; i++) {
+            const q = (off + i) * 3;
+            if (vc) { col[q] = p.col.r * vc.getX(i); col[q + 1] = p.col.g * vc.getY(i); col[q + 2] = p.col.b * vc.getZ(i); } else { col[q] = p.col.r; col[q + 1] = p.col.g; col[q + 2] = p.col.b; }
+            if (p.emis) { emi[q] = p.emis.r; emi[q + 1] = p.emis.g; emi[q + 2] = p.emis.b; }
+          }
+          if (p.paint) paintRanges.push([off, c]);
+        }
+        if (g.index) { const a = g.index.array; for (let i = 0; i < a.length; i++) idx[io++] = a[i] + off; } else for (let i = 0; i < c; i++) idx[io++] = off + i;
+        off += c;
+      });
+      const mg = new T.BufferGeometry();
+      mg.setAttribute('position', new T.BufferAttribute(pos, 3));
+      if (outline) {
+        // сглаженные нормали по совпадающим вершинам: контур без разрывов на рёбрах
+        const map = new Map(), sm = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { const k = Math.round(pos[i * 3] * 2000) + ',' + Math.round(pos[i * 3 + 1] * 2000) + ',' + Math.round(pos[i * 3 + 2] * 2000); let a = map.get(k); if (!a) { a = [0, 0, 0, []]; map.set(k, a); } a[0] += nor[i * 3]; a[1] += nor[i * 3 + 1]; a[2] += nor[i * 3 + 2]; a[3].push(i); }
+        map.forEach(a => { const L = Math.hypot(a[0], a[1], a[2]) || 1; a[3].forEach(i => { sm[i * 3] = a[0] / L; sm[i * 3 + 1] = a[1] / L; sm[i * 3 + 2] = a[2] / L; }); });
+        mg.setAttribute('normal', new T.BufferAttribute(sm, 3));
+      } else {
+        mg.setAttribute('normal', new T.BufferAttribute(nor, 3));
+        mg.setAttribute('color', new T.BufferAttribute(col, 3));
+        mg.setAttribute('emis', new T.BufferAttribute(emi, 3));
+      }
+      mg.setAttribute('skinIndex', new T.BufferAttribute(si, 4));
+      mg.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
+      mg.setIndex(new T.BufferAttribute(idx, 1));
+      mg.computeBoundingBox(); mg.computeBoundingSphere();
+      mg.userData.paintRanges = paintRanges;
+      return mg;
+    }
+    const bodyG = pack(parts, false), olG = pack(parts.filter(p => p.ol), true);
+    if (WORLD.Bike && WORLD.Bike.DEBUG) { const by = {}; parts.forEach(p => { const k = p.g.type + (p.ol ? '+ol' : ''); by[k] = (by[k] || 0) + (p.g.index ? p.g.index.count : p.g.attributes.position.count) / 3 * (p.ol ? 2 : 1); }); WORLD.Bike.breakdown = by; }
+    const tris = (bodyG.index.count + olG.index.count) / 3;
+    parts.forEach(p => p.g.dispose()); SPH.dispose(); SPHL.dispose();
+    return { bodyG, olG, bones, BN, tris, bodyTris: bodyG.index.count / 3 };
+  }
+
+  // контур со скелетом (как у героини): та же сетка, раздута по сглаженным нормалям, задние грани
+  function outlineMat(T) {
+    return new T.ShaderMaterial({
+      uniforms: { thick: { value: 0.0011 }, col: { value: new T.Color('#4A3A48') } },
+      vertexShader: '#include <common>\n#include <skinning_pars_vertex>\nuniform float thick;\nvoid main(){\n vec3 objectNormal = vec3(normal);\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n vec3 transformed = vec3(position);\n#include <skinning_vertex>\n vec4 mv = modelViewMatrix * vec4(transformed, 1.0); vec3 nn = normalize(normalMatrix * objectNormal); mv.xyz += nn * thick * (-mv.z); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform vec3 col; void main(){ gl_FragColor = vec4(col, 1.0); }',
+      side: T.BackSide,
+    });
+  }
+
+  /* =====================================================================
+     ВЕЛОСИПЕД: модель + езда + посадка
+     ===================================================================== */
+  function create(o = {}) {
+    const T = o.THREE || window.THREE, H = o.kit, scene = o.scene;
+    if (!T || !H) throw new Error('Bike.create: нужен THREE и kit');
+    const L = () => o.layout || WORLD.LAYOUT || {};
+    const colIdx = typeof o.color === 'number' ? o.color : WORLD.BIKE_COLORS.findIndex(c => c[1] === o.color);
+    const paintHex = typeof o.color === 'string' ? o.color : WORLD.BIKE_COLORS[Math.max(0, colIdx)][1];
+    const model = buildModel(T, H, paintHex, o.sport);
+
+    const group = new T.Group(); group.name = 'bike';
+    const leanG = new T.Group(); group.add(leanG);
+    const mat = H.emisPatch(H.addRim(H.toon('#FFFFFF', { vertexColors: true }), 1), 'bike');
+    const mesh = new T.SkinnedMesh(model.bodyG, mat); mesh.castShadow = false; mesh.receiveShadow = false; mesh.name = 'bikeBody';
+    mesh.add(model.bones[0]);
+    leanG.add(mesh); group.updateMatrixWorld(true);
+    const skeleton = new T.Skeleton(model.bones); mesh.bind(skeleton);
+    const olM = outlineMat(T);
+    const outline = new T.SkinnedMesh(model.olG, olM); outline.castShadow = false; outline.receiveShadow = false; outline.userData.outline = true;
+    leanG.add(outline); outline.bind(skeleton, mesh.bindMatrix);
+    // попадание лучом — по коробке (без перебора вершин со скелетом)
+    const bb = model.bodyG.boundingBox.clone(), bbW = new T.Box3(), hitV = new T.Vector3();
+    mesh.raycast = (rc, out) => { bbW.copy(bb).applyMatrix4(mesh.matrixWorld); if (rc.ray.intersectBox(bbW, hitV)) { const d = rc.ray.origin.distanceTo(hitV); if (d >= rc.near && d <= rc.far) out.push({ distance: d, point: hitV.clone(), object: mesh }); } };
+    outline.raycast = () => {};
+    // тень — от простой «куклы» велосипеда (≈ 300 треугольников вместо 9 тыс.): колёса-диски, рама, седло, корзинка
+    const shadowProxy = (() => {
+      const list = [], m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
+      const put = (g, p, r, sc) => { e.set(r[0], r[1], r[2]); q.setFromEuler(e); m4.compose(new T.Vector3(p[0], p[1], p[2]), q, new T.Vector3(sc[0], sc[1], sc[2])); g.applyMatrix4(m4); list.push(g.index ? g.toNonIndexed() : g); };
+      [D.zR, D.zF].forEach(z => put(new T.CylinderGeometry(D.WR, D.WR, 0.05, 14), [0, D.WR, z], [0, 0, PI / 2], [1, 1, 1]));
+      put(new T.BoxGeometry(0.06, 0.06, 0.62), [0, 0.47, 0.1], [0.62, 0, 0], [1, 1, 1]);             // нижняя труба
+      put(new T.BoxGeometry(0.05, 0.46, 0.05), [0, 0.47, -0.19], [-0.5, 0, 0], [1, 1, 1]);            // подседельная
+      put(new T.BoxGeometry(0.16, 0.05, 0.26), [0, 0.74, -0.36], [0, 0, 0], [1, 1, 1]);               // седло
+      put(new T.BoxGeometry(0.15, 0.03, 0.46), [0, 0.66, -0.54], [0, 0, 0], [1, 1, 1]);               // багажник
+      put(new T.CylinderGeometry(0.16, 0.13, 0.2, 8), [0, D.basket[1] + 0.1, D.basket[2]], [0, 0, 0], [1.2, 1, 1]);   // корзинка
+      put(new T.BoxGeometry(0.56, 0.03, 0.05), [0, 0.96, 0.15], [0, 0, 0], [1, 1, 1]);               // руль
+      let n = 0; list.forEach(g => { n += g.attributes.position.count; });
+      const pos = new Float32Array(n * 3); let o2 = 0; list.forEach(g => { pos.set(g.attributes.position.array, o2 * 3); o2 += g.attributes.position.count; g.dispose(); });
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere();
+      const pm = new T.Mesh(geo, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+      pm.castShadow = true; pm.receiveShadow = false; pm.renderOrder = -1; pm.raycast = () => {}; pm.name = 'bikeShadow';
+      if (o.shadowLayer) pm.layers.set(o.shadowLayer);   // свой слой: тогда главный проход эту куклу не рисует (нужен sun.shadow.camera.layers.enable(слой))
+      return pm;
+    })();
+    leanG.add(shadowProxy);
+    const seat = new T.Group(); seat.name = 'bikeSeat'; seat.position.set(D.heroRoot[0], D.heroRoot[1], D.heroRoot[2]); leanG.add(seat);
+    const basket = new T.Group(); basket.name = 'bikeBasket'; basket.position.set(D.basket[0], D.basket[1] + 0.02, D.basket[2]); leanG.add(basket);
+    const B = model.bones, BN = model.BN;
+    if (scene) scene.add(group);
+
+    /* --- состояние --- */
+    const at = o.at || parkSpot(L(), o.colliders);
+    const S = {
+      x: at.x, z: at.z, ry: at.ry || 0, v: 0, yawRate: 0, steer: 0, lean: D.PARK_LEAN, crank: PI / 2, spin: 0,
+      stand: 1, bellT: -1, lastRing: -9, mounted: false, hero: null, heroParent: null, tween: null, braking: null,
+      stillT: 0, bumpT: 9, doorT: 0, pedaling: false, wantStop: false, t: 0, lastDoor: null,
+    };
+    const VMAX = o.vmax || D.VMAX;
+    const ev = {};
+    const emit = (n, d) => (ev[n] || []).slice().forEach(f => { try { f(d); } catch (e) { console.warn('bike ' + n, e); } });
+
+    /* --- столкновения: сетка 8 м по коллайдерам (MAP.colliders), круги «колесо–середина–колесо» --- */
+    let grid = null;
+    function gridOf() {
+      if (grid || !o.colliders) return grid;
+      const CELL = 8, cells = new Map(), key = (i, j) => i * 4096 + j, big = [];
+      const addTo = (x0, x1, z0, z1, it, k) => { for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const kk = key(i, j); if (!cells.has(kk)) cells.set(kk, { c: [], b: [] }); cells.get(kk)[k].push(it); } };
+      (o.colliders.circles || []).forEach(c => addTo(c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r, c, 'c'));
+      (o.colliders.boxes || []).forEach(b => { if (b.noWalk === false) return; if ((b.x1 - b.x0) * (b.z1 - b.z0) > 900) big.push(b); else addTo(b.x0, b.x1, b.z0, b.z1, b, 'b'); });
+      const seen = new Set();
+      grid = { near(x, z, r, fc, fb) { seen.clear(); for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const c = cells.get(key(i, j)); if (!c) continue; c.c.forEach(it => { if (!seen.has(it)) { seen.add(it); fc(it); } }); c.b.forEach(it => { if (!seen.has(it)) { seen.add(it); fb(it); } }); } big.forEach(fb); } };
+      return grid;
+    }
+    const BODY = [[0.44, 0.24], [0, 0.26], [-0.44, 0.24]];
+    const _push = [0, 0];
+    function pushCircle(x, z, r, dyn) {
+      let px = 0, pz = 0;
+      const gr = gridOf();
+      const fc = c => { const dx = x - c.x, dz = z - c.z, m = c.r + r, d = Math.hypot(dx, dz); if (d < m && d > 1e-5) { const k = (m - d) / d; px += dx * k; pz += dz * k; } };
+      if (gr) gr.near(x, z, r + 1, fc, b => {
+        if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) {
+          const dl = x - (b.x0 - r), dr = (b.x1 + r) - x, dn = z - (b.z0 - r), ds = (b.z1 + r) - z, m = Math.min(dl, dr, dn, ds);
+          if (m === dl) px -= dl; else if (m === dr) px += dr; else if (m === dn) pz -= dn; else pz += ds;
+        }
+      });
+      if (dyn) dyn.forEach(fc);
+      _push[0] = px; _push[1] = pz; return _push;
+    }
+    // проходимость: 2 — едет как хочет (layout.rideable: дороги, дорожки парка, променад), 1 — тихонько, до 2,2 м/с
+    // (тротуар и прочее «пешеходное», если rideable его не включает: так можно подъехать к двери), 0 — нельзя.
+    // Без rideable: дорога (drivable) || тротуар (walkable) || в границах и не в коллайдере — всё «2».
+    const walkAt = (x, z) => { const l = L(); if (typeof l.walkable === 'function') return !!l.walkable(x, z); const b = l.bounds; if (b && (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1)) return false; return freeAt(o.colliders, x, z, 0.05); };
+    function rideZone(x, z) {
+      const l = L();
+      if (typeof l.rideable === 'function') return l.rideable(x, z) ? 2 : walkAt(x, z) ? 1 : 0;
+      const b = l.bounds; if (b && (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1)) return 0;
+      if (typeof l.drivable === 'function' && l.drivable(x, z, 0.3)) return 2;
+      return walkAt(x, z) ? 2 : 0;
+    }
+    const poseZone = (x, z, ry) => { const fx = Math.sin(ry), fz = Math.cos(ry); return Math.min(rideZone(x + fx * 0.5, z + fz * 0.5), rideZone(x - fx * 0.5, z - fz * 0.5), rideZone(x, z)); };
+    const poseOK = (x, z, ry) => poseZone(x, z, ry) > 0;
+    const SLOW = o.vslow || 2.2;
+
+    /* --- поза: кости и наклон --- */
+    const _q = new T.Quaternion(), _ax = new T.Vector3(AX[0], AX[1], AX[2]);
+    function place() {
+      group.position.set(S.x, 0, S.z); group.rotation.y = S.ry;
+      leanG.rotation.z = -S.lean;
+      B[BN.steer].quaternion.setFromAxisAngle(_ax, S.steer);
+      B[BN.wf].rotation.x = S.spin; B[BN.wr].rotation.x = S.spin;
+      B[BN.crank].rotation.x = S.crank; B[BN.pl].rotation.x = -S.crank; B[BN.pr].rotation.x = -S.crank;
+      const sk = S.stand;
+      B[BN.stand].rotation.set(1.22 * (1 - sk), 0, -0.5 * (1 - sk));
+      if (S.bellT >= 0) { const k = S.bellT; B[BN.bell].rotation.set(0, Math.sin(k * 40) * 0.6 * Math.max(0, 1 - k * 2), 0); } else B[BN.bell].rotation.set(0, 0, 0);
+    }
+    place();
+
+    /* --- посадка / высадка --- */
+    const _v = new T.Vector3(), _w = new T.Vector3(), _qa = new T.Quaternion(), _qb = new T.Quaternion();
+    const toWorld = (lx, lz) => { const c = Math.cos(S.ry), s = Math.sin(S.ry); return { x: S.x + lx * c + lz * s, z: S.z - lx * s + lz * c }; };
+    function mountPoint() { return toWorld(0.62, -0.2); }
+    function mount(hero, opt = {}) {
+      if (S.mounted || S.tween || !hero || !hero.root) return Promise.resolve(false);
+      S.mounted = true; S.hero = hero; S.heroParent = hero.root.parent || scene; S.v = 0; S.braking = null; S.ridden = 0; S.lastDoor = null;
+      group.updateMatrixWorld(true);
+      seat.attach(hero.root);
+      const p0 = hero.root.position.clone(), q0 = hero.root.quaternion.clone();
+      if (hero.body) hero.body.position.y = 0;
+      return new Promise(res => {
+        const fin = () => { hero.root.position.set(0, 0, 0); hero.root.quaternion.identity(); S.tween = null; S.stand = 0; emit('mount', {}); res(true); };
+        if (opt.instant) { fin(); return; }
+        S.tween = { t: 0, dur: 0.55, kind: 'mount', tick(k) {
+          const e = k * k * (3 - 2 * k);
+          hero.root.position.set(p0.x * (1 - e), p0.y * (1 - e) + Math.sin(k * PI) * 0.28, p0.z * (1 - e));
+          hero.root.quaternion.copy(q0).slerp(_qa.identity(), Math.min(1, k * 1.6));
+          S.stand = 1 - Math.max(0, (k - 0.55) / 0.45);
+        }, done: fin };
+      });
+    }
+    // место, куда встать: слева у седла, иначе справа, сзади, спереди (не в стене и не в доме)
+    function standSpot() {
+      const cands = [[0.62, -0.2], [-0.62, -0.2], [0.75, 0.3], [-0.75, 0.3], [0, -1.05], [0, 1.1]];
+      for (const [lx, lz] of cands) { const p = toWorld(lx, lz); const pp = pushCircle(p.x, p.z, 0.3); if (Math.hypot(pp[0], pp[1]) < 0.02 && (!L().bounds || (p.x > L().bounds.x0 && p.x < L().bounds.x1 && p.z > L().bounds.z0 && p.z < L().bounds.z1))) return p; }
+      return toWorld(0.62, -0.2);
+    }
+    function dismount(opt = {}) {
+      if (!S.mounted) return Promise.resolve(null);
+      if (S.tween && S.tween.kind === 'dismount') return S.tween.promise;
+      if (Math.abs(S.v) > 0.45 && !opt.instant) {   // сначала мягко затормозить
+        if (!S.braking) S.braking = new Promise(r => { S.brakeDone = r; }).then(() => { S.braking = null; return dismount(opt); });
+        return S.braking;
+      }
+      const hero = S.hero, par = S.heroParent || scene;
+      const spot = standSpot(), ry = S.ry;
+      group.updateMatrixWorld(true);
+      par.attach(hero.root);
+      const p0 = hero.root.position.clone(), q0 = hero.root.quaternion.clone(), qT = _qb.setFromAxisAngle(new T.Vector3(0, 1, 0), ry).clone();
+      S.v = 0;
+      let res;
+      const pr = new Promise(r => { res = r; });
+      const fin = () => {
+        hero.root.position.set(spot.x, 0, spot.z); hero.root.quaternion.copy(qT);
+        S.mounted = false; S.hero = null; S.tween = null; S.stand = 1;
+        const out = { x: spot.x, z: spot.z, ry };
+        emit('dismount', out); res(out);
+      };
+      if (opt.instant) { fin(); return pr; }
+      S.tween = { t: 0, dur: 0.5, kind: 'dismount', promise: pr, tick(k) {
+        const e = k * k * (3 - 2 * k);
+        hero.root.position.set(p0.x + (spot.x - p0.x) * e, p0.y * (1 - e) + Math.sin(k * PI) * 0.22, p0.z + (spot.z - p0.z) * e);
+        hero.root.quaternion.copy(q0).slerp(qT, e);
+        S.stand = Math.min(1, k * 2);
+      }, done: fin };
+      return pr;
+    }
+
+    /* --- кот в корзинке --- */
+    function carry(obj, where) { if (!obj) return; if (where === 'basket' || !where) { basket.add(obj); obj.position.set(0, 0, -0.01); obj.rotation.set(0, 0, 0); } }
+    function uncarry(obj, parent) { if (!obj) return; (parent || scene).attach(obj); obj.rotation.x = 0; obj.rotation.z = 0; obj.position.y = 0; }
+
+    /* --- звонок --- */
+    function ring() {
+      const now = performance.now() / 1000;
+      if (now - S.lastRing < 0.55) return false;
+      S.lastRing = now; S.bellT = 0;
+      bellSound();
+      try { const g = window.G; if (g && g.haptic) g.haptic('light'); } catch (e) { /* нет */ }
+      emit('bell', { x: S.x, z: S.z });
+      return true;
+    }
+
+    /* --- кадр --- */
+    function lod() {
+      if (S.hidden) { group.visible = false; return; }
+      const cam = o.camera; if (!cam) { group.visible = true; return; }
+      const d = Math.hypot(cam.position.x - S.x, cam.position.z - S.z);
+      outline.visible = d < (o.outlineFar || 24);
+      group.visible = d < (o.far || 70) || S.mounted;
+    }
+    function update(dt, inp) {
+      dt = Math.min(Math.max(dt || 0, 0), 0.05); S.t += dt;
+      lod();
+      const out = { moved: 0, bumped: false, door: null };
+      if (S.bellT >= 0) { S.bellT += dt; if (S.bellT > 0.6) S.bellT = -1; }
+      if (S.tween) { S.tween.t += dt; const k = Math.min(1, S.tween.t / S.tween.dur); S.tween.tick(k); if (k >= 1 && S.tween) S.tween.done(); }
+      const ride = S.mounted && !S.tween;
+      let tv = 0, wantYaw = 0, input = false;
+      if (ride && !S.braking) {
+        if (inp && inp.dir && inp.dir[2] > 0.08) {
+          const [dx, dz, mag] = inp.dir, err = angDiff(Math.atan2(dx, dz), S.ry);
+          tv = Math.min(1, mag) * VMAX * (1 - 0.5 * Math.min(1, Math.abs(err) / 1.6));
+          if (Math.abs(err) > 1.9) tv = Math.min(tv, 1.4);          // цель сзади: тихий разворот
+          wantYaw = clamp(err * 2.4, -3, 3); input = true;
+        } else if (inp && (inp.thr || inp.str)) {
+          tv = inp.thr > 0 ? VMAX * Math.min(1, inp.thr) : 0;
+          wantYaw = -clamp(inp.str || 0, -1, 1) * 2.0; input = !!(inp.thr > 0 || inp.str);
+        }
+        if (inp && inp.brake) tv = 0;
+        // по тротуару — тихонько; впереди тротуар — сбавляет заранее, чтобы на бордюре уже было SLOW
+        S.slowCap = false;
+        if (tv > SLOW && typeof L().rideable === 'function') {
+          if (poseZone(S.x, S.z, S.ry) === 1) { tv = SLOW; S.slowCap = true; }
+          else { const fx = Math.sin(S.ry), fz = Math.cos(S.ry); for (let d = 0; d <= 3.2; d += 0.8) if (rideZone(S.x + fx * (d + 0.55), S.z + fz * (d + 0.55)) === 1) { tv = Math.min(tv, Math.sqrt(SLOW * SLOW + 2 * 4 * d)); S.slowCap = tv < S.v; break; } }
+        }
+      }
+      // скорость: мягкий разгон, накат, тормоз
+      const braking = !!S.braking || (inp && inp.brake) || (ride && inp && inp.thr < 0);
+      const acc = tv > S.v ? 1.9 * (1 - 0.4 * S.v / VMAX) + 0.5 : braking || S.slowCap ? 4.2 : tv < 0.05 ? 1.1 : 2.4;
+      const dv = clamp(tv - S.v, -acc * dt, acc * dt); S.v = Math.max(0, S.v + dv);
+      if (!S.mounted) S.v = 0;
+      S.pedaling = ride && tv > 0.3 && tv > S.v - 0.15;          // крутит, пока держит или набирает скорость; иначе накат
+      // поворот: радиус не меньше RMIN; почти стоя — «перешагивает» на месте
+      const maxYaw = S.v < 0.6 ? 1.5 : Math.min(2.6, S.v / D.RMIN);
+      S.yawRate += (clamp(wantYaw, -maxYaw, maxYaw) - S.yawRate) * Math.min(1, dt * 6);
+      if (!ride) S.yawRate = 0;
+      S.ry += S.yawRate * dt;
+      const steerT = S.v > 0.35 ? Math.atan(S.yawRate * D.WB / Math.max(0.8, S.v)) : clamp(wantYaw * 0.22, -0.5, 0.5);
+      S.steer += (clamp(steerT, -0.62, 0.62) - S.steer) * Math.min(1, dt * 8);
+      if (!S.mounted && !S.tween) S.steer += (0.12 - S.steer) * Math.min(1, dt * 3);          // на стоянке руль чуть повёрнут
+      const leanT = S.mounted ? clamp(Math.atan(S.v * S.yawRate / 9.8) * 0.9, -0.33, 0.33) : D.PARK_LEAN * S.stand;
+      S.lean += (leanT - S.lean) * Math.min(1, dt * (S.tween ? 8 : 5));
+
+      // ход: дорога/дорожка (rideable), коллайдеры — мягко и со скольжением вдоль стены
+      if (S.v > 0.001) {
+        const fx = Math.sin(S.ry), fz = Math.cos(S.ry), step = S.v * dt;
+        let nx = S.x + fx * step, nz = S.z + fz * step;
+        const cur = poseOK(S.x, S.z, S.ry);
+        if (cur && !poseOK(nx, nz, S.ry)) {
+          const cand = [[S.x + fx * step, S.z], [S.x, S.z + fz * step]].filter(c => poseOK(c[0], c[1], S.ry)).sort((a, b) => Math.hypot(b[0] - S.x, b[1] - S.z) - Math.hypot(a[0] - S.x, a[1] - S.z));
+          if (cand.length && Math.hypot(cand[0][0] - S.x, cand[0][1] - S.z) > step * 0.25) {
+            const c = cand[0]; nx = c[0]; nz = c[1];
+            const mvA = Math.atan2(nx - S.x, nz - S.z); S.ry += angDiff(mvA, S.ry) * Math.min(1, dt * 4);   // поворачивает вдоль края
+            S.v *= 1 - Math.min(0.5, dt * 1.5);
+          } else {
+            nx = S.x; nz = S.z;
+            if (S.v > 1.6 && S.bumpT > 1.2) { out.bumped = true; S.bumpT = 0; }
+            S.v *= 0.3;
+          }
+        }
+        // коллайдеры: три круга вдоль рамы толкают велосипед наружу
+        const dyn = typeof o.dyn === 'function' ? o.dyn() : null;
+        let tx = 0, tz = 0;
+        for (let pass = 0; pass < 2; pass++) for (const [k, r] of BODY) {
+          const p = pushCircle(nx + fx * k, nz + fz * k, r, dyn);
+          if (p[0] || p[1]) { nx += p[0]; nz += p[1]; tx += p[0]; tz += p[1]; }
+        }
+        const pl = Math.hypot(tx, tz);
+        if (pl > 1e-4) {
+          const nX = tx / pl, nZ = tz / pl, vn = fx * nX + fz * nZ;     // vn < 0 — едет в стену
+          if (vn < -0.15) {
+            if (S.v > 1.8 && vn < -0.6 && S.bumpT > 1.2) { out.bumped = true; S.bumpT = 0; S.v *= 0.35; }
+            else S.v *= 1 - Math.min(0.8, Math.abs(vn) * dt * 6);
+            let tX = -nZ, tZ = nX; if (tX * fx + tZ * fz < 0) { tX = -tX; tZ = -tZ; }
+            S.ry += angDiff(Math.atan2(tX, tZ), S.ry) * Math.min(1, dt * 3 * Math.abs(vn));
+          }
+        }
+        const b = L().bounds; if (b) { nx = clamp(nx, b.x0, b.x1); nz = clamp(nz, b.z0, b.z1); }
+        out.moved = Math.hypot(nx - S.x, nz - S.z); S.ridden = (S.ridden || 0) + out.moved;
+        S.x = nx; S.z = nz;
+      }
+      S.bumpT += dt;
+      if (out.bumped) emit('bump', { v: S.v });
+      // колёса и педали: крутит — шатун идёт за колесом (передача), накатом — педали стоят, на остановке — горизонтально
+      S.spin += S.v * dt / D.WR;
+      if (S.pedaling) S.crank += Math.max(S.v / D.WR / D.GEAR, 2.6) * dt;
+      else if (S.v < 0.25) { const lv = Math.round((S.crank - PI / 2) / PI) * PI + PI / 2; S.crank += (lv - S.crank) * Math.min(1, dt * 3); }
+      // тормоз перед «слезть»
+      if (S.braking && S.v < 0.3 && S.brakeDone) { const r = S.brakeDone; S.brakeDone = null; r(); }
+      // остановилась у двери — слезает сама (дверь — у вызывающего: событие 'door')
+      if (ride && S.v < 0.3 && !input) {
+        S.stillT += dt;
+        if (o.doors && typeof o.doors.near === 'function' && S.stillT > 0.35 && o.autoDismount !== false && S.ridden > 2) {
+          const d = o.doors.near(S.x, S.z, o.doorR || 1.8, o.doorFilter || (q => q.kind !== 'filler'));
+          if (d && d !== S.lastDoor) { S.lastDoor = d; out.door = d; emit('door', { door: d }); dismount(); }
+        }
+        if (S.stillT > 0.35 && !S.saidStop) { S.saidStop = true; emit('stopped', {}); }
+      } else { S.stillT = 0; S.saidStop = false; if (S.v > 1) S.lastDoor = null; }
+      place();
+      return out;
+    }
+
+    /* --- входы для анимации героини (оси корня героини на седле) --- */
+    const _p = new T.Vector3();
+    // точка (lx,ly,lz) в осях кости → оси корня героини (seat): кости и седло — в одной группе наклона, сетка без
+    // смещения, корневая кость в нуле, седло без поворота: хватает цепочки локальных матриц (без мировых — они могут
+    // быть со вчерашнего кадра)
+    const heroLocal = (bone, lx, ly, lz) => {
+      _p.set(lx, ly, lz);
+      for (let b = bone; b && b !== B[0]; b = b.parent) { b.updateMatrix(); _p.applyMatrix4(b.matrix); }
+      return { x: _p.x - D.heroRoot[0], y: _p.y - D.heroRoot[1], z: _p.z - D.heroRoot[2] };
+    };
+    // формат — как opt.ride в HeroAnim (js/hero_anim.js, волна 3): точки в осях корня героини на седле
+    // pedalPhase — по договорённости HeroAnim: 0 — левая педаль вверху, 0.25 — впереди (crankAngle — свой угол шатуна:
+    // 0 — левая внизу); педали, ручки (с учётом поворота руля), седло и центр шатуна — точно по модели
+    function rideInput() {
+      const st = B[BN.steer], cr = B[BN.crank];
+      const gL = D.grip, sa = D.steerAt;
+      const crank = heroLocal(cr, 0, 0, 0);
+      return {
+        seat: { x: D.saddle[0] - D.heroRoot[0], y: D.saddle[1] - D.heroRoot[1], z: D.saddle[2] - D.heroRoot[2] },
+        pedalL: heroLocal(B[BN.pl], 0.015, 0.012, 0), pedalR: heroLocal(B[BN.pr], -0.015, 0.012, 0),   // кость педали уже на x = ±0,12 от шатуна: середина площадки — ±0,135 (ANIM NEEDS-5)
+        crank, crankAt: crank, crankR: D.LC, pedalX: 0.135,
+        pedalPhase: (((S.crank + PI) / (PI * 2)) % 1 + 1) % 1, crankAngle: S.crank, pedaling: S.pedaling,
+        handL: heroLocal(st, gL[0] - sa[0], gL[1] - sa[1], gL[2] - sa[2]),
+        handR: heroLocal(st, -gL[0] - sa[0], gL[1] - sa[1], gL[2] - sa[2]),
+        steer: S.steer, lean: S.lean, speed: S.v,
+      };
+    }
+    // что слить в anim.update(dt, s): ride (HeroAnim волны 3 сам садит на седло и крутит педали); sitting — для
+    // старого HeroAnim без ride (поза «стул»; запасная поза — WORLD.Bike.applyRidePose)
+    function animState() {
+      const tw = S.tween, sit = S.mounted && (!tw || (tw.kind === 'mount' && tw.t / tw.dur > 0.45)) || (tw && tw.kind === 'dismount' && tw.t / tw.dur < 0.4);
+      return { speed: 0, sitting: !!sit, sitPose: 'chair', idle: false, turnRate: 0, waving: false, ride: sit ? rideInput() : null };
+    }
+
+    function setColor(c) {
+      const hex = typeof c === 'number' ? WORLD.BIKE_COLORS[((c % 3) + 3) % 3][1] : c;
+      const col = new T.Color(hex), a = model.bodyG.attributes.color;
+      model.bodyG.userData.paintRanges.forEach(([s, n]) => { for (let i = s; i < s + n; i++) a.setXYZ(i, col.r, col.g, col.b); });
+      a.needsUpdate = true; S.color = hex;
+    }
+    function dispose() {
+      if (group.parent) group.parent.remove(group);
+      model.bodyG.dispose(); model.olG.dispose(); mat.dispose(); olM.dispose(); skeleton.dispose(); shadowProxy.geometry.dispose(); shadowProxy.material.dispose();
+    }
+    const api = {
+      group, lean: leanG, seat, basket, mesh, outline, shadowProxy, skeleton, S, D, tris: model.tris,
+      mount, dismount, update, ring, carry, uncarry, rideInput, animState, setColor, dispose, mountPoint, place,
+      on(n, f) { (ev[n] = ev[n] || []).push(f); return () => api.off(n, f); },
+      off(n, f) { ev[n] = (ev[n] || []).filter(x => x !== f); },
+      near(x, z, r = 1.7) { return Math.hypot(x - S.x, z - S.z) < r; },
+      teleport(x, z, ry) { if (!isFinite(x) || !isFinite(z)) return false; S.x = x; S.z = z; if (isFinite(ry)) S.ry = ry; S.v = 0; place(); return true; },
+      setHidden(b) { S.hidden = !!b; lod(); },
+      get pos() { return { x: S.x, z: S.z }; },
+      get ry() { return S.ry; }, get speed() { return S.v; }, get crankPhase() { return S.crank; },
+      get pedalPhase() { return ((S.crank / (PI * 2)) % 1 + 1) % 1; },
+      get steer() { return S.steer; }, get leanAngle() { return S.lean; },
+      get mounted() { return S.mounted; }, get busy() { return !!S.tween || !!S.braking; },
+      get handPoints() { const r = rideInput(); return { L: r.handL, R: r.handR }; },
+      get crankPoint() { return rideInput().crankAt; },
+      get pedalPoints() { const r = rideInput(); return { L: r.pedalL, R: r.pedalR }; },
+      get seatPoint() { return rideInput().seat; },
+      get basketPoint() { basket.updateMatrixWorld(true); const p = new T.Vector3(); basket.getWorldPosition(p); return { x: p.x, y: p.y, z: p.z }; },
+      dogPoint(side = 1) { return toWorld(0.85 * side, -0.35); },
+    };
+    return api;
+  }
+
+  /* ---------- запасная поза «на велосипеде» поверх HeroAnim (пока в нём нет opt.ride) ---------- */
+  // ничего не делает, если HeroAnim уже умеет opt.ride (HeroAnim.RIDE) — тогда поза из anim.update; force — всё равно
+  function applyRidePose(anim, root, ride, k = 1, force) {
+    const VP = WORLD.VehiclePose;
+    if (!VP || !anim || !anim.bones || !ride || k <= 0) return false;
+    if (!force && VP.native()) return false;
+    return VP.ride(anim, root, ride, k);
+  }
+
+  /* ---------- дуги велопарковки (декорация у стоянки, 1 вызов) ---------- */
+  function makeStand(H, spot) {
+    const T = H.T, g = new T.Group(), m = H.toon('#B9BCC8');
+    const arc = new T.TorusGeometry(0.32, 0.022, 5, 14, PI);
+    [-0.45, 0.45].forEach(dz => { const mm = new T.Mesh(arc, m); mm.position.set(0.0, 0.02, dz); mm.rotation.y = PI / 2; g.add(mm); });
+    const geo = H.geoOf(g); arc.dispose();
+    const mesh = new T.Mesh(geo, H.VC.front); mesh.castShadow = false; mesh.receiveShadow = false;
+    const out = new T.Group(); out.add(mesh);
+    if (spot) { out.position.set(spot.x, 0, spot.z); out.rotation.y = (spot.ry || 0); }
+    // дуги — сбоку от стоянки (слева по ходу, со стороны тротуара)
+    mesh.position.set(-0.42, 0, 0);
+    return out;
+  }
+
+  /* ---------- стоянка проката (декор у 'bikes' pois): n велосипедов разных цветов одной статичной сеткой ----------
+     makeRack(kit, {x,z,ry}, n=2) → Group (1 вызов + 1 контур); rack.lod(camera) — контур дальше 24 м гаснет,
+     весь ряд дальше 70 м — тоже. Кататься — на главном велосипеде (create); ряд — только картинка. */
+  function makeRack(H, spot, n = 2) {
+    const T = H.T, parts = [], ols = [], m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
+    for (let i = 0; i < n; i++) {
+      const md = buildModel(T, H, WORLD.BIKE_COLORS[i % 3][1]);
+      m4.compose(new T.Vector3(i * 0.62 - (n - 1) * 0.31, 0, (i % 2) * 0.12), q.setFromAxisAngle(up, (i % 2 ? -1 : 1) * 0.04), new T.Vector3(1, 1, 1));
+      const b = md.bodyG.clone(); b.applyMatrix4(m4); parts.push(b);
+      const o = md.olG.clone(); o.applyMatrix4(m4); ols.push(o);
+      md.bodyG.dispose(); md.olG.dispose();
+    }
+    const cat = (list, attrs) => {
+      let nv = 0, ni = 0; list.forEach(g => { nv += g.attributes.position.count; ni += g.index.count; });
+      const out = new T.BufferGeometry(), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+      attrs.forEach(a => { const arr = new Float32Array(nv * 3); let off = 0; list.forEach(g => { arr.set(g.attributes[a].array, off * 3); off += g.attributes.position.count; }); out.setAttribute(a, new T.BufferAttribute(arr, 3)); });
+      let off = 0, io = 0; list.forEach(g => { const ia = g.index.array; for (let k = 0; k < ia.length; k++) idx[io++] = ia[k] + off; off += g.attributes.position.count; g.dispose(); });
+      out.setIndex(new T.BufferAttribute(idx, 1)); out.computeBoundingSphere(); return out;
+    };
+    const body = new T.Mesh(cat(parts, ['position', 'normal', 'color', 'emis']), H.emisPatch(H.addRim(H.toon('#FFFFFF', { vertexColors: true }), 1), 'bikeRack'));
+    body.castShadow = true; body.receiveShadow = false;
+    const ol = new T.Mesh(cat(ols, ['position', 'normal']), H.outlineMat); ol.castShadow = false; ol.raycast = () => {};
+    const g = new T.Group(); g.name = 'bikeRack'; g.add(body); g.add(ol);
+    // стойка с поручнем за колёсами
+    const st = makeStand(H, null); st.position.set(0, 0, 0); st.children[0].position.set(0, 0, 0); st.rotation.y = PI / 2; st.scale.set(1, 1, Math.max(1, n * 0.6)); g.add(st);
+    if (spot) { g.position.set(spot.x, 0, spot.z); g.rotation.y = spot.ry || 0; }
+    g.userData.lod = cam => { const d = Math.hypot(cam.position.x - g.position.x, cam.position.z - g.position.z); ol.visible = d < 24; g.visible = d < 70; };
+    g.lod = g.userData.lod;
+    return g;
+  }
+
+  WORLD.Bike = { create, applyRidePose, parkSpot, makeStand, makeRack, bellSound, DIM: D };
+})();
+
+</script>
+  <script>
+/* =====================================================================
    ОТКРЫТЫЙ ГОРОД: машинка.
    W7 (желание автора: машина «как на фото»): кузов — жёлтый кабриолет из js/vehicles/cabrio.js (силуэт классической
    заднемоторной спортивной машины: овальные фары на гребнях крыльев, капот ниже крыльев, «утиный хвост», широкие задние
@@ -15273,7 +16045,7 @@ vec2 tsBand(float y, float st, float rf, float lw) {
         menu: N ? ['Чуду с зеленью', 'Чуду с тыквой', 'Чуду с творогом', 'Тёплый хлеб'] : ['Пирог с зеленью', 'Пирог с тыквой', 'Пирог с творогом', 'Тёплый хлеб'],
         after: 'Вкусно! Тонкий, как блинчик.', drink: 'Запить — водой из родника.',
       },
-      spring: { title: 'Родник', text: ['Каменная ниша с аркой, медный носик, чаша.'], jug: 'Набрать кувшин для бабушки-ежихи?' },
+      spring: { title: 'Родник', text: ['Каменная ниша с аркой, медный носик, чаша.'], jug: 'Набрать кувшин для бабушки Патимат?' },
       trough: { title: 'Поилка', text: ['Холодная, горная!'] },
       workshop: {
         title: 'Мастерская серебра', pattern: N ? '«тутта», ветка с парными побегами' : 'ветка с парными побегами',
@@ -24501,7 +25273,7 @@ vec2 tsBand(float y, float st, float rf, float lw) {
     // футбол во дворе: место у мяча и Зайчонка (южные ворота), бьём в северные — у школы; play — кнопка игры важнее «Поговорить»,
     // poi — точка радара «Школьный двор» ведёт сюда
     if (W6.yard && W6.yard.pitch && W6.ball) { const b = W6.ball, P0 = W6.yard.pitch, g = new K.Frame(P0.x, 0, P0.z, P0.ry).p(P0.goalX, 0, 0), x = b[0] + 0.4, z = b[2] - 1.4;
-      S2({ id: 'school_football', x, y: YARD.y, z, r: 2.2, ry: Math.atan2(g[0] - x, g[2] - z), icon: '⚽', label: 'Футбол с Зайчонком', action: 'Пробить пенальти', play: true, poi: 'schoolYard' }); }
+      S2({ id: 'school_football', x, y: YARD.y, z, r: 2.2, ry: Math.atan2(g[0] - x, g[2] - z), icon: '⚽', label: 'Футбол с Мурадом', action: 'Пробить пенальти', play: true, poi: 'schoolYard' }); }
     if (W6.towerBench) { const b = W6.towerBench; S2({ id: 'tower_bench', x: b.x + Math.sin(b.ry) * 0.7, y: b.y, z: b.z + Math.cos(b.ry) * 0.7, r: 1.2, icon: '🪑', label: 'Скамейка у башни', action: 'Посидеть', seat: b.seat, ry: b.ry, view: 'tower_park' }); }
     // вершина: передохнуть по пути наверх — посидеть на скамейке или посмотреть на село со смотровой
     (W6.summitRest || []).forEach(r => S2({ id: r.id, x: r.at[0], y: r.y, z: r.at[2], r: 1.4, icon: r.kind === 'bench' ? '🪑' : '🔭', label: r.label, action: r.kind === 'bench' ? 'Посидеть' : 'Посмотреть на село',
@@ -24537,7 +25309,7 @@ vec2 tsBand(float y, float st, float rf, float lw) {
         // тренер и пас-пас — Зайчонок (coach), мяч у южных ворот на время игры прячем (у игры свой); без модуля игр — тост text.
         // Сам Зайчонок на время игры тоже уходит (тело NPC): в пас-пасе мяч катит он же — в игре, в своей синей майке
         school_football: sp => { npcHop('pupil_bunny'); const P0 = W6.yard.pitch, pb = npcs.find(q => q.id === 'pupil_bunny');
-          return { kind: 'sport', sport: 'football', npc: 'pupil_bunny', coach: 'pupil_bunny', hide: [W6.ballMesh, pb && pb.body].filter(Boolean), text: 'Футбол с Зайчонком: пенальти и пас-пас.',
+          return { kind: 'sport', sport: 'football', npc: 'pupil_bunny', coach: 'pupil_bunny', hide: [W6.ballMesh, pb && pb.body].filter(Boolean), text: 'Футбол с Мурадом. Пенальти и пас-пас.',
             court: { x: P0.x, y: P0.y, z: P0.z, ry: P0.ry + PI / 2, w: P0.d, d: P0.w, goalW: P0.goalW, goalH: P0.goalH, goalD: P0.goalD, goalZ: P0.goalX, spotD: 6 },
             returnTo: { x: sp.x, y: G(sp.x, sp.z), z: sp.z, ry: sp.ry } }; },
         tower_bench: sp => ({ kind: 'sit', seat: sp.seat, ry: sp.ry, view: 'tower_park' }),
@@ -27858,8 +28630,9 @@ void main() {
     // звук мотора (js/engine_sound.js): голос седана или кабриолета; один объект на машину — без новых объектов за кадр
     const ES = { kind: car && car.kind === 'sedan' ? 'sedan' : 'cabrio', speed: 0, vmax: cfg.vmax, throttle: 0, braking: false, onGround: true, driving: false };
     // запись мотора — загодя: въехали в место с машиной (≈ 60–80 КБ, один раз за игру)
-    if (window.EngineSound && EngineSound.preload) EngineSound.preload(ES.kind);
-    const collider = { type: 'box', x: 0, z: 0, w: 1.9, d: 4.1, ry: 0, y0: -1e4, y1: 1e4, id: 'car', kind: 'car', noCar: true, off: true };
+    if(car?.cycle)window.EngineSound?.stop();
+    else if (window.EngineSound && EngineSound.preload) EngineSound.preload(ES.kind);
+    const collider = { type: 'box', x: 0, z: 0, w: cfg.halfW*2, d: cfg.halfL*2, ry: 0, y0: -1e4, y1: 1e4, id: 'car', kind: 'car', noCar: true, off: true };
     // W6: лёгкое касание (камушек со скалы): кузов чуть вздрагивает на подвеске; скорость и курс не меняются
     function tap(k) { k = clamp(k == null ? 0.3 : k, 0, 1); S.svy -= 0.9 * k; S.svr += (Math.random() - 0.5) * 2.4 * k; S.svp += (Math.random() - 0.5) * 1.2 * k; S.taps = (S.taps || 0) + 1; return true; }
     collider.tap = tap;
@@ -27870,7 +28643,7 @@ void main() {
       const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 2, 32, 32, 30);
       g.addColorStop(0, 'rgba(70,58,72,.42)'); g.addColorStop(0.6, 'rgba(70,58,72,.2)'); g.addColorStop(1, 'rgba(70,58,72,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
       const tx = new T.CanvasTexture(cv), m = new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false });
-      blob = new T.Mesh(new T.PlaneGeometry(2.4, 4.4), m); blob.rotation.x = -PI / 2; blob.position.y = 0.035; blob.renderOrder = 1; blob.castShadow = false; blob.receiveShadow = false;
+      blob = new T.Mesh(new T.PlaneGeometry(cfg.halfW*2.8, cfg.halfL*2.3), m); blob.rotation.x = -PI / 2; blob.position.y = 0.035; blob.renderOrder = 1; blob.castShadow = false; blob.receiveShadow = false;
       blob.userData.own = [tx, m, blob.geometry]; root.add(blob);
     }
     // колёса: FL, FR, RL, RR (x > 0 — слева, z > 0 — спереди)
@@ -27936,7 +28709,7 @@ void main() {
     }
     function apply() {
       if (car && car.S && typeof car.place === 'function') {
-        const cs = car.S; cs.x = S.x; cs.z = S.z; cs.ry = S.ry; cs.v = S.v; cs.steer = S.steer; cs.spin = S.spin; cs.pitch = S.bp; cs.roll = S.br; cs.sq = S.sq; cs.braking = !!S.braking;
+        const cs = car.S; cs.x = S.x; cs.z = S.z; cs.ry = S.ry; cs.v = S.v; cs.steer = S.steer; cs.spin = S.spin; cs.pitch = S.bp; cs.roll = S.br; cs.sq = S.sq; cs.braking = !!S.braking;cs.riding=S.mode==='drive'||S.mode==='stopping';
         car.place();
       }
       if (root) { root.position.set(S.x, S.y, S.z); root.rotation.set(-(S.pitchG + S.sp), S.ry, S.rollG + S.sr, 'YXZ'); }
@@ -28106,7 +28879,7 @@ void main() {
     function animState() {
       const tw = S.tween, k = tw ? tw.t / tw.dur : 0;
       const sit = S.mode === 'drive' || S.mode === 'stopping' || (S.mode === 'enter' && k > 0.55) || (S.mode === 'exit' && k < 0.35);
-      return { speed: S.mode === 'enter' && tw && tw.walk ? 1.4 : 0, sitting: !!sit, sitPose: 'chair', idle: false, turnRate: 0, waving: false, drive: sit ? driveOpt() : null };
+      return { speed: S.mode === 'enter' && tw && tw.walk ? 1.4 : 0, sitting: !!sit, sitPose: 'chair', idle: false, turnRate: 0, waving: false, drive: sit&&!car?.cycle ? driveOpt() : null,ride:sit&&car?.cycle?car.rideInput():null };
     }
 
     /* --- шаг физики --- */
@@ -28294,7 +29067,7 @@ void main() {
       apply();
       emitFx(dt, edgeAt);
       // звук мотора: за рулём (и пока дотормаживает перед выходом) — обороты от скорости и газа; вышла — мотор глохнет
-      if (window.EngineSound) { ES.speed = S.v; ES.throttle = driving ? Math.abs(S.assist ? Math.min(thrPlayer, S.v * 0.5) : target) / cfg.vmax : 0; ES.braking = !!S.braking; ES.driving = driving || S.mode === 'stopping'; EngineSound.update(ES, dt); }
+      if (window.EngineSound&&!car?.cycle) { ES.speed = S.v; ES.throttle = driving ? Math.abs(S.assist ? Math.min(thrPlayer, S.v * 0.5) : target) / cfg.vmax : 0; ES.braking = !!S.braking; ES.driving = driving || S.mode === 'stopping'; EngineSound.update(ES, dt); }
       if (S.mode === 'stopping' && Math.abs(S.v) < 0.05 && S.onStop) S.onStop();
       return { bumped, edge, s: S.s, e: S.e, onRoad, surface: kind, rid: S.rid };
     }
@@ -29020,6 +29793,25 @@ void main() {
       const fig = (x, z, ry, s, kind, acc, role, bkx) => {
         const bk = bkx || bkC, n0 = bk.n, y = G(x, z), F = new K.Frame(x, y, z, ry), [bc, lc, kk] = kind, sp = (lx, ly, lz, rx, ryy, rz, c) => { const q = F.p(lx * s, ly * s, lz * s); const m = Math.max(rx, ryy, rz) * s; bk.sph(q[0], q[1], q[2], rx * s, ryy * s, rz * s, c, m < 0.07 ? { seg: HI ? 5 : 4, rings: 3 } : m < 0.16 ? { seg: HI ? 6 : 5, rings: HI ? 4 : 3 } : { seg: HI ? 8 : 7, rings: HI ? 5 : 4 }); };   // 4B: на low — на грань меньше   // мелочь (глазки, носики, ушки) — меньше граней
         const B = rgb(bc), L = rgb(lc), A = rgb(acc), INK = rgb('#2E2A3B');
+        if(window.KubachiCast&&role!=='donkey'){
+          const skin=rgb(['#D79772','#DFAC84','#C38460'][ranges.length%3]);
+          const wrap=ranges.length%3===1,hair=wrap?rgb('#FFF4E6'):INK;
+          sp(0,.91,0,.184,.316,.146,A);
+          sp(0,1.29,0,.124,.163,.126,skin);
+          sp(0,1.395,-.028,.136,.097,.144,hair);
+          sp(0,1.29,.13,.02,.033,.022,skin);
+          for(const sign of [-1,1]){
+            sp(sign*.05,1.31,.117,.015,.009,.01,INK);
+            sp(sign*.192,.94,.025,.056,.239,.061,A);
+            sp(sign*.193,.698,.05,.039,.061,.042,skin);
+            sp(sign*.081,.411,0,.082,.409,.092,INK);
+            sp(sign*.081,.055,.041,.082,.055,.132,INK);
+            if(wrap)sp(sign*.133,1.29,-.045,.05,.192,.125,hair);
+          }
+          if(wrap)sp(0,.59,0,.217,.343,.165,A);
+          if(bk===bkC)ranges.push([n0,bk.n,R()*6]);
+          return;
+        }
         if (kk === 'donkey') { sp(0, 0.62, 0, 0.24, 0.24, 0.45, B); sp(0, 0.98, 0.45, 0.15, 0.17, 0.2, B); sp(0, 0.92, 0.62, 0.1, 0.08, 0.09, L); [-1, 1].forEach(sd => { sp(sd * 0.07, 1.28, 0.4, 0.04, 0.16, 0.035, B); sp(sd * 0.07, 1.02, 0.6, 0.022, 0.022, 0.022, INK); }); [[-0.13, 0.3], [0.13, 0.3], [-0.13, -0.3], [0.13, -0.3]].forEach(([lx, lz]) => { const q = F.p(lx * s, 0, lz * s); bk.cyl(q[0], q[1], q[2], 0.05 * s, 0.05 * s, 0.42 * s, { seg: 6, col: B }); }); if (bk === bkC) ranges.push([n0, bk.n, R() * 6]); return; }
         sp(0, 0.42, 0, 0.24, 0.3, 0.22, B); sp(0, 0.38, 0.12, 0.14, 0.17, 0.11, L);
         [-1, 1].forEach(sd => sp(sd * 0.1, 0.07, 0.05, 0.08, 0.06, 0.11, mul(B, 0.85)));
@@ -31467,6 +32259,7 @@ void main() {
     const skel = new T.Skeleton(bones);
     const crowd = [];
     const mkSkinned = (parts, mat, opts) => {
+      if(window.KubachiCast&&window.HERO3D?.rig)parts=parts.filter(p=>animals[p.idx]?.role==='paltar');
       if (!parts.length) return null;
       const geo = keep(bake(T, parts, opts || {}));
       geo.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), Math.hypot(HW, HD) + 2);
@@ -33161,6 +33954,7 @@ void main() {
       });
       animals.forEach(a => {
         pose(a, t, dt);
+        a.perform?.(dt);
         a.blinkT -= dt;
         if (a.blinkT <= 0) { a.closed = !a.closed; BL.value[a.idx] = a.closed ? 1 : 0; a.blinkT = a.closed ? 0.13 : 2 + R2() * 3; }
       });
@@ -33235,7 +34029,7 @@ void main() {
       dbg() { return { animals, pal, kids, st, PG, PV, trisBy }; },
       get paltars() { return pal.map(a => ({ id: a.id, mode: a.mode, x: +a.px.toFixed(2), z: +a.pz.toFixed(2), ry: +a.pry.toFixed(2), seg: a.seg })); },
       get prankState() { return st.prank ? { kind: st.prank.kind, phase: st.prank.phase, who: st.prank.a.id } : null; },
-      animals: animals.map(a => ({ id: a.id, role: a.role, sp: a.variant ? 'paltar:' + a.variant : a.spec.sp, bone: a.B.root })),
+      cast: animals, animals: animals.map(a => ({ id: a.id, role: a.role, sp: a.variant ? 'paltar:' + a.variant : a.spec.sp, bone: a.B.root })),
       speakers: SPEAKERS, lines: LINES, events: EV,
       info: { calls: [meshBody, meshOl, meshTex, meshFace, meshProps, meshCloth, meshLit, candyPts, ...flagMeshes].filter(Boolean).length, tris: Math.round(tris), animals: animals.length, bones: bones.length, buildMs: Math.round(performance.now() - t0), paintMs },
       dispose() {
@@ -39299,10 +40093,10 @@ void main() {
   };
   const CASES = [];
   const SPEAK = {
-    herald_rooster: { name: 'Петух-глашатай', icon: '🐓' },   // id говорящего — как в VILLAGE.SPEAKERS (озвучка: tools/voice_lines.js найдёт реплики сам)
+    herald_rooster: { name: 'Осман', icon: '📜' },   // id говорящего — как в VILLAGE.SPEAKERS (озвучка: tools/voice_lines.js найдёт реплики сам)
     hero: { name: '', icon: '' },
   };
-  if (V.SPEAKERS && !V.SPEAKERS.herald_rooster) V.SPEAKERS.herald_rooster = { name: 'Петух-глашатай', icon: '🐓', voice: 'звонкий, торжественный, чуть важный' };
+  if (V.SPEAKERS && !V.SPEAKERS.herald_rooster) V.SPEAKERS.herald_rooster = { name: 'Осман', icon: '📜', voice: 'звонкий, торжественный, чуть важный' };
 
   /* ---------- сохранение ---------- */
   const LS = 'delo1010_kub_stand';
@@ -39414,7 +40208,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
   function listHTML() {
     const cs = CASES.filter(c => progress(c.id).a || progress(c.id).k);
     let h = `<h2>Хроника Кубачи</h2><div class="sub">Блокнот дел. Статус и страница — на каждой карточке.</div>`;
-    if (!cs.length) h += `<div class="kh-card lock">Пока пусто. Дела раздаёт петух-глашатай на площади.</div>`;
+    if (!cs.length) h += `<div class="kh-card lock">Пока пусто. Дела раздаёт Осман на площади.</div>`;
     cs.forEach(c => {
       const p = progress(c.id), n = c.cards.filter((_, i) => hasCard(c, i)).length;
       h += `<div class="kh-case"><span>Дело ${c.n} · «${esc(c.title)}»</span><span>${n}/${c.cards.length}</span></div>`;
@@ -39515,7 +40309,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     $('.kh-x').addEventListener('click', async () => {
       if (!ses.alive || ses.asking) return; ses.asking = true; haptic('light');
       const m = el('div', 'kh-modal'); m.style.zIndex = 30;
-      m.innerHTML = '<div class="kh-sheet"><h3>Выйти из дела?</h3><p>Пройденные шаги и карточки уже в блокноте. Вернуться можно у петуха-глашатая на площади.</p><div class="kh-row"><button class="kh-btn soft" data-v="0">Остаться</button><button class="kh-btn" data-v="1">Выйти</button></div></div>';
+      m.innerHTML = '<div class="kh-sheet"><h3>Выйти из дела?</h3><p>Пройденные шаги и карточки уже в блокноте. Вернуться можно у Османа на площади.</p><div class="kh-row"><button class="kh-btn soft" data-v="0">Остаться</button><button class="kh-btn" data-v="1">Выйти</button></div></div>';
       root.appendChild(m);
       m.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; m.remove(); ses.asking = false; if (b.dataset.v === '1') exitRej(EXIT); });
     });
@@ -39640,7 +40434,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
       n.extra = t => { const k = Math.pow(Math.max(0, Math.sin(t * 0.55 + n.ph)), 14); if (n.head) n.head.rotation.x = -k * 0.5; n.tail.rotation.x = Math.sin(t * 1.7) * 0.06; };
     });
     const at = ctx.at || { x: 0, z: 0, ry: 0 };
-    const n = ctx.place('herald_rooster', at.x, at.z, at.ry, { make, scale: 1.2, headY: 1.1, talkR: 2.6, name: 'Петух-глашатай' });
+    const n = ctx.place('herald_rooster', at.x, at.z, at.ry, { make, scale: 1.2, headY: 1.1, talkR: 2.6, name: 'Осман' });
     // свиток над головой, пока есть незакрытое дело: глашатая видно издалека (текстура и материал — в общем списке села: уйдут с ним)
     try {
       const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
@@ -39677,9 +40471,9 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     const p = progress(c.id); if (p.d || (!p.a && p.o)) return null;
     const sp = h && h.spots ? h.spots.find(s => s.id === 'history_call') : null; if (!sp) return null;
     // дело ещё не предлагали: глашатай зовёт на площадь (один раз — до первого разговора с ним)
-    if (!p.a) return { icon: '📜', text: 'Сход на площади', title: 'Глашатай зовёт', full: 'Петух-глашатай кричит «Сход!» на базарной площади. Похоже, есть дело для следователя.', x: sp.x, z: sp.z };
+    if (!p.a) return { icon: '📜', text: 'Сход на площади', title: 'Глашатай зовёт', full: 'Осман кричит «Сход!» на базарной площади. Похоже, есть дело для следователя.', x: sp.x, z: sp.z };
     const st = c.steps[Math.min(p.s, c.steps.length - 1)];
-    return { icon: '📜', text: '«' + c.title + '»', title: 'Дело ' + c.n + ' · шаг ' + Math.min(p.s + 1, c.steps.length) + ' из ' + c.steps.length, full: 'Дальше — «' + st.title + '». Продолжить можно у петуха-глашатая на площади.', x: sp.x, z: sp.z };
+    return { icon: '📜', text: '«' + c.title + '»', title: 'Дело ' + c.n + ' · шаг ' + Math.min(p.s + 1, c.steps.length) + ' из ' + c.steps.length, full: 'Дальше — «' + st.title + '». Продолжить можно у Османа на площади.', x: sp.x, z: sp.z };
   }
 
   /* ---------- блокнот игры (☰ → «Блокнот»): строка-вход в «Хронику», если есть хоть одна карточка ---------- */
@@ -42938,8 +43732,8 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
        o.ia        — по желанию: Interact (лупа уходит в карман на время игры и возвращается в конце)
        o.returnTo  — {x,y,z,ry}: куда поставить героиню в конце (по умолчанию — где она стояла до игры: у места)
        o.hide      — [Object3D]: спрятать на время игры (например, h.golf.ball — мяч старого гольфа отеля)
-       o.variant   — футбол: 'penalty' (по умолчанию) | 'pass' (пас-пас с Зайкой)
-       o.coach     — кто тренер вместо енота отеля (и катит мяч в пас-пасе): 'pupil_bunny' — Зайчонок-футболист школьного двора
+       o.variant   — футбол: 'penalty' (по умолчанию) | 'pass' (пас-пас с Ильясом)
+       o.coach     — кто тренер вместо енота отеля (и катит мяч в пас-пасе): 'pupil_bunny' — Мурад-футболист школьного двора
        o.bubbles   — false: не рисовать свои облачка (реплики только через onEvent 'line' / 'hero')
        o.seed      — число: повторяемый случай (тесты)
      ctrl.update(dt) — раз в кадр ВМЕСТО своих anim.update / IA.update / камеры игры (как зиплайн с external:true):
@@ -42980,9 +43774,9 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
      1. РЕПЛИКИ: { who, text } — литералы для озвучки (tools/voice_build.py); героиня — короткие строки облачком
      ===================================================================== */
   const SPEAKERS = {
-    sport_fox: { name: 'Лисичка', icon: '🦊', voice: 'звонкая, задорная, спортивная' },
-    sport_bear: { name: 'Мишка-вратарь', icon: '🐻', voice: 'добродушный, басовитый, смешливый' },
-    sport_bunny: { name: 'Зайка', icon: '🐰', voice: 'быстрая, радостная, тоненькая' },
+    sport_fox: { name: 'Зарина', icon: '🎾', voice: 'звонкая, задорная, спортивная' },
+    sport_bear: { name: 'Рустам-вратарь', icon: '🥅', voice: 'добродушный, басовитый, смешливый' },
+    sport_bunny: { name: 'Ильяс', icon: '⚽', voice: 'быстрая, радостная, тоненькая' },
   };
   const LINES = {
     padelStart: { who: 'hotel_raccoon', text: 'Падел! Играем до трёх очков. Бей, когда мячик в кружке!' },
@@ -42994,8 +43788,8 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     foxWin: { who: 'sport_fox', text: 'Хорошая игра! Ещё разок?' },
     foxLose: { who: 'sport_fox', text: 'Ты выиграла! Сыграем ещё?' },
     footStart: { who: 'hotel_raccoon', text: 'Пенальти! Пять ударов — проведи пальцем к воротам.' },
-    footPassStart: { who: 'hotel_raccoon', text: 'Пас-пас! Зайка катит мяч — бей с ходу!' },
-    bearSave: [{ who: 'sport_bear', text: 'Поймал!' }, { who: 'sport_bear', text: 'Хоп — и в лапах!' }],
+    footPassStart: { who: 'hotel_raccoon', text: 'Пас-пас! Ильяс катит мяч — бей с ходу!' },
+    bearSave: [{ who: 'sport_bear', text: 'Поймал!' }, { who: 'sport_bear', text: 'Хоп — и в руках!' }],
     bearParry: { who: 'sport_bear', text: 'Отбил! Фух!' },
     bearGoal: [{ who: 'sport_bear', text: 'Ой, не успел!' }, { who: 'sport_bear', text: 'Ух, какой удар!' }, { who: 'sport_bear', text: 'Я прыгнул не туда!' }],
     bearPost: { who: 'sport_bear', text: 'Дзынь! Штанга меня спасла.' },
@@ -43007,7 +43801,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     golfHoled: { who: 'hotel_raccoon', text: 'В лунке! Отлично!' },
     golfSand: { who: 'hotel_raccoon', text: 'Песочек мячик притормозил.' },
     golfEnd: { who: 'hotel_raccoon', text: 'Все три лунки пройдены! Сыграем ещё?' },
-    // школьный двор села (o.coach: 'pupil_bunny'): тренер и пас-пас — Зайчонок-футболист вместо енота отеля и Зайки
+    // школьный двор села (o.coach: 'pupil_bunny'): тренер и пас-пас — Мурад-футболист вместо енота отеля и Зайки
     pupil_footStart: { who: 'pupil_bunny', text: 'Пенальти! Пять ударов — проведи пальцем к воротам.' },
     pupil_footPassStart: { who: 'pupil_bunny', text: 'Пас-пас! Я качу мяч — бей с ходу!' },
     pupil_footEnd: { who: 'pupil_bunny', text: 'Вот это серия! Ещё пять ударов?' },
@@ -43017,7 +43811,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
   // o.coach → приставка его реплик в LINES (нет своей — говорит енот-тренер отеля)
   const COACHES = { pupil_bunny: 'pupil_' };
   // кто катит мяч в пас-пасе: имя в подсказке и в карточке конца, наряд (kit) — у Зайчонка школьного двора синяя майка с номером
-  const PASSERS = { '': { nom: 'Зайка', ins: 'Зайкой', kit: null }, pupil_bunny: { nom: 'Зайчонок', ins: 'Зайчонком', kit: 'pupil' } };
+  const PASSERS = { '': { nom: 'Ильяс', ins: 'Ильясом', kit: null }, pupil_bunny: { nom: 'Мурад', ins: 'Мурадом', kit: 'pupil' } };
   const SAY = {
     perfect: 'Супер!', good: 'Есть!', weak: 'Достала!', reach: 'Не дотянулась!', early: 'Подожду мячик…', miss: 'Ой, мимо!', point: 'Очко!', win: 'Победа!', lose: 'Ничего, ещё сыграем!',
     goal: 'Гол!', saved: 'Почти!', post: 'Ой, штанга!', wide: 'Мимо… Ничего!', high: 'Высоковато!', serve: 'Подача!',
@@ -43173,7 +43967,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
   const BREST = [[0, 0, 0], [0, 0.3, 0], [0, 0.74, 0], [0.21, 0.64, 0], [-0.21, 0.64, 0], [0.11, 0.06, 0.04], [-0.11, 0.06, 0.04]];
   const BPAR = [-1, 0, 1, 1, 1, 0, 0];
   const ANIMALS = {
-    fox: { who: 'sport_fox', name: 'Лисичка', headY: 1.28, build(K, o) {
+    fox: { who: 'sport_fox', name: 'Зарина', headY: 1.28, build(K, o) {
       const { G, part: P } = K, F = '#F08A3C', C = '#FFE9CF', D = '#5A3E36', ink = '#3A2E3F';
       const L = [
         P(G.sph, F, [0, 0.5, 0], 0, [0.27, 0.31, 0.25], { b: 1 }), P(G.sph, C, [0, 0.45, 0.12], 0, [0.17, 0.21, 0.14], { b: 1, ol: 0 }),
@@ -43195,7 +43989,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
       }
       return L.concat(face(K, 2, 0.96, 0.2, 0.085, 0.235));
     } },
-    bear: { who: 'sport_bear', name: 'Мишка', headY: 1.32, build(K) {
+    bear: { who: 'sport_bear', name: 'Рустам', headY: 1.32, build(K) {
       const { G, part: P } = K, Br = '#A8774E', Lt = '#E9CFA8', J = '#6FB36A', Jd = '#4F8F4C', Gl = '#F2A23C', ink = '#3A2E3F';
       const L = [
         P(G.sph, J, [0, 0.5, 0], 0, [0.31, 0.33, 0.28], { b: 1 }), P(G.box, '#FFFFFF', [0, 0.52, 0.255], [0.05, 0, 0], [0.09, 0.2, 0.04], { b: 1, ol: 0 }),
@@ -43211,8 +44005,8 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
       ];
       return L.concat(face(K, 2, 1.0, 0.215, 0.09, 0.245));
     } },
-    bunny: { who: 'sport_bunny', name: 'Зайка', headY: 1.42, build(K, o) {
-      const pu = o.kit === 'pupil', { G, part: P } = K, W = pu ? '#F2EEE6' : '#F7F3EE', Sh = pu ? '#3F78B8' : '#9DD3F0', Pk = '#F4A9B8', ink = '#3A2E3F';   // pupil — как Зайчонок-футболист двора (kubachi.js)
+    bunny: { who: 'sport_bunny', name: 'Ильяс', headY: 1.42, build(K, o) {
+      const pu = o.kit === 'pupil', { G, part: P } = K, W = pu ? '#F2EEE6' : '#F7F3EE', Sh = pu ? '#3F78B8' : '#9DD3F0', Pk = '#F4A9B8', ink = '#3A2E3F';   // pupil — как Мурад-футболист двора (kubachi.js)
       const L = [
         ...(pu ? [P(G.box, '#FFFFFF', [0, 0.55, 0.235], [0.1, 0, 0], [0.07, 0.14, 0.03], { b: 1, ol: 0 })] : []),   // номер на майке
         P(G.sph, Sh, [0, 0.5, 0], 0, [0.25, 0.3, 0.23], { b: 1 }), P(G.sph, W, [0, 0.32, -0.25], 0, 0.08, { b: 1 }),
@@ -43246,6 +44040,14 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     const B = {}; BONES.forEach((n, i) => { B[n] = bones[i]; });
     const a = { kind, who: A.who, name: A.name, headY: A.headY, root, mesh, B, ph: 0, seed: Math.random() * 6,
       st: { spd: 0, lean: 0, twist: 0, roll: 0, hop: 0, crouch: 0, nod: 0, look: 0, tilt: 0, armL: [0, 0, 0.12], armR: [0, 0, -0.12] } };
+    if(K.cast){
+      const p=K.cast.neighbor(kind==='fox'?12:kind==='bear'?1:16);
+      a.player=p;mesh.visible=false;root.add(p.root);bag(p.root.skeleton);
+      p.root.scale.setScalar(kind==='bunny'?.833:kind==='fox'?.954:.96);
+      if(o.racket){
+        const racket=makeRacket(K);p.anim.handR.add(racket);racket.rotation.z=Math.PI;
+      }
+    }
     return a;
   }
   function animalPose(a, dt, t) {
@@ -43257,6 +44059,12 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     B.head.rotation.set(s.nod + Math.sin(t * 1.7 + a.seed) * 0.03, s.look, Math.sin(t * 1.1 + a.seed) * 0.05 + s.tilt);
     B.armL.rotation.set(s.armL[0] - sw * 0.55 * mv, s.armL[1], s.armL[2]);
     B.armR.rotation.set(s.armR[0] + sw * 0.55 * mv, s.armR[1], s.armR[2]);
+    if(a.player){
+      const {root,anim}=a.player;
+      root.position.y=s.hop-s.crouch*.1;anim.update(dt,{speed:s.spd,idle:false});
+      anim.head.rotation.copy(B.head.rotation);anim.bones.spine.rotation.copy(B.body.rotation);
+      for(const side of ['L','R'])anim.bones['upperarm_'+side].rotation.copy(B['arm'+side].rotation);
+    }
     B.footL.position.set(0.11, 0.06 + Math.max(0, sw) * 0.08 * mv + s.hop * 0.4, 0.04 + Math.cos(a.ph) * 0.07 * mv);
     B.footR.position.set(-0.11, 0.06 + Math.max(0, -sw) * 0.08 * mv + s.hop * 0.4, 0.04 - Math.cos(a.ph) * 0.07 * mv);
   }
@@ -43394,7 +44202,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     const F = Frame(court);
     const owned = [];
     const bag = x => { owned.push(x); return x; };
-    const K = toyKit(T, bag);
+    const K = toyKit(T, bag);K.cast=o.cast;
     const IK = makeIK(T);
     const added = [];
     const add = obj => { scene.add(obj); added.push(obj); return obj; };
@@ -43439,7 +44247,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
       if (!L) return; said.push(L.text); if (said.length > 40) said.shift();
       emit('line', { who: L.who, text: L.text, kind });
       if (!bubbles) return;
-      const sp = SPEAKERS[L.who] || (V.SPEAKERS && V.SPEAKERS[L.who]), nm = sp ? sp.name : L.who === 'hotel_raccoon' ? 'Енот-тренер' : '';
+      const sp = L.who==='pupil_bunny'?{name:'Мурад'}:SPEAKERS[L.who] || (V.SPEAKERS && V.SPEAKERS[L.who]), nm = sp ? sp.name : L.who === 'hotel_raccoon' ? 'Тренер Арсен' : '';
       const b = bub.a; b.el.innerHTML = (nm ? '<b>' + nm + '</b>' : '') + escapeHtml(L.text); b.t = sec || 2.6; b.obj = obj || null; b.y = obj && obj.userData && obj.userData.headY ? obj.userData.headY : 1.35; b.fixed = !obj;
     }
     function heroSay(text, sec) {
@@ -43680,7 +44488,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
   function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   /* =====================================================================
-     6. ПАДЕЛ: 1 на 1 с Лисичкой, до 3 очков. Героиня сама бежит к мячу; жмёшь, когда кольцо сжалось.
+     6. ПАДЕЛ: 1 на 1 с Зариной, до 3 очков. Героиня сама бежит к мячу; жмёшь, когда кольцо сжалось.
         Мяч отскакивает от стеклянных стен (вот он, падел!); подача — снизу, после отскока.
      ===================================================================== */
   const HERO_V = 4.0;
@@ -43783,7 +44591,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
       C.sideBtn(null);
       score();
     }
-    function score() { C.setScore('Ты ' + S.me + ' : ' + S.fox + ' Лисичка<small>до трёх очков</small>'); }
+    function score() { C.setScore('Ты ' + S.me + ' : ' + S.fox + ' Зарина<small>до трёх очков</small>'); }
     function newServe(first) {
       S.phase = 'serve'; S.serveT = 0; S.rally = 0; S.hitter = null;
       inc.on = false; sw.on = false; fsw.on = false; fsw.lunge = 0;
@@ -44066,7 +44874,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
 
   /* =====================================================================
      7. МИНИ-ФУТБОЛ: пенальти — 5 ударов Мишке-вратарю (провести пальцем: куда и как сильно; или «Удар!» по метке);
-        «Пас-пас» — Зайка катит мяч, бьёшь с ходу по кольцу. Вратарь прыгает смешно, иногда угадывает.
+        «Пас-пас» — Ильяс катит мяч, бьёшь с ходу по кольцу. Вратарь прыгает смешно, иногда угадывает.
      ===================================================================== */
   const FOOT = { g: 6.9, r: 0.17, KICKS: 5, CONTACT: 0.24 };
   function footballGame(C) {
@@ -44213,7 +45021,7 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
         if (S.auto === 'swipe') swipeKick(lerp(-90, 90, R()), -lerp(260, 420, R()), 0.22); else main();
       }
       if (S.auto && S.phase === 'pass' && Bl.live && !kick.on && C.t >= S.arrive - FOOT.CONTACT + (S.auto === 'perfect' ? 0 : (R() - 0.5) * 0.25)) main();
-      // пас-пас: Зайка пасует
+      // пас-пас: Ильяс пасует
       if (S.phase === 'pass') {
         S.passT += dt;
         if (!Bl.live && S.passT > 1.1) {
@@ -44907,6 +45715,25 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
     const eyes = (y, z, dx, r) => [-1, 1].forEach(sd => { const q = p(sd * dx, y, z); bk.sph(q[0], q[1], q[2], r, r * 1.2, r * 0.6, INK, { seg: 4, rings: 2 }); });
     const limb = (a, b, t, col) => H.bar(bk, p(...a), p(...b), t, col);
     const wave = fn => { const n0 = bk.n; fn(); H.fx(bk, n0, 0, 2.6); };
+    if(window.KubachiCast&&['badger','hedgehog','fox','owl','bunny','kitten'].includes(kind)){
+      const kid=kind==='bunny'||kind==='kitten',scarf=kind==='hedgehog'||kind==='owl',skin=rgb('#de9e75');
+      const coat=rgb(({badger:'#70503f',hedgehog:'#872944',fox:'#29776d',owl:'#47516a',bunny:'#285786',kitten:'#c43f4c'})[kind]);
+      const y=kid?.85:1.08,hair=scarf?rgb('#fff6e3'):INK;
+      for(const s of [-1,1]){
+        limb([s*.061,y*.54,0],[s*.068,.06,.016],.095,INK);
+        S(s*.068,.04,.04,.064,.043,.09,INK);
+      }
+      S(0,y*.643,0,.152,y*.242,.121,coat,7);
+      S(0,y*.956,0,.113,.149,.114,skin,7);
+      S(0,y*1.043,-.018,.133,.09,.131,hair,7);
+      eyes(y*.967,.106,.045,.014);
+      S(0,y*.923,.119,.015,.021,.02,skin);
+      if(scarf)S(0,y*.94,-.076,.152,.189,.081,hair,7);
+      if(kid)S(0,y*.658,-.117,.148,.175,.105,rgb('#b96a36'));
+      limb([-.143,y*.77,0],[-.187,y*.525,.043],.08,coat);
+      wave(()=>{limb([.143,y*.77,0],[.221,y*.96,.067],.082,coat);S(.226,y*.997,.07,.044,.065,.042,skin);});
+      return;
+    }
     switch (kind) {
       case 'badger': {   // барсук-гравёр: серый, белая морда с чёрными полосами, кожаный фартук, лупа на лбу; правая лапа машет
         const G = rgb('#8C8A86'), W = rgb('#F2F0EA'), K = rgb('#2C2A2E'), AP = rgb('#8A5A3E');
@@ -54152,10 +54979,10 @@ window.KubachiView = (() => {
 // Небольшие поручения на карте. Координаты маршрутов — в метрах села.
 window.KubachiCourier = (() => {
   const jobs = [
-    {name:'Пока чуду горячие',person:'Зайка из пекарни',view:'square',reward:160,par:18,gold:9,cargo:true,
+    {name:'Пока чуду горячие',person:'Амин из пекарни',view:'square',reward:160,par:18,gold:9,cargo:true,
       line:'«К свадьбе просили десять чуду. Девять везём, одно на дорогу. Только никому!»',
       hint:'Довези горячие чуду и остановись у лавки. Плавно входи в повороты и береги коробку от ударов. За целую начинку ещё 75 ✦.',
-      ending:'Зайка пересчитала пакеты. «Так вот куда десятое делось!»',
+      ending:'Амин пересчитал пакеты. «Так вот куда десятое делось!»',
       spawn:[85,-13,-1.46],points:[[74,-12],[60,-10],[46,-8],[32,-5.5],[16,-5]]},
     {name:'Ключ от башни',person:'Хранительница',view:'tower_near',reward:125,par:20,gold:9,foot:true,
       line:'«Ключ нашли в свёртке. Пока я держу дверь, добеги сюда, пожалуйста!»',
@@ -55203,6 +56030,12 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     else if(id==='outside'){tab='';overview=!overview;S.camInit=false;S.yaw=0;}
     else if(id==='rest')sleep();
     else if(id==='dismiss')tab='';
+    else if(id==='pet'&&data.stories?.wins?.[5]){
+      petUntil=t+8;tab='';
+      if(f.catGift!==dayKey()){
+        f.catGift=dayKey();change(25,'Рыжик выкопал у крыльца старую монету. +25 ✦');
+      }else toast('Рыжик мурлычет и трётся о ноги.');
+    }
     else if(id==='milk')milk();
     else if(id==='rent'&&f.cash>0){const total=f.cash;f.cash=0;change(total,'За ночлег · +'+total+' серебра');}
     else if(tabs[id]){
@@ -55248,6 +56081,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(tab==='field'){
       let a='';
       for(let i=0;i<(f.garden?2:1);i++)a+=line('bed'+i,'Грядка '+(i+1),'Семена бесплатно · 3 овоща',bedLabel(i),!!remaining(f.beds[i]));
+      if(data.stories?.wins?.[5])a+=line('pet','Рыжик','Тот самый котёнок с обочины','Позвать');
       if(f.cow)a+=line('milk','Бурёнка',f.dairy?'Будет 2 кувшина молока':'Нужен 1 овощ',f.dairy?(remaining(f.dairy)?remaining(f.dairy)+' с':'Подоить'):'Покормить',!!remaining(f.dairy)||!f.dairy&&!f.veg);
       a+=line('build','Строительство','Грядки, колодец, корова, этажи','Открыть');
       return a;
@@ -55302,6 +56136,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
       }
       return;
     }
+    if(kitten?.root.visible)spot(kitten.root.position.x,kitten.root.position.z,'pet','Погладить Рыжика',1.51);
     spot(0,-.68,'enter','Войти домой',2.24);
     for(let i=0;i<(f.garden?2:1);i++)spot(-3.49-i*2.53,-4.15,'bed'+i,bedLabel(i)+' · Грядка '+(i+1),2.16);
     if(f.cow)spot(5.78,-3.95,'milk',f.dairy?remaining(f.dairy)?'Молоко · '+remaining(f.dairy)+' с':'Подоить':'Покормить',2.2);
@@ -55326,13 +56161,36 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(valid(S.px-98,nz))S.pz=nz;
     S.vx=(S.px-98-x)/dt;S.vz=(S.pz-z)/dt;
   }
+  let kitten,petUntil=0;
+  function yardCat(dt){
+    if(!data.stories?.wins?.[5]||!S.cast)return;
+    if(!kitten){
+      kitten=S.cast.animal('roof_cat');kitten.root.name='yard:Рыжик';
+      kitten.root.position.set(1.53,.051,-3.03);
+    }
+    const {root,legs,head,tail}=kitten,p=root.position;
+    if(!root.parent)view.root.add(root);
+    root.visible=!room&&Math.hypot(S.px-98,S.pz)<27;
+    if(!root.visible)return;
+    const happy=petUntil>t,dx=S.px-98-p.x,dz=S.pz-p.z;
+    const u=happy?.68:1.64,v=happy?-2.34:-3.32-1.63*Math.sin(.74*t);
+    const len=Math.hypot(u-p.x,v-p.z);
+    const step=Math.min(1,dt*(happy?2:1.2)/Math.max(.001,len));
+    root.rotation.y=len>.13?Math.atan2(u-p.x,v-p.z):Math.atan2(dx,dz);
+    p.x+=(u-p.x)*step;p.z+=(v-p.z)*step;
+    p.y=(p.x<1?.094:.054)+(happy?.037*Math.max(0,Math.sin(7*t)):0);
+    legs.forEach((l,i)=>l.rotation.x=(i===1||i===2?1:-1)*(len>.03?.4:0)*Math.sin(12*t));
+    head.rotation.x=happy?-.36:.21*Math.sin(2*t);
+    head.rotation.z=happy?.29*Math.sin(t*3):0;
+    tail.rotation.z=.54*Math.sin(t*(happy?6:2.6));
+  }
   function tick(dt){
     t+=dt;
     view.root.visible=S.rid==='kubachi'&&Math.hypot(S.px-98,S.pz)<130;
     const now=S.rid==='kubachi'&&mode()==='walk'&&!S.course&&S.mode==='walk'&&!S.busy&&!S.sport&&!S.paused&&!S.view&&!S.sitting&&!S.roofs.active&&(room||plot(S.px,S.pz));
     if(!now&&active&&!S.paused)close();
     if(now&&!active){active=true;hud.hidden=false;document.body.classList.add('in-farm');last='';}
-    if(view.root.visible)view.update(f,room,t);
+    if(view.root.visible){view.update(f,room,t);yardCat(dt);}
     if(!active||S.paused)return;
     if(t>=refreshAt||!last){draw();refreshAt=t+.25;}
     if(!room&&!overview&&!tab)return;
@@ -55437,8 +56295,15 @@ window.KubachiPeople=function(T,hero){
   if(!hero.rig||!bones)return null;
   const cache=new Map();
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.84});
+  const clock={value:0};
   mat.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>','outgoingLight+=diffuseColor.rgb*.27;\n#include <output_fragment>');
+    shader.uniforms.villageTime=clock;
+    shader.vertexShader='attribute float lidShift; uniform float villageTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float phase=mod(villageTime+modelMatrix[3].x*.137+modelMatrix[3].z*.09,4.3);
+      transformed.y+=lidShift*(1.-smoothstep(.018,.096,abs(phase-2.1)));
+    `);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>','outgoingLight+=diffuseColor.rgb*.19;\n#include <output_fragment>');
   };
   const styles=[
     ['#233950','#ead7ac','#273248','#251715','#d8926a'],
@@ -55451,13 +56316,25 @@ window.KubachiPeople=function(T,hero){
     ['#de9241','#963e32','#37465b','#25191c','#e49d71'],
     ['#435443','#d59354','#40363e','#6c4634','#d59771'],
     ['#7e5182','#ffcf98','#402843','#422a23','#e8a681'],
+    ['#293747','#d0c2b7','#272a35','#22191b','#ca8965'],
+    ['#fcf1d5','#d1993b','#d9c695','#291c19','#ebb18b'],
+    ['#334744','#bed4cb','#303346','#251e1f','#ebb28c'],
+    ['#644539','#c9a681','#39404c','#a49c96','#cb8e69'],
+    ['#772f46','#deaf55','#4d3136','#afaaa0','#cf9471'],
+    ['#2c3b4e','#faf2d9','#232431','#201c1e','#de9a71'],
+    ['#326480','#dad9ce','#202639','#30201e','#d3916c'],
+    ['#c5ad8c','#825741','#283444','#35231f','#edb997'],
+    ['#455140','#abb4a1','#252c30','#2f2323','#cc8767'],
+    ['#37415e','#ddbf77','#392230','#38241e','#e4a27b'],
     ['#527e79','#cfb588','#272a35','#292427','#c78861']
   ];
   function model(k,small=false){
     const key=small?'npc'+k:k;
     if(cache.has(key))return cache.get(key);
-    const [coat,trim,leg,hair,skin]=styles[k],scarf=[5,6,9].includes(k),hat=[1,2,7,10].includes(k),beard=[0,2,3,8].includes(k);
-    const pos=[],norm=[],color=[],ids=[],weights=[],indices=[];
+    const [coat,trim,leg,hair,skin]=styles[k],scarf=[5,9,11,14,19].includes(k),woman=scarf||[6,12,17].includes(k);
+    const hat=[7,10,18].includes(k),beard=[0,2,3,8,13,15,18].includes(k),glasses=[3,4,14,17].includes(k);
+    const old=[3,13,14].includes(k),formal=k===0||k===15,shirt=k===7||k===16||k===10;
+    const pos=[],norm=[],color=[],ids=[],weights=[],indices=[],blink=[];let lid=0;
     const sphere=new T.SphereGeometry(1,small?9:16,small?7:12),dot=new T.SphereGeometry(1,small?6:10,small?4:7),box=new T.BoxGeometry();
     const V=T.Vector3,m=new T.Matrix4(),n=new T.Matrix3(),v=new V(),q=new T.Quaternion(),up=new V(0,1,0);
     const add=(g,name,c,x,y,z,w,h,d,rot=0)=>{
@@ -55467,7 +56344,7 @@ window.KubachiPeople=function(T,hero){
       for(let i=0;i<g.attributes.position.count;i++){
         v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(m).toArray(pos,pos.length);
         v.fromBufferAttribute(g.attributes.normal,i).applyNormalMatrix(n).toArray(norm,norm.length);
-        color.push(C.r,C.g,C.b);ids.push(b,0,0,0);weights.push(1,0,0,0);
+        blink.push(lid?(lid-pos[pos.length-2])*.94:0);color.push(C.r,C.g,C.b);ids.push(b,0,0,0);weights.push(1,0,0,0);
       }
       for(const i of g.index.array)indices.push(off+i);
     };
@@ -55487,9 +56364,10 @@ window.KubachiPeople=function(T,hero){
     band('spine',coat,.953,.162,.235,.123,1.03);
     band('chest',coat,1.13,.16,.18,.122,1.12);
     add(sphere,'chest',coat,0,1.205,0,.182,.064,.133);
+    if(formal||scarf){
     band('spine','#412b24',.916,.17,.044,.13);
     add(box,'spine',trim,0,.916,.13,.075,.037,.012);
-    if(k===0||k===3){
+    if(formal){
       // Чернёная пряжка, вставка и серебряные накладки.
       add(box,'spine','#292a35',0,.916,.139,.058,.027,.007);
       add(box,'spine','#f2e7ca',0,.916,.144,.018,.018,.006,Math.PI/4);
@@ -55498,13 +56376,17 @@ window.KubachiPeople=function(T,hero){
         add(dot,'spine',trim,.17*Math.sin(a),.916,.131*Math.cos(a),.012,.014,.012);
       }
     }
-    band('neck',skin,1.292,.067,.19,.062);
+    }else if(!shirt){
+      add(box,'spine',leg,0,.957,.124,.009,.21,.007);
+      add(box,'chest',leg,0,1.138,.126,.009,.185,.009);
+    }
+    band('neck',skin,1.305,.062,.176,.059);
     band('chest',trim,1.245,.10,.042,.096,.93);
-    for(let j=0;j<5;j++)add(dot,j<2?'spine':'chest',trim,0,.98+j*.057,.133,.011,.011,.006);
+    if(formal||woman)for(let j=0;j<5;j++)add(dot,j<2?'spine':'chest',trim,0,.98+j*.057,.133,.011,.011,.006);
     for(const s of [-1,1]){
       const side=s>0?'_L':'_R';
-      add(box,'chest',trim,s*.048,1.192,.128,.022,.135,.012,-s*.56);
-      if(k===0||k===3)for(let j=0;j<4;j++){
+      if(!shirt)add(box,'chest',trim,s*.048,1.192,.128,.022,.135,.012,-s*.56);
+      if(formal)for(let j=0;j<4;j++){
         add(box,'chest','#c5b098',s*(.078+j*.021),1.121,.112-j*.009,.013,.058,.02,-s*.16);
       }
       limb('thigh'+side,'shin'+side,leg,.081,.06);
@@ -55512,78 +56394,139 @@ window.KubachiPeople=function(T,hero){
       add(dot,'shin'+side,leg,s*.058,.426,0,.06,.065,.06);
       add(sphere,'foot'+side,'#422920',s*.052,.068,.045,.067,.069,.131);
       add(dot,'foot'+side,'#211c1d',s*.052,.023,.05,.068,.024,.135);
-      add(dot,'upperarm'+side,coat,s*.139,1.178,-.012,.072,.084,.079);
+      add(sphere,'upperarm'+side,coat,s*.139,1.178,-.012,.073,.078,.074);
       limb('upperarm'+side,'forearm'+side,coat,.077,.058);
       limb('forearm'+side,'hand'+side,coat,.061,.049);
       add(dot,'forearm'+side,coat,s*.155,1,-.012,.059,.062,.059);
       add(dot,'forearm'+side,trim,s*.209,.796,-.012,.053,.022,.052,s*.25);
-      add(dot,'hand'+side,skin,s*.222,.736,0,.046,.072,.054);
+      add(dot,'hand'+side,skin,s*.222,.748,0,.038,.055,.048);
+      for(let f=0;f<4;f++)add(dot,'hand'+side,skin,s*.225,.705+.003*Math.abs(f-1),.028-f*.019,.016,.037-.003*Math.abs(f-1),.012,s*-.1);
       add(dot,'hand'+side,skin,s*.202,.745,.042,.024,.04,.025);
     }
-    if(k>=5){
-      if(scarf){
+    if(woman||[7,8,18].includes(k)){
+      if(woman){
         band('hips',coat,.715,.205,.314,.151,.77);
         band('hips',trim,.572,.208,.029,.154);
-        add(sphere,'chest',trim,0,1.173,-.054,.187,.132,.121);
-        add(box,'spine',woodColor(),.169,.883,.016,.135,.171,.213);
-        add(box,'chest',woodColor(),.01,1.123,.131,.025,.382,.024,-.71);
+        if(scarf)add(sphere,'chest',0xfff4e4,0,1.173,-.054,.187,.132,.121);
+        if(k!==11){
+          add(box,'spine',woodColor(),.169,.883,.016,.119,.148,.207);
+          add(box,'spine',0x6c3928,.23,.914,.016,.012,.065,.201);
+          add(dot,'spine',0xf4c27b,.243,.882,.016,.009,.014,.022);
+        }
+        if(k!==11)add(box,'chest',woodColor(),.01,1.123,.131,.025,.382,.024,-.71);
       }else{
         add(sphere,'chest',k===8?0x713826:0x293b4c,0,1.068,-.169,.161,.195,.091);
         for(const s of [-1,1])add(box,'chest',0x57352c,s*.099,1.146,.108,.034,.214,.031);
       }
     }
     function woodColor(){return 0x82422b;}
-    oval(skin,0,1.511,0,.222,.246,.211);
-    oval(hair,0,1.598,-.042,.24,.212,.213);
-    if(beard)oval(hair,0,1.398,.035,.195,.173,.172);
-    oval(skin,0,1.485,.04,.212,.166,.191);
+    // Профиль от подбородка до темени. Отдельные линии скул, челюсти, висков и затылка.
+    const width=.96+.035*(k%4),faceW=width*(woman?.94:1);
+    const ring=(c,rows)=>{
+      const p=[],ix=[],count=28;
+      rows.forEach(([y,rx,rz,cz],j)=>{
+        for(let i=0;i<count;i++){
+          const u=i*2*Math.PI/count,v=j*count+i,w=j*count+(i+1)%count;
+          p.push(rx*Math.sin(u)*faceW,y,cz+rz*Math.cos(u));
+          if(j)ix.push(v-count,w-count,v,v,w-count,w);
+        }
+      });
+      const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();
+      const first=color.length;
+      add(g,'head',c,0,0,0,1,1,1);g.dispose();
+      if(c===skin)for(let j=first;j<color.length;j+=3){
+        const x=Math.abs(pos[j]),y=pos[j+1],z=pos[j+2];
+        const blush=Math.max(0,1-Math.hypot((x-.076)*21,(y-1.434)*29));
+        const eye=Math.max(0,1-Math.hypot((x-.053)*23,(y-1.477)*45));
+        const k=z<0?.9:1-.17*eye-Math.max(0,1.4-y)*1.8;
+        color[j]*=k;color[j+1]*=k-.26*blush;color[j+2]*=k-.19*blush;
+      }
+    };
+    const chin=(woman?.064:.082)+.004*(k%4);
+    ring(skin,[[1.307,.004,.008,.062],[1.32,.047,.056,.063],[1.346,chin,.094,.033],
+      [1.405,.111,.12,.009],[1.452,.125,.133,0],[1.499,.124,.134,-.006],[1.548,.129,.142,-.011],
+      [1.602,.115,.123,-.014],[1.64,.067,.078,-.02],[1.65,.004,.004,-.02]]);
+    const shade=new T.Color(skin).multiplyScalar(.79),lip=woman?0x9c4342:0x8b4940,iris=[0x533121,0x452722,0x6d5236,0x484638][k%4];
+    const line=(c,x,y,z,w,r,tilt=0,turn=0)=>oval(c,x,y,z,w,r,r,new T.Quaternion().setFromEuler(new T.Euler(0,turn,tilt)));
+    oval(hair,0,1.522,-.073,.134*faceW,.15,.103);
+    oval(hair,0,1.597,-.017,.136*faceW,.081,.144);
+    // Нос, надбровные дуги, веки и радужка.
+    oval(skin,0,1.455,.128,.016,.046,.018);
+    oval(skin,0,1.427,.143,.021,.017,.019+.003*(k%3));
+    if(beard)ring(hair,[[1.293,.004,.006,.068],[1.309,.056,.061,.063],[1.341,.096,.1,.028],[1.37,.108,.112,.012],[1.401,.117,.12,.005]]);
     for(const s of [-1,1]){
-      oval(skin,.219*s,1.485,0,.041,.062,.04);
-      oval(hair,s*.195,1.56,.051,.032,.103,.081,s*.12);
-      oval('#fff4db',s*.083,1.521,.208,.044,.049,.017);
-      oval('#382321',s*.08,1.52,.22,.03,.041,.012);
-      oval('#191419',s*.08,1.522,.228,.02,.031,.008);
-      oval('#ffffef',s*.073,1.54,.236,.009,.01,.005);
-      oval(hair,s*.088,1.588,.19,.058,.015,.018,s*.13);
-      if(!scarf&&k!==4&&k!==7)oval(hair,s*.036,1.414,.225,.052,.019,.014,-s*.18);
+      oval(skin,.123*s*faceW,1.434,-.009,.022,.038,.024,-s*.15);
+      oval(shade,.127*s*faceW,1.434,.009,.011,.023,.008);
+      if(woman)oval(0xffc166,.132*s*faceW,1.391,.01,.008,.013,.008);
+      oval(hair,.118*s*faceW,1.52,-.008,.017,.069,.059,s*.08);
+      const x=s*(.049+.002*(k%3))*faceW,y=1.468+.002*(k%3),angle=s*.42;
+      lid=y;
+      oval(0xf9e8d5,x,y,.12,.028,woman?.014:.011,.008,new T.Quaternion().setFromAxisAngle(up,angle));
+      oval(iris,x,y,.128,.011,.012,.005);
+      oval(0x20191a,x,y,.132,.0065,.008,.003);
+      oval(0xfff9e3,x-.0035,y+.004,.135,.0026,.0026,.002);
+      line(0x422727,x,y+.01,.122,.029,.0028,.045*s,angle);
+      lid=0;
+      line(old?0x62504b:hair,x-s*.003,y+.032,.123,.032,woman?.005:.008,.105*s,angle);
+      line(old?0x62504b:hair,x+s*.032,y+.03,.103,.016,.004,-s*.41,s*.64);
+      oval(skin,s*.017,1.421,.133,.011,.01,.012);
+      oval(0x884935,s*.012,1.416,.149,.005,.0025,.0025);
+      if(beard){
+        oval(hair,s*.105*faceW,1.406,.032,.016,.067,.043,s*-.22);
+        line(hair,s*.02,1.396,.136,.027,.008,-s*.2,s*.23);
+      }
+      line(lip,s*.016,1.382,.13,.02,.004,s*.135,s*.17);
+      if(glasses){
+        const g=new T.TorusGeometry(.037,.0033,4,18);
+        add(g,'head',0x433637,s*.052,1.464,.142,1,.81,1);g.dispose();
+        add(box,'head',0x433637,s*.111,1.47,.074,.006,.006,.15,new T.Quaternion().setFromAxisAngle(up,-s*.32));
+      }
+      if(old)line(shade,s*.068,1.447,.113,.023,.002,.16*s,s*.57);
     }
-    oval('#ca815d',0,1.465,.225,.03,.037,.034);
-    oval('#6e382a',0,k===4?1.411:1.39,.206,.046,.01,.013);
+    if(glasses)add(box,'head',0x433637,0,1.47,.143,.038,.005,.006);
+    oval(woman?0xce6d63:0xb26b58,0,1.375,.128,.026,.005,.005);
     if(scarf){
-      oval(trim,0,1.6,-.079,.251,.263,.219);
-      oval(trim,0,1.733,.024,.234,.115,.181);
-      for(const s of [-1,1])oval(trim,s*.216,1.502,-.03,.058,.216,.162,.09*s);
-      oval(trim,0,1.299,-.073,.221,.12,.178);
-      oval(coat,0,1.402,.218,.034,.009,.01);
-      for(let j=-6;j<=6;j++){
-        const a=j*.212;
-        oval(j%2?coat:'#fff7d1',.23*Math.sin(a),1.599+.167*Math.cos(a),.135+.026*Math.cos(a),.012,.013,.009);
+      const silk=k===9?0xe7e2d6:0xfff8ea;
+      oval(silk,0,1.493,-.106,.178,.218,.128);
+      oval(silk,0,1.622,-.022,.157,.087,.167);
+      for(const s of [-1,1]){
+        oval(silk,s*.143,1.442,-.017,.038,.2,.127,s*.12);
+        oval(silk,s*.124,1.289,.007,.079,.068,.132,s*-.3);
+        for(let i=0;i<7;i++)add(box,'head',0xd4a142,s*(.128+.003*i),1.577-i*.043,.082+.026*Math.sin(i*.45),.013,.013,.009,.78);
       }
-      oval('#dbb26c',-.144,1.35,.099,.029,.035,.019);
-      oval('#326e7d',-.144,1.35,.115,.017,.024,.01);
-    }else if(k===0||k===3){
-      const wool=k===0?'#322f33':'#d7c1a1';
-      band('head',wool,1.795,.248,.265,.243,1.09);
-      oval(wool,0,1.924,0,.27,.04,.266);
-      for(let j=0;j<42;j++){
-        const a=j*2.4;
-        oval(j%3?wool:hair,.246*Math.sin(a),1.787+.014*Math.sin(3*a),.241*Math.cos(a),.032,.132,.033,-.09*Math.sin(a));
-      }
-      for(let j=0;j<27;j++){
-        const a=j*2.4;
-        oval(wool,.239*Math.sin(a),1.912+.009*Math.sin(3*a),.232*Math.cos(a),.045,.043,.041);
-      }
+      oval(silk,0,1.262,-.109,.203,.153,.08);
+      oval(0xdba44a,-.128,1.271,.135,.022,.024,.01);
+      oval(0x255561,-.128,1.271,.144,.012,.014,.006);
+    }else if(k===0){
+      band('head',0x25222a,1.666,.157,.158,.161,1.09);
+      oval(0x33313a,0,1.745,0,.171,.025,.174);
+      for(let j=0;j<30;j++)oval(j%2?0x292731:0x35313a,.158*Math.sin(j*2.4),1.667,.162*Math.cos(j*2.4),.021,.086,.02);
     }else if(hat){
-      oval(coat,0,1.721,-.025,.261,.133,.257);
-      oval(leg,0,1.671,.09,.245,.031,.234);
-      oval(trim,0,1.85,-.024,.028,.015,.028);
+      oval(coat,0,1.608,-.016,.151,.094,.166);
+      oval(leg,0,1.591,.12,.149,.013,.126);
+      oval(trim,0,1.701,-.014,.015,.009,.015);
     }else{
-      for(let j=0;j<13;j++){
-        const a=(j/12-.5)*2.95;
-        oval(hair,.181*Math.sin(a),1.685+.023*Math.sin(j*4),.14*Math.cos(a),.079,.079,.079);
+      if(woman){
+        oval(hair,0,1.411,-.113,.147,.249,.096);
+        for(const s of [-1,1])oval(hair,s*.125,1.435,.004,.034,.177,.077,-s*.05);
       }
+      const sheen=new T.Color(hair).multiplyScalar(1.34);
+      if(woman){
+        for(const s of [-1,1]){
+          oval(hair,.068*s,1.612,.071,.089,.056,.076,-s*.55);
+          for(let j=0;j<4;j++)oval(j%2?sheen:hair,s*(.105+j*.01),1.493-j*.018,.074-j*.012,.019,.12+j*.006,.022,s*-.06);
+        }
+        if(k===12)oval(hair,0,1.546,-.199,.092,.087,.103);
+      }else if(old||k%3===1){
+        oval(hair,0,1.609,.045,.128,.061,.083);
+        for(let j=0;j<6;j++)oval(j%2?sheen:hair,-.048+.018*j,1.615+.005*j,.105,.083,.018,.034,.34);
+      }else if(k%3===0){
+        oval(hair,0,1.607,.078,.118,.052,.061);
+        oval(sheen,-.046,1.614,.099,.09,.029,.05,.21);
+      }else for(let j=-4;j<=4;j++)oval(hair,j*.024,1.594+.012*Math.cos(j*.52+k),.094-.004*j*j,.042,.036+.007*(k%3),.038,.35);
     }
     const g=new T.BufferGeometry();
+    g.setAttribute('lidShift',new T.Float32BufferAttribute(blink,1));
     for(const [key,a,n] of [['position',pos,3],['normal',norm,3],['color',color,3],['skinWeight',weights,4]])g.setAttribute(key,new T.Float32BufferAttribute(a,n));
     g.setAttribute('skinIndex',new T.Uint16BufferAttribute(ids,4));g.setIndex(indices);
     sphere.dispose();dot.dispose();box.dispose();if(small)g.boundingSphere=new T.Sphere(new V(0,1,0),1.65);cache.set(key,g);return g;
@@ -55612,7 +56555,222 @@ window.KubachiPeople=function(T,hero){
     const anim=HeroAnim.create(root);
     return {root,anim};
   }
-  return {choose,neighbor};
+  return {choose,neighbor,tick:t=>clock.value=t};
+};
+
+</script>
+<script>
+window.KubachiBatch=function(T){const unit=new T.BoxGeometry();  function batch(){
+    const p=[],n=[],c=[],idx=[],obj=new T.Object3D(),v=new T.Vector3(),normal=new T.Matrix3();
+    function add(g,col,x,y,z,a,b,d,rx=0,ry=0,rz=0){
+      const color=new T.Color(col),off=p.length/3;
+      obj.position.set(x,y,z);obj.scale.set(a,b,d);obj.rotation.set(rx,ry,rz);
+      obj.updateMatrix();normal.getNormalMatrix(obj.matrix);
+      for(let i=0;i<g.attributes.position.count;i++){
+        v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(obj.matrix).toArray(p,p.length);
+        v.fromBufferAttribute(g.attributes.normal,i).applyNormalMatrix(normal).toArray(n,n.length);
+        c.push(color.r,color.g,color.b);
+      }
+      for(const j of g.index.array)idx.push(off+j);
+    }
+    function finish(){
+      const g=new T.BufferGeometry();
+      for(const [k,a] of [['position',p],['normal',n],['color',c]])g.setAttribute(k,new T.Float32BufferAttribute(a,3));
+      g.setIndex(idx);g.computeBoundingSphere();return g;
+    }
+    return {add,finish,box:(...a)=>add(unit,...a)};
+  }
+return batch;};
+
+// Роли остаются ключами заданий. Внешность и имя выбираются отдельно.
+window.KubachiCast=function(T,people){
+  const roles={
+    barista_fox:['Саида · бариста',12],cafe_hedgehog:['Ислам',4,1],cafe_hare:['Лейла',17,1],
+    badger:['Муса · гравёр',13,1],baker_bunny:['Амин · пекарь',10],spring_hedgehog:['Даниял',7],
+    mouse:['Хадижат · вышивальщица',9,1],granny_hedgehog:['Бабушка Патимат',14,1],
+    teacher_fox:['Залина · учительница',17],pupil_bunny:['Мурад',16,0,.78],pupil_kitten:['Сабина',6,1,.76],
+    herald_rooster:['Осман · краевед',0],bear_craft:['Ибрагим · медник',8],
+    goat_grocer:['Асия · лавочница',5],lamb_cloth:['Зайнаб · ткани',6],squirrel_nuts:['Мадина · орехи',19],
+    owl_keeper:['Раисат · хранительница',14],kmb_raccoon:['Гасан · гравёр',3,1],kmb_ram:['Магомед · чеканщик',2,1],
+    hotel_goat:['Саид · администратор',15],hotel_raccoon:['Арсен · тренер',16],hotel_otter:['Зарина',12],
+    hotel_bear:['Рашид · гитарист',13,1],hotel_marmot:['Камиль · инструктор',18],
+    wed_bride:['Невеста · Амина',11],wed_groom:['Жених · Али',15],wed_zurna:['Ризван · зурна',0],
+    wed_drum:['Иса · барабан',2],wed_aunt:['Тётя Мадина',5],wed_kid:['Марат',16]
+  };
+  const batch=KubachiBatch(T),ball=new T.SphereGeometry(1,10,7),cone=new T.ConeGeometry(1,1,9);
+  const hide=new T.MeshStandardMaterial({vertexColors:true,roughness:.9});
+  // Отдельные шарниры для шеи, хвоста и четырёх ног. Локальная ось +z направлена к морде.
+  function animal(id,dark=false){
+    const root=new T.Group(),legs=[],cat=id==='roof_cat',cow=id==='cow',horse=id==='pony',ibex=id==='tur';
+    const fur=cat?0xbb6437:cow?0xfaead1:horse?0x854025:ibex?0x886342:dark?0x29232a:0xeee1c8;
+    const face=cow?0x472a24:cat||horse||ibex?fur:dark?0x382822:0x845337,ink=0x211c1c;
+    let b=batch();
+    const o=(...a)=>b.add(ball,...a);
+    function joint(x,y,z){
+      const m=new T.Mesh(b.finish(),hide);m.castShadow=true;root.add(m);m.position.set(x,y,z);b=batch();return m;
+    }
+    const Y=horse?.92:.75,L=cat?.72:.64;
+    o(fur,0,Y,0,.307,cat?.245:.34,L);
+    for(const s of [-1,1]){
+      o(fur,0,Y,s*.38,.295,.32,.32);
+      if(cow)for(let j=0;j<3;j++)o(face,s*.222,Y+.1*Math.cos(j*3),.39*(j-1),.09,.215,.15);
+      if(cat)for(let j=0;j<4;j++)o(0x824329,s*.208,Y+.135,.21*j-.38,.053,.105,.039);
+      if(!horse&&!cat&&!cow&&!ibex)for(let j=0;j<10;j++)o(fur,s*(j%2?.185:.063),Y+(j%2?.145:.23),j*.107-.48,.146,.148,.14);
+    }
+    o(fur,0,Y+(horse?.29:.156),.482,.21,horse?.48:.269,.21,.46);
+    if(horse)o(ink,0,1.28,.405,.121,.422,.125,.45);
+    const body=joint(0,0,0);
+    const sn=cat?.137:horse?.337:.257;
+    o(face,0,0,0,.207,.219,.224);
+    o(face,0,-.061,.136,.147,.158,sn*.72,.56);
+    o(cow?0xe4a493:cat?0xffe6ba:0x573c34,0,-.122,sn,.139,.091,.105);
+    for(const s of [-1,1]){
+      o(ink,s*.061,-.124,sn+.095,.02,.014,.01);
+      o(cat?0xaac65b:ink,s*(cat?.09:.145),.028,cat?.198:.149,.032,.029,.026);
+      if(cat)o(ink,s*.09,.028,.222,.009,.022,.007);
+      o(0xffffff,s*(cat?.083:.15),.04,cat?.226:.169,.006,.007,.007);
+      if(cat||horse)b.add(cone,fur,.132*s,.205,-.03,.085,.21,.079,0,0,-s*.23);
+      else o(face,s*.235,.113,-.025,.142,.044,.063,0,0,s*.2);
+      if(cow||ibex)b.add(cone,0xd8c39e,s*.141,.223,-.052,.046,ibex?.44:.165,.05,-.51,0,-s*.46);
+    }
+    if(cat)o(0xb85e5d,0,-.078,.238,.037,.026,.022);
+    const head=joint(0,Y+(horse?.628:.272),horse?.708:.628);
+    o(horse?ink:fur,0,cat?.27:-.225,cat?-.26:-.057,.051,cat?.418:.28,.047,cat?-.76:.2);
+    if(cow||horse)o(ink,0,-.45,-.118,.067,.177,.062,.21);
+    const tail=joint(0,Y+.143,-L+.05);
+    for(const s of [-1,1])for(const k of [-1,1]){
+      const h=Y-.07;
+      o(fur,0,-h*.245,0,.102,h*.34,.125);
+      o(cat?fur:face,0,-h*.66,0,.053,h*.31,.06);
+      o(cat?0xffe7c2:ink,0,-h+.046,.026,.069,.052,.088);
+      legs.push(joint(s*.166,h,k*.42));
+    }
+    root.scale.setScalar(cat?.34:cow?1.16:horse?1.09:ibex?.9:.69);
+    return {root,head,legs,tail,body};
+  }
+  function bird(n){
+    const eagle=n.speaker==='eagle',root=new T.Group(),plumage=eagle?0x543927:0x7d8898;
+    const wings=[],tip=eagle?0x261f1c:0x354455,legs=eagle?0xe49928:0xb6534e;
+    let b=batch();
+    const o=(...args)=>b.add(ball,...args);
+    function joint(x,y,z){
+      const m=new T.Mesh(b.finish(),hide);m.castShadow=eagle;
+      m.position.set(x,y,z);root.add(m);b=batch();return m;
+    }
+    n.body.visible=false;n.outlines=[];n.root.add(root);
+    root.scale.setScalar(eagle?1:.46);
+    o(plumage,0,.314,0,.159,.199,.286,-.57);
+    o(tip,0,.184,-.265,.099,.044,.186,-.36);
+    for(const s of [-1,1]){
+      o(legs,s*.056,.093,.039,.019,.108,.018);
+      for(const k of [-1,0,1])o(legs,s*.056+.02*k,.019,.081,.009,.012,.067,0,.3*k);
+    }
+    joint(0,0,0);
+    o(eagle?0x8e6038:0x425365,0,0,0,.097,.111,.123);
+    o(eagle?0x845532:0x246354,0,-.094,-.034,.108,.105,.092,-.26);
+    o(eagle?0xdf9b32:tip,0,-.014,.139,.046,.034,.073,.23);
+    for(const s of [-1,1]){
+      o(0xe59b3f,s*.082,.014,.062,.018,.017,.018);
+      o(0x171716,s*.093,.014,.067,.011,.011,.011);
+    }
+    const head=joint(0,.548,.176);
+    for(const s of [-1,1]){
+      o(plumage,s*.024,-.119,-.096,.065,.218,.145,.74);
+      for(let i=0;i<8;i++)o(i<4?tip:plumage,s*.032,-.298,-.233+i*.035,.031,.324-i*.022,.038,.89-i*.049);
+      wings.push(joint(s*.117,.422,.052));
+    }
+    n.anim=t=>{
+      const flight=eagle&&n.flyT>0?Math.min(1,n.flyT,16-n.flyT):0;
+      head.rotation.y=Math.sin(t*2+n.ph)*.47;
+      root.rotation.x=flight*1.03;root.position.y=.136*flight;
+      for(const [i,w] of wings.entries())w.rotation.z=(i?1:-1)*flight*(1.35+.31*Math.sin(t*7));
+    };
+  }
+  function wildlife(n){
+    const {root,head,legs,tail}=animal(n.speaker);
+    n.root.add(root);n.body.visible=false;n.silent=true;n.lines=[];n.outlines=[];
+    const p=n.root.position;let x=p.x,z=p.z,phase=0;
+    n.anim=(t,dt)=>{
+      const v=Math.min(1,Math.hypot(p.x-x,p.z-z)/Math.max(.001,dt));x=p.x;z=p.z;
+      if(!n.root.visible)return;
+      phase+=v*dt*7;root.position.y=.018*v*Math.abs(Math.sin(phase));
+      tail.rotation.z=Math.sin(t*2.6+n.ph)*.32;
+      head.rotation.x=v<.1&&n.speaker!=='roof_cat'?.58+.57*Math.sin(t*1.17+n.ph):.11;
+      head.rotation.y=.24*Math.sin(t*1.56+n.ph);
+      legs.forEach((l,i)=>l.rotation.x=v*.49*Math.sin(phase)*(i===0||i===3?1:-1));
+    };
+  }
+  function guest(a){
+    const {role,B,spec}=a,sit=role==='sit',kid=role==='kid',dance=role==='dance';
+    const k=roles[a.id]?.[1]??(spec.outfit==='dress'?[5,19,6,9][(a.idx>>1)%4]:[2,0,15,4][(a.idx>>1)%4]);
+    const {root,anim}=people.neighbor(k);
+    root.name='wedding:'+a.id;B.root.add(root);
+    root.scale.setScalar((kid?.73:.98)/a.scale);
+    root.position.y=sit?-.225/a.scale:0;
+    if(role==='drum'||role==='zurna'){
+      const drum=role==='drum';
+      const m=new T.Mesh(new T.CylinderGeometry(drum?.203:.014,drum?.203:.078,drum?.276:.462,16),
+        new T.MeshStandardMaterial({color:drum?0x973f2c:0x995526}));
+      m.rotation.x=drum?Math.PI/2:-1.12;m.position.set(0,drum?.98:1.28,.322);root.add(m);
+      if(drum){
+        const face=new T.Mesh(new T.CylinderGeometry(.21,.21,.024,16),new T.MeshStandardMaterial({color:0xffdead}));
+        m.add(face);face.position.y=.14;
+      }
+    }
+    const bones=anim.bones;
+    a.perform=dt=>{
+      anim.update(dt,{speed:kid?2:0,sitting:sit,idle:!dance});
+      bones.head.rotation.copy(B.head.rotation);
+      bones.spine.rotation.z+=B.body.rotation.z;
+      for(const s of ['L','R']){
+        const u=bones['upperarm_'+s];
+        if(!kid)u.rotation.copy(B['arm'+s].rotation);
+        if(dance)bones['thigh_'+s].rotation.x=B['leg'+s].rotation.x*.54;
+      }
+    };
+    for(let i=0;i<(sit?11:1);i++)a.perform(.05);
+  }
+  function install(h){
+    for(const n of h.npcs||[]){
+      const id=n.speaker,r=n.id==='pool_swimmer'?['Лейла',6]:roles[id];
+      if(!r){
+        if(['cow','pony','mtn_sheep','roof_cat','tur'].includes(id)&&n.body)wildlife(n);
+        if(['eagle','pigeon'].includes(id)){n.silent=true;n.lines=[];bird(n);}
+        continue;
+      }
+      const [name,k,sit,scale=1]=r;n.name=name;n.icon='';n.headY=(sit?1.05:1.85)*scale;
+      if(n.wedding){
+        const speaker=h.wedding.speakers[id];
+        if(speaker){speaker.name=name;speaker.icon='';}
+        continue;
+      }
+      if(!n.body)continue;
+      const {root,anim}=people.neighbor(k);
+      n.body.visible=false;n.outlines=[];n.root.add(root);n.body=root;root.name='resident:'+name;
+      root.scale.setScalar(scale);root.position.y=sit?-.79*scale:0;
+      const pose={speed:0,sitting:!!sit,idle:true};
+      const swim=n.id==='pool_swimmer';
+      if(swim){root.rotation.x=1.37;root.position.set(0,.128,-.94);}
+      for(let i=0;i<(sit?12:1);i++)anim.update(.05,pose);
+      n.anim=(t,dt,hx,hz)=>{
+        if(!n.root.visible)return;
+        const p=n.root.position,d=Math.hypot(p.x-hx,p.z-hz);
+        root.castShadow=d<22;
+        if(d>30)return;
+        pose.waving=!sit&&n.faceHero>1.7;anim.update(dt,pose);
+        if(swim){
+          anim.head.rotation.x=-1;
+          for(const s of ['L','R'])anim.bones['upperarm_'+s].rotation.x=-t*3+(s==='L'?Math.PI:0);
+          return;
+        }
+        const yaw=Math.atan2(hx-p.x,hz-p.z)-n.root.rotation.y;
+        anim.bones.head.rotation.y+=d<4?Math.max(-.55,Math.min(.55,Math.atan2(Math.sin(yaw),Math.cos(yaw)))):0;
+        if(n.faceHero>0)anim.bones.head.rotation.x+=Math.sin(t*6)*.055;
+      };
+    }
+    for(const a of h.wedding?.cast||[])if(a.role!=='paltar')guest(a);
+  }
+  return {install,animal,neighbor:people.neighbor};
 };
 
 </script>
@@ -55796,42 +56954,27 @@ window.KubachiParcels=function({T,scene,hero}){
 
 </script>
 <script>
-// Местные машины. Кузов, стёкла и багаж собраны в одну геометрию на автомобиль.
-window.KubachiTraffic=function({T,scene,S,driver,quality}){
-  const root=new T.Group();root.name='street:traffic';scene.add(root);
-  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.08});
+window.KubachiMotors=function(T){  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.08});
   KubachiView.lacquer(mat);
   const rubber=new T.MeshStandardMaterial({vertexColors:true,roughness:.78});
-  const unit=new T.BoxGeometry(),round=new T.SphereGeometry(1,9,7);
+  const round=new T.SphereGeometry(1,9,7);
   const dark=0x182632,chrome=0xbecad0,glass=0x254458,ivory=0xf9ead6;
-  function batch(){
-    const p=[],n=[],c=[],idx=[],obj=new T.Object3D(),v=new T.Vector3(),normal=new T.Matrix3();
-    function add(g,col,x,y,z,a,b,d,rx=0,ry=0,rz=0){
-      const color=new T.Color(col),off=p.length/3;
-      obj.position.set(x,y,z);obj.scale.set(a,b,d);obj.rotation.set(rx,ry,rz);
-      obj.updateMatrix();normal.getNormalMatrix(obj.matrix);
-      for(let i=0;i<g.attributes.position.count;i++){
-        v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(obj.matrix).toArray(p,p.length);
-        v.fromBufferAttribute(g.attributes.normal,i).applyNormalMatrix(normal).toArray(n,n.length);
-        c.push(color.r,color.g,color.b);
-      }
-      for(const j of g.index.array)idx.push(off+j);
-    }
-    function finish(){
-      const g=new T.BufferGeometry();
-      for(const [k,a] of [['position',p],['normal',n],['color',c]])g.setAttribute(k,new T.Float32BufferAttribute(a,3));
-      g.setIndex(idx);g.computeBoundingSphere();return g;
-    }
-    return {add,finish,box:(...a)=>add(unit,...a)};
-  }
+  const batch=KubachiBatch(T);
+  const tyre=new T.TorusGeometry(.235,.071,8,26);
+  const circle=new T.CylinderGeometry(1,1,1,20);
   function wheels(){
     const b=batch();
     for(const s of [-1,1]){
-      const tire=new T.CylinderGeometry(.292,.292,.195,16);
+      const tire=new T.CylinderGeometry(.29,.29,.17,28);
       const disk=new T.CylinderGeometry(.198,.198,.2,16);
       for(const z of [0]){
         b.add(tire,0x181c21,s*.73,0,z,1,1,1,0,0,Math.PI/2);
+        b.add(tyre,0x181c21,s*.767,0,z,1,1,1,0,Math.PI/2);
         b.add(disk,chrome,s*.737,0,z,1,1,1,0,0,Math.PI/2);
+        for(let j=0;j<5;j++){
+          const a=j*2*Math.PI/5;
+          b.box(0xe5e4dd,s*.85,.109*Math.sin(a),.109*Math.cos(a),.018,.028,.174,-a);
+        }
         b.add(round,dark,s*.843,0,z,.012,.088,.088);
         for(let j=0;j<6;j++)b.add(round,0x405469,s*.841,.14*Math.sin(j*Math.PI/3),z+.14*Math.cos(j*Math.PI/3),.012,.031,.031);
       }
@@ -55841,7 +56984,8 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
   }
   const wheelGeo=wheels();
   function body(color,type){
-    const b=batch(),box=b.box,van=type===1,truck=type===2,wedding=type===3;
+    const b=batch(),box=b.box,van=type===1,truck=type===2,wedding=type===3,classic=type===4,niva=type===5,bus=type===6,hatch=type===7;
+    const boxy=bus||niva,old=classic||boxy;
     // Скруглённые углы и сужение к крыше.
     function hull(col,levels){
       const points=[],faces=[];
@@ -55858,33 +57002,122 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
       const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(faces);g.computeVertexNormals();
       b.add(g,col,0,0,0,1,1,1);g.dispose();
     }
-    hull(color,[[.255,.721,-1.72,1.7],[.475,.816,-1.82,1.81],[.775,.796,-1.8,1.76],[.87,.75,-1.71,1.64]]);
-    const end=truck?-.22:van?-1.71:-1.43,top=van?1.69:1.36,front=van?1.47:1.06;
-    hull(glass,[[.85,.748,end,front],[top,.664,end+(van||truck?.04:.29),front-.34]]);
-    const back=end+(truck||van?.04:.29);
-    hull(van?ivory:color,[[top-.02,.696,back-.05,front-.32],[top+.07,.647,back,front-.36]]);
+    const base=bus?.99:niva?.946:classic?.829:hatch?.811:.868;
+    const end=truck?-.22:van||boxy?-1.74:classic?-1.09:hatch?-1.66:-1.36;
+    const top=bus?1.935:van?1.69:niva?1.58:classic?1.33:hatch?1.29:1.36;
+    const front=bus?1.755:van?1.47:niva?.97:classic?.99:hatch?1.18:1.06;
+    const back=end+(truck||van||boxy?.065:classic?.257:hatch?.417:.39);
+    const rake=bus?.112:classic?.292:hatch?.543:.385,roof=front-rake;
+    hull(color,[[.238,.728,-1.72,1.7],[.424,.81,-1.812,1.82],[base-.099,.819,-1.817,1.78],[base,.761,-1.754,old?1.75:1.61]]);
+    hull(glass,[[base-.012,.759,end,front],[top,.667,back,roof]]);
+    hull(van||bus?ivory:color,[[top-.02,.703,back-.056,roof+.047],[top+.047,.687,back-.02,roof],[top+.072,.599,back+.047,roof-.04]]);
+    if(bus){
+      hull(color,[[1.65,.715,-1.729,1.705],[1.84,.706,-1.725,1.695],[1.946,.678,-1.7,1.658]]);
+      hull(color,[[.986,.786,-1.769,1.775],[1.154,.763,-1.756,1.764]]);
+      for(const s of [-1,1]){
+        box(dark,s*.81,1.197,1.545,.156,.027,.023);
+        box(chrome,s*.909,1.284,1.545,.119,.19,.057);
+        box(glass,s*.909,1.284,1.515,.107,.175,.008);
+        box(color,s*.327,1.784,1.706,.604,.083,.024,-.07);
+        box(dark,s*.362,1.18,1.764,.508,.017,.016,.02,0,s*.085);
+      }
+      box(color,0,1.041,1.739,1.49,.196,.085);
+      box(color,0,1.5,1.695,.05,.83,.065,-.115);
+      box(color,0,1.432,-1.719,.099,.923,.096,.06);
+      for(const s of [-1,1]){
+        box(color,s*.731,1.44,.84,.093,.927,.373,0,0,s*.087);
+        box(color,s*.722,1.41,-1.29,.102,.899,.47,0,0,s*.09);
+        for(let j=0;j<4;j++)box(dark,s*.77,1.32+.042*j,-1.323,.015,.016,.25);
+      }
+    }
+    if(niva){
+      for(const s of [-1,1]){
+        box(dark,s*.814,.396,0,.055,.119,2);
+        box(color,s*.703,1.256,-1.553,.137,.662,.24,0,0,s*.13);
+        box(dark,s*.543,1.699,-.32,.044,.069,1.97);
+        for(const z of [-1.14,1.14]){
+          const arch=new T.TorusGeometry(.338,.038,5,16,Math.PI);
+          b.add(arch,dark,s*.801,.31,z,1,1,1,0,Math.PI/2);arch.dispose();
+        }
+      }
+      for(const z of [-1.02,.37])box(chrome,0,1.737,z,1.22,.046,.067);
+      box(dark,0,.96,-1.772,1.42,.069,.046);
+    }
+    if(hatch)box(color,0,top+.052,back-.09,1.368,.057,.167);
+    if(classic){
+      box(dark,0,.619,1.791,1.463,.228,.065);
+      for(const y of [.514,.731])box(chrome,0,y,1.823,1.472,.018,.033);
+    }
+    if(old)for(const s of [-1,1]){
+      for(const x of classic?[.46,.646]:[.558]){
+        b.add(circle,chrome,s*x,.619,1.837,.101,.038,.101,Math.PI/2);
+        b.add(circle,ivory,s*x,.619,1.862,.078,.026,.078,Math.PI/2);
+      }
+      if(niva||bus)box(0xffa339,s*.592,.797,1.801,.231,.056,.033);
+    }
+    // Кромки капота, облицовка радиатора и ребра рассеивателей.
+    if(!bus){
+      for(const s of [-1,1]){
+        box(color,s*.508,base+.004,(front+1.64)*.5,.038,.016,Math.max(.085,1.64-front));
+        box(dark,s*.647,base+.001,(front+1.594)*.5,.007,.004,Math.max(.08,1.594-front));
+      }
+    }
+    if(old){
+      const center=classic?.62:.55;
+      box(chrome,0,center,1.843,.108,.131,.024);
+      box(classic?0x9f1f21:0x23426a,0,center,1.859,.085,.105,.016);
+      box(ivory,0,center,1.871,.048,.046,.009,0,0,Math.PI/4);
+      for(const s of [-1,1])for(const x of classic?[.46,.646]:[.558]){
+        for(let j=-2;j<=2;j++)box(chrome,s*x+.021*j,.619,1.878,.004,.102,.005);
+      }
+    }
+    // Передняя решётка, дворники, задние фонари и уплотнители.
+    for(const s of [-1,1]){
+      const y=base+.063;
+      box(dark,s*.286,y,front-rake*.078,.56,.014,.027,0,.02,.126);
+      box(chrome,s*.809,base-.113,-.232,.014,.017,2.76);
+      box(0xffa12b,s*.475,.704,-1.838,.123,.049,.015);
+      const lock=bus?.912:truck?.12:-.03;
+      for(const z of [lock,...(classic||wedding||type===0?[-.83]:[])]){
+        box(dark,s*.813,.719,z,.027,.039,.151);
+        box(chrome,s*.831,.723,z,.016,.022,.133);
+        b.add(round,chrome,s*.833,.68,z-.025,.005,.011,.011);
+      }
+      for(const z of [lock-.117,front-.178])box(0x38414a,s*.815,.625,z,.012,.284,.009);
+      if(classic||niva||hatch)box(dark,s*.812,.417,0,.036,.043,1.68);
+      if(niva||bus)box(dark,s*.79,.272,-1.449,.132,.194,.033);
+      if(bus){
+        box(chrome,s*.323,.85,1.788,.327,.038,.034);
+        box(dark,s*.817,.492,-.517,.066,.08,1.88);
+        box(chrome,s*.827,.877,-.45,.044,.032,.293);
+      }
+    }
     box(dark,0,.55,1.794,.79,.18,.044);
     for(let j=0;j<3;j++)box(chrome,0,.507+j*.043,1.82,.72,.014,.015);
     for(const s of [-1,1]){
-      box(chrome,0,.369,s*1.786,1.5,.099,.108);
+      box(old?chrome:dark,0,.369,s*1.786,1.5,.099,.108);
       box(ivory,0,s>0?.36:.573,s*1.851,.402,.113,.02);
       box(dark,s*.81,.495,0,.022,.073,2.97);
       box(chrome,s*.794,.779,-.13,.018,.032,2.84);
-      for(const z of (van?[-1.31,-.59,.22,.9]:truck?[-.14]:[-1.03,-.22,.61])){
-        box(van?ivory:color,s*.71,(top+.86)/2,z,.075,top-.83,.074,0,0,s*.145);
+      for(const z of (bus?[-1.5,-.608,.275,1.024]:van?[-1.38,-.59,.22,.9]:truck?[-.14]:niva?[-1.37,-.32]:[back+.061,-.145])){
+        box(van?ivory:color,s*.716,(top+base)/2,z,.075,top-base+.036,.074,0,0,s*Math.atan(.09/(top-base)));
       }
-      box(color,s*.82,.957,front-.22,.19,.105,.129);
-      box(chrome,s*.833,.96,front-.289,.152,.074,.012);
+      if(!bus){
+      box(dark,s*.774,.915,front-.225,.142,.038,.062);
+      b.add(round,old?chrome:color,s*.854,.961,front-.22,.112,.067,.076);
+      b.add(round,glass,s*.856,.961,front-.274,.095,.054,.019);
+      }
       box(0xff9d38,s*.715,.655,1.806,.057,.089,.026);
       box(ivory,s*.59,.66,-1.829,.131,.043,.013);
       box(chrome,s*.51,.29,-1.83,.102,.075,.156);
       box(dark,s*.51,.29,-1.913,.079,.051,.014);
       box(dark,s*.803,.636,front-.68,.026,.25,.013);
       for(let j=0;j<5;j++)box(dark,s*(.028+j*.032),.57,-1.866,.016,.06,.008);
-      box(chrome,s*.806,.687,.014,.033,.04,.146);
+
       box(dark,s*.57,.61,1.76,.35,.205,.076);
       box(0xbc3422,s*.58,.653,-1.8,.332,.19,.043);
-      box(color,s*.62,(top+.843)/2,front-.17,.061,Math.hypot(top-.84,.34),.065,-Math.atan2(.34,top-.84));
+      box(color,s*.631,(top+base)/2,front-rake/2,.083,Math.hypot(top-base,rake),.068,-Math.atan2(rake,top-base));
+      box(color,s*.635,(top+base)/2,(back+end)*.5,.107,Math.hypot(top-base,back-end),.069,Math.atan2(back-end,top-base));
       if(van)box(dark,s*.512,top+.117,-.23,.047,.097,2.17);
       if(truck)box(color,s*.716,.925,-.996,.108,.192,1.45);
       if(wedding){
@@ -55912,15 +57145,88 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
     return b.finish();
   }
   const head=pair(1.806,.616,.277,.136),tail=pair(-1.835,.653,.304,.139);
-  function makeCar(color,type){
+  function makeCar(color,type,root=new T.Group()){
     const group=new T.Group();root.add(group);
     const shell=new T.Mesh(body(color,type),mat),tires=new T.Mesh(wheelGeo,rubber);
     shell.castShadow=shell.receiveShadow=true;const rear=tires.clone();tires.position.set(0,.302,1.14);rear.position.set(0,.302,-1.14);
     const beam=new T.Mesh(head,lamps),stop=new T.Mesh(tail,brakes);stop.visible=false;
+    if(type>=4&&type<=6){
+      const lights=batch();
+      for(const s of [-1,1])for(const x of type===4?[.46,.646]:[.558])
+        lights.add(circle,ivory,s*x,.619,1.878,.075,.013,.075,Math.PI/2);
+      beam.geometry=lights.finish();
+    }
     group.add(shell,tires,rear,beam,stop);
-    return {group,stop,beam,tires,rear,type,speed:3,wait:0,box:{type:'box',w:1.66,d:3.66,off:true}};
+    return {group,shell,stop,beam,tires,rear,type,speed:3,wait:0,box:{type:'box',w:1.66,d:3.66,off:true}};
   }
 
+
+
+  function player(id,kit){
+    const spec=KubachiGarage.find(s=>s[0]===id),S={spin:0,steer:0,v:0},color=spec[2];
+    if(id==='bike'||id==='trail'){
+      const bike=WORLD.Bike.create({THREE:T,kit,color,sport:id==='trail'}),D=bike.D;
+      bike.outline.visible=false;
+      bike.shadowProxy.visible=false;
+      bike.mesh.castShadow=true;
+      bike.mesh.frustumCulled=false;
+      const pace=id==='trail'?8.7:6.3;
+      return {S,root:bike.group,kind:id,body:bike.lean,cycle:true,heroSeat:new T.Vector3(...D.heroRoot),
+        doorL:new T.Vector3(.82,0,0),doorR:new T.Vector3(-.82,0,0),
+        driveCfg:{halfW:.31,halfL:.83,wb:D.WB,wf:D.zF,wr:D.zR,track:.052,wheelR:D.WR,vmax:pace,vCap:pace,vrev:1.5,acc:3.7,brake:7.2,steerMax:.61,wMax:2.18,exitV:1.75},
+        setColor:bike.setColor,rideInput:bike.rideInput,ring:bike.ring,
+        place(){
+          const b=bike.S;
+          b.stand=S.riding?0:1;
+          b.lean=Math.max(-.32,Math.min(.32,S.steer*S.v*.14));
+          b.spin=S.spin;b.crank=S.spin/D.GEAR;b.v=S.v;b.pedaling=S.v>.1;b.steer=S.steer;
+          if(b.bellT>=0)b.bellT+=.028;
+          bike.place();
+        }};
+    }
+    const type=spec[3],{group,shell,tires,rear,beam,stop}=makeCar(new T.Color(color).getHex(),type);
+    const a=shell.geometry.attributes.color,col=new T.Color(color),indices=[];
+    for(let i=0;i<a.count;i++)if(Math.abs(a.getX(i)-col.r)+Math.abs(a.getY(i)-col.g)+Math.abs(a.getZ(i)-col.b)<.00001)indices.push(i);
+    const cv=document.createElement('canvas');cv.width=256;cv.height=58;
+    const c=cv.getContext('2d');c.fillStyle='#faf9ed';c.fillRect(0,0,256,58);c.strokeStyle=c.fillStyle='#1c2330';c.lineWidth=4;c.strokeRect(2,2,252,54);
+    c.fillRect(189,1,3,56);c.font='bold 46px Arial';c.fillText(['К 705 МА','А 012 РК','Е 505 УА','М 908 ХТ','С 107 КА'][type-4]||'Р 904 АМ',8,46,175);
+    c.font='bold 32px Arial';c.fillText('05',201,33);c.font='bold 13px Arial';c.fillText('RUS',197,48);
+    c.fillStyle='#305ea2';c.fillRect(227,42,19,3);c.fillStyle='#ce3b33';c.fillRect(227,45,19,3);
+    const pm=new T.MeshBasicMaterial({map:new T.CanvasTexture(cv)});
+    const plate=new T.PlaneGeometry(.47,.115);
+    for(const s of [-1,1]){
+      const p=new T.Mesh(plate,pm);p.position.set(0,s>0?.36:.573,1.876*s);p.rotation.y=s<0?Math.PI:0;group.add(p);
+    }
+    beam.visible=false;
+    return {kind:id,S,root:group,body:group,heroSeat:new T.Vector3(.313,-.435,.019),
+      driveCfg:{halfL:1.895,halfW:.855,wb:2.28,track:.73,wf:1.14,wr:-1.14,wheelR:.302,
+        acc:type===6?6.9:type===7?12:9.6,steerMax:type===6?.52:.615},
+      setColor(hex){
+        col.set(hex);
+        for(const i of indices)a.setXYZ(i,col.r,col.g,col.b);
+        a.needsUpdate=true;
+      },
+      setNight(k){beam.visible=!!k;},
+      place(){
+        stop.visible=!!S.braking;tires.rotation.x=rear.rotation.x=S.spin;
+        shell.rotation.x=-S.pitch*.55;shell.rotation.z=S.roll*.65;
+      }};
+  }
+  return {makeCar,player};
+};
+window.KubachiGarage=[
+  ['coupe','Кабриолет','#ffca24'],['sedan','Седан','#df3830'],
+  ['six','Шестёрка','#942d32',4],['taiga','4×4','#5e704a',5],
+  ['loaf','Буханка','#499993',6],['eight','Восьмёрка','#c8cfd3',7],
+  ['pickup','Пикап','#347692',2],['bike','Велосипед','#52bcae'],['trail','Горный','#dc6427']
+];
+
+</script>
+<script>
+// Местные машины. Кузов, стёкла и багаж собраны в одну геометрию на автомобиль.
+window.KubachiTraffic=function({T,scene,S,driver,quality,kit},people){
+  const root=new T.Group();root.name='street:traffic';scene.add(root);
+  const {makeCar,player}=S.motors ||= KubachiMotors(T);
   // Каждая петля следует оси дороги в обе стороны, с разворотами на концах.
   function circuit(points,hill){
     const line=[[],[]],end=points.length-1;
@@ -55964,16 +57270,25 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
   const high=quality==='high';
   const roadA=circuit(road('street').filter(p=>p[0]<=79).concat([[18,-4.7],[14,-4.2],[11,-3.65]],road('crest'),road('lower').slice(1,37)),false);
   const roadB=circuit(road('up').slice(7).concat(road('summit').slice(1,28)),true);
-  const colors=[0x518d81,0xd6b882,0xb45134,0xf7f0d6,0x477397,0x903e42,0x93b3b0,0xdca95b,0x346552,0xa04935];
+  const colors=[0x65714e,0x95373a,0x4b7591,0xf7f0d6,0x6b9988,0x903e42,0x93b3b0,0xdca95b,0x346552,0xa04935];
   const fleet=[];
   const a=new T.Vector3(),b=new T.Vector3(),p=new T.Vector3();
   for(const [route,slots] of [[roadA,[.018,.161,.29,.45,.615,.774,.86,.959]],[roadB,[.09,.334,.59,.84]]]){
     slots.forEach((u,i)=>{
       if(!high&&[2,4,7].includes(i))return;
-      const id=fleet.length,car=makeCar(colors[id%colors.length],[1,0,2,0,1,0,3,2][i]);
+      const id=fleet.length,car=makeCar(colors[id%colors.length],[5,4,2,7,6,0,3,1][i],root);
       Object.assign(car,{route,s:u*route.len,cruise:4.45+(id*3%5)*.48,id});
       fleet.push(car);car.group.name='street:car'+id;
     });
+  }
+  if(people&&kit){
+    const cycle=player('trail',kit),rider=people.neighbor(16);
+    cycle.body.add(rider.root);rider.root.position.copy(cycle.heroSeat);root.add(cycle.root);
+    cycle.root.name='street:cyclist';cycle.S.riding=true;cycle.place();
+    for(let i=0;i<10;i++)rider.anim.update(.05,{ride:cycle.rideInput()});
+    const axle=new T.Object3D();
+    fleet.push({group:cycle.root,cycle,rider,tires:axle,rear:axle,stop:{},beam:{},type:8,speed:3,wait:0,route:roadA,
+      cruise:4.65,s:.363*roadA.len,id:fleet.length,box:{type:'box',w:.64,d:1.7,off:true}});
   }
   let region=null,enabled=false;
   function pose(car){
@@ -55998,9 +57313,13 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
         p.x=ux;p.z=uz;
       }
     }
+    if(car.cycle){
+      car.cycle.S.spin=car.tires.rotation.x;car.cycle.S.v=car.speed;
+      car.cycle.place();
+    }
     group.position.set(p.x,y+.018,p.z);
     group.rotation.set(-Math.atan2(y1-y0,1.92),theta,0,'YXZ');
-    Object.assign(box,{x:p.x,z:p.z,ry:theta,y0:y-.23,y1:y+1.7,off:!enabled});
+    Object.assign(box,{x:p.x,z:p.z,ry:theta,y0:y-.23,y1:y+(car.type===6||car.type===1?2.1:1.7),off:!enabled});
     car.fx=Math.sin(theta);car.fz=Math.cos(theta);
     group.visible=Math.hypot(p.x-S.px,p.z-S.pz)<(high?103:64);
   }
@@ -56026,6 +57345,8 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
     const d=driver()?.S;
     for(const car of fleet){
       const {x,z}=car.box,r=car.route,s=car.s;
+      if(car.cycle&&car.group.visible)car.rider.anim.update(dt,{ride:car.cycle.rideInput()});
+      if(car.greet>0)car.greet-=dt;
       if(car.turn){
         const prev=car.turn,was=prev.t,blocked=occupied(car);
         car.turn.t+=dt/2.45;
@@ -56084,25 +57405,25 @@ window.KubachiTraffic=function({T,scene,S,driver,quality}){
       if(!conflict&&occupied(car)){
         car.s=s;car.speed=0;car.yield=0;car.turn=null;pose(car);
       }
-      car.beam.visible=!!S.night&&S.night>.21||car.type===3;
+      car.beam.visible=car.greet>0?Math.sin(car.greet*12)>0:!!S.night&&S.night>.21||car.type===3;
     }
   }
   // Подтормаживаем только перед препятствием на курсе, задний ход остаётся доступным.
   function safeSpeed(d,speed){
     if(!enabled||speed===0)return speed;
-    const fx=Math.sin(d.ry),fz=Math.cos(d.ry);
+    const fx=Math.sin(d.ry),fz=Math.cos(d.ry),cfg=driver().cfg;
     let gap=Infinity;
     for(const car of fleet){
       const x=car.box.x-d.x,z=car.box.z-d.z,front=(x*fx+z*fz)*Math.sign(speed);
-      if(front<=0||front>18||Math.abs(x*fz-z*fx)>1.79||Math.abs(car.box.y0-d.y)>2)continue;
+      if(front<=0||front>18||Math.abs(x*fz-z*fx)>cfg.halfW+car.box.w*.5+.09||Math.abs(car.box.y0-d.y)>2)continue;
       if(speed<0)continue;
-      gap=Math.min(gap,Math.max(0,front-4.13));
+      gap=Math.min(gap,Math.max(0,front-cfg.halfL-car.box.d*.5-.33));
     }
     let cap=Math.abs(speed);
     for(const person of pedestrians){
       const x=person.x-d.x,z=person.z-d.z,front=(x*fx+z*fz)*Math.sign(speed);
-      if(front<=0||front>12||Math.abs(x*fz-z*fx)>1.23)continue;
-      cap=Math.min(cap,Math.max(.7,(front-2.25)*1.65));
+      if(front<=0||front>12||Math.abs(x*fz-z*fx)>cfg.halfW+.37)continue;
+      cap=Math.min(cap,Math.max(.7,(front-cfg.halfL-.35)*1.65));
     }
     return Math.sign(speed)*Math.min(cap,Math.sqrt(18*gap),gap*3);
   }
@@ -56145,7 +57466,7 @@ window.KubachiPassers=function(ctx,people,traffic){
   const actors=[],paths=new Map();
   if(people)list.forEach(([name,style,route,a,b],i)=>{
     if(quality==='low'&&[3,6,9,10,13,15].includes(i))return;
-    const person=people.neighbor(style),root=person.root,legs=route.split(' ');
+    const person=people.neighbor([5,7,8,6,13,9,16,14,2,12,10,19,1,17,18,4][i]??style),root=person.root,legs=route.split(' ');
     const [x,z]=stops[legs[0]];
     root.name='passer:'+name;root.position.set(x,S.region.ground(x,z),z);
     root.scale.setScalar(.88+.038*(i%4));group.add(root);
@@ -56365,13 +57686,21 @@ window.KubachiPigeons=function({T,S,scene,quality},traffic){
 window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn}){
   const {T,S,scene,driver,hero,toast}=ctx;
   const album=data.stories ||= {wins:[0,0,0,0,0],previous:-1};
-  const titles=['Перепись овец','Абрикосовый дождь','Шапка улетела!','Барабанщик','Свадебный гудок'];
+  const titles=['Перепись овец','Абрикосовый дождь','Шапка улетела!','Барабанщик','Свадебный гудок','Котёнок в траве','Один дубль','Музыкант без зурны','Кто проехал?','Чужая коробка','Горное эхо'];
+  while(album.wins.length<titles.length)album.wins.push(0);
+  if(album.complete==null)album.complete=album.wins.slice(0,5).every(Boolean);
   const endings=['Пастух доволен. Сам он каждый раз засыпает на четвёртой овце.',
     'На компот хватит! Одну штуку Расул всё-таки припрятал для тебя.',
     'Нашлась! Хозяин теперь обещает пришить к ней шнурок.',
     'Музыкант уже записал тебя в ансамбль. Репетиция после чая!',
-    'Свадьба отвечает гудками. Тебя уже посчитали родственником!'];
-  const awards=[80,105,95,120,75],rand=n=>Math.floor(Math.random()*n);
+    'Свадьба отвечает гудками. Тебя уже посчитали родственником!',
+    'Рыжик увязался за тобой до самого дома. Загляни во двор и позови его!',
+    'Видео приняли! Правда, Камиль снимал себя. Зато ни разу не тряхнуло.',
+    'Зурна нашлась в футляре у барабанщика. А музыкант всё-таки успел на первую мелодию!',
+    'Точно! Водитель кивает и передаёт привет всему твоему дому.',
+    'Всё на месте. В этот раз на свадьбе играют на струнах и едят чуду.',
+    'Из-за скалы высунулся Ильяс. Вот кто изображал эхо!'];
+  const awards=[80,105,95,120,75,115,145,190,90,165,115],rand=n=>Math.floor(Math.random()*n);
   const mark=()=>album.wins.filter(Boolean).length;
   const root=new T.Group();root.name='street:stories';scene.add(root);
   const ui=document.createElement('aside');ui.id='street-story';ui.hidden=true;document.body.append(ui);
@@ -56383,6 +57712,10 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     o.position.set(x,y,z);o.scale.set(w,h,d);o.castShadow=true;parent.add(o);return o;
   }
   function flockMember(black){
+    if(S.cast){
+      const {root:sheep,legs}=S.cast.animal('mtn_sheep',black);
+      root.add(sheep);return {sheep,legs};
+    }
     const sheep=new T.Group(),fur=black?0x28232b:0xfff1cd,face=black?0x493431:0xa46c45;
     const legs=[];
     part(sheep,fur,0,.47,0,.335,.35,.46);
@@ -56427,11 +57760,15 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
   const sparks=Array.from({length:34},(_,i)=>part(root,[0xffb425,0xff4957,0x23dbbb,0xfff8d9][i%4],0,0,0,.081,.118,.03,cube));
   let ac=null,ev=null,cooldown=6+Math.random()*4,queued=null;
   const btnS=(id,txt)=>'<button data-event="'+id+'">'+txt+'</button>';
-  function sound(freq,duration=.145,kind='sine'){
+  function sound(freq,duration=.145,kind='sine',sweep=null){
     if(!window.AudioContext)return;
     ac ||= new AudioContext();ac.resume().catch(()=>{});
     const osc=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
     osc.type=kind;osc.frequency.value=freq;
+    if(sweep){
+      osc.frequency.setValueAtTime(freq,t);osc.frequency.linearRampToValueAtTime(sweep,t+.095);
+      osc.frequency.exponentialRampToValueAtTime(freq*.77,t+duration);
+    }
     g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.066,t+.009);
     g.gain.exponentialRampToValueAtTime(.0001,t+duration);
     osc.connect(g).connect(ac.destination);osc.start(t);osc.stop(t+duration+.01);
@@ -56442,9 +57779,187 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       (controls?'<div class="story-buttons">'+controls+'</div>':'')+'<div class="story-clock"><i></i></div>';
     ui.querySelector('[data-event=close]').setAttribute('aria-label','Пропустить');
   }
+  // Случайные дорожные сцены привязаны к дороге, а не к направлению камеры.
+  const extra=people?.neighbor(1),kitty=S.cast?.animal('roof_cat');
+  if(extra){
+    root.add(extra.root);
+    const bag=part(extra.root,0x4d2e26,.239,.795,.043,.14,.657,.147,cube);
+    for(const s of [-1,1])part(bag,0xf6d182,0,.334*s,0,1.041,.033,1.048,cube);
+  }
+  if(kitty)root.add(kitty.root);
+  const goalRing=new T.Mesh(new T.RingGeometry(1.96,2.12,48),new T.MeshBasicMaterial({color:0xffdb79,side:T.DoubleSide,transparent:true,opacity:.86,depthWrite:false}));
+  root.add(goalRing);goalRing.rotation.x=-Math.PI/2;
+  const pennant=part(root,gold,0,0,0,.17,.31,.17,new T.OctahedronGeometry(1));
+  const places=[['у пекарни',2,-4],['у школы',41,-58],['у комбината',66,-11],['на площади',17,-5],['у гостевого дома',80,-13]];
+  const dist=p=>Math.hypot(S.px-p[1],S.pz-p[2]);
+  const cycle=()=>!!ctx.getCar()?.cycle;
+  const speed=()=>Math.abs(driver().S.v);
+  function nextPlace(list){
+    const possible=list.map(i=>places[i]).filter(p=>dist(p)>14&&dist(p)<118);
+    return possible[rand(possible.length)];
+  }
+  function roadside(){
+    const d=driver().S,f=Math.sin(d.ry),g=Math.cos(d.ry);
+    for(const z of [13,10,8,6,4])for(const x of [-2.2,2.2,-1.45,1.45]){
+      const u=S.px+z*f+x*g,v=S.pz+z*g-x*f;
+      if(open(u,v)&&S.region.drive.drivable(u,v,0)&&!traffic.fleet.some(c=>Math.hypot(u-c.box.x,v-c.box.z)<3))
+        return ['у обочины',u,v];
+    }
+  }
+  function setGoal(p,who){
+    ev.goal=p;
+    const [,x,z]=p,y=S.region.drive.ground(x,z);
+    goalRing.position.set(x,y+.095,z);goalRing.visible=true;
+    pennant.position.set(x,y+2.4,z);pennant.visible=true;
+    if(who){
+      ev.actor=who;who.position.set(x,y,z);who.visible=true;
+    }
+  }
+  function inSight(c,cam){
+    if(c.cycle||!c.group.visible)return false;
+    const p=c.group.position;
+    if(Math.hypot(p.x-S.px,p.z-S.pz)>30||Math.abs(p.y-S.py)>5)return false;
+    const screen=p.clone();screen.y+=1.67;screen.project(cam);
+    return screen.z<1&&screen.z>0&&Math.abs(screen.x)<.89&&Math.abs(screen.y)<.84;
+  }
+  function roadStart(id,cam){
+    ev={id,end:22,t:0,done:0,source:'drive'};
+    if(id===5||id===7){
+      const stop=roadside(),to=id===7?nextPlace([1,3,4]):null;
+      if(!stop||id===7&&!to){ev=null;cooldown=1.1;return;}
+      ev.to=to;setGoal(stop,id===5?kitty.root:extra.root);
+      if(id===5)sound(582,.48,'triangle',923);
+      card(titles[id],id===5?'Из травы слышно «мяу». Остановись рядом, только тихо!':'Музыкант голосует у дороги. Остановишься? Он переживает, что без него уже начали.');
+    }
+    if(id===6){
+      ev.end=32;ev.lo=cycle()?7:12;ev.hi=cycle()?18:26;
+      card('Камиль машет из окна','«Снимаю улицу одним дублем! Подержи '+ev.lo+'–'+ev.hi+' км/ч шесть секунд».',btnS('film','Мотор!'));
+    }
+    if(id===8){
+      const c=traffic.fleet.filter(c=>inSight(c,cam)).sort((a,b)=>Math.hypot(a.box.x-S.px,a.box.z-S.pz)-Math.hypot(b.box.x-S.px,b.box.z-S.pz))[0];
+      if(!c){ev=null;cooldown=2;return;}
+      ev.other=c;ev.end=21;
+      card('Кому передать привет?','У машины с золотым ромбом потерялся звук. Посмотри на кузов и запомни его. Будет вопрос!');
+      pennant.visible=true;
+    }
+    if(id===9){
+      ev.end=18;ev.guest=rand(2);
+      card('Коробки перепутали',(cycle()?'Из сумки ':'Из багажника ') + (ev.guest?'слышно, как звенят струны. На крышке нарисован смычок.':'пахнет хлебом и тёплой тыквой. На крышке нарисовано десять кругов.')+' Где ждут эту посылку?',btnS('bread','Пекарня')+btnS('strings','Площадь'));
+    }
+    if(id===10){
+      ev.end=25;ev.seq=Array.from({length:4},()=>rand(2));ev.play=-1;
+      card('Эхо на перевале','В ущелье отзываются два голоса. Верни звуки в обратном порядке.',btnS('0','Низкий')+btnS('1','Высокий'));
+    }
+    if(ev){album.previous=id;queued=null;}
+  }
+  function roadButton(action){
+    if(action==='film'){
+      ev.filming=true;
+      card('Дубль первый','Набирай скорость…');return;
+    }
+    if(ev.id===5){
+      if(action==='call'){
+        sound(840);ev.called=true;ev.t=0;ev.end=8;
+        card('Тихо, идёт…','Постой на месте. Котёнок обнюхивает колесо.');
+      }else if(action==='food'){
+        if(data.silver<5){card('Кошелёк пуст','Попробуй просто позвать.',btnS('call','Кис-кис!'));return;}
+        data.silver-=5;return finish(true);
+      }
+    }else if(ev.id===7&&action==='lift'){
+      ev.actor.visible=false;ev.actor=null;ev.dest=true;ev.t=0;ev.end=70;setGoal(ev.to);
+      card('Свадьба без музыки','«Оставь меня '+ev.to[0]+'. Зурну-то я дома забыл!»');
+    }else if(ev.id===8){
+      return finish(+action===ev.other.type,'Нет, это '+carNames[ev.other.type]+'. Уже за поворотом!');
+    }else if(ev.id===9){
+      if((action==='strings')!==!!ev.guest)return finish(false,'Ни один музыкант не согласился играть на чуду. Коробки забрали.');
+      ev.dest=true;ev.t=0;ev.end=64;setGoal(places[ev.guest?3:0]);
+      card('Срочная посылка','Встречают '+ev.goal[0]+'.');
+    }else if(ev.id===10&&ev.ready){
+      sound(+action?740:225);
+      if(+action!==ev.seq[3-ev.done])return finish(false,'Эхо вернулось с лишней нотой. Даже овцы оглянулись.');
+      if(++ev.done===4)return finish(true);
+      words('Верно · '+ev.done+' из 4');
+    }
+  }
+  const carNames=['Седан','Универсал','Пикап','Свадебная','Шестёрка','4×4','Буханка','Восьмёрка'];
+  function words(s){
+    const p=ui.querySelector('.story-words');if(p.textContent!==s)p.textContent=s;
+  }
+  const forward=new T.Vector3();
+  function roadTick(dt,cam,crowd){
+    const {t,id,actor,goal}=ev,d=driver().S;
+    if(id===6&&ev.filming){
+      const v=Math.round(d.v*3.6);
+      const ok=v>=ev.lo&&v<=ev.hi;
+      ev.done=ok?ev.done+dt:Math.max(0,ev.done-1.28*dt);
+      if(ev.done>=6)return finish(true);
+      words((ok?'В кадре':v<ev.lo?'Чуть быстрее':'Сбавь ход')+' · '+ev.lo+'–'+ev.hi+' км/ч · '+ev.done.toFixed(1)+' / 6 с');
+    }
+    if(id===8){
+      const p=ev.other.group.position;
+      pennant.position.set(p.x,p.y+2.9+.14*Math.sin(t*4),p.z);pennant.rotation.y=t*3;
+      if(t>5&&!ev.asked){
+        pennant.visible=false;ev.asked=true;
+        const correct=ev.other.type;
+        const answers=[correct,(correct+2+rand(2))%8,(correct+5+rand(2))%8];
+        answers.push(...answers.splice(0,rand(3)));
+        card('Опознание','Какая машина только что проехала с ромбом?',answers.map(i=>btnS(i,carNames[i])).join(''));
+      }
+    }
+    if(id===10&&!ev.ready){
+      const i=Math.floor((t-.46)/.83);
+      if(i>=4){ev.ready=true;words('Теперь в обратном порядке!');}
+      else if(i>=0&&i!==ev.play){ev.play=i;sound(ev.seq[i]?740:225,.26);words((ev.seq[i]?'Высокий':'Низкий')+' · '+(i+1)+' из 4');}
+    }
+    if(!goal)return;
+    const distM=dist(goal);
+    if(actor){
+      const p=actor.position;
+      actor.rotation.y=Math.atan2(S.px-p.x,S.pz-p.z);
+      crowd.push(p);
+      if(id===7)extra.anim.update(dt,{waving:true,speed:0,idle:true});
+      if(id===5){
+        kitty.head.rotation.z=.24*Math.sin(3*t);kitty.tail.rotation.z=.62*Math.sin(5*t);
+        if(ev.called){
+          if(speed()>.65||distM>5)return finish(false,'Шорох гравия спугнул котёнка. Он юркнул во двор.');
+          const approach=Math.max(0,distM-(cycle()?1.28:2.45))*Math.min(1,t/2.6);
+          const x=goal[1]+Math.sin(actor.rotation.y)*approach,z=goal[2]+Math.cos(actor.rotation.y)*approach;
+          p.set(x,S.region.drive.ground(x,z),z);
+          kitty.legs.forEach((l,i)=>l.rotation.x=(i===1||i===2?1:-1)*.36*Math.sin(t*12));
+          if(t>2.7)return finish(true);
+          return;
+        }
+      }
+    }
+    pennant.rotation.y=t*3;pennant.position.y=goalRing.position.y+2.21+Math.sin(t*4)*.16;
+    if(distM<4.6&&speed()<.65){
+      if(ev.dest)return finish(true);
+      if(!ev.stopped){
+        ev.stopped=true;
+        if(id===5)card(titles[id],'Котёнок смотрит прямо на тебя. Как его выманить?',btnS('call','Кис-кис!')+btnS('food','Угостить · 5 ✦'));
+        else card('Музыкант с пустым футляром','«Можешь подбросить? Мне надо '+ev.to[0]+'».',btnS('lift','Садись!'));
+      }
+    }else if(t>2.6){
+      if(ev.stopped){ev.stopped=false;card(titles[id],'');}
+      cam.getWorldDirection(forward);
+      const angle=Math.atan2(forward.x,forward.z)-Math.atan2(goal[1]-S.px,goal[2]-S.pz);
+      const arrow='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8];
+      words('Остановись '+goal[0]+' · '+arrow+' '+Math.ceil(distM)+' м'+(id===5?' · Не сигналь!':''));
+    }
+  }
+  let lastSignal=-1e4;
+  function honk(){
+    if(performance.now()-lastSignal<330)return;
+    lastSignal=performance.now();
+    if(ev?.id===4&&ev.ready&&!ev.over){ui.querySelector('[data-event=horn]')?.click();return;}
+    if(cycle())ctx.getCar().ring();else{sound(355,.23,'triangle');sound(442,.24,'triangle');}
+    if(ev?.id===5&&!ev.over)return finish(false,'Котёнок испугался и убежал под забор.');
+    const c=traffic.fleet.find(c=>Math.hypot(c.box.x-S.px,c.box.z-S.pz)<12);
+    if(c){c.greet=1.1;setTimeout(()=>{if(S.mode==='drive'&&!document.hidden&&mode()==='walk'&&!ev)sound(545,.18,'triangle');},410);}
+  }
   function clear(){root.children.forEach(c=>c.visible=false);}
   function dismiss(){
-    clear();ui.hidden=true;ev=null;cooldown=29+Math.random()*32;
+    clear();ui.hidden=true;ev=null;cooldown=S.mode==='drive'?14+Math.random()*16:25+Math.random()*22;
   }
   clear();
   function finish(win,miss){
@@ -56452,10 +57967,11 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     const id=ev.id;
     clear();ev.over=true;ev.t=0;ev.end=4.7;
     if(win){
-      const prize=awards[id],first=!album.wins[id],full=first&&mark()===4;
+      const prize=awards[id],full=!album.complete&&mark()===4&&!album.wins[id];
+      if(full)album.complete=true;
       album.wins[id]++;data.silver+=prize+(full?300:0);earn();save();ping();
-      const coin=el.querySelector('.coin');if(coin)coin.textContent=data.silver+' серебра';
-      card('+'+prize+' ✦  ·  Истории '+mark()+' / 5',endings[id]+(full?' Все истории собраны! Ещё +300 ✦.':''));
+      const coin=el.querySelector('.coin');if(coin)(coin.querySelector('b')||coin).textContent=data.silver;
+      card('+'+prize+' ✦  ·  Истории '+mark()+' / '+titles.length,endings[id]+(full?' Пять разных историй! Ещё +300 ✦.':''));
       sparks.forEach(s=>s.visible=true);
       ev.center=[S.px,S.py,S.pz];S.cheerT=.8;
     }else card(titles[id],miss||'Случай ушёл. Встретимся на другой улице!');
@@ -56521,6 +58037,7 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       const screen=new T.Vector3();
       let best=Infinity;
       for(const c of traffic.fleet){
+        if(c.cycle)continue;
         const p=c.group.position;
         screen.copy(p).project(cam);
         const score=Math.hypot(p.x-S.px,p.z-S.pz)+(screen.z>1||Math.abs(screen.x)>1||Math.abs(screen.y)>1?12:0);
@@ -56543,6 +58060,7 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     if(id==null||!ev)return;
     if(id==='close'){dismiss();return;}
     if(ev.over)return;
+    if(ev.id>=5)return roadButton(id);
     if(ev.id===0)return finish(+id===ev.dark,'Пастух пересчитал. Чёрных овечек — '+ev.dark+'!');
     if(!ev.ready)return;
     flash(id);
@@ -56585,15 +58103,23 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       if(cooldown>0)return;
       let id=queued;
       if(S.mode==='drive'){
-        if(!traffic.fleet.some(c=>Math.hypot(c.box.x-S.px,c.box.z-S.pz)<19))return;
-        id=4;
+        // В пути встречаются прежде всего ещё не пройденные эпизоды.
+        const near=traffic.fleet.some(c=>!c.cycle&&Math.hypot(c.box.x-S.px,c.box.z-S.pz)<19);
+        const list=[6,9,10];
+        if(near)list.push(4);
+        if(traffic.fleet.some(c=>inSight(c,cam)))list.push(8);
+        if(kitty)list.push(5);
+        if(extra&&!cycle())list.push(7);
+        const options=list.filter(i=>i!==album.previous),fresh=options.filter(i=>!album.wins[i]);
+        const pool=fresh.length?fresh:options;
+        id=pool[rand(pool.length)];
       }else if(id==null){
         let options=[0,1,2,3].filter(i=>i!==album.previous&&(i!==3||drum));
         const unplayed=options.filter(i=>!album.wins[i]);
         if(unplayed.length)options=unplayed;
         id=options[rand(options.length)];
       }
-      begin(id,cam);
+      if(id>=5)roadStart(id,cam);else begin(id,cam);
       if(!ev)return;
     }
     ui.hidden=false;ev.t+=dt;
@@ -56610,6 +58136,7 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       return;
     }
     if(t>=ev.end||S.mode!==ev.source||mid&&id!==4&&Math.hypot(S.px-mid.x,S.pz-mid.z)>20)return dismiss();
+    if(id>=5)return roadTick(dt,cam,crowd);
     if(id===0){
       ev.sheep.forEach(({sheep,legs},i)=>{
         const p=sheep.position,spot=ev.spots[i],u=t*1.7+i;
@@ -56656,7 +58183,7 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       if(id===4){
         const car=ev.wedding;
         bouquet.position.copy(car.group.position);
-        bouquet.position.y+=(car.type===1?2.42:1.44)+.08*Math.sin(5*t);
+        bouquet.position.y+=([1,6].includes(car.type)?2.42:car.type===5?1.68:1.44)+.08*Math.sin(5*t);
         bouquet.rotation.set(0,car.group.rotation.y,.13*Math.sin(t*5));
         bouquet.scale.setScalar(1+.09*Math.max(0,Math.sin((t-.65)*8.49)));
       }
@@ -56665,10 +58192,10 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
   }
   function albumPanel(){
     panel('album',row(btn('town','‹ Моё село','tag'),wallet())+
-      '<article class="board"><small>Случайные встречи · '+mark()+' / 5</small><h2>Истории села</h2>'+
-      '<p>Заглядывай на улицы пешком и за рулём. За все пять историй получишь ещё 300 серебра.</p>'+
-      titles.map((name,i)=>btn('town-replay'+i,(album.wins[i]?'✓  '+name:i===4?'За рулём':'Встреча '+(i+1))+'<b>'+(album.wins[i]?'× '+album.wins[i]:'+'+awards[i]+' ✦')+'</b>','item',!!data.town.order||!album.wins[i]||i===4)).join('')+
-      '<p>Знакомые истории можно повторить на площади. Свадебный гудок ищи в дороге.</p>'+
+      '<article class="board"><small>Случайные встречи · '+mark()+' / '+titles.length+'</small><h2>Истории села</h2>'+
+      '<p>Заглядывай на улицы пешком и за рулём. За первые пять разных историй полагается ещё 300 серебра.</p>'+
+      titles.map((name,i)=>btn('town-replay'+i,(album.wins[i]?'✓  '+name:i>=4?'В дороге · '+(i-3):'Встреча '+(i+1))+'<b>'+(album.wins[i]?'× '+album.wins[i]:'+'+awards[i]+' ✦')+'</b>','item',!!data.town.order||!album.wins[i]||i>=4)).join('')+
+      '<p>Знакомые истории можно повторить на площади. За дорожными историями отправляйся на машине или велосипеде.</p>'+
       (data.town.order?row(btn('town-route','Сначала передай посылку','main')):row(btn('town-surprise','За приключениями','main')))+'</article>','square');
   }
   function launch(id){
@@ -56676,7 +58203,7 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     dismiss();queued=id??null;cooldown=.75;
     travel(15.6,-4.82,Math.PI);
   }
-  return {step,albumPanel,launch,mark,get active(){return !!ev;}};
+  return {step,albumPanel,launch,mark,total:titles.length,honk,get active(){return !!ev;}};
 };
 
 </script>
@@ -56700,7 +58227,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   ];
   const gifts=['Блюдо с фруктами','Самовар','Старинный фотоаппарат'];
   const stops=[[21.9,-7.68],[7.55,-9.56],[14.6,-8.33]],where=['у фруктов','у мастера','у музея'];
-  const traffic=KubachiTraffic(ctx),passers=KubachiPassers(ctx,people,traffic);
+  const traffic=KubachiTraffic(ctx,people),passers=KubachiPassers(ctx,people,traffic);
   const pigeons=KubachiPigeons(ctx,traffic);
   const stories=KubachiStories({ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn});
   const parcel=KubachiParcels(ctx);
@@ -56741,7 +58268,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     panel('town',row(btn('board','‹ Задания','tag'),wallet())+
       '<article class="board town"><small>Площадь · '+part()+'</small><h2>Моё село</h2>'+
       '<p>'+milestone()+' · '+Math.min(6,d.count)+' / 6</p>'+orders+
-      btn('town-album','Истории села<b>'+stories.mark()+' / 5</b>','item')+
+      btn('town-album','Истории села<b>'+stories.mark()+' / '+stories.total+'</b>','item')+
       btn('home','Мой дом<b>'+(data.farm?.cash?'Касса · '+data.farm.cash+' ✦':'Двор и комнаты')+'</b>','item')+
       '<div class="town-line">Бизнес · '+d.level.filter(Boolean).length+' / 3</div>'+
       sites.map((s,i)=>btn('town-site'+i,s.name+'<b>'+(d.level[i]?'Ур. '+d.level[i]:s.price+' ✦')+'</b>','item'+(d.level[i]?' owned':''))).join('')+
@@ -56853,6 +58380,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
   const origin=new T.Vector3(),screen=new T.Vector3();
   const bodies=[];
   function update(dt,cam){
+    people?.tick(d.seconds);
     const here=S.rid==='kubachi';
     estate.root.visible=group.visible=here;
     S.carryParcel=!!(here&&d.order&&mode()==='walk'&&S.mode==='walk'&&!S.course&&!S.sitting&&!S.busy&&!S.inShop&&!S.dance&&!S.golf&&!S.look&&!S.view&&!S.flags.jug);
@@ -56952,7 +58480,7 @@ window.KubachiTown=function({ctx,people,btn,row,el,panel,data,save,ping,wallet,m
     actions[id]?.();
   }
   estate.refresh(d);
-  return {update,nearest,action,click,earn,bodies,safeSpeed:traffic.safeSpeed};
+  return {update,nearest,action,click,earn,bodies,honk:stories.honk,safeSpeed:traffic.safeSpeed};
 };
 
 </script>
@@ -57085,6 +58613,10 @@ window.FirstDay = {
     const {S,V,T,renderer,hero,quality,season,resize,setView,placeHero,useSpot,hideHint,toast}=ctx;
     let cleanup;
     const people=KubachiPeople(T,hero);
+    if(people){
+      S.cast=KubachiCast(T,people);
+      S.cast.install(S.region);
+    }
     function changeLook(id){
       const k=['murad','timur'].indexOf(id);
       if(k>=0)ctx.kazRemove();
@@ -57166,7 +58698,12 @@ window.FirstDay = {
     }
     const {icon}=KubachiShell;
     const photoButton=()=>'<button class="tag snapshot" data-go="photo" title="Открытка" aria-label="Открытка">'+icon('photo')+'</button>';
-    const walkBar=()=>row(btn('back',icon('board')+'Дневник','tag'),photoButton(),'<button data-go="rescue" class="tag snapshot" title="Выбраться (R)" aria-label="Выбраться">'+icon('rescue')+'</button>',wallet())+'<button hidden data-go="town-route" class="town-guide tag"></button>';
+    function signal(){
+      if(mode!=='walk'||S.busy||S.mode!=='drive')return;
+      town.honk();
+    }
+    window.addEventListener('keydown',e=>{if(e.code==='KeyH'&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey)signal();});
+    const walkBar=()=>row(btn('back',icon('board')+'Дневник','tag'),photoButton(),'<button data-go="rescue" class="tag snapshot" title="Выбраться (R)" aria-label="Выбраться">'+icon('rescue')+'</button>','<button data-go="signal" class="tag snapshot" aria-label="Сигнал" title="Сигнал (H)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffdb91" stroke-width="1.8"><path d="M3 10h4l6-5v14l-6-5H3zM16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button>',wallet())+'<button hidden data-go="town-route" class="town-guide tag"></button>';
     const town=S.town=KubachiTown({ctx,people,btn,row,el,panel,data,save,ping,wallet,mode:()=>mode,walkBar,home,craft,board});
     S.roofs=KubachiRoofs({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el});
     const mystery=KubachiMystery.create({ctx,btn,row,el,panel,wallet,data,save,ping,board,result});
@@ -57257,7 +58794,7 @@ window.FirstDay = {
       const first=!data.feast;
       if(first){data.silver+=500;data.feast=true;save();ping();}
       result('Финал · Свадебный двор',first?'За тебя! +500 ✦':'За тебя!',
-        'Невеста приколола брошь. Тренер уже в кругу, фотограф ловит кадр. Зайка подмигнула и положила тебе на тарелку десятое чуду. «Без тебя бы точно не успели!»',
+        'Невеста приколола брошь. Тренер уже в кругу, фотограф ловит кадр. Амин подмигнул и положил тебе на тарелку десятое чуду. «Без тебя бы точно не успели!»',
         row(btn('home','Домой','main'),btn('board','Задания'),photoButton()));
       const w=S.region.places.wedding, y=S.region.ground(w.x,w.z);
       const bits=new T.InstancedMesh(new T.PlaneGeometry(.10,.18),new T.MeshBasicMaterial({side:T.DoubleSide}),200);
@@ -57329,8 +58866,9 @@ window.FirstDay = {
         '</div>'+warning()+'</article>');
       cleanup=KubachiHouse({...ctx,data,el});
     }
+    const stock=()=>KubachiGarage.find(a=>a[0]===S.carId);
     function repaint(){
-      const hex=paints[data.color][1]||(S.carId==='sedan'?'#df3830':'#ffca24');
+      const hex=paints[data.color][1]||stock()[2];
       ctx.getCar()?.setColor?.(hex);
     }
     // Ставим объект по центру свободной от карточки части кадра.
@@ -57344,7 +58882,8 @@ window.FirstDay = {
         const distance=(size)=>size*h/(2*Math.tan(Math.PI*view.fov/360));
         if(car){
           const c=S.region.carSpawn,a=c.ry+.84;
-          const d=Math.max(distance(5.6)/fw,distance(3.65)/Math.max(1,fh),6.5);
+          const cycle=ctx.getCar()?.cycle;
+          const d=Math.max(distance(cycle?2.8:5.3)/fw,distance(cycle?2.2:3.55)/Math.max(1,fh),cycle?3.35:5.6);
           view.pos=[c.x+d*Math.sin(a),view.target[1]+.34*d,c.z+d*Math.cos(a)];
         }else{
           view.pos[2]=view.target[2]+Math.max(3.35,distance(2.50)/Math.max(1,fh),distance(1.65)/fw);
@@ -57361,12 +58900,12 @@ window.FirstDay = {
       const y=S.region.ground(c.x,c.z);
       S.region.camera.views.garage={pos:[c.x,y+4,c.z+8],target:[c.x,y+.75,c.z],fov:47};
       panel('garage',row(btn('board','‹ Задания','tag'),wallet())+
-        '<article class="board"><small>Гараж · Выбери машину</small>'+
-        row(...['Кабриолет','Седан'].map((name,i)=>btn('car'+i,name,(S.carId==='sedan')===!!i?'main':'sub')))+
-        '<p>Цвет для обеих машин · '+paints[data.color][0]+'</p><div class="swatches">'+
-        paints.map(([name,hex],i)=>btn('paint'+i,'<i style="background:'+(hex||(S.carId==='sedan'?'#df3830':'#ffca24'))+'"></i>'+(data.color===i?'✓':canPaint(i)?'Взять':i===5?'★':'90 ✦'),'paint',!canPaint(i)&&(i===5||data.silver<90))).join('')+'</div>'+
+        '<article class="board"><small>Гараж · '+stock()[1]+'</small>'+
+        '<div class="fleet-grid">'+KubachiGarage.map(([id,name],i)=>btn('car'+i,name,S.carId===id?'main':'sub')).join('')+'</div>'+
+        '<p>Цвет · '+paints[data.color][0]+'</p><div class="swatches">'+
+        paints.map(([name,hex],i)=>btn('paint'+i,'<i style="background:'+(hex||stock()[2])+'"></i>'+(data.color===i?'✓':canPaint(i)?'Взять':i===5?'★':'90 ✦'),'paint',!canPaint(i)&&(i===5||data.silver<90))).join('')+'</div>'+
         '<p>★ '+medals()+' из 4 · '+(canPaint(5)?'«Старое золото» открыто':'Собери 4 звезды, чтобы открыть «Старое золото»')+'</p>'+
-        row(btn('ride','За руль','main'),btn('looks','Образы','sub',!S.changeLook))+'</article>','garage');
+        row(btn('ride',ctx.getCar()?.cycle?'На велосипед':'За руль','main'),btn('looks','Образы','sub',!S.changeLook))+'</article>','garage');
       preview(true);
     }
     function looks(){
@@ -57384,7 +58923,7 @@ window.FirstDay = {
       const d=ctx.driver();
       d.heroIn(hero,{instant:true});S.mode='drive';S.px=d.S.x;S.py=d.S.y;S.pz=d.S.z;
       document.body.classList.add('drive');ctx.snap();
-      toast('Газ — W · Тормоз — S · Поворот — A и D',2800);
+      toast(ctx.getCar()?.cycle?'Педали — W · Звонок — H · Тормоз — S':'Газ — W · Тормоз — S · Сигнал — H',2800);
     }
     function result(label,heading,body,actions) {
       body+=bonusText;bonusText='';
@@ -57558,6 +59097,7 @@ window.FirstDay = {
       if(id==='places'||id.startsWith('roof')||id.startsWith('visit'))return S.roofs.click(id);
       if(id.startsWith('case'))return mystery.click(id);
       if(id.startsWith('town'))return town.click(id);
+      if(id==='signal')return signal();
       if(id==='rescue')return rescue();
       if(id==='quit')return S.course?.cancel();
       if(id==='runs')return runs();
@@ -57572,7 +59112,7 @@ window.FirstDay = {
         data.color=i;repaint();save();return garage();
       }
       if(id.startsWith('car')){
-        ctx.setCar(id==='car1'?'sedan':'coupe');repaint();return garage();
+        ctx.setCar(KubachiGarage[Number(id.slice(3))][0]);repaint();return garage();
       }
       if(id.startsWith('look')&&id!=='looks'){
         if(!S.changeLook)return;
@@ -57656,7 +59196,7 @@ window.FirstDay = {
       climb: null, look: null, inShop: null, iaDy: 0, wipeT: 0, wipeDelay: 0, bag: [], pats: 0, stickers: [], night: 0,
       // W4A: зиплайн, мини-гольф, танец на свадьбе, выбор машины, каз
       zip: null, zipEv: [], golf: null, dance: null, animSt: null,
-      carId: (() => { const q = Q.get('car'); if (q === 'sedan' || q === 'coupe') return q; try { const v = localStorage.getItem('w4.car'); if (v === 'sedan' || v === 'coupe') return v; } catch (e) { /* без хранилища */ } return 'coupe'; })(),
+      carId: (() => { const ok=id=>id==='sedan'||id==='coupe'||window.KubachiGarage?.some(c=>c[0]===id); const q = Q.get('car'); if (ok(q)) return q; try { const v = localStorage.getItem('w4.car'); if (ok(v)) return v; } catch (e) { /* без хранилища */ } return 'coupe'; })(),
     };
     window.__villageState = S;
     const live = window.KubachiView?.create({T,S,scene,renderer,camera,keys:()=>keys,driver:()=>drv});
@@ -57767,6 +59307,11 @@ window.FirstDay = {
     function ensureCar() {
       if (car) return car;
       if (S.cars && S.cars[S.carId]) { car = S.cars[S.carId]; return car; }
+      if(!['sedan','coupe'].includes(S.carId)&&window.KubachiMotors){
+        S.motors ||= KubachiMotors(T);
+        car=S.motors.player(S.carId,H);
+        return car;
+      }
       const useSedan = S.carId === 'sedan' && window.VEHICLES && VEHICLES.sedan;
       try {
         if (V.drive && V.drive.makeCar) car = V.drive.makeCar(T, useSedan ? { kit: H, factory: () => VEHICLES.sedan.makeCar(H || T, { kit: H, quality, lite: quality !== 'high' }) } : { kit: H });
@@ -57777,19 +59322,20 @@ window.FirstDay = {
     }
     // W4A: выбор машины «Ретро-купе / Красный седан» (в игре — у гаража в городе, st.world.car); здесь — меню ⚙️ стенда
     function setCar(id) {
-      if (id !== 'sedan' && id !== 'coupe') return false;
+      if (id !== 'sedan' && id !== 'coupe' && !window.KubachiGarage?.some(a=>a[0]===id)) return false;
       if (id === 'sedan' && !(window.VEHICLES && VEHICLES.sedan)) { toast('Седана нет в этой сборке.'); return false; }
       if (id === S.carId && car) return true;
       if (S.mode === 'drive' && drv && Math.abs(drv.S.v) > 0.6) { toast('Сначала остановись.', 1800); return false; }
+      const oldId=S.carId; S.carLamps=null;
       S.carId = id; try { localStorage.setItem('w4.car', id); } catch (e) { /* без хранилища */ }
       const h = S.region, wasDrive = S.mode === 'drive', pose = drv ? { x: drv.S.x, z: drv.S.z, ry: drv.S.ry } : null;
       heroToScene();
       if (drv && drv.dispose) { try { drv.dispose(); } catch (e) { /* ok */ } } drv = null; chase = null;
       // прежняя машина — в «гараж» (кэш по id): у городского купе нет dispose(), а пересоздавать при каждой смене — утечка геометрий
-      if (car) { const cr = car.root || car; if (cr.parent) cr.parent.remove(cr); S.cars = S.cars || {}; S.cars[car.kind === 'sedan' ? 'sedan' : 'coupe'] = car; }
+      if (car) { const cr = car.root || car; if (cr.parent) cr.parent.remove(cr); S.cars = S.cars || {}; S.cars[oldId] = car; }
       car = (S.cars && S.cars[id]) || null;
       if (h) setupCar(h, S.rid, null, pose, wasDrive);
-      toast(id === 'sedan' ? 'Красный седан ждёт!' : 'Жёлтый кабриолет ждёт!', 1800);
+      if(!window.KubachiGarage)toast('Транспорт выбран', 1800);
       return true;
     }
     function heroToScene() { if (hero && hero.root.parent !== scene) { if (drv && drv.heroOut && hero.root.parent) { try { drv.heroOut(hero, scene, { instant: true }); } catch (e) { /* ok */ } } if (hero.root.parent !== scene) { if (hero.root.parent) hero.root.parent.remove(hero.root); scene.add(hero.root); } } }
@@ -57829,6 +59375,7 @@ window.FirstDay = {
       S.rid = id; S.level = 'ground'; S.sitting = null; S.view = null; S.camInit = false; S.lastGreet = {}; S.onceGreet = new Set(); S.railK = 0; S.climb = null; S.look = null; S.inShop = null; S.iaDy = 0;
       const h = S.region;
       if(live&&id==='hotel'&&V.sports)h.spots.push(...V.sports.spotsFor(h));
+      S.cast?.install(h);
       live?.attach(h, id);
       if (h.camera && h.camera.far) { camera.far = h.camera.far; camera.near = h.camera.near || 0.1; camera.updateProjectionMatrix(); }
       if (hero && hero.root.parent !== scene) { scene.add(hero.root); } if (blob && blob.parent !== scene) scene.add(blob);
@@ -57870,7 +59417,7 @@ window.FirstDay = {
         scene.add(c.root || c);
         drv = V.drive.create({ THREE: T, car: c, limitSpeed:(d,v)=>S.town?.safeSpeed(d,v)??v, ground: h.drive.ground || h.ground, contacts: live&&id==='kubachi'?window.KubachiContacts:null,
           people:()=>S.town?.bodies||[], walkable:h.walkable, network:h.drive,
-          colliders: live&&id==='kubachi'?[...h.drive.colliders,{type:'box',x:98,z:-.41,w:16.82,d:14.2,ry:0,y0:-1,y1:8}]:h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg) });   // по селу — свой предел скорости
+          colliders: live&&id==='kubachi'?[...h.drive.colliders,{type:'box',x:98,z:-.41,w:16.82,d:14.2,ry:0,y0:-1,y1:8}]:h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg, c.cycle?c.driveCfg:null) });   // по селу — свой предел скорости
         chase = V.drive.chase({ THREE: T, camera, ground: h.ground });
         S.dir = 'village'; S.exitArmed = {};
         if (heroInCar) { if (drv.heroIn && hero) drv.heroIn(hero, { instant: true }); S.mode = 'drive'; S.px = drv.S.x; S.pz = drv.S.z; S.py = drv.S.y; if (chase) chase.snap(); }
@@ -58105,7 +59652,7 @@ window.FirstDay = {
       for(const k in keys)keys[k]=false;
       document.body.classList.add('playing-sport');
       try{
-        S.sport=V.sports.start(kind,{THREE:T,scene,camera,hero,anim:hero.rig?.anim,ia:IA,ui:{host},
+        S.sport=V.sports.start(kind,{THREE:T,cast:S.cast,scene,camera,hero,anim:hero.rig?.anim,ia:IA,ui:{host},
           court:d.court||V.sports.HOTEL[kind],variant:d.variant,coach:d.coach,
           returnTo:back,ground:(x,z)=>h.ground(x,z),
           hide:[G?.ball,G?.putter,G?.arrow,...(d.hide||[])].filter(Boolean),onEnd:finish});
@@ -58163,7 +59710,7 @@ window.FirstDay = {
         case 'spring': case 'trough': case 'spring_lid': {
           const ev = V.eventLine('springDrink', named); heroSay('Ух, холодная!', 2200);
           if (sp.id !== 'trough') { const hh = h.npcs.find(n => n.id === 'spring_hedgehog'); if (hh && ev) later(1400, () => bubble(npcHead(hh), ev.text, hh.name, 2600));
-            if (S.flags.askJug && !S.flags.granny && !S.flags.jug) { const r = await card('Родник', [a.jug || 'Набрать кувшин?'], [{ t: 'Набрать', main: true, v: 1 }, { t: 'Потом', v: 0 }]); if (r) { S.flags.jug = true; toast('Кувшин с водой — отнеси бабушке-ежихе на площадь.'); } } }
+            if (S.flags.askJug && !S.flags.granny && !S.flags.jug) { const r = await card('Родник', [a.jug || 'Набрать кувшин?'], [{ t: 'Набрать', main: true, v: 1 }, { t: 'Потом', v: 0 }]); if (r) { S.flags.jug = true; toast('Кувшин с водой — отнеси бабушке Патимат на площадь.'); } } }
           break;
         }
         case 'workshop': {
@@ -58545,7 +60092,7 @@ window.FirstDay = {
         h.npcs.forEach(n => { if (!n.root || !n.root.visible || n.silent || !n.lines || !n.lines.length) return; cand('npc', n, n.root.position.x, n.root.position.y, n.root.position.z, (n.talkR || 2.2) + (n.id === 'eagle' ? 1.5 : 0), 'Поговорить: ' + n.name); });
         h.spots.forEach(sp => { if ((sp.level || 'ground') !== S.level) return; cand('spot', sp, sp.x, sp.y, sp.z, sp.r || 1.2, (sp.icon ? sp.icon + ' ' : '') + (sp.action || sp.label)); });
         h.exits.forEach(ex => { if (S.rid === 'serpentine' && ex.id === 'toCity') return; if (ex.drive) return; cand('exit', ex, ex.x, ex.y, ex.z, ex.r || 2, (ex.icon ? ex.icon + ' ' : '') + ex.label); });   // правка «дороги»: drive — выход только из машины (как в игре)
-        if (drv && drv.canEnter && drv.canEnter(S.px, S.pz)) { const g = { kind: 'carIn', d: 0, label: live?'Сесть за руль':'🚗 Сесть за руль' }; if (best) S.near2 = g; else best = g; }
+        if (drv && drv.canEnter && drv.canEnter(S.px, S.pz)) { const g = { kind: 'carIn', d: 0, label: car?.cycle?'Сесть на велосипед':live?'Сесть за руль':'🚗 Сесть за руль' }; if (best) S.near2 = g; else best = g; }
       } else if (drv) {
         const slow = Math.abs(drv.S.v) < 1.6, cx = drv.S.x, cz = drv.S.z;
         h.exits.forEach(ex => { if (ex.walk || (ex.level && ex.level !== 'ground')) return; const d = Math.hypot(cx - ex.x, cz - ex.z); if (d < (ex.near != null ? ex.near : (ex.r || 6) + 6) && (!best || d < best.d)) best = { kind: 'exit', ref: ex, d, label: '☁ ' + ex.label }; });
@@ -58555,7 +60102,7 @@ window.FirstDay = {
           const tur = h.npcs.find(n => !n.silent && Math.hypot(cx - n.root.position.x, cz - n.root.position.z) < (n.talkR || 2.8) + 11);
           if (tur && best && best.kind === 'spot') S.near2 = { kind: 'npc', ref: tur, label: 'Поговорить: ' + tur.name };
         }
-        if (drv.heroOut && drv.canExit && drv.canExit() && !S.near2) { const g = { kind: 'carOut', d: 0, label: live?'Выйти':'🚪 Выйти' }; if (best) S.near2 = g; else best = g; }
+        if (drv.heroOut && drv.canExit && drv.canExit() && !S.near2) { const g = { kind: 'carOut', d: 0, label: car?.cycle?'Слезть':live?'Выйти':'🚪 Выйти' }; if (best) S.near2 = g; else best = g; }
       }
       return best;
     }
@@ -58780,7 +60327,7 @@ window.FirstDay = {
         S.pats++; heroSay((ev.hero || ['Ой!'])[0], 1100); later(1150, () => heroSay((ev.hero || [])[1] || '', 1700));
         S.cheerT = 0.9; S.wipeDelay = 0.95; S.wipeT = 1.5;
         if (ev.sticker) later(600, () => sticker(ev.sticker));
-        if (ev.line) { const cow = h.npcs.filter(n => n.speaker === 'cow' && n.root.visible).sort((a, b) => Math.hypot(a.x - S.px, a.z - S.pz) - Math.hypot(b.x - S.px, b.z - S.pz))[0]; if (cow && Math.hypot(cow.x - S.px, cow.z - S.pz) < 16) later(1700, () => { bubble(npcHead(cow), ev.line.text, cow.name, 2600); cow.faceHero = 2.5; }); }
+        if (ev.line && !S.cast) { const cow = h.npcs.filter(n => n.speaker === 'cow' && n.root.visible).sort((a, b) => Math.hypot(a.x - S.px, a.z - S.pz) - Math.hypot(b.x - S.px, b.z - S.pz))[0]; if (cow && Math.hypot(cow.x - S.px, cow.z - S.pz) < 16) later(1700, () => { bubble(npcHead(cow), ev.line.text, cow.name, 2600); cow.faceHero = 2.5; }); }
       });
     }
     /* ---------- песня двора свадьбы (js/village/wedding_song.js): игры на стенде нет — свой AudioContext модуля (просыпается
@@ -59183,7 +60730,7 @@ window.FirstDay = {
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
       if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, camera, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast,
-        bubble, historyGo, live, getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
+        bubble, historyGo, live, kit:H, getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
       requestAnimationFrame(tick);
     })();
   })();

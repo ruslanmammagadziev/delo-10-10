@@ -2,13 +2,21 @@
 window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,save,ping,travel,mode,earn}){
   const {T,S,scene,driver,hero,toast}=ctx;
   const album=data.stories ||= {wins:[0,0,0,0,0],previous:-1};
-  const titles=['Перепись овец','Абрикосовый дождь','Шапка улетела!','Барабанщик','Свадебный гудок'];
+  const titles=['Перепись овец','Абрикосовый дождь','Шапка улетела!','Барабанщик','Свадебный гудок','Котёнок в траве','Один дубль','Музыкант без зурны','Кто проехал?','Чужая коробка','Горное эхо'];
+  while(album.wins.length<titles.length)album.wins.push(0);
+  if(album.complete==null)album.complete=album.wins.slice(0,5).every(Boolean);
   const endings=['Пастух доволен. Сам он каждый раз засыпает на четвёртой овце.',
     'На компот хватит! Одну штуку Расул всё-таки припрятал для тебя.',
     'Нашлась! Хозяин теперь обещает пришить к ней шнурок.',
     'Музыкант уже записал тебя в ансамбль. Репетиция после чая!',
-    'Свадьба отвечает гудками. Тебя уже посчитали родственником!'];
-  const awards=[80,105,95,120,75],rand=n=>Math.floor(Math.random()*n);
+    'Свадьба отвечает гудками. Тебя уже посчитали родственником!',
+    'Рыжик увязался за тобой до самого дома. Загляни во двор и позови его!',
+    'Видео приняли! Правда, Камиль снимал себя. Зато ни разу не тряхнуло.',
+    'Зурна нашлась в футляре у барабанщика. А музыкант всё-таки успел на первую мелодию!',
+    'Точно! Водитель кивает и передаёт привет всему твоему дому.',
+    'Всё на месте. В этот раз на свадьбе играют на струнах и едят чуду.',
+    'Из-за скалы высунулся Ильяс. Вот кто изображал эхо!'];
+  const awards=[80,105,95,120,75,115,145,190,90,165,115],rand=n=>Math.floor(Math.random()*n);
   const mark=()=>album.wins.filter(Boolean).length;
   const root=new T.Group();root.name='street:stories';scene.add(root);
   const ui=document.createElement('aside');ui.id='street-story';ui.hidden=true;document.body.append(ui);
@@ -20,6 +28,10 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     o.position.set(x,y,z);o.scale.set(w,h,d);o.castShadow=true;parent.add(o);return o;
   }
   function flockMember(black){
+    if(S.cast){
+      const {root:sheep,legs}=S.cast.animal('mtn_sheep',black);
+      root.add(sheep);return {sheep,legs};
+    }
     const sheep=new T.Group(),fur=black?0x28232b:0xfff1cd,face=black?0x493431:0xa46c45;
     const legs=[];
     part(sheep,fur,0,.47,0,.335,.35,.46);
@@ -64,11 +76,15 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
   const sparks=Array.from({length:34},(_,i)=>part(root,[0xffb425,0xff4957,0x23dbbb,0xfff8d9][i%4],0,0,0,.081,.118,.03,cube));
   let ac=null,ev=null,cooldown=6+Math.random()*4,queued=null;
   const btnS=(id,txt)=>'<button data-event="'+id+'">'+txt+'</button>';
-  function sound(freq,duration=.145,kind='sine'){
+  function sound(freq,duration=.145,kind='sine',sweep=null){
     if(!window.AudioContext)return;
     ac ||= new AudioContext();ac.resume().catch(()=>{});
     const osc=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
     osc.type=kind;osc.frequency.value=freq;
+    if(sweep){
+      osc.frequency.setValueAtTime(freq,t);osc.frequency.linearRampToValueAtTime(sweep,t+.095);
+      osc.frequency.exponentialRampToValueAtTime(freq*.77,t+duration);
+    }
     g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.066,t+.009);
     g.gain.exponentialRampToValueAtTime(.0001,t+duration);
     osc.connect(g).connect(ac.destination);osc.start(t);osc.stop(t+duration+.01);
@@ -79,9 +95,187 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       (controls?'<div class="story-buttons">'+controls+'</div>':'')+'<div class="story-clock"><i></i></div>';
     ui.querySelector('[data-event=close]').setAttribute('aria-label','Пропустить');
   }
+  // Случайные дорожные сцены привязаны к дороге, а не к направлению камеры.
+  const extra=people?.neighbor(1),kitty=S.cast?.animal('roof_cat');
+  if(extra){
+    root.add(extra.root);
+    const bag=part(extra.root,0x4d2e26,.239,.795,.043,.14,.657,.147,cube);
+    for(const s of [-1,1])part(bag,0xf6d182,0,.334*s,0,1.041,.033,1.048,cube);
+  }
+  if(kitty)root.add(kitty.root);
+  const goalRing=new T.Mesh(new T.RingGeometry(1.96,2.12,48),new T.MeshBasicMaterial({color:0xffdb79,side:T.DoubleSide,transparent:true,opacity:.86,depthWrite:false}));
+  root.add(goalRing);goalRing.rotation.x=-Math.PI/2;
+  const pennant=part(root,gold,0,0,0,.17,.31,.17,new T.OctahedronGeometry(1));
+  const places=[['у пекарни',2,-4],['у школы',41,-58],['у комбината',66,-11],['на площади',17,-5],['у гостевого дома',80,-13]];
+  const dist=p=>Math.hypot(S.px-p[1],S.pz-p[2]);
+  const cycle=()=>!!ctx.getCar()?.cycle;
+  const speed=()=>Math.abs(driver().S.v);
+  function nextPlace(list){
+    const possible=list.map(i=>places[i]).filter(p=>dist(p)>14&&dist(p)<118);
+    return possible[rand(possible.length)];
+  }
+  function roadside(){
+    const d=driver().S,f=Math.sin(d.ry),g=Math.cos(d.ry);
+    for(const z of [13,10,8,6,4])for(const x of [-2.2,2.2,-1.45,1.45]){
+      const u=S.px+z*f+x*g,v=S.pz+z*g-x*f;
+      if(open(u,v)&&S.region.drive.drivable(u,v,0)&&!traffic.fleet.some(c=>Math.hypot(u-c.box.x,v-c.box.z)<3))
+        return ['у обочины',u,v];
+    }
+  }
+  function setGoal(p,who){
+    ev.goal=p;
+    const [,x,z]=p,y=S.region.drive.ground(x,z);
+    goalRing.position.set(x,y+.095,z);goalRing.visible=true;
+    pennant.position.set(x,y+2.4,z);pennant.visible=true;
+    if(who){
+      ev.actor=who;who.position.set(x,y,z);who.visible=true;
+    }
+  }
+  function inSight(c,cam){
+    if(c.cycle||!c.group.visible)return false;
+    const p=c.group.position;
+    if(Math.hypot(p.x-S.px,p.z-S.pz)>30||Math.abs(p.y-S.py)>5)return false;
+    const screen=p.clone();screen.y+=1.67;screen.project(cam);
+    return screen.z<1&&screen.z>0&&Math.abs(screen.x)<.89&&Math.abs(screen.y)<.84;
+  }
+  function roadStart(id,cam){
+    ev={id,end:22,t:0,done:0,source:'drive'};
+    if(id===5||id===7){
+      const stop=roadside(),to=id===7?nextPlace([1,3,4]):null;
+      if(!stop||id===7&&!to){ev=null;cooldown=1.1;return;}
+      ev.to=to;setGoal(stop,id===5?kitty.root:extra.root);
+      if(id===5)sound(582,.48,'triangle',923);
+      card(titles[id],id===5?'Из травы слышно «мяу». Остановись рядом, только тихо!':'Музыкант голосует у дороги. Остановишься? Он переживает, что без него уже начали.');
+    }
+    if(id===6){
+      ev.end=32;ev.lo=cycle()?7:12;ev.hi=cycle()?18:26;
+      card('Камиль машет из окна','«Снимаю улицу одним дублем! Подержи '+ev.lo+'–'+ev.hi+' км/ч шесть секунд».',btnS('film','Мотор!'));
+    }
+    if(id===8){
+      const c=traffic.fleet.filter(c=>inSight(c,cam)).sort((a,b)=>Math.hypot(a.box.x-S.px,a.box.z-S.pz)-Math.hypot(b.box.x-S.px,b.box.z-S.pz))[0];
+      if(!c){ev=null;cooldown=2;return;}
+      ev.other=c;ev.end=21;
+      card('Кому передать привет?','У машины с золотым ромбом потерялся звук. Посмотри на кузов и запомни его. Будет вопрос!');
+      pennant.visible=true;
+    }
+    if(id===9){
+      ev.end=18;ev.guest=rand(2);
+      card('Коробки перепутали',(cycle()?'Из сумки ':'Из багажника ') + (ev.guest?'слышно, как звенят струны. На крышке нарисован смычок.':'пахнет хлебом и тёплой тыквой. На крышке нарисовано десять кругов.')+' Где ждут эту посылку?',btnS('bread','Пекарня')+btnS('strings','Площадь'));
+    }
+    if(id===10){
+      ev.end=25;ev.seq=Array.from({length:4},()=>rand(2));ev.play=-1;
+      card('Эхо на перевале','В ущелье отзываются два голоса. Верни звуки в обратном порядке.',btnS('0','Низкий')+btnS('1','Высокий'));
+    }
+    if(ev){album.previous=id;queued=null;}
+  }
+  function roadButton(action){
+    if(action==='film'){
+      ev.filming=true;
+      card('Дубль первый','Набирай скорость…');return;
+    }
+    if(ev.id===5){
+      if(action==='call'){
+        sound(840);ev.called=true;ev.t=0;ev.end=8;
+        card('Тихо, идёт…','Постой на месте. Котёнок обнюхивает колесо.');
+      }else if(action==='food'){
+        if(data.silver<5){card('Кошелёк пуст','Попробуй просто позвать.',btnS('call','Кис-кис!'));return;}
+        data.silver-=5;return finish(true);
+      }
+    }else if(ev.id===7&&action==='lift'){
+      ev.actor.visible=false;ev.actor=null;ev.dest=true;ev.t=0;ev.end=70;setGoal(ev.to);
+      card('Свадьба без музыки','«Оставь меня '+ev.to[0]+'. Зурну-то я дома забыл!»');
+    }else if(ev.id===8){
+      return finish(+action===ev.other.type,'Нет, это '+carNames[ev.other.type]+'. Уже за поворотом!');
+    }else if(ev.id===9){
+      if((action==='strings')!==!!ev.guest)return finish(false,'Ни один музыкант не согласился играть на чуду. Коробки забрали.');
+      ev.dest=true;ev.t=0;ev.end=64;setGoal(places[ev.guest?3:0]);
+      card('Срочная посылка','Встречают '+ev.goal[0]+'.');
+    }else if(ev.id===10&&ev.ready){
+      sound(+action?740:225);
+      if(+action!==ev.seq[3-ev.done])return finish(false,'Эхо вернулось с лишней нотой. Даже овцы оглянулись.');
+      if(++ev.done===4)return finish(true);
+      words('Верно · '+ev.done+' из 4');
+    }
+  }
+  const carNames=['Седан','Универсал','Пикап','Свадебная','Шестёрка','4×4','Буханка','Восьмёрка'];
+  function words(s){
+    const p=ui.querySelector('.story-words');if(p.textContent!==s)p.textContent=s;
+  }
+  const forward=new T.Vector3();
+  function roadTick(dt,cam,crowd){
+    const {t,id,actor,goal}=ev,d=driver().S;
+    if(id===6&&ev.filming){
+      const v=Math.round(d.v*3.6);
+      const ok=v>=ev.lo&&v<=ev.hi;
+      ev.done=ok?ev.done+dt:Math.max(0,ev.done-1.28*dt);
+      if(ev.done>=6)return finish(true);
+      words((ok?'В кадре':v<ev.lo?'Чуть быстрее':'Сбавь ход')+' · '+ev.lo+'–'+ev.hi+' км/ч · '+ev.done.toFixed(1)+' / 6 с');
+    }
+    if(id===8){
+      const p=ev.other.group.position;
+      pennant.position.set(p.x,p.y+2.9+.14*Math.sin(t*4),p.z);pennant.rotation.y=t*3;
+      if(t>5&&!ev.asked){
+        pennant.visible=false;ev.asked=true;
+        const correct=ev.other.type;
+        const answers=[correct,(correct+2+rand(2))%8,(correct+5+rand(2))%8];
+        answers.push(...answers.splice(0,rand(3)));
+        card('Опознание','Какая машина только что проехала с ромбом?',answers.map(i=>btnS(i,carNames[i])).join(''));
+      }
+    }
+    if(id===10&&!ev.ready){
+      const i=Math.floor((t-.46)/.83);
+      if(i>=4){ev.ready=true;words('Теперь в обратном порядке!');}
+      else if(i>=0&&i!==ev.play){ev.play=i;sound(ev.seq[i]?740:225,.26);words((ev.seq[i]?'Высокий':'Низкий')+' · '+(i+1)+' из 4');}
+    }
+    if(!goal)return;
+    const distM=dist(goal);
+    if(actor){
+      const p=actor.position;
+      actor.rotation.y=Math.atan2(S.px-p.x,S.pz-p.z);
+      crowd.push(p);
+      if(id===7)extra.anim.update(dt,{waving:true,speed:0,idle:true});
+      if(id===5){
+        kitty.head.rotation.z=.24*Math.sin(3*t);kitty.tail.rotation.z=.62*Math.sin(5*t);
+        if(ev.called){
+          if(speed()>.65||distM>5)return finish(false,'Шорох гравия спугнул котёнка. Он юркнул во двор.');
+          const approach=Math.max(0,distM-(cycle()?1.28:2.45))*Math.min(1,t/2.6);
+          const x=goal[1]+Math.sin(actor.rotation.y)*approach,z=goal[2]+Math.cos(actor.rotation.y)*approach;
+          p.set(x,S.region.drive.ground(x,z),z);
+          kitty.legs.forEach((l,i)=>l.rotation.x=(i===1||i===2?1:-1)*.36*Math.sin(t*12));
+          if(t>2.7)return finish(true);
+          return;
+        }
+      }
+    }
+    pennant.rotation.y=t*3;pennant.position.y=goalRing.position.y+2.21+Math.sin(t*4)*.16;
+    if(distM<4.6&&speed()<.65){
+      if(ev.dest)return finish(true);
+      if(!ev.stopped){
+        ev.stopped=true;
+        if(id===5)card(titles[id],'Котёнок смотрит прямо на тебя. Как его выманить?',btnS('call','Кис-кис!')+btnS('food','Угостить · 5 ✦'));
+        else card('Музыкант с пустым футляром','«Можешь подбросить? Мне надо '+ev.to[0]+'».',btnS('lift','Садись!'));
+      }
+    }else if(t>2.6){
+      if(ev.stopped){ev.stopped=false;card(titles[id],'');}
+      cam.getWorldDirection(forward);
+      const angle=Math.atan2(forward.x,forward.z)-Math.atan2(goal[1]-S.px,goal[2]-S.pz);
+      const arrow='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8];
+      words('Остановись '+goal[0]+' · '+arrow+' '+Math.ceil(distM)+' м'+(id===5?' · Не сигналь!':''));
+    }
+  }
+  let lastSignal=-1e4;
+  function honk(){
+    if(performance.now()-lastSignal<330)return;
+    lastSignal=performance.now();
+    if(ev?.id===4&&ev.ready&&!ev.over){ui.querySelector('[data-event=horn]')?.click();return;}
+    if(cycle())ctx.getCar().ring();else{sound(355,.23,'triangle');sound(442,.24,'triangle');}
+    if(ev?.id===5&&!ev.over)return finish(false,'Котёнок испугался и убежал под забор.');
+    const c=traffic.fleet.find(c=>Math.hypot(c.box.x-S.px,c.box.z-S.pz)<12);
+    if(c){c.greet=1.1;setTimeout(()=>{if(S.mode==='drive'&&!document.hidden&&mode()==='walk'&&!ev)sound(545,.18,'triangle');},410);}
+  }
   function clear(){root.children.forEach(c=>c.visible=false);}
   function dismiss(){
-    clear();ui.hidden=true;ev=null;cooldown=29+Math.random()*32;
+    clear();ui.hidden=true;ev=null;cooldown=S.mode==='drive'?14+Math.random()*16:25+Math.random()*22;
   }
   clear();
   function finish(win,miss){
@@ -89,10 +283,11 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     const id=ev.id;
     clear();ev.over=true;ev.t=0;ev.end=4.7;
     if(win){
-      const prize=awards[id],first=!album.wins[id],full=first&&mark()===4;
+      const prize=awards[id],full=!album.complete&&mark()===4&&!album.wins[id];
+      if(full)album.complete=true;
       album.wins[id]++;data.silver+=prize+(full?300:0);earn();save();ping();
-      const coin=el.querySelector('.coin');if(coin)coin.textContent=data.silver+' серебра';
-      card('+'+prize+' ✦  ·  Истории '+mark()+' / 5',endings[id]+(full?' Все истории собраны! Ещё +300 ✦.':''));
+      const coin=el.querySelector('.coin');if(coin)(coin.querySelector('b')||coin).textContent=data.silver;
+      card('+'+prize+' ✦  ·  Истории '+mark()+' / '+titles.length,endings[id]+(full?' Пять разных историй! Ещё +300 ✦.':''));
       sparks.forEach(s=>s.visible=true);
       ev.center=[S.px,S.py,S.pz];S.cheerT=.8;
     }else card(titles[id],miss||'Случай ушёл. Встретимся на другой улице!');
@@ -158,6 +353,7 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       const screen=new T.Vector3();
       let best=Infinity;
       for(const c of traffic.fleet){
+        if(c.cycle)continue;
         const p=c.group.position;
         screen.copy(p).project(cam);
         const score=Math.hypot(p.x-S.px,p.z-S.pz)+(screen.z>1||Math.abs(screen.x)>1||Math.abs(screen.y)>1?12:0);
@@ -180,6 +376,7 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     if(id==null||!ev)return;
     if(id==='close'){dismiss();return;}
     if(ev.over)return;
+    if(ev.id>=5)return roadButton(id);
     if(ev.id===0)return finish(+id===ev.dark,'Пастух пересчитал. Чёрных овечек — '+ev.dark+'!');
     if(!ev.ready)return;
     flash(id);
@@ -222,15 +419,23 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       if(cooldown>0)return;
       let id=queued;
       if(S.mode==='drive'){
-        if(!traffic.fleet.some(c=>Math.hypot(c.box.x-S.px,c.box.z-S.pz)<19))return;
-        id=4;
+        // В пути встречаются прежде всего ещё не пройденные эпизоды.
+        const near=traffic.fleet.some(c=>!c.cycle&&Math.hypot(c.box.x-S.px,c.box.z-S.pz)<19);
+        const list=[6,9,10];
+        if(near)list.push(4);
+        if(traffic.fleet.some(c=>inSight(c,cam)))list.push(8);
+        if(kitty)list.push(5);
+        if(extra&&!cycle())list.push(7);
+        const options=list.filter(i=>i!==album.previous),fresh=options.filter(i=>!album.wins[i]);
+        const pool=fresh.length?fresh:options;
+        id=pool[rand(pool.length)];
       }else if(id==null){
         let options=[0,1,2,3].filter(i=>i!==album.previous&&(i!==3||drum));
         const unplayed=options.filter(i=>!album.wins[i]);
         if(unplayed.length)options=unplayed;
         id=options[rand(options.length)];
       }
-      begin(id,cam);
+      if(id>=5)roadStart(id,cam);else begin(id,cam);
       if(!ev)return;
     }
     ui.hidden=false;ev.t+=dt;
@@ -247,6 +452,7 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       return;
     }
     if(t>=ev.end||S.mode!==ev.source||mid&&id!==4&&Math.hypot(S.px-mid.x,S.pz-mid.z)>20)return dismiss();
+    if(id>=5)return roadTick(dt,cam,crowd);
     if(id===0){
       ev.sheep.forEach(({sheep,legs},i)=>{
         const p=sheep.position,spot=ev.spots[i],u=t*1.7+i;
@@ -293,7 +499,7 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
       if(id===4){
         const car=ev.wedding;
         bouquet.position.copy(car.group.position);
-        bouquet.position.y+=(car.type===1?2.42:1.44)+.08*Math.sin(5*t);
+        bouquet.position.y+=([1,6].includes(car.type)?2.42:car.type===5?1.68:1.44)+.08*Math.sin(5*t);
         bouquet.rotation.set(0,car.group.rotation.y,.13*Math.sin(t*5));
         bouquet.scale.setScalar(1+.09*Math.max(0,Math.sin((t-.65)*8.49)));
       }
@@ -302,10 +508,10 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
   }
   function albumPanel(){
     panel('album',row(btn('town','‹ Моё село','tag'),wallet())+
-      '<article class="board"><small>Случайные встречи · '+mark()+' / 5</small><h2>Истории села</h2>'+
-      '<p>Заглядывай на улицы пешком и за рулём. За все пять историй получишь ещё 300 серебра.</p>'+
-      titles.map((name,i)=>btn('town-replay'+i,(album.wins[i]?'✓  '+name:i===4?'За рулём':'Встреча '+(i+1))+'<b>'+(album.wins[i]?'× '+album.wins[i]:'+'+awards[i]+' ✦')+'</b>','item',!!data.town.order||!album.wins[i]||i===4)).join('')+
-      '<p>Знакомые истории можно повторить на площади. Свадебный гудок ищи в дороге.</p>'+
+      '<article class="board"><small>Случайные встречи · '+mark()+' / '+titles.length+'</small><h2>Истории села</h2>'+
+      '<p>Заглядывай на улицы пешком и за рулём. За первые пять разных историй полагается ещё 300 серебра.</p>'+
+      titles.map((name,i)=>btn('town-replay'+i,(album.wins[i]?'✓  '+name:i>=4?'В дороге · '+(i-3):'Встреча '+(i+1))+'<b>'+(album.wins[i]?'× '+album.wins[i]:'+'+awards[i]+' ✦')+'</b>','item',!!data.town.order||!album.wins[i]||i>=4)).join('')+
+      '<p>Знакомые истории можно повторить на площади. За дорожными историями отправляйся на машине или велосипеде.</p>'+
       (data.town.order?row(btn('town-route','Сначала передай посылку','main')):row(btn('town-surprise','За приключениями','main')))+'</article>','square');
   }
   function launch(id){
@@ -313,5 +519,5 @@ window.KubachiStories=function({ctx,people,traffic,btn,row,el,panel,wallet,data,
     dismiss();queued=id??null;cooldown=.75;
     travel(15.6,-4.82,Math.PI);
   }
-  return {step,albumPanel,launch,mark,get active(){return !!ev;}};
+  return {step,albumPanel,launch,mark,total:titles.length,honk,get active(){return !!ev;}};
 };

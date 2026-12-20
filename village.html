@@ -113,6 +113,7 @@
   <script src="js/world/kit.js" onerror="void 0"></script>
   <script src="js/world/actors.js" onerror="void 0"></script>
   <script src="js/engine_sound.js" onerror="void 0"></script>
+  <script src="js/world/bike.js" onerror="void 0"></script>
   <script src="js/world/car.js" onerror="void 0"></script>
   <script src="js/vehicles/cabrio.js" onerror="void 0"></script>
   <script src="js/village/vkit.js"></script>
@@ -182,7 +183,7 @@
       climb: null, look: null, inShop: null, iaDy: 0, wipeT: 0, wipeDelay: 0, bag: [], pats: 0, stickers: [], night: 0,
       // W4A: зиплайн, мини-гольф, танец на свадьбе, выбор машины, каз
       zip: null, zipEv: [], golf: null, dance: null, animSt: null,
-      carId: (() => { const q = Q.get('car'); if (q === 'sedan' || q === 'coupe') return q; try { const v = localStorage.getItem('w4.car'); if (v === 'sedan' || v === 'coupe') return v; } catch (e) { /* без хранилища */ } return 'coupe'; })(),
+      carId: (() => { const ok=id=>id==='sedan'||id==='coupe'||window.KubachiGarage?.some(c=>c[0]===id); const q = Q.get('car'); if (ok(q)) return q; try { const v = localStorage.getItem('w4.car'); if (ok(v)) return v; } catch (e) { /* без хранилища */ } return 'coupe'; })(),
     };
     window.__villageState = S;
     const live = window.KubachiView?.create({T,S,scene,renderer,camera,keys:()=>keys,driver:()=>drv});
@@ -293,6 +294,11 @@
     function ensureCar() {
       if (car) return car;
       if (S.cars && S.cars[S.carId]) { car = S.cars[S.carId]; return car; }
+      if(!['sedan','coupe'].includes(S.carId)&&window.KubachiMotors){
+        S.motors ||= KubachiMotors(T);
+        car=S.motors.player(S.carId,H);
+        return car;
+      }
       const useSedan = S.carId === 'sedan' && window.VEHICLES && VEHICLES.sedan;
       try {
         if (V.drive && V.drive.makeCar) car = V.drive.makeCar(T, useSedan ? { kit: H, factory: () => VEHICLES.sedan.makeCar(H || T, { kit: H, quality, lite: quality !== 'high' }) } : { kit: H });
@@ -303,19 +309,20 @@
     }
     // W4A: выбор машины «Ретро-купе / Красный седан» (в игре — у гаража в городе, st.world.car); здесь — меню ⚙️ стенда
     function setCar(id) {
-      if (id !== 'sedan' && id !== 'coupe') return false;
+      if (id !== 'sedan' && id !== 'coupe' && !window.KubachiGarage?.some(a=>a[0]===id)) return false;
       if (id === 'sedan' && !(window.VEHICLES && VEHICLES.sedan)) { toast('Седана нет в этой сборке.'); return false; }
       if (id === S.carId && car) return true;
       if (S.mode === 'drive' && drv && Math.abs(drv.S.v) > 0.6) { toast('Сначала остановись.', 1800); return false; }
+      const oldId=S.carId; S.carLamps=null;
       S.carId = id; try { localStorage.setItem('w4.car', id); } catch (e) { /* без хранилища */ }
       const h = S.region, wasDrive = S.mode === 'drive', pose = drv ? { x: drv.S.x, z: drv.S.z, ry: drv.S.ry } : null;
       heroToScene();
       if (drv && drv.dispose) { try { drv.dispose(); } catch (e) { /* ok */ } } drv = null; chase = null;
       // прежняя машина — в «гараж» (кэш по id): у городского купе нет dispose(), а пересоздавать при каждой смене — утечка геометрий
-      if (car) { const cr = car.root || car; if (cr.parent) cr.parent.remove(cr); S.cars = S.cars || {}; S.cars[car.kind === 'sedan' ? 'sedan' : 'coupe'] = car; }
+      if (car) { const cr = car.root || car; if (cr.parent) cr.parent.remove(cr); S.cars = S.cars || {}; S.cars[oldId] = car; }
       car = (S.cars && S.cars[id]) || null;
       if (h) setupCar(h, S.rid, null, pose, wasDrive);
-      toast(id === 'sedan' ? 'Красный седан ждёт!' : 'Жёлтый кабриолет ждёт!', 1800);
+      if(!window.KubachiGarage)toast('Транспорт выбран', 1800);
       return true;
     }
     function heroToScene() { if (hero && hero.root.parent !== scene) { if (drv && drv.heroOut && hero.root.parent) { try { drv.heroOut(hero, scene, { instant: true }); } catch (e) { /* ok */ } } if (hero.root.parent !== scene) { if (hero.root.parent) hero.root.parent.remove(hero.root); scene.add(hero.root); } } }
@@ -355,6 +362,7 @@
       S.rid = id; S.level = 'ground'; S.sitting = null; S.view = null; S.camInit = false; S.lastGreet = {}; S.onceGreet = new Set(); S.railK = 0; S.climb = null; S.look = null; S.inShop = null; S.iaDy = 0;
       const h = S.region;
       if(live&&id==='hotel'&&V.sports)h.spots.push(...V.sports.spotsFor(h));
+      S.cast?.install(h);
       live?.attach(h, id);
       if (h.camera && h.camera.far) { camera.far = h.camera.far; camera.near = h.camera.near || 0.1; camera.updateProjectionMatrix(); }
       if (hero && hero.root.parent !== scene) { scene.add(hero.root); } if (blob && blob.parent !== scene) scene.add(blob);
@@ -396,7 +404,7 @@
         scene.add(c.root || c);
         drv = V.drive.create({ THREE: T, car: c, limitSpeed:(d,v)=>S.town?.safeSpeed(d,v)??v, ground: h.drive.ground || h.ground, contacts: live&&id==='kubachi'?window.KubachiContacts:null,
           people:()=>S.town?.bodies||[], walkable:h.walkable, network:h.drive,
-          colliders: live&&id==='kubachi'?[...h.drive.colliders,{type:'box',x:98,z:-.41,w:16.82,d:14.2,ry:0,y0:-1,y1:8}]:h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg) });   // по селу — свой предел скорости
+          colliders: live&&id==='kubachi'?[...h.drive.colliders,{type:'box',x:98,z:-.41,w:16.82,d:14.2,ry:0,y0:-1,y1:8}]:h.drive.colliders, road: h.drive.road, start: pose || h.carSpawn, blob: true, dynamic: h.drive.dynamic || h.dynamic, collide: h.collide, season, cfg: Object.assign({}, c.driveCfg, h.drive.cfg, c.cycle?c.driveCfg:null) });   // по селу — свой предел скорости
         chase = V.drive.chase({ THREE: T, camera, ground: h.ground });
         S.dir = 'village'; S.exitArmed = {};
         if (heroInCar) { if (drv.heroIn && hero) drv.heroIn(hero, { instant: true }); S.mode = 'drive'; S.px = drv.S.x; S.pz = drv.S.z; S.py = drv.S.y; if (chase) chase.snap(); }
@@ -631,7 +639,7 @@
       for(const k in keys)keys[k]=false;
       document.body.classList.add('playing-sport');
       try{
-        S.sport=V.sports.start(kind,{THREE:T,scene,camera,hero,anim:hero.rig?.anim,ia:IA,ui:{host},
+        S.sport=V.sports.start(kind,{THREE:T,cast:S.cast,scene,camera,hero,anim:hero.rig?.anim,ia:IA,ui:{host},
           court:d.court||V.sports.HOTEL[kind],variant:d.variant,coach:d.coach,
           returnTo:back,ground:(x,z)=>h.ground(x,z),
           hide:[G?.ball,G?.putter,G?.arrow,...(d.hide||[])].filter(Boolean),onEnd:finish});
@@ -689,7 +697,7 @@
         case 'spring': case 'trough': case 'spring_lid': {
           const ev = V.eventLine('springDrink', named); heroSay('Ух, холодная!', 2200);
           if (sp.id !== 'trough') { const hh = h.npcs.find(n => n.id === 'spring_hedgehog'); if (hh && ev) later(1400, () => bubble(npcHead(hh), ev.text, hh.name, 2600));
-            if (S.flags.askJug && !S.flags.granny && !S.flags.jug) { const r = await card('Родник', [a.jug || 'Набрать кувшин?'], [{ t: 'Набрать', main: true, v: 1 }, { t: 'Потом', v: 0 }]); if (r) { S.flags.jug = true; toast('Кувшин с водой — отнеси бабушке-ежихе на площадь.'); } } }
+            if (S.flags.askJug && !S.flags.granny && !S.flags.jug) { const r = await card('Родник', [a.jug || 'Набрать кувшин?'], [{ t: 'Набрать', main: true, v: 1 }, { t: 'Потом', v: 0 }]); if (r) { S.flags.jug = true; toast('Кувшин с водой — отнеси бабушке Патимат на площадь.'); } } }
           break;
         }
         case 'workshop': {
@@ -1071,7 +1079,7 @@
         h.npcs.forEach(n => { if (!n.root || !n.root.visible || n.silent || !n.lines || !n.lines.length) return; cand('npc', n, n.root.position.x, n.root.position.y, n.root.position.z, (n.talkR || 2.2) + (n.id === 'eagle' ? 1.5 : 0), 'Поговорить: ' + n.name); });
         h.spots.forEach(sp => { if ((sp.level || 'ground') !== S.level) return; cand('spot', sp, sp.x, sp.y, sp.z, sp.r || 1.2, (sp.icon ? sp.icon + ' ' : '') + (sp.action || sp.label)); });
         h.exits.forEach(ex => { if (S.rid === 'serpentine' && ex.id === 'toCity') return; if (ex.drive) return; cand('exit', ex, ex.x, ex.y, ex.z, ex.r || 2, (ex.icon ? ex.icon + ' ' : '') + ex.label); });   // правка «дороги»: drive — выход только из машины (как в игре)
-        if (drv && drv.canEnter && drv.canEnter(S.px, S.pz)) { const g = { kind: 'carIn', d: 0, label: live?'Сесть за руль':'🚗 Сесть за руль' }; if (best) S.near2 = g; else best = g; }
+        if (drv && drv.canEnter && drv.canEnter(S.px, S.pz)) { const g = { kind: 'carIn', d: 0, label: car?.cycle?'Сесть на велосипед':live?'Сесть за руль':'🚗 Сесть за руль' }; if (best) S.near2 = g; else best = g; }
       } else if (drv) {
         const slow = Math.abs(drv.S.v) < 1.6, cx = drv.S.x, cz = drv.S.z;
         h.exits.forEach(ex => { if (ex.walk || (ex.level && ex.level !== 'ground')) return; const d = Math.hypot(cx - ex.x, cz - ex.z); if (d < (ex.near != null ? ex.near : (ex.r || 6) + 6) && (!best || d < best.d)) best = { kind: 'exit', ref: ex, d, label: '☁ ' + ex.label }; });
@@ -1081,7 +1089,7 @@
           const tur = h.npcs.find(n => !n.silent && Math.hypot(cx - n.root.position.x, cz - n.root.position.z) < (n.talkR || 2.8) + 11);
           if (tur && best && best.kind === 'spot') S.near2 = { kind: 'npc', ref: tur, label: 'Поговорить: ' + tur.name };
         }
-        if (drv.heroOut && drv.canExit && drv.canExit() && !S.near2) { const g = { kind: 'carOut', d: 0, label: live?'Выйти':'🚪 Выйти' }; if (best) S.near2 = g; else best = g; }
+        if (drv.heroOut && drv.canExit && drv.canExit() && !S.near2) { const g = { kind: 'carOut', d: 0, label: car?.cycle?'Слезть':live?'Выйти':'🚪 Выйти' }; if (best) S.near2 = g; else best = g; }
       }
       return best;
     }
@@ -1306,7 +1314,7 @@
         S.pats++; heroSay((ev.hero || ['Ой!'])[0], 1100); later(1150, () => heroSay((ev.hero || [])[1] || '', 1700));
         S.cheerT = 0.9; S.wipeDelay = 0.95; S.wipeT = 1.5;
         if (ev.sticker) later(600, () => sticker(ev.sticker));
-        if (ev.line) { const cow = h.npcs.filter(n => n.speaker === 'cow' && n.root.visible).sort((a, b) => Math.hypot(a.x - S.px, a.z - S.pz) - Math.hypot(b.x - S.px, b.z - S.pz))[0]; if (cow && Math.hypot(cow.x - S.px, cow.z - S.pz) < 16) later(1700, () => { bubble(npcHead(cow), ev.line.text, cow.name, 2600); cow.faceHero = 2.5; }); }
+        if (ev.line && !S.cast) { const cow = h.npcs.filter(n => n.speaker === 'cow' && n.root.visible).sort((a, b) => Math.hypot(a.x - S.px, a.z - S.pz) - Math.hypot(b.x - S.px, b.z - S.pz))[0]; if (cow && Math.hypot(cow.x - S.px, cow.z - S.pz) < 16) later(1700, () => { bubble(npcHead(cow), ev.line.text, cow.name, 2600); cow.faceHero = 2.5; }); }
       });
     }
     /* ---------- песня двора свадьбы (js/village/wedding_song.js): игры на стенде нет — свой AudioContext модуля (просыпается
@@ -1709,7 +1717,7 @@
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
       if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, camera, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast,
-        bubble, historyGo, live, getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
+        bubble, historyGo, live, kit:H, getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
       requestAnimationFrame(tick);
     })();
   })();
