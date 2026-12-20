@@ -498,19 +498,40 @@ window.FirstDay = {
       placeHero(w.x,w.z+4,Math.PI,Math.PI);
       board();
     }
-    setInterval(() => {
-      if (mode!=='walk'||S.course||S.busy||S.paused) return;
-      const quest = S.rid==='hotel'?'hotel':S.rid==='kubachi'&&S.level==='top'?'tower':null;
+    function creditVisit(quest){
       if (!quest||data[quest]) return;
       data[quest]=true;
       data.silver+=120;
       save();
+      return (quest==='hotel'?'Отель':'Башня')+' · +120 серебра!';
+    }
+    setInterval(() => {
+      if (mode!=='walk'||S.course||S.busy||S.paused) return;
+      const label=creditVisit(S.rid==='hotel'?'hotel':S.rid==='kubachi'&&S.level==='top'?'tower':null);
+      if(!label)return;
       el.innerHTML=walkBar();
-      toast((quest==='hotel'?'Отель':'Башня')+' · +120 серебра!',3000);
+      toast(label,3000);
     },500);
     el.onclick = e => {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
+      if(id==='geo'){
+        const from=mode;
+        panel('geo','');
+        ctx.mapPeople=people;
+        S.geo=KubachiMap(ctx,el,destination=>{
+          if(!destination)return from==='title'?title():S.roofs.click('places');
+          S.onFoot=true;
+          if(S.rid!=='kubachi'&&destination!=='visit9')ctx.loadRegion('kubachi','start');
+          if(S.mode==='drive'){
+            ctx.heroToScene();S.mode='walk';document.body.classList.remove('drive');
+            const d=ctx.driver();d.teleport(S.region.carSpawn);d.S.mode='parked';
+          }
+          S.roofs.click(destination);
+        },creditVisit);
+        tg?.back(()=>S.geo?.back());
+        return;
+      }
       if(id==='reload')return location.reload();
       if(id.startsWith('family-'))return family.act(id.slice(7));
       if(id.startsWith('net-'))return online?.click(id.slice(4));

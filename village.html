@@ -527,7 +527,7 @@
         return;
       }
       if (e.pointerId === joy.id) joyKnob(e.clientX, e.clientY);
-      else if (e.pointerId === cam.id) { S.yaw -= (e.clientX - cam.lx) * 0.008; cam.lx = e.clientX; S.manualT = 2.5; }
+      else if (e.pointerId === cam.id) { S.yaw -= (e.clientX - cam.lx) * 0.008; if(S.geo)S.geo.tilt(e.clientY-cam.ly); cam.ly=e.clientY; cam.lx = e.clientX; S.manualT = 2.5; }
     });
     const up = e => { if (S.golf && S.golf.drag && e.pointerId === S.golf.drag.id) { S.golf.drag = null; pts.delete(e.pointerId); golfShoot(); return; } pts.delete(e.pointerId); if (S.look && pts.size < 2) S.look.pinch = null; if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; joyEl.classList.add('ghost'); joyEl.style.left = ''; joyEl.style.top = ''; joyEl.firstChild.style.transform = ''; } if (e.pointerId === cam.id) cam.id = null; };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
@@ -1392,6 +1392,7 @@
       frame(Math.min(.1,elapsed));
     }
     function frame(dt) {
+      if(S.geo){S.geo.frame(dt);return;}
       if(S.sport){
         S.sport.update(dt);
         if(!S.sport)return;
@@ -1768,7 +1769,7 @@
       $('load').classList.add('done'); setTimeout(() => { const l = $('load'); if (l) l.remove(); }, 600);
       window.__villageReady = true;
       if (window.FirstDay) window.FirstDay.mount({ S, V, T, scene, camera, renderer, hero, quality, season, resize, setView, placeHero, useSpot, hideHint, toast,
-        bubble, historyGo, live, kit:H, getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped });
+        bubble, historyGo, live, kit:H, getCar:()=>car, driver:()=>drv, setCar, kazRemove, updKazBtn, loadRegion, heroToScene, snap:()=>chase?.snap(), keys, ped,moveInput,releasePedals });
       requestAnimationFrame(tick);
     })();
   })();

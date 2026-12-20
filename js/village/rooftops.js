@@ -24,6 +24,7 @@ window.KubachiRoofs=function({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el
   function menu(){
     panel('places',row(btn('board','‹ Задания','tag'),wallet())+
       '<article class="board"><small>Свободная прогулка</small><h2>Куда пойдём?</h2>'+
+      btn('geo','Карта Кубачи<b>Рельеф и улицы · 3D</b>','item')+
       '<div class="town-line">Приключения</div>'+
       btn('roof-trail','Старый квартал<b>'+(data.trailBest?data.trailBest.toFixed(1)+' с':'7 прыжков · 200 ✦')+'</b>','item')+
       btn('roof','С крыши на крышу<b>'+wins.filter(Boolean).length+' / 8</b>','item')+
