@@ -29,6 +29,7 @@ window.KubachiOnline=function({ctx,people,data,save,panel,board,btn,row,el,walle
         '<div class="town-line">Мои друзья · '+friends.length+'</div>'+
         (friends.map((f,i)=>btn('net-visit'+i,'<span>'+safe(f.nick)+'</span><b>'+(f.room?'В гости':'Нет дома')+'</b>','item',!f.room)).join('')||
         '<p>Первый друг появится здесь, когда примет приглашение. Вы увидите имена друг друга из Telegram.</p>')+
+        '<div class="town-line">На новоселье</div><p>'+(!data.together?.tea||!data.together?.dance?'Вдвоём сядьте за чай и станцуйте лезгинку. Каждый получит скидку 60 ✦ на одну стройку.':data.farm.usedGrant?'Скидка на стройку использована.':'Скидка 60 ✦ на следующую стройку!')+'</p>'+
         '<p>Открыток · '+(data.keepsakes||0)+(data.together?.tea?' · Чай на двоих ✓':'')+(data.together?.dance?' · Парный танец ✓':'')+'</p>'+
         row(btn('net-list','Обновить'))+'<p data-cloud>'+cloud.label+'</p>');
     }catch{if(n===request&&el.dataset.mode==='online')offline()}
@@ -79,8 +80,9 @@ window.KubachiOnline=function({ctx,people,data,save,panel,board,btn,row,el,walle
       if(p.act&&p.act===current()&&['dance','tea'].includes(p.act)&&shared!==p.act){
         shared=p.act;
         data.together||={};
+        const first=!data.together[shared];
         data.together[shared]=true;save();
-        toast(shared==='dance'?'Вместе в такт!':'Чай на двоих · встреча записана',2600);
+        toast(first&&data.together.tea&&data.together.dance?'Новоселье! Скидка 60 ✦ на стройку':shared==='dance'?'Вместе в такт!':'Чай на двоих · встреча записана',2600);
       }
       if(!current())shared='';
     }

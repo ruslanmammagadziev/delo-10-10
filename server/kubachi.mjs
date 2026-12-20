@@ -36,7 +36,7 @@ export async function schema(sql){
 }
 function publicHome(state){
   const f=state?.farm||{},farm={beds:[0,0],hidden:[],paint:[0,1,2].includes(f.paint)?f.paint:0};
-  for(const k of ['flooring','wing','upper','balcony','layout','tea','pots','garden','well','cow','souvenir0','souvenir1'])farm[k]=!!f[k];
+  for(const k of ['flooring','wing','upper','balcony','layout','tea','pots','garden','well','cow','familyMark','weddingBands','souvenir0','souvenir1'])farm[k]=!!f[k];
   const bought=Array.from({length:8},(_,i)=>i).filter(i=>Array.isArray(state?.bought)&&state.bought.includes(i)&&!(Array.isArray(f.hidden)&&f.hidden.includes(i)));
   return {farm,bought,pattern:!!state?.pattern,days:state?.days>=7?7:0,cases:{solved:[0,1].map(i=>!!state?.cases?.solved?.[i])},town:{trust:[0,1,2].map(i=>state?.town?.trust?.[i]>=2?2:0)}};
 }

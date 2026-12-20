@@ -75,7 +75,7 @@ window.FirstDay = {
       if (view) setView(view,false);
       el.innerHTML = html;
       KubachiShell.decorate(next,el);
-      const backModes=['online','settings','board','town','garage','looks','runs','places','brief','friends','album','meet','result'];
+      const backModes=['family','online','settings','board','town','garage','looks','runs','places','brief','friends','album','meet','result'];
       tg?.back(backModes.includes(next)?back:null);
     }
     const jobs=KubachiCourier.jobs;
@@ -104,7 +104,14 @@ window.FirstDay = {
     S.roofs=KubachiRoofs({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el});
     const mystery=KubachiMystery.create({ctx,btn,row,el,panel,wallet,data,save,ping,board,result});
     S.farm=KubachiHomestead({ctx,data,save,ping,items,el,panel,walkBar,studio,mode:()=>mode});
-    const online=cloud&&window.KubachiOnline({ctx,people,data,save,panel,board,btn,row,el,wallet,cloud});
+    const family=KubachiFamily({data,town,btn,row,panel,wallet,save,ping,craft,dance,walk,toast});
+    let stroll=0;
+    setInterval(()=>{
+      if(mode==='walk'&&!S.paused&&!S.busy&&!S.course&&!S.farm.active&&!S.sport&&!S.dance&&S.rid==='kubachi'&&(S.walking||S.mode==='drive')){
+        if(++stroll>=24){stroll=0;family.surprise()}
+      }
+    },1000);
+    const online=S.online=cloud&&window.KubachiOnline({ctx,people,data,save,panel,board,btn,row,el,wallet,cloud});
     function photo(){
       if(S.onPhoto||document.getElementById('souvenir'))return;
       const room=mode==='home', here=mode;
@@ -175,7 +182,7 @@ window.FirstDay = {
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
         (online?task('net-list','Друзья в Telegram',false,'В гости')+'<small data-cloud>'+cloud.label+'</small>':'')+
-        dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
+        task('family-book',family.title,false,'Семья')+dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
         task('craft','Брошь для невесты',data.pattern,town.memory.friend(1)?'до +225 ✦':'до +180 ✦')+
         task('runs','Убежать от пальтара',data.wins.some(Boolean),data.wins.filter(Boolean).length+' / '+routes.length)+
@@ -244,11 +251,18 @@ window.FirstDay = {
           row(btn('board','Задания','main'),btn('course'+i,'Ещё раз'),btn('home','Домой')));
       });
     }
-    function craft(){
+    function craft(order=false){
       panel('craft',row(btn('board','‹ Задания','tag'),wallet())+
-        '<article class="board workshop"><small>Мастерская · Серебро</small><h2>Брошь для невесты</h2><p>Веди пальцем по золотым точкам или нажимай на них по очереди. Замкни лепесток, чтобы проявился весь узор.</p>'+
+        '<article class="board workshop"><small>Мастерская · Серебро</small><h2>'+(order?'Семейный заказ':'Брошь для невесты')+'</h2><p>Веди пальцем по золотым точкам или нажимай на них по очереди. Замкни лепесток, чтобы проявился весь узор.</p>'+
         '<svg class="engrave" viewBox="-120 -120 240 240"></svg><div class="craft-note"></div></article>','tower_near');
       cleanup=KubachiEngrave(el,ping,bonus=>{
+        if(order){
+          const income=140+bonus+family.order();
+          data.pattern=true;data.silver+=income;town.earn();award('craft',bonus);save();
+          result('Семейная мастерская','Заказ готов! +'+income+' ✦','Покупатель забрал изделие. Доход уже в кошельке.',
+            row(btn('family-shop','В мастерскую','main'),btn('board','Дневник')));
+          return;
+        }
         const gift=town.memory.friend(1)?45:0;
         data.pattern=true;data.silver+=140+bonus+gift;town.earn();award('craft',bonus);save();
         result('Мастерская','Брошь готова! +'+(140+bonus+gift)+' ✦','Один экземпляр для невесты, второй для твоей гостиной. За точность — '+bonus+' серебра.'+(gift?' Ахмед добавил 45 ✦ за дружбу.':''),
@@ -398,12 +412,16 @@ window.FirstDay = {
       panel('walk',walkBar());
       toast(matchMedia('(pointer: coarse)').matches?'Слева — движение, справа — поворот камеры':'Пробел — прыжок · Shift — бег · F — действие · C — вид',3200);
     }
-    function dance() {
+    function dance(partner=null) {
       const spot = S.region.spots.find(s => s.id==='wedding_dance');
       setView(null);
       panel('dance','<span class="tag">Лезгинка · '+(challenge?'Цель — '+(challenge+1):'+10 за попадание')+'</span>');
       S.lastDance = null;
       useSpot(spot);
+      if(partner&&S.dance){
+        const w=S.dance.W;
+        w.dance.partner=w.cast.find(a=>a.id===partner.key)||w.dance.partner;
+      }
       function watch() {
         if (S.dance) return requestAnimationFrame(watch);
         const hits = S.lastDance?.hits || 0;
@@ -411,6 +429,14 @@ window.FirstDay = {
         data.silver += earned;if(hits)town.earn();award('dance',hits);
         data.dance = Math.max(hits,data.dance);
         save();
+        if(partner){
+          const wedding=family.complete(hits);
+          result('Семейная история',wedding?'Свадьба в Кубачи!':'Наш танец · '+hits,
+            wedding?'Молодые открыли танец. На угощение ушло 120 ✦. Кольца теперь в гостиной.':
+            (data.family.married?'Ещё один вечер вместе.':'Попробуйте снова. Для первого танца нужно четыре попадания.'),
+            row(btn('family-love','К семье','main'),online?btn('net-list','Позвать друзей'):btn('board','Дневник')));
+          return;
+        }
         const verdict=!challenge?'Лезгинка':hits>challenge?'Победа!':hits===challenge?'Ничья':'Результат друга — '+challenge;
         result(verdict,'Попаданий — '+hits,'Заработано '+earned+' серебра. Лучший танец — '+data.dance+' попаданий.',
           row(btn('dance','Ещё танец','main'),btn('board','Дневник'))+
@@ -486,6 +512,7 @@ window.FirstDay = {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
       if(id==='reload')return location.reload();
+      if(id.startsWith('family-'))return family.act(id.slice(7));
       if(id.startsWith('net-'))return online?.click(id.slice(4));
       if(id.startsWith('cloud-')){
         if(id==='cloud-local'&&cloud.conflict){
@@ -552,7 +579,7 @@ window.FirstDay = {
       if(e.key==='Escape')back();
     });
     function back(){
-        if(mode==='online')return board();
+        if(mode==='online'||mode==='family')return board();
         if(mode==='result'){challenge=0;return board();}
         if(S.course?.investigation)return S.course.cancel();
         if(S.farm.locked)S.farm.action('dismiss');

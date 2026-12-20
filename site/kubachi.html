@@ -56078,6 +56078,21 @@ window.KubachiHomesteadModel=function(T,scene){
         box(wood,x,.55,z,1.33,1,1.23);box(honey,x,1.12,z,1.43,.1,1.36);
         for(const s of [-1,1])cyl(0xb2bebe,x+s*.27,1.27,z+.07,.16,.22);
       }
+      if(f.familyMark){
+        box(cedar,-2.24,1.82,5.25,1.48,.98,.075);
+        box(0x4d706d,-2.24,1.82,5.19,1.31,.8,.06);
+        for(const side of [-1,1])for(let i=0;i<6;i++){
+          const a=i*Math.PI/3;
+          box(side<0?gold:0xd5dfe0,-2.24+side*.268+Math.sin(a)*.22,1.82+Math.cos(a)*.22,5.13,.1,.1,.06,0,0,a);
+        }
+      }
+      if(f.weddingBands){
+        box(0x8b2431,3.46,1.08,2.31,.48,.11,.33);
+        for(const side of [-1,1])for(let i=0;i<16;i++){
+          const a=i*Math.PI/8;
+          ball(gold,3.45+side*.104+Math.cos(a)*.083,1.17,2.31+Math.sin(a)*.083,.025,.03,.025);
+        }
+      }
       const gifts=data.town.trust;
       if(gifts[0]>=2)for(let k=0;k<5;k++)ball(k%2?0xe9502c:gold,1-shift+.19*Math.cos(k*2),.89,3.18+.19*Math.sin(k*2),.087,.09,.087);
       if(gifts[1]>=2){ball(gold,3.5,1.39,1.53,.21,.29,.21);cyl(gold,3.5,1.71,1.53,.14,.21);}
@@ -56299,13 +56314,16 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(fresh)f.veg+=2;
     change(0,fresh?'Доброе утро! В запасе ещё 2 овоща.':'В селе снова утро');
   }
+  const grant=()=>data.together?.tea&&data.together.dance&&!f.usedGrant?60:0;
   function build(id){
     const p=projects[id];
-    if(!p||f[id]||data.silver<p[1]||p[3]&&!f[p[3]])return;
+    const discount=grant();
+    if(!p||f[id]||data.silver<p[1]-discount||p[3]&&!f[p[3]])return;
+    if(discount)f.usedGrant=true;
     f[id]=true;
     if(id==='well')f.beds=f.beds.map(v=>v?Math.min(v,Date.now()+20000):0);
     if(id==='flooring')locate(1);else locate(0);
-    change(-p[1],p[0]+' · Готово!',true);
+    change(discount-p[1],p[0]+(discount?' · Сэкономили 60 ✦':' · Готово!'),true);
   }
   function sell(id){
     const list={veg:[1,0,22],milk:[0,1,41],pie:[2,1,135],order:[4,2,320]};
@@ -56329,6 +56347,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
       }
       session.action(id,!!seat);last='';return;
     }
+    if(id==='online'&&S.online&&!visit){close();S.online.click('list');return;}
     if(id==='company'){close();S.town.visits.directory();return;}
     if(visit){
       if(id==='social-walk'){locate(1);visit.roam=true;}
@@ -56416,11 +56435,14 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
       for(let i=0;i<(f.garden?2:1);i++)a+=line('bed'+i,'Грядка '+(i+1),'Семена бесплатно · 3 овоща',bedLabel(i),!!remaining(f.beds[i]));
       if(data.stories?.wins?.[5])a+=line('pet','Рыжик','Тот самый котёнок с обочины','Позвать');
       if(f.cow)a+=line('milk','Бурёнка',f.dairy?'Будет 2 кувшина молока':'Нужен 1 овощ',f.dairy?(remaining(f.dairy)?remaining(f.dairy)+' с':'Подоить'):'Покормить',!!remaining(f.dairy)||!f.dairy&&!f.veg);
+      if(S.online)a+=line('online','Друзья в Telegram','Встретиться в гостиной','Позвать');
       a+=line('build','Строительство','Грядки, колодец, корова, этажи','Открыть');
       return a;
     }
     if(tab==='build')return Object.entries(projects).map(([id,[label,price,note,need]])=>{
       const locked=need&&!f[need];
+      price-=grant();
+      if(grant()&&!f[id])note+=' · Скидка 60 ✦';
       return line('set'+id,label,locked?'Сначала — '+projects[need][0].toLowerCase():note,
         f[id]?'✓':price+' ✦',f[id]||locked||data.silver<price);
     }).join('');
@@ -59770,6 +59792,126 @@ window.KubachiRoofs=function({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el
 
 </script>
 <script>
+// Семейная линия связана с карточками жителей, лавкой, башней и танцем во дворе.
+window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,dance,walk,toast}){
+  const f=data.family||={orders:0,history:[],generation:1};
+  const person=key=>town.visits.all.find(r=>r.key===key);
+  const dancers=town.visits.all.filter(r=>/^dancer[0-5]$/.test(r.key)&&!r.child);
+  const partner=()=>dancers.find(r=>r.key===f.love);
+  const helper=()=>person(f.worker);
+  const ready=r=>r&&town.memory.friend(r.i)&&r.p.invited&&r.p.host;
+  const events=[
+    ['Бурёнка у калитки','Корова с оборванной верёвкой притащила за собой целую гирлянду. Расул ищет её у сада.','Отвести Бурёнку домой','Сдать гирлянду на базар',0],
+    ['Кольцо в сахарнице','В чайной ложкой зацепили золотое кольцо. На внутренней стороне клеймо Ахмеда.','Спросить Ахмеда','Оставить находку себе',1],
+    ['Снимок со свадьбы','У Камиля есть кадр, где жених с невестой прячутся от гостей за тандыром. Газета предлагает деньги.','Вернуть снимок молодым','Отдать в газету',2]
+  ];
+  const log=line=>{f.history.unshift(line);f.history.length=Math.min(5,f.history.length)};
+  const ticket=(id,label,off=false)=>btn('family-'+id,label,'sub',off);
+  const card=(name,content)=>panel('family',row(btn('board','‹ Дневник','tag'),wallet())+
+    '<article class="board"><small>Родной дом · Поколение '+f.generation+'</small><h2>'+name+'</h2>'+
+    content+'</article>','wedding');
+  const contact=r=>btn('town-person'+r.i,r.name+' · '+town.memory.status(r.i),'item');
+  function book(){
+    const r=partner();
+    card('Семейная история',
+      (f.event!=null?row(ticket('event',events[f.event][0])):'')+
+      btn('family-archive','<span>Фотография из сундука</span><b>'+(f.mark?'✓':'Открыть')+'</b>','item')+
+      btn('family-shop','<span>Семейная мастерская</span><b>'+f.orders+' изд.</b>','item')+
+      btn('family-love','<span>'+(f.married?'Наша свадьба':'Знакомство и сватовство')+'</span><b>'+(r?r.name:'Начать')+'</b>','item')+
+      '<div class="town-line">О чём говорят соседи</div><p>'+rumor()+'</p>'+
+      (f.history.length?f.history.map(s=>'<p class="recall">'+s+'</p>').join(''):'<p>Слухи доходят и до мастерской. Иногда стоит узнать, как всё было.</p>')+
+      (f.mark&&f.orders>=3&&f.married?row(ticket('legacy','Передать клеймо следующему поколению')):'<p>Для передачи семейного дела нужны клеймо, три заказа и свадьба.</p>'));
+  }
+  function rumor(){
+    if(f.event!=null)return 'На площади спорят, кто видел всё первым. '+events[f.event][0]+'.';
+    if(f.scandal!=null)return '«Говорят, даже свадебные подарки теперь продают!» Покупатели торгуются. Загляни к свидетелю и помирись.';
+    if(f.married)return '«На свадьбе даже музыканты забыли играть. Все смотрели на пару!»';
+    if(f.love)return '«На двоих один чайник заварили, а соседка уже столы для свадьбы считает».';
+    return '«В старом сундуке вроде нашли клад». Камиль говорит, что всё началось с одной фотографии.';
+  }
+  function archive(){
+    card('Двойное клеймо',f.mark?
+      '<p>На обороте снимка два имени. Рисунок придумала бабушка, резец держал дед. Их двойное клеймо теперь на стене в доме и на каждом заказе.</p>'+row(ticket('shop','За верстак')):
+      !data.bought.includes(5)?'<p>Камиль узнал на старом снимке твой двор. В углу виден резной сундук. Поставь его в гостиной через «Интерьер».</p>'+row(btn('home','Во двор','main')):
+      !data.tower?'<p>В двойном дне нашёлся снимок двух мастеров. В окне видна башня. Поднимись туда, чтобы сравнить ракурс.</p>'+row(btn('walk','На поиски','main')):
+      !data.pattern?'<p>С башни видны две тропы. Такой же рисунок на крышке сундука. Попробуй повторить его на серебре.</p>'+row(btn('craft','Выгравировать брошь','main')):
+      '<p>Под рамкой проступили две подписи. Теперь понятно, почему узор почти симметричный. Каждый мастер вырезал свою половину.</p>'+row(ticket('mark','Восстановить клеймо')));
+  }
+  const price=()=>70+(f.mark?45:0)+(f.worker?35:0)+(f.married?15:0)+(f.generation-1)*10-(f.scandal!=null?45:0);
+  function shop(){
+    const owned=data.town.level[1],r=helper();
+    card('Лавка мастера',(!owned?'<p>На площади продаётся лавка с верстаком. Для семейных заказов нужен свой прилавок.</p>'+row(btn('town-site1','Осмотреть лавку','main')):
+      '<p>Заказ № '+(f.orders+1)+' · '+['Брошь для учительницы','Застёжка для свадебного платка','Подвеска с узором башни'][f.orders%3]+'</p>'+
+      '<p>Чистая прибыль сверх награды за гравировку · '+price()+' ✦</p>'+row(ticket('order','Взять заказ'))+
+      (r?'<p>Помощник · '+r.name+'. Вдвоём вы зарабатываете ещё 35 ✦ за заказ.</p>':
+      '<p>Можно нанять друга в мастерскую за 100 ✦.</p>'+[1,2].map(i=>row(contact(town.visits.all[i]),ticket('hire'+i,'Нанять',!town.memory.friend(i)||data.silver<100))).join(''))) +
+      (f.scandal!=null?row(contact(town.visits.all[f.scandal]),ticket('peace','Исправить слух',town.memory.angry(f.scandal))):'')+row(ticket('book','К семье')));
+  }
+  function love(){
+    const r=partner();
+    card(f.married?'Вместе':r?r.name:'Встреча на свадьбе',
+      !r?'<p>Подружись с кем-нибудь из танцоров. Побывайте в гостях друг у друга и выпейте чай. Потом можно предложить свидание.</p>'+
+        dancers.map(p=>row(contact(p),ticket('date'+p.i,'Свидание',!ready(p)))).join(''):
+      f.married?'<p>'+r.name+' ждёт тебя на чай. Семья помогает в лавке, с каждого заказа остаётся ещё 15 ✦.</p>'+row(btn('town-invite'+r.i,'Позвать домой'),ticket('replay','Наш танец')):
+      '<p>«Пойдём к башне? Там можно поговорить без тётушек. Хотя одна уже спряталась за углом».</p>'+contact(r)+
+      (!f.engaged?row(ticket('match','Познакомить семьи',!ready(r)),ticket('part','Остаться друзьями')):
+      '<p>Семьи договорились. Нужны брошь и 120 ✦ на угощение. Для первого танца поймай ритм хотя бы четыре раза.</p>'+
+      row(data.pattern?'':btn('craft','Сделать брошь'),ticket('wedding','Сыграть свадьбу',!ready(r)||!data.pattern||data.silver<120))));
+  }
+  function encounter(){
+    const e=events[f.event];if(!e)return book();
+    card(e[0],'<p>'+e[1]+'</p>'+row(ticket('return',e[2]),ticket('sell',e[3]+' · 95 ✦')));
+  }
+  function act(id){
+    const r=partner();
+    if(id==='book')return book();
+    if(id==='event')return encounter();
+    if(id==='archive')return archive();
+    if(id==='shop')return shop();
+    if(id==='love')return love();
+    if(id==='order'&&data.town.level[1])return craft(true);
+    if(id==='replay'&&f.married)return dance(r);
+    if(id==='wedding'&&!f.married&&f.engaged&&data.pattern&&data.silver>=120&&ready(r))return dance(r);
+    if(id==='mark'&&!f.mark&&data.tower&&data.pattern&&data.bought.includes(5)){
+      f.mark=data.farm.familyMark=true;log('На клейме снова две подписи.');save();return archive();
+    }
+    if(id==='legacy'&&f.mark&&f.orders>=3&&f.married){
+      f.generation++;f.orders=0;log('Новое поколение приняло мастерскую. Прибыль с заказов выросла на 10 ✦.');
+    }else if(/^hire[12]$/.test(id)&&!f.worker&&data.town.level[1]&&data.silver>=100){
+      const worker=town.visits.all[Number(id.slice(-1))];if(!town.memory.friend(worker.i))return;
+      data.silver-=100;f.worker=worker.key;log(worker.name+' теперь работает в семейной лавке.');save();return shop();
+    }else if(id==='peace'&&f.scandal!=null&&!town.memory.angry(f.scandal)){
+      f.scandal=null;log('Свидетель рассказал соседям о примирении.');
+    }else if(id.startsWith('date')&&!r){
+      const p=dancers.find(d=>d.i===Number(id.slice(4)));if(!ready(p))return;
+      f.love=p.key;town.memory.remember(p.i,1,'Первое свидание у башни.');save();return love();
+    }else if(id==='match'&&ready(r)&&!f.engaged){
+      f.engaged=true;log('Семьи встретились за чаем. Свадьбе быть!');save();return love();
+    }else if(id==='part'&&!f.engaged){f.love=null;save();return love()}
+    else if(['return','sell'].includes(id)&&f.event!=null){
+      const i=events[f.event][4],sold=id==='sell';
+      if(sold){data.silver+=95;f.scandal=i}else data.farm.veg+=2;
+      const line=events[f.event][0]+(sold?' · Сделку видели на базаре.':' · За помощь принесли овощи.');
+      town.memory.remember(i,sold?-4:2,line);log(line);f.event=null;
+    }
+    save();ping();book();
+  }
+  function surprise(){
+    if(f.event!=null||f.scandal!=null||f.next>data.town.seconds)return;
+    f.next=data.town.seconds+180;f.event=Math.floor(Math.random()*events.length);
+    toast(events[f.event][0]+' · Открой семейную историю в дневнике',4200);save();
+  }
+  function complete(n){
+    if(f.married||n<4||!ready(partner())||!f.engaged||data.silver<120)return false;
+    f.married=true;data.silver-=120;data.farm.weddingBands=true;
+    town.memory.remember(partner().i,2,'Наш первый свадебный танец.');log('Свадьба во дворе. Кольца остались в гостиной.');save();return true;
+  }
+  return {act,surprise,complete,rumor,order(){const reward=price();f.orders++;return reward},
+    get title(){return events[f.event]?.[0]||'Семейная история'}};
+};
+
+</script>
+<script>
 /* «Первый день» — самостоятельный маршрут на сцене села. */
 window.FirstDay = {
   mount(ctx) {
@@ -59847,7 +59989,7 @@ window.FirstDay = {
       if (view) setView(view,false);
       el.innerHTML = html;
       KubachiShell.decorate(next,el);
-      const backModes=['online','settings','board','town','garage','looks','runs','places','brief','friends','album','meet','result'];
+      const backModes=['family','online','settings','board','town','garage','looks','runs','places','brief','friends','album','meet','result'];
       tg?.back(backModes.includes(next)?back:null);
     }
     const jobs=KubachiCourier.jobs;
@@ -59876,7 +60018,14 @@ window.FirstDay = {
     S.roofs=KubachiRoofs({ctx,btn,row,wallet,panel,walkBar,data,save,ping,el});
     const mystery=KubachiMystery.create({ctx,btn,row,el,panel,wallet,data,save,ping,board,result});
     S.farm=KubachiHomestead({ctx,data,save,ping,items,el,panel,walkBar,studio,mode:()=>mode});
-    const online=cloud&&window.KubachiOnline({ctx,people,data,save,panel,board,btn,row,el,wallet,cloud});
+    const family=KubachiFamily({data,town,btn,row,panel,wallet,save,ping,craft,dance,walk,toast});
+    let stroll=0;
+    setInterval(()=>{
+      if(mode==='walk'&&!S.paused&&!S.busy&&!S.course&&!S.farm.active&&!S.sport&&!S.dance&&S.rid==='kubachi'&&(S.walking||S.mode==='drive')){
+        if(++stroll>=24){stroll=0;family.surprise()}
+      }
+    },1000);
+    const online=S.online=cloud&&window.KubachiOnline({ctx,people,data,save,panel,board,btn,row,el,wallet,cloud});
     function photo(){
       if(S.onPhoto||document.getElementById('souvenir'))return;
       const room=mode==='home', here=mode;
@@ -59947,7 +60096,7 @@ window.FirstDay = {
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
         (online?task('net-list','Друзья в Telegram',false,'В гости')+'<small data-cloud>'+cloud.label+'</small>':'')+
-        dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
+        task('family-book',family.title,false,'Семья')+dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
         task('craft','Брошь для невесты',data.pattern,town.memory.friend(1)?'до +225 ✦':'до +180 ✦')+
         task('runs','Убежать от пальтара',data.wins.some(Boolean),data.wins.filter(Boolean).length+' / '+routes.length)+
@@ -60016,11 +60165,18 @@ window.FirstDay = {
           row(btn('board','Задания','main'),btn('course'+i,'Ещё раз'),btn('home','Домой')));
       });
     }
-    function craft(){
+    function craft(order=false){
       panel('craft',row(btn('board','‹ Задания','tag'),wallet())+
-        '<article class="board workshop"><small>Мастерская · Серебро</small><h2>Брошь для невесты</h2><p>Веди пальцем по золотым точкам или нажимай на них по очереди. Замкни лепесток, чтобы проявился весь узор.</p>'+
+        '<article class="board workshop"><small>Мастерская · Серебро</small><h2>'+(order?'Семейный заказ':'Брошь для невесты')+'</h2><p>Веди пальцем по золотым точкам или нажимай на них по очереди. Замкни лепесток, чтобы проявился весь узор.</p>'+
         '<svg class="engrave" viewBox="-120 -120 240 240"></svg><div class="craft-note"></div></article>','tower_near');
       cleanup=KubachiEngrave(el,ping,bonus=>{
+        if(order){
+          const income=140+bonus+family.order();
+          data.pattern=true;data.silver+=income;town.earn();award('craft',bonus);save();
+          result('Семейная мастерская','Заказ готов! +'+income+' ✦','Покупатель забрал изделие. Доход уже в кошельке.',
+            row(btn('family-shop','В мастерскую','main'),btn('board','Дневник')));
+          return;
+        }
         const gift=town.memory.friend(1)?45:0;
         data.pattern=true;data.silver+=140+bonus+gift;town.earn();award('craft',bonus);save();
         result('Мастерская','Брошь готова! +'+(140+bonus+gift)+' ✦','Один экземпляр для невесты, второй для твоей гостиной. За точность — '+bonus+' серебра.'+(gift?' Ахмед добавил 45 ✦ за дружбу.':''),
@@ -60170,12 +60326,16 @@ window.FirstDay = {
       panel('walk',walkBar());
       toast(matchMedia('(pointer: coarse)').matches?'Слева — движение, справа — поворот камеры':'Пробел — прыжок · Shift — бег · F — действие · C — вид',3200);
     }
-    function dance() {
+    function dance(partner=null) {
       const spot = S.region.spots.find(s => s.id==='wedding_dance');
       setView(null);
       panel('dance','<span class="tag">Лезгинка · '+(challenge?'Цель — '+(challenge+1):'+10 за попадание')+'</span>');
       S.lastDance = null;
       useSpot(spot);
+      if(partner&&S.dance){
+        const w=S.dance.W;
+        w.dance.partner=w.cast.find(a=>a.id===partner.key)||w.dance.partner;
+      }
       function watch() {
         if (S.dance) return requestAnimationFrame(watch);
         const hits = S.lastDance?.hits || 0;
@@ -60183,6 +60343,14 @@ window.FirstDay = {
         data.silver += earned;if(hits)town.earn();award('dance',hits);
         data.dance = Math.max(hits,data.dance);
         save();
+        if(partner){
+          const wedding=family.complete(hits);
+          result('Семейная история',wedding?'Свадьба в Кубачи!':'Наш танец · '+hits,
+            wedding?'Молодые открыли танец. На угощение ушло 120 ✦. Кольца теперь в гостиной.':
+            (data.family.married?'Ещё один вечер вместе.':'Попробуйте снова. Для первого танца нужно четыре попадания.'),
+            row(btn('family-love','К семье','main'),online?btn('net-list','Позвать друзей'):btn('board','Дневник')));
+          return;
+        }
         const verdict=!challenge?'Лезгинка':hits>challenge?'Победа!':hits===challenge?'Ничья':'Результат друга — '+challenge;
         result(verdict,'Попаданий — '+hits,'Заработано '+earned+' серебра. Лучший танец — '+data.dance+' попаданий.',
           row(btn('dance','Ещё танец','main'),btn('board','Дневник'))+
@@ -60258,6 +60426,7 @@ window.FirstDay = {
       const id = e.target.closest('button')?.dataset.go;
       if (!id) return;
       if(id==='reload')return location.reload();
+      if(id.startsWith('family-'))return family.act(id.slice(7));
       if(id.startsWith('net-'))return online?.click(id.slice(4));
       if(id.startsWith('cloud-')){
         if(id==='cloud-local'&&cloud.conflict){
@@ -60324,7 +60493,7 @@ window.FirstDay = {
       if(e.key==='Escape')back();
     });
     function back(){
-        if(mode==='online')return board();
+        if(mode==='online'||mode==='family')return board();
         if(mode==='result'){challenge=0;return board();}
         if(S.course?.investigation)return S.course.cancel();
         if(S.farm.locked)S.farm.action('dismiss');

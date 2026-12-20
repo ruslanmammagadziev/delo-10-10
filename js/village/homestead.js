@@ -130,13 +130,16 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
     if(fresh)f.veg+=2;
     change(0,fresh?'Доброе утро! В запасе ещё 2 овоща.':'В селе снова утро');
   }
+  const grant=()=>data.together?.tea&&data.together.dance&&!f.usedGrant?60:0;
   function build(id){
     const p=projects[id];
-    if(!p||f[id]||data.silver<p[1]||p[3]&&!f[p[3]])return;
+    const discount=grant();
+    if(!p||f[id]||data.silver<p[1]-discount||p[3]&&!f[p[3]])return;
+    if(discount)f.usedGrant=true;
     f[id]=true;
     if(id==='well')f.beds=f.beds.map(v=>v?Math.min(v,Date.now()+20000):0);
     if(id==='flooring')locate(1);else locate(0);
-    change(-p[1],p[0]+' · Готово!',true);
+    change(discount-p[1],p[0]+(discount?' · Сэкономили 60 ✦':' · Готово!'),true);
   }
   function sell(id){
     const list={veg:[1,0,22],milk:[0,1,41],pie:[2,1,135],order:[4,2,320]};
@@ -160,6 +163,7 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
       }
       session.action(id,!!seat);last='';return;
     }
+    if(id==='online'&&S.online&&!visit){close();S.online.click('list');return;}
     if(id==='company'){close();S.town.visits.directory();return;}
     if(visit){
       if(id==='social-walk'){locate(1);visit.roam=true;}
@@ -247,11 +251,14 @@ window.KubachiHomestead=function({ctx,data,save,ping,items,el,panel,walkBar,stud
       for(let i=0;i<(f.garden?2:1);i++)a+=line('bed'+i,'Грядка '+(i+1),'Семена бесплатно · 3 овоща',bedLabel(i),!!remaining(f.beds[i]));
       if(data.stories?.wins?.[5])a+=line('pet','Рыжик','Тот самый котёнок с обочины','Позвать');
       if(f.cow)a+=line('milk','Бурёнка',f.dairy?'Будет 2 кувшина молока':'Нужен 1 овощ',f.dairy?(remaining(f.dairy)?remaining(f.dairy)+' с':'Подоить'):'Покормить',!!remaining(f.dairy)||!f.dairy&&!f.veg);
+      if(S.online)a+=line('online','Друзья в Telegram','Встретиться в гостиной','Позвать');
       a+=line('build','Строительство','Грядки, колодец, корова, этажи','Открыть');
       return a;
     }
     if(tab==='build')return Object.entries(projects).map(([id,[label,price,note,need]])=>{
       const locked=need&&!f[need];
+      price-=grant();
+      if(grant()&&!f[id])note+=' · Скидка 60 ✦';
       return line('set'+id,label,locked?'Сначала — '+projects[need][0].toLowerCase():note,
         f[id]?'✓':price+' ✦',f[id]||locked||data.silver<price);
     }).join('');

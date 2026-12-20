@@ -412,6 +412,21 @@ window.KubachiHomesteadModel=function(T,scene){
         box(wood,x,.55,z,1.33,1,1.23);box(honey,x,1.12,z,1.43,.1,1.36);
         for(const s of [-1,1])cyl(0xb2bebe,x+s*.27,1.27,z+.07,.16,.22);
       }
+      if(f.familyMark){
+        box(cedar,-2.24,1.82,5.25,1.48,.98,.075);
+        box(0x4d706d,-2.24,1.82,5.19,1.31,.8,.06);
+        for(const side of [-1,1])for(let i=0;i<6;i++){
+          const a=i*Math.PI/3;
+          box(side<0?gold:0xd5dfe0,-2.24+side*.268+Math.sin(a)*.22,1.82+Math.cos(a)*.22,5.13,.1,.1,.06,0,0,a);
+        }
+      }
+      if(f.weddingBands){
+        box(0x8b2431,3.46,1.08,2.31,.48,.11,.33);
+        for(const side of [-1,1])for(let i=0;i<16;i++){
+          const a=i*Math.PI/8;
+          ball(gold,3.45+side*.104+Math.cos(a)*.083,1.17,2.31+Math.sin(a)*.083,.025,.03,.025);
+        }
+      }
       const gifts=data.town.trust;
       if(gifts[0]>=2)for(let k=0;k<5;k++)ball(k%2?0xe9502c:gold,1-shift+.19*Math.cos(k*2),.89,3.18+.19*Math.sin(k*2),.087,.09,.087);
       if(gifts[1]>=2){ball(gold,3.5,1.39,1.53,.21,.29,.21);cyl(gold,3.5,1.71,1.53,.14,.21);}

@@ -53,7 +53,12 @@ window.KubachiCloud=(()=>{
       if(!conflict&&pending)timer=setTimeout(flush,retry||400);
     }
   }
+  const stable=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
+    Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
   async function load(){
+    if(!launch()&&hash.has('tgWebAppVersion')){
+      for(let i=0;i<20&&!launch();i++)await new Promise(r=>setTimeout(r,100));
+    }
     if(!launch())return;
     try{
       account=await api('load');
@@ -64,9 +69,9 @@ window.KubachiCloud=(()=>{
       let state=account.state;
       if(backup?.pending){
         if(backup.rev===rev){state=JSON.parse(backup.pending);queue(state)}
-        else if(backup.pending!==JSON.stringify(state)){
+        else if(stable(JSON.parse(backup.pending))!==stable(state)){
           conflict=true;status('Есть другая версия · выбери в настройках');
-        }
+        }else remember();
       }
       if(!state&&!conflict){
         // Import a pre-online local save once, for the first verified account on this device.
