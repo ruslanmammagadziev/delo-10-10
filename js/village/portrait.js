@@ -19,13 +19,22 @@ window.KubachiPortraits=function(T,library,loader){
     return reuse('skinPart'+i+hand,()=>{
       const mat=soft(tone[i]);
       mat.vertexColors=hand;
+      mat.customProgramCacheKey=()=>hand?'palm':'throat';
       mat.onBeforeCompile=s=>{
+        s.vertexShader='varying vec3 localPart;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPart=position;');
+        s.fragmentShader='varying vec3 localPart;\n'+s.fragmentShader;
         s.fragmentShader=s.fragmentShader.replace('#include <output_fragment>',`
           vec3 wn=inverseTransformDirection(normal,viewMatrix);
           float wrap=dot(wn,normalize(vec3(-.49,.86,-.43)));
           float fill=max(0.,dot(wn,normalize(vec3(.46,.28,.82))));
           vec3 flesh=diffuseColor.rgb*(vec3(.77,.73,.71)+.221*wrap+.097*fill);
           outgoingLight=mix(flesh,outgoingLight,.235);
+          ${hand?'':`
+          float collar=smoothstep(.454,.511,localPart.y);
+          float underJaw=smoothstep(.466,.571,localPart.y+.2*localPart.x);
+          float tendon=cos(76.*localPart.z+8.*localPart.y);
+          outgoingLight*=vec3(.91,.90,.906)+collar*.09-underJaw*vec3(.171,.196,.206)+tendon*.021;
+          `}
           #include <output_fragment>`);
       };
       return mat;
@@ -233,7 +242,7 @@ window.KubachiPortraits=function(T,library,loader){
         diffuseColor.rgb*=.958+.031*sin(42.*seam.x+2.*cos(12.*q.y));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.54,.23),min(1.,border+vine*(1.-smoothstep(.068,.101,y))));
       `);
-      const model=reuse('skirtcut',()=>strip(80,24,(u,v)=>{
+      const model=reuse('skirtcut',()=>strip(80,40,(u,v)=>{
         const y=-.724+.856*v,k=1-v;
         const a=tau*u;
         const pleat=(.017*sin(a*15+.6*cos(y*4))+.009*sin(a*8+2*y)+.003*cos(23*a-y))*(.15+.85*k);
@@ -360,7 +369,8 @@ window.KubachiPortraits=function(T,library,loader){
       body.rotation.set(.022*swing*stride,.132*turn,tilt);
       skull.rotation.set(.023*sin(time*1.39),-.071*turn+.13*sin(time*.82)*(.99-stride),-.78*tilt+.012*cos(phase*2)*stride);
       const blink=clamp(1-abs((time%3.83)-1.33)/.094);
-      face.expression.blink=blink;face.expression.smile=.46+.39*sin(time*1.31);
+      face.expression.blink=blink;
+      face.expression.smile=[.21,.37,-.12,.12,-.33,-.08][i]+.47*sin(time*(1.19+i*.068))*(1-.6*pace);
       face.iris.position.x=-.006*blink;
       face.iris.visible=blink<.92;
       if(scarf){
@@ -371,7 +381,8 @@ window.KubachiPortraits=function(T,library,loader){
         palm.geometry=library.get((w?1:2)+(pace>.24?2:0));
         const cycle=d*turn,lift=clamp(-sin(phase)*d)*stride;
         const idle=.038*sin(time*1.77+d);
-        arm.rotation.set(-d*(.189+.065*pace+.56*jump+idle*.38),.05*d,-.116-.235*pace-cycle*(.347+.251*pace)+idle);
+        arm.position.y=.377+d*.015*turn+.004*cos(2.4*time);
+        arm.rotation.set(-d*(.189+.065*pace+.56*jump+idle*.38),.05*d,-.105-.197*pace-cycle*(.316+.214*pace)+idle);
         hand.rotation.set(.06*d,0,.263+pace*.92+stride*.111+.096*cycle);
         wrist.rotation.set(.029*d,(.02+.21*pace)*d+.092*cycle,-.014-.216*pace+idle);
         if(action==='wave'&&d===1){arm.rotation.x=-1.76;hand.rotation.x=-1.24+sin(time*8)*.37}
@@ -393,14 +404,15 @@ window.KubachiPortraits=function(T,library,loader){
     }
     // At each height wrap the skirt around both thigh and shin segments. One
     // continuous panel spans the knees, so a long step cannot split the dress.
+    const drapeMid=new Float32Array(41),drapeWidth=new Float32Array(41),drapeY=new Float32Array(41);
     function drape(phase,stride,pace,jump){
       const a=gown.geometry.attributes.position,v=gown.userData.rest;
       const sections=limbs.map(({thigh,shin})=>{
         const u=thigh.rotation.z,l=u+shin.rotation.z;
         return [.406*sin(u),-.406*cos(u),Math.tan(u),Math.tan(l)];
       });
-      for(let row=0;row<=24;row++){
-        const yy=-.724+.856*row/24,k=ease(.08,-.72,yy);
+      for(let row=0;row<=40;row++){
+        const yy=-.724+.856*row/40,k=ease(.08,-.72,yy);
         const rise=k*(.014*stride*cos(2*phase)+jump*.127+.086*pace);
         const y=yy+rise;
         let left=0,right=0;
@@ -412,7 +424,7 @@ window.KubachiPortraits=function(T,library,loader){
         const blend=ease(.044,-.119,y);
         // Carry fabric over the air gap below the knee instead of folding
         // it sharply back around the shin.
-        if(row<14){
+        if(row<24){
           const free=ease(-.22,-.63,y);
           const near=.22+.34*free;
           const a=sections[0],b=sections[1];
@@ -420,8 +432,22 @@ window.KubachiPortraits=function(T,library,loader){
           left+=near*(Math.min(left*.43,back*.45-.035)-left);
           right+=near*(Math.max(right*.64,front*(.95-.36*free))-right);
         }
-        const mid=(left+right)*.49*blend;
-        const width=Math.max(0,(right-left)*.5-.033)*blend;
+        drapeMid[row]=(left+right)*.49*blend;
+        drapeWidth[row]=Math.max(0,(right-left)*.5-.033)*blend;
+        drapeY[row]=rise;
+      }
+      // Low-pass the silhouette along the warp. A lifted knee pushes a broad
+      // area of fabric forward, leaving enough slack to keep a natural hem.
+      for(let pass=0;pass<4;pass++)for(const band of [drapeMid,drapeWidth]){
+        for(let row=2,before=band[0],near=band[1];row<39;row++){
+          const cur=band[row];
+          band[row]=(before+4*near+6*cur+4*band[row+1]+band[row+2])/16;
+          before=near;near=cur;
+        }
+      }
+      for(let row=0;row<=40;row++){
+        const mid=drapeMid[row],width=drapeWidth[row],rise=drapeY[row];
+        const k=ease(.08,-.72,-.724+.856*row/40);
         for(let p=0;p<=80;p++){
           const j=(row*81+p)*3,x=v[j],z=v[j+2];
           const flare=width*Math.tanh((x+.018*k)*12);
@@ -454,6 +480,7 @@ window.KubachiPortraits=function(T,library,loader){
       for(let side=0;side<2;side++){
         const {arm,hand,wrist,thigh,shin,foot}=limbs[side];
         limbs[side].palm.geometry=library.get(w?1:2);
+        arm.position.y=.377+.019*stamp*(side?1:-1)+.009*abs(step);
         place(arm,2+side);place(hand,4+side,2+side);place(wrist,6+side,4+side);limbs[side].tailor();
         thigh.scale.setScalar(1);foot.scale.setScalar(1);
         const sign=side?1:-1,up=clamp(-step*sign),planted=1-up;

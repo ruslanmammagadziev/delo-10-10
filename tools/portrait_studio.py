@@ -187,7 +187,7 @@ for i,number in enumerate(heads):
         u=np.abs(z)
         area=np.exp(-((u-.030)/.022)**4)*smooth(.034,.061,x)
         lid=area*np.exp(-((y+.0007)/.011)**2)
-        y+=lid*(y+.0007)*[.45,.33,.18,.39,.08,.25][i]
+        y+=lid*(y+.0007)*[.355,.21,.175,.29,.088,.184][i]
         y+=area*np.exp(-(y/.021)**2)*[.002,.0004,0,.0011,-.001,.0004][i]*(u-.031)/.014
         z+=area*np.sign(z)*np.exp(-(y/.024)**2)*[.0007,-.0005,.0002,.0016,.0014,-.0008][i]
         z*= [1.018,1.063,.99,.964,1.067,.977][i]
@@ -197,26 +197,35 @@ for i,number in enumerate(heads):
             mouth=smooth(.047,.074,x)*np.exp(-((y+.066)/.019)**2)
             z*=1+[.048,-.021,0,.11][i]*mouth
             x+=smooth(.019,.049,x)*np.exp(-((u-.038)/.02)**2-((y+.035)/.022)**2)*[0,.004,0,-.003][i]
-            y+=area*np.exp(-((y-.019)/.008)**2)*[.0018,-.0003,0,.0027][i]
+            y+=area*np.exp(-((y-.019)/.008)**2)*[.0012,-.0003,0,.0015][i]
         else:
             squash=smooth(.036,.115,y)
             y-=squash*[0,0,.011,0,.024,.004][i]
+        # Change the resting mouth and philtrum, keeping a continuous
+        # vermilion border when the real-time expression moves the corners.
+        lip_mask=smooth(.049,.074,x)*np.exp(-((y+.067)/.016)**2)
+        corner=smooth(.002,.022,u)
+        y-=lip_mask*corner*[.0044,.0022,.0036,.0058,.0014,.0021][i]
+        y+=(y+.067)*lip_mask*[.168,.081,-.118,.077,-.082,.04][i]
+        z*=1+lip_mask*[.068,.115,-.043,-.072,.026,-.069][i]
+        x+=.0015*lip_mask*(1-corner)
         # Individual profiles and hairlines. Blend adjustments back into
         # the temples before meeting the ear and the neck.
         plane=smooth(.029,.075,x)
         jaw=smooth(-.025,-.086,y)*smooth(-.133,-.103,y)
-        z*=1+jaw*[.032,.076,.067,-.033,.039,-.068][i]
+        z*=1+jaw*[.045,.094,.049,.048,.039,-.05][i]
         chin=np.exp(-((y+.098)/.015)**2)*plane
         x+=chin*[-.003,.002,.005,-.002,.002,-.002][i]
         y+=chin*[.002,-.002,.004,-.001,.002,.004][i]
         nose=np.exp(-((y+.035)/.026)**2-(z/.018)**2)*smooth(.081,.105,x)
         x+=nose*[-.003,.002,.006,.005,-.005,-.001][i]
         z*=1+nose*[-.032,.104,-.045,-.085,.16,.068][i]
-        y+=nose*[.0015,-.003,-.004,.002,0,.001][i]
+        y+=nose*[.0015,-.002,-.002,.001,0,.001][i]
         brow=area*np.exp(-((y-.018)/.007)**2)
         y+=brow*[.0005,-.0012,-.001,.0015,.001,-.0014][i]*(u-.036)/.012
         if mat=='Strands':
             hair=smooth(.027,.068,y)
+            x+=.004*hair*np.sin(31*z)*[.7,.5,1,.3,.1,-.9][i]
             y+=hair*np.sin(32*z)*[.003,-.004,-.002,.005,.0,.004][i]
             if i==1:
                 c=c*[1.15,1.12,1.065]

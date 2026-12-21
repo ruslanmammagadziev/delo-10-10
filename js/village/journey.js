@@ -257,7 +257,8 @@
       b('map','Карта')));
   }
   function enterHouse(i){
-    travel(i);p.inside=i===3&&farm.flooring?2:interiors[i];p.ix=-.8;p.iz=0;p.a=cam.yaw=0;trip.send();
+    travel(i);p.inside=i===3&&farm.flooring?2:interiors[i];const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],11:[-1.05,-.74,.3],12:[-.9,-1,.38]};
+    [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
   }
   function party(){
     sheet('Свадебный двор',para('В кругу можно танцевать с друзьями под музыку. У пальтаров свой вызов.')+
