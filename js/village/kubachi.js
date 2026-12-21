@@ -1255,7 +1255,7 @@
     const FAR = !!opts.far;
     const quality = opts.quality === 'high' && !FAR ? 'high' : 'low', HI = quality === 'high';
     const t0 = (window.performance || Date).now();
-    const K = VK.makeKit(T, { rim: ['#FFE8D0', 0.2], aniso: opts.aniso || (HI ? 4 : 1), grad: opts.grad !== undefined ? opts.grad : HI, hi: HI, baked: FAR ? true : opts.baked !== undefined ? !!opts.baked : !HI });   // polish 14.10: low — без textureGrad: атлас с двойными полосами, швов нет, кадр −16…35 % (swiftshader); high — как было
+    const K = opts.landmarkKit || VK.makeKit(T, { rim: ['#FFE8D0', 0.2], aniso: opts.aniso || (HI ? 4 : 1), grad: opts.grad !== undefined ? opts.grad : HI, hi: HI, baked: FAR ? true : opts.baked !== undefined ? !!opts.baked : !HI });   // polish 14.10: low — без textureGrad: атлас с двойными полосами, швов нет, кадр −16…35 % (swiftshader); high — как было
     const C = n => rgb(PAL[n] || n);
     const root = new T.Group(); root.name = 'village:kubachi'; scene.add(root);
     const houses = unpackHouses().filter(h => !PLAZA.drop.includes(h.id));   // волна 9: на месте h083/h084 — восточная половина площади
@@ -1751,7 +1751,7 @@
       // этажи: галереи / окна
       const gs = h.gallery ? h.gallery.storeys : [];
       // Резные балконы на верхних этажах, угловые камни и ставни. Только ближняя сетка.
-      const oldLane = window.KubachiView && HI && !lod && !FAR && (/^lq\d+$/.test(h.id)||Math.hypot(h.x,h.z)<78);
+      const oldLane = window.KubachiView && HI && !lod && !FAR && (/^lq\d+$/.test(h.id)||(!opts.landmarkKit&&Math.hypot(h.x,h.z)<78));
       const timber = seedOf(h.id)%3===0?'#3B626A':'#75432F';
       const detail=(x,y,z,w,t,d,col)=>bk.box(F,x,y,D/2+z,w,t,d,{col:rgb(col),s:S.FLAT});
       if(oldLane){
@@ -5396,6 +5396,90 @@
     }
 
     /* ============== 5.12 СБОРКА ПО ПОРЯДКУ ============== */
+    // Reuse the actual builders on the survey map. Finish each set of bakers
+    // separately so neighbours, terrain and NPCs never follow a building.
+    if(opts.landmarkKit){
+      const parts={};
+      const plain=K.keep(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
+      const plane=K.keep(new T.PlaneGeometry(1,1));
+      function finish(id,origin,build){
+        const part=parts[id]=new T.Group();
+        part.name=id;
+        const start=colliders.length;
+        build(part);
+        const emit=(m,cast=true)=>{
+          if(!m)return;
+          m.castShadow=cast;m.receiveShadow=cast;part.add(m);
+        };
+        for(const b of chunks.values())emit(b.mesh(K.atlasMat));
+        chunks.clear();
+        for(const [b,mat] of [[detail,K.atlasMatD],[pb,K.vcMat],[glowB,plain],[lantB,plain]]){
+          emit(b.mesh(mat),mat!==plain);
+          Object.assign(b,new K.Baker(b.kind));
+        }
+        emit(K.merged(plane,K.glazMatV,glaz,{tiles:true}),false);
+        glaz.length=0;
+        part.userData.anchor=origin;
+        part.userData.walls=colliders.splice(start);
+      }
+      finish('tower',[TOWER.x,TOWER.y0,TOWER.z,75*PI/180],()=>{towerGeo();towerInside()});
+      finish('school',[SCHOOL.x,SCHOOL.y,SCHOOL.z,0],part=>{
+        W6.upB=new K.Baker('atlas');W6.detB=new K.Baker('vc');
+        schoolGeo();yardGeo();
+        for(const b of [W6.upB,W6.detB,W6.ballB]){
+          const m=b?.mesh(b===W6.upB?K.atlasMat:K.vcMat);
+          if(m){m.receiveShadow=m.castShadow=true;part.add(m)}
+        }
+      });
+      finish('cafe',[CAFE.x,0,CAFE.z,CAFE.ry],part=>{
+        cafeGeo();
+        part.add(W9.cafeB.mesh(K.vcMat),cafeSignMesh());
+        const glass=W9.cafeGlass.mesh(K.keep(new T.MeshBasicMaterial({
+          vertexColors:true,transparent:true,opacity:.22,depthWrite:false
+        })));
+        glass.renderOrder=5;part.add(glass);
+      });
+      finish('works',[KOMB.x,0,KOMB.z,KOMB.ry],part=>{
+        V.kombinat.build({THREE:T,K,VK,S,C,rgb,mix,mul,rng,named,season,WIN,HI,FAR,G,KOMB,
+          chunk,pb,glowB,lantB,glass,props,colliders,camExtra,HB,npcs,NIGHT,root:part,
+          litMesh:m=>m,litIndoor:m=>m,noSnow:()=>{},addTree:()=>{}});
+      });
+      const [sx,sz]=P(36,SPRING.ph);
+      finish('spring',[sx,SPRING.y,sz,-SPRING.ph],springGeo);
+      // Share the original facade builder with streamed map tiles. Transform
+      // both opaque vertices and glass panes into the same surveyed footprint.
+      parts.neighbourhood=(group,homes)=>{
+        if(!homes.length)return;
+        const bk=new K.Baker('atlas'),mark=K.disposables.length;
+        const hb=HB.length,metal=sheets.length,flues=pipes.length;
+        for(const h of homes){
+          h.first=bk.n;h.pane=glaz.length;
+          h.storeys=Math.max(h.floors,Math.round((h.top-h.y0)/ST));
+          h.h=h.storeys*ST;
+          if(h.gallery)h.gallery.storeys=[h.storeys-1];
+          houseGeo(h,{bk,footY:()=>h.lo});
+        }
+        const windows=K.merged(plane,K.glazMatV,glaz,{tiles:true});
+        const panes=windows?.geometry.attributes;
+        const nv=panes?panes.position.count/glaz.length:0;
+        for(const [i,h] of homes.entries()){
+          const next=homes[i+1];
+          h.fit(bk.P,bk.N,h.first,next?.first??bk.n);
+          if(panes)h.fit(panes.position.array,panes.normal.array,h.pane*nv,(next?.pane??glaz.length)*nv);
+        }
+        const mesh=bk.mesh(K.atlasMat);
+        mesh.name='kubachi:homes';mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+        if(windows){
+          windows.geometry.computeBoundingSphere();windows.geometry.computeBoundingBox();
+          group.add(windows);
+        }
+        // The tile owns these buffers. Its unload path disposes them.
+        K.disposables.length=mark;glaz.length=0;
+        HB.length=hb;sheets.length=metal;pipes.length=flues;
+      };
+      scene.remove(root);
+      return parts;
+    }
     houses.forEach(h => houseGeo(h, FAR && opts.lite ? { lod: true, flatFoot: true } : undefined));   // 4B: opts.lite (вид из отеля через долину) — дома упрощённо; дома раньше земли: в куске сначала рисуются стены (меньше перерисовки)
     terrain();
     const stairs = model.slots.map(s => ({ s, g: stairGeo(s) }));

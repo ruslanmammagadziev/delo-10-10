@@ -3,20 +3,20 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 
-const window={};
+const window={requestIdleCallback:()=>{}};
 const canvas=new Proxy({}, {get(_,key){
-  if(key==='getImageData')return ()=>({data:[]});
+  if(key==='getImageData'||key==='createImageData')return (x,y,w,h)=>({data:new Uint8ClampedArray(4*(w||x)*(h||y))});
   return ()=>canvas;
 }});
-const sandbox={window, document:{createElement:()=>({getContext:()=>canvas})},
+const sandbox={window,performance, document:{createElement:()=>({getContext:()=>canvas})},
   Path2D:class{moveTo(){} lineTo(){} closePath(){}}, console};
-for(const name of ['vendor/three.min','village/geodata','village/geo_model','village/geo_scene']){
+for(const name of ['vendor/three.min','village/vkit','village/kombinat','village/kubachi','village/hotel','village/geo_landmarks','village/geodata','village/geo_model','village/geo_scene']){
   runInNewContext(readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8'),sandbox,{filename:name+'.js'});
 }
 const d=window.KubachiGeoData, m=window.KubachiSurvey(d);
 assert.equal(d.houses.length,1562);
 assert.equal(d.roads.length,231);
-assert.equal(m.sites.length,12);
+assert.equal(m.sites.length,13);
 assert.equal(d.dem.length,221**2);
 assert.equal(d.horizon.length,121**2);
 assert(d.dem.every(h=>h>0&&h<4000));
@@ -32,6 +32,10 @@ assert(m.ground(142,341)<m.ground(0,0)-60);
 assert(m.ground(-1571,175)>m.ground(0,0)+90);
 const T=sandbox.THREE||window.THREE;
 const world=window.KubachiLandscape(T,m,{neighbor:()=>({root:new T.Group(),anim:{update(){}}})});
+for(const id of ['hotel','cafe','school','works','tower','spring']){
+  const holder=world.scene.getObjectByName('map:'+id);
+  assert(holder?.children[0]?.children.length>0,'Original '+id);
+}
 let checked=0;
 const problems=new Set();
 for(const site of m.sites){
@@ -53,6 +57,7 @@ for(const site of m.sites){
 assert.deepEqual([...problems],[]);
 for(const i of [0,5,7,3,0]){
   const {u,v}=m.sites[i];world.update(u,m.ground(u,v),v,.016);
+  if(i===0)assert(world.scene.getObjectByName('kubachi:homes'));
   world.scene.traverseVisible(o=>{
     if(!o.geometry)return;
     const p=o.geometry.attributes.position;
@@ -61,4 +66,4 @@ for(const i of [0,5,7,3,0]){
     if(ix)assert(ix.array.every(k=>k<p.count));
   });
 }
-console.log('Geography OK. 12 destinations, 24 routes, '+checked+' collision samples and 5 terrain loads.');
+console.log('Geography OK. 13 destinations, 26 routes, '+checked+' collision samples and 5 terrain loads.');

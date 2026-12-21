@@ -843,7 +843,7 @@ body.drive #day .geo-actions{margin-bottom:96px}
 #day .geo-go [data-map=guide]{background:#e6dbc4;color:#233b38}
 #day[data-mode=geo]>[data-map=navigate]{position:absolute;top:calc(75px + env(safe-area-inset-top));background:#133937db;border:var(--stroke);border-radius:28px;font-size:13px;max-width:78%;padding:10px 14px;color:white}
 #day .geo-actions [data-map=tower]{background:#795523bf}
-.survey #c{filter:contrast(1.105) saturate(1.14)}
+
 @media(min-width:900px) and (min-height:601px){
   #day .geo-map{display:grid;grid-template-columns:1fr clamp(366px,34%,495px);grid-template-rows:auto 1fr}
   .geo-map header{grid-column:1/-1}
@@ -21230,7 +21230,7 @@ vec2 tsBand(float y, float st, float rf, float lw) {
     const FAR = !!opts.far;
     const quality = opts.quality === 'high' && !FAR ? 'high' : 'low', HI = quality === 'high';
     const t0 = (window.performance || Date).now();
-    const K = VK.makeKit(T, { rim: ['#FFE8D0', 0.2], aniso: opts.aniso || (HI ? 4 : 1), grad: opts.grad !== undefined ? opts.grad : HI, hi: HI, baked: FAR ? true : opts.baked !== undefined ? !!opts.baked : !HI });   // polish 14.10: low — без textureGrad: атлас с двойными полосами, швов нет, кадр −16…35 % (swiftshader); high — как было
+    const K = opts.landmarkKit || VK.makeKit(T, { rim: ['#FFE8D0', 0.2], aniso: opts.aniso || (HI ? 4 : 1), grad: opts.grad !== undefined ? opts.grad : HI, hi: HI, baked: FAR ? true : opts.baked !== undefined ? !!opts.baked : !HI });   // polish 14.10: low — без textureGrad: атлас с двойными полосами, швов нет, кадр −16…35 % (swiftshader); high — как было
     const C = n => rgb(PAL[n] || n);
     const root = new T.Group(); root.name = 'village:kubachi'; scene.add(root);
     const houses = unpackHouses().filter(h => !PLAZA.drop.includes(h.id));   // волна 9: на месте h083/h084 — восточная половина площади
@@ -21726,7 +21726,7 @@ vec2 tsBand(float y, float st, float rf, float lw) {
       // этажи: галереи / окна
       const gs = h.gallery ? h.gallery.storeys : [];
       // Резные балконы на верхних этажах, угловые камни и ставни. Только ближняя сетка.
-      const oldLane = window.KubachiView && HI && !lod && !FAR && (/^lq\d+$/.test(h.id)||Math.hypot(h.x,h.z)<78);
+      const oldLane = window.KubachiView && HI && !lod && !FAR && (/^lq\d+$/.test(h.id)||(!opts.landmarkKit&&Math.hypot(h.x,h.z)<78));
       const timber = seedOf(h.id)%3===0?'#3B626A':'#75432F';
       const detail=(x,y,z,w,t,d,col)=>bk.box(F,x,y,D/2+z,w,t,d,{col:rgb(col),s:S.FLAT});
       if(oldLane){
@@ -25371,6 +25371,90 @@ vec2 tsBand(float y, float st, float rf, float lw) {
     }
 
     /* ============== 5.12 СБОРКА ПО ПОРЯДКУ ============== */
+    // Reuse the actual builders on the survey map. Finish each set of bakers
+    // separately so neighbours, terrain and NPCs never follow a building.
+    if(opts.landmarkKit){
+      const parts={};
+      const plain=K.keep(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
+      const plane=K.keep(new T.PlaneGeometry(1,1));
+      function finish(id,origin,build){
+        const part=parts[id]=new T.Group();
+        part.name=id;
+        const start=colliders.length;
+        build(part);
+        const emit=(m,cast=true)=>{
+          if(!m)return;
+          m.castShadow=cast;m.receiveShadow=cast;part.add(m);
+        };
+        for(const b of chunks.values())emit(b.mesh(K.atlasMat));
+        chunks.clear();
+        for(const [b,mat] of [[detail,K.atlasMatD],[pb,K.vcMat],[glowB,plain],[lantB,plain]]){
+          emit(b.mesh(mat),mat!==plain);
+          Object.assign(b,new K.Baker(b.kind));
+        }
+        emit(K.merged(plane,K.glazMatV,glaz,{tiles:true}),false);
+        glaz.length=0;
+        part.userData.anchor=origin;
+        part.userData.walls=colliders.splice(start);
+      }
+      finish('tower',[TOWER.x,TOWER.y0,TOWER.z,75*PI/180],()=>{towerGeo();towerInside()});
+      finish('school',[SCHOOL.x,SCHOOL.y,SCHOOL.z,0],part=>{
+        W6.upB=new K.Baker('atlas');W6.detB=new K.Baker('vc');
+        schoolGeo();yardGeo();
+        for(const b of [W6.upB,W6.detB,W6.ballB]){
+          const m=b?.mesh(b===W6.upB?K.atlasMat:K.vcMat);
+          if(m){m.receiveShadow=m.castShadow=true;part.add(m)}
+        }
+      });
+      finish('cafe',[CAFE.x,0,CAFE.z,CAFE.ry],part=>{
+        cafeGeo();
+        part.add(W9.cafeB.mesh(K.vcMat),cafeSignMesh());
+        const glass=W9.cafeGlass.mesh(K.keep(new T.MeshBasicMaterial({
+          vertexColors:true,transparent:true,opacity:.22,depthWrite:false
+        })));
+        glass.renderOrder=5;part.add(glass);
+      });
+      finish('works',[KOMB.x,0,KOMB.z,KOMB.ry],part=>{
+        V.kombinat.build({THREE:T,K,VK,S,C,rgb,mix,mul,rng,named,season,WIN,HI,FAR,G,KOMB,
+          chunk,pb,glowB,lantB,glass,props,colliders,camExtra,HB,npcs,NIGHT,root:part,
+          litMesh:m=>m,litIndoor:m=>m,noSnow:()=>{},addTree:()=>{}});
+      });
+      const [sx,sz]=P(36,SPRING.ph);
+      finish('spring',[sx,SPRING.y,sz,-SPRING.ph],springGeo);
+      // Share the original facade builder with streamed map tiles. Transform
+      // both opaque vertices and glass panes into the same surveyed footprint.
+      parts.neighbourhood=(group,homes)=>{
+        if(!homes.length)return;
+        const bk=new K.Baker('atlas'),mark=K.disposables.length;
+        const hb=HB.length,metal=sheets.length,flues=pipes.length;
+        for(const h of homes){
+          h.first=bk.n;h.pane=glaz.length;
+          h.storeys=Math.max(h.floors,Math.round((h.top-h.y0)/ST));
+          h.h=h.storeys*ST;
+          if(h.gallery)h.gallery.storeys=[h.storeys-1];
+          houseGeo(h,{bk,footY:()=>h.lo});
+        }
+        const windows=K.merged(plane,K.glazMatV,glaz,{tiles:true});
+        const panes=windows?.geometry.attributes;
+        const nv=panes?panes.position.count/glaz.length:0;
+        for(const [i,h] of homes.entries()){
+          const next=homes[i+1];
+          h.fit(bk.P,bk.N,h.first,next?.first??bk.n);
+          if(panes)h.fit(panes.position.array,panes.normal.array,h.pane*nv,(next?.pane??glaz.length)*nv);
+        }
+        const mesh=bk.mesh(K.atlasMat);
+        mesh.name='kubachi:homes';mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+        if(windows){
+          windows.geometry.computeBoundingSphere();windows.geometry.computeBoundingBox();
+          group.add(windows);
+        }
+        // The tile owns these buffers. Its unload path disposes them.
+        K.disposables.length=mark;glaz.length=0;
+        HB.length=hb;sheets.length=metal;pipes.length=flues;
+      };
+      scene.remove(root);
+      return parts;
+    }
     houses.forEach(h => houseGeo(h, FAR && opts.lite ? { lod: true, flatFoot: true } : undefined));   // 4B: opts.lite (вид из отеля через долину) — дома упрощённо; дома раньше земли: в куске сначала рисуются стены (меньше перерисовки)
     terrain();
     const stairs = model.slots.map(s => ({ s, g: stairGeo(s) }));
@@ -35354,7 +35438,7 @@ void main() {
     const season = opts.season === 'winter' ? 'winter' : 'autumn', WIN = season === 'winter';
     const quality = opts.quality === 'high' ? 'high' : 'low', HI = quality === 'high';
     const t0 = (window.performance || Date).now();
-    const K = VK.makeKit(T, { rim: ['#FFE8D0', 0.2], aniso: HI ? 4 : 1, grad: HI, hi: HI, baked: !HI });
+    const K = opts.landmarkKit || VK.makeKit(T, { rim: ['#FFE8D0', 0.2], aniso: HI ? 4 : 1, grad: HI, hi: HI, baked: !HI });
     const C = n => rgb(PAL[n] || n), SNOW = C('snow');
     const root = new T.Group(); root.name = 'village:hotel'; scene.add(root);
     const R = rng(4321);
@@ -35412,12 +35496,12 @@ void main() {
     // покрытия кладём на свои высоты (у каждой площадки — своя y): сдвигаем вершины по padAt после постройки
     function liftToPads(bk, from) { for (let i = from * 3; i < bk.P.length; i += 3) { const p = padAt(bk.P[i], bk.P[i + 2]); if (p && bk.N[i + 1] > 0.9) bk.P[i + 1] += p.y; } }
     const vc0 = vc.n, at0 = at.n;
-    padSurfaces();
+    if(!opts.landmarkKit)padSurfaces();
     liftToPads(vc, vc0); liftToPads(at, at0);
     // бетон (фото-лестница, бортик двора) и тёмный металл (поручни, ограды, перила)
     const CONC = WIN ? rgb('#E4E8EC') : rgb('#D4D2CA'), METAL = rgb('#2E2D31');
     // лестницы: ступени и бортики — светлый бетон, как фото-лестница (своя, photoStair)
-    STAIRS.forEach(s => {
+    if(!opts.landmarkKit)STAIRS.forEach(s => {
       if (s.land) { photoStair(s); return; }
       const run = s.axis === 'z' ? s.z1 - s.z0 : s.x1 - s.x0, rise = s.yb - s.ya, n = Math.max(4, Math.round(Math.abs(rise) / 0.17)), w = s.axis === 'z' ? s.x1 - s.x0 : s.z1 - s.z0;
       for (let i = 0; i < n; i++) {
@@ -35468,7 +35552,7 @@ void main() {
     // края площадок: подпорная стенка до склона (вверх или вниз) + низкий парапет над обрывом
     const SEGS = edgeSegments();
     // смотровая площадка: настил, стеклянные перила с деревянным поручнем, опоры до склона
-    { const P = PADS.find(q => q.id === 'deck'), cx = (P.x0 + P.x1) / 2, w = P.x1 - P.x0;
+    if(!opts.landmarkKit){ const P = PADS.find(q => q.id === 'deck'), cx = (P.x0 + P.x1) / 2, w = P.x1 - P.x0;
       for (let i = 0; i < 14; i++) { const z0 = P.z0 + i * (P.z1 - P.z0) / 14, z1 = z0 + (P.z1 - P.z0) / 14 - 0.03; vc.box(F0, cx, -0.04, (z0 + z1) / 2, w, 0.16, z1 - z0, { col: snowTop(i % 2 ? rgb('#B58B62') : rgb('#A9805A'), 0.8) }); }
       vc.box(F0, cx, -0.3, (P.z0 + P.z1) / 2, w - 0.2, 0.32, P.z1 - P.z0, { col: rgb('#7E5A3E'), skip: { py: true } });
       [[P.x0, 'x'], [P.x1, 'x'], [P.z0, 'z']].forEach(([c, ax]) => {
@@ -35477,7 +35561,7 @@ void main() {
       });
       [[P.x0 + 0.3, P.z0 + 0.3], [P.x1 - 0.3, P.z0 + 0.3], [P.x0 + 0.3, (P.z0 + P.z1) / 2], [P.x1 - 0.3, (P.z0 + P.z1) / 2]].forEach(([x, z]) => { const g = hillY(x, z); vc.cyl(x, g - 0.3, z, 0.14, 0.14, -0.45 - g + 0.3, { seg: 6, col: rgb('#6E523C') }); vc.box(new K.Frame(x, 0, z, 0), 0, (g - 0.45) / 2 - 0.1, 0, 0.06, Math.max(0.5, -g * 0.7), 0.06, { col: rgb('#6E523C'), rot: 0.6 }); });
     }
-    SEGS.forEach(sg => {
+    if(!opts.landmarkKit)SEGS.forEach(sg => {
       if (sg.id === 'deck') return;
       // край двора к долине — низкий бетонный бортик и металлическая ограда (фото h3); бортики фото-лестницы — в photoStair
       const fenceEdge = sg.id === 'top' && sg.ax === 'z' && sg.sgn < 0, photo = sg.id === 'st_top', stE = /^st_/.test(sg.id);
@@ -36663,6 +36747,28 @@ void main() {
        ===================================================================== */
     const bTri0 = vc.count() + at.count() + ledGlowB.count(), bWin0 = glaz.length;
     mainBuilding();
+    if(opts.landmarkKit){
+      // The map supplies its own mountain and road network. Keep the original
+      // hotel, windows, metalwork, courtyard, fountain and entrance pergola.
+      courtyard();
+      root.remove(pivot);
+      root.userData.anchor=[(MAIN.x0+MAIN.x1)/2,0,(MAIN.z0+MAIN.z1)/2,PI];
+      root.userData.walls=colliders;
+      const mat=K.keep(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
+      const glass=K.keep(new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.4,depthWrite:false,side:T.DoubleSide}));
+      for(const [b,m] of [[at,K.atlasMat],[vc,K.vcMat],[vcD,K.vcMatD],[paneB,mat],[lantB,mat],[glassB,glass]]){
+        const mesh=b.mesh(m);if(!mesh)continue;
+        mesh.castShadow=mesh.receiveShadow=m!==mat&&m!==glass;root.add(mesh);
+      }
+      const windows=K.merged(K.keep(new T.PlaneGeometry(1,1)),K.glazMatV,glaz,{tiles:true});
+      if(windows)root.add(windows);
+      if(waterB.n){
+        const g=K.keep(new T.BufferGeometry());
+        g.setAttribute('position',new T.Float32BufferAttribute(waterB.P,3));g.setIndex(waterB.I);
+        root.add(new T.Mesh(g,K.keep(new T.MeshBasicMaterial({color:0x529aab,side:T.DoubleSide}))));
+      }
+      return root;
+    }
     const mainTris = vc.count() + at.count() + ledGlowB.count() - bTri0 + (glaz.length - bWin0) * 2;
     poolHall(); courtyard(); tower(); launchTower(); parking(); sports(); relax(); photoGrounds(); lookout();
     // деревья на склонах и у подножия (не на дороге, не на площадках, не под тросом: в полосе 7 м, где он ниже 20 м над склоном)
@@ -54894,7 +55000,7 @@ window.KubachiView = (() => {
     };
     material.needsUpdate=true;
   }
-  function foliage(T,S,scene){
+  function foliage(T,S,scene,plantings){
     let seed=350;
     const rnd=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
     const group=new T.Group(), parts=[],canopies=[],wood=[];
@@ -54910,7 +55016,7 @@ window.KubachiView = (() => {
       }
     }
     // Детали поверх существующих групп крон (20 треугольников в упрощённой сетке).
-    scene.traverse(m=>{
+    if(!plantings)scene.traverse(m=>{
       if(m.name!=='crownsNearLo' && m.name!=='crownsFar')return;
       const pos=m.geometry.attributes.position;
       const box=new T.Box3(), v=new T.Vector3();
@@ -54957,16 +55063,17 @@ window.KubachiView = (() => {
         shrub(xx,ground(xx,zz)+.17,zz,.47+rnd()*.4,.42,new T.Color(0x829848));
       }
     }
-    KubachiHighlands.grove.forEach(a=>tree(...a));
-    for(const [x,z] of KubachiHighlands.pots){
+    const beds=plantings||KubachiHighlands;
+    beds.grove.forEach(a=>tree(...a));
+    for(const [x,z] of beds.pots){
       const y=ground(x,z);
       stem(x,y,z,.55,.3,.44,0xa54e32);stem(x,y+.49,z,.12,.49,.49,0xea9760);
       shrub(x,y+.8,z,.58,.59,new T.Color(0x6f9d52));
       for(let j=0;j<12;j++)parts.push([x+rnd()-.5,y+1+rnd()*.3,z+rnd()-.5,.11,new T.Color(j%2?0xe54144:0xffd284)]);
     }
     // Сады по сторонам главной улицы и за подпорными стенами.
-    for(const a of KubachiHighlands.garden)tree(...a);
-    for(const a of KubachiHighlands.poplars)poplar(...a);
+    for(const a of beds.garden)tree(...a);
+    for(const a of beds.poplars)poplar(...a);
     // A single batch of tapering branches, rather than a draw call per twig.
     const bark=[],shade=[],idx=[];
     for(const [x,y,z,u,v,w,b,t,c] of wood){
@@ -55371,7 +55478,7 @@ window.KubachiView = (() => {
     });
     post.add(new T.Mesh(new T.PlaneGeometry(2,2),mat));
 
-    function draw(cam){
+    function draw(cam,world){
       const playing=!S.cover&&!S.journal;
       budget.sample(playing);
       cam.updateMatrixWorld();
@@ -55390,10 +55497,10 @@ window.KubachiView = (() => {
         focus.value.set(S.px,S.py+.85,S.pz,1).applyMatrix4(cam.matrixWorldInverse);
         focus.value.w=S.mode==='drive'?3.3:S.roofs?.active?1.25:2.25;
       }else focus.value.w=0;
-      const sun=lights?.sun,hemi=lights?.hemi;
+      const sun=world?.sun||lights?.sun,hemi=world?.hemi||lights?.hemi;
       const si=sun?.intensity, hi=hemi?.intensity;
       if (sun&&hemi){
-        const a=.88*(1-Math.min(1,S.night||0));
+        const a=(world ? .21 : .88)*(1-Math.min(1,S.night||0));
         sunBase.copy(sun.color);skyBase.copy(hemi.color);earthBase.copy(hemi.groundColor);
         sun.color.lerp(gold,a);sun.intensity+=(.91-si)*a;
         hemi.color.lerp(blue,a);hemi.groundColor.lerp(earth,a);hemi.intensity+=(.57-hi)*a;
@@ -55418,7 +55525,7 @@ window.KubachiView = (() => {
       // Reuse the last light-space matrix and depth texture between refreshes.
       if(auto && !ultra && cam===lastCam && playing && !S.busy && S.mode!=='drive' && ++shadowFrame%(detailed?2:3)!==0)
         shadows.autoUpdate=false;
-      r.render(scene,cam);
+      r.render(world?.scene||scene,cam);
       shadows.autoUpdate=auto;lastCam=cam;
       if(plot)plot.visible=wasVisible;
       weather.reset();
@@ -55433,7 +55540,7 @@ window.KubachiView = (() => {
     }
     return {weather,attach,detach,follow,draw,setDetail,cycleDetail,get preset(){return ultra?'Ультра':detailed?'Высокая':'Баланс';},stats:()=>[rt.width/Math.max(1,size.x),rt.width,rt.height],get detailed(){return detailed;},get active(){return active;}};
   }
-  return {gravel,verge,create,lacquer};
+  return {gravel,verge,create,lacquer,foliage};
 })();
 
 </script>
@@ -60424,7 +60531,7 @@ window.KubachiSurvey=function(D){
   const rect=(x,z,w,d,a=0)=>[-1,-1,1,-1,1,1,-1,1].map((s,i,p)=>i%2?
     z+p[i-1]*w*.5*Math.sin(a)+s*d*.5*Math.cos(a):x+s*w*.5*Math.cos(a)-p[i+1]*d*.5*Math.sin(a));
   const extra=[
-    [-1,4,false,rect(-1571,175,35,18)],[-2,3,false,rect(-182,25,55,16,.506)],
+    [-1,4,false,rect(-1571,175,39.7,21)],[-2,2,false,rect(-190,36,39.4,12,.506)],
     [-3,2,false,rect(-325,-997,27,15,.34)]
   ];
   for(let i=0;i<6;i++)extra.push([-10-i,2,false,rect(-1615+i*17,214+Math.abs(2-i)*3,11,9)]);
@@ -60459,8 +60566,8 @@ window.KubachiSurvey=function(D){
   }
   const nearestVertex=(x,z)=>roads.flatMap(e=>e.p.flatMap((v,i,p)=>i%2?[]:[[v,p[i+1]]])).sort((a,b)=>
     Math.hypot(a[0]-x,a[1]-z)-Math.hypot(b[0]-x,b[1]-z))[0];
-  roads.push({id:-1,kind:'service',name:'Подъезд к отелю ≈',w:4.8,p:[...nearestVertex(-1570,22),-1540,66,-1543,132,-1553,148,-1584,148,-1599,164,-1599,194,-1540,194]},
-    {id:-2,kind:'path',name:'Подход к школе ≈',w:2,p:[...nearestVertex(-190,-51),-201,-40,-202,-34,-194,-26,-180,0,-178,17]});
+  roads.push({id:-1,kind:'service',name:'Подъезд к отелю ≈',w:4.8,p:[...nearestVertex(-1570,22),-1540,66,-1539,105,-1545,119,-1598,119,-1607,129,-1607,184,-1599,194,-1540,194]},
+    {id:-2,kind:'path',name:'Подход к школе ≈',w:2,p:[...nearestVertex(-190,-51),-201,-40,-202,-34,-194,-26,-193,-6,-186.15,-2.44,-179,1.5,-174,7]});
   function vertex(x,z){
     const k=x+','+z;if(!graph.has(k))graph.set(k,{x,z,edges:[]});
     return graph.get(k);
@@ -60497,7 +60604,7 @@ window.KubachiSurvey=function(D){
     }
     return y-1640;
   }
-  const pads=[[-6,13,15,8,30],[108,111,10,9,26],[-1571,175,36,32,36],[-181,24,27,16,24],[-281,-915,17,14,22],[-471,-974,22,30,42],[142,341,9,7,20]];
+  const pads=[[-6,13,15,8,30],[108,111,10,9,26],[-1571,157,40,41,32],[-180,20,38,38,18],[53,31,8,10,7],[-281,-915,17,14,22],[-471,-974,39,44,32],[142,341,9,7,20]];
   // Height at the very same grid triangles as the road mesh, including its diagonal.
   const cache=new Map();
   function sample(x,z){
@@ -60515,7 +60622,7 @@ window.KubachiSurvey=function(D){
     for(let j=0;j<p.length;j+=2){let h=ground(p[j],p[j+1]);lo=Math.min(lo,h);hi=Math.max(hi,h)}
     const special=({410769397:'tower',410769381:'upper',751244692:'juma',410769382:'works',410769379:'clinic',410769384:'town',478815920:'club','-1':'hotel','-2':'school','-3':'garden'})[id];
     const floors=n||(garage?1:special?2:(id%4===1?3:id%6===0?1:2));
-    const top=hi+({tower:15.8,upper:8,juma:6.2,works:10.4,school:10.5,hotel:13.6}[special]||floors*3);
+    const top=hi+({tower:15.8,upper:8,juma:6.2,works:10.4,school:9.5,hotel:19.22}[special]||floors*3);
     const obj={...o,id,p,n,floors,garage,special,historic,lo:lo-2,hi,top};
     buildings.push(obj);index(blocks,obj,6);
   }
@@ -60543,14 +60650,15 @@ window.KubachiSurvey=function(D){
     ['Арочный мост',-14,24,-6,14,-.78,'Реконструкция у начала тропы в старые кварталы. Положение арки приблизительное.'],
     ['Башня Акайла-кала',108,111,84,84,.73,'Круглая башня. Контур по карте, высота около 16 м.'],
     ['Старая Джума-мечеть',142,341,132,350,2.34,'Предварительная привязка к контуру мечети на тропе. Исторические размеры расходятся с картой.'],
-    ['Школа',-182,25,-174,2,-.34,'На карте размечен школьный участок. Корпус и вход восстановлены приблизительно.'],
-    ['Отель «Кубачи»',-1571,175,-1567,138,-.11,'Метка отеля с его сайта. Коттеджи, корпус и последний отрезок подъезда условны.'],
-    ['Художественный комбинат',-471,-974,-423,-947,-1.96,'Контур музейного комплекса на Центральной улице.'],
+    ['Школа',-190,36,-174,7,-.506,'Школа и футбольный двор из сюжета. Расположение внутри участка приблизительное.'],
+    ['Отель «Кубачи»',-1571,175,-1567,132,-.093,'Метка отеля с его сайта. Коттеджи, корпус и последний отрезок подъезда условны.'],
+    ['Художественный комбинат',-471,-974,-445,-926,-2.78,'Контур музейного комплекса на Центральной улице.'],
     ['Верхняя мечеть',-281,-915,-317,-898,2.01,'Улица Ахмедхана Абакарова, 3. Контур по карте, внешний вид приблизительный.'],
     ['Администрация',-388,-911,-385,-890,-3,'Улица Ахмедхана Абакарова, 1.'],
     ['Больница',-234,-855,-239,-879,.2,'Улица Ахмедхана Абакарова, 4.'],
     ['Смотровая площадка',-17,748,-17,748,2.83,'Панорама старого села с юга.'],
-    ['Родник',-611,-512,-613,-514,.74,'Источник воды, отмеченный на карте.']
+    ['Родник',-611,-512,-614,-517,.57,'Источник воды, отмеченный на карте.'],
+    ['Мархарай',53.68,31.39,55,20,-.135,'Кофейня у базара. Вывеска и зал из сюжетной версии.']
   ].map(([name,x,z,u,v,yaw,desc])=>({name,x,z,u,v,yaw,desc}));
   // Shortest road path between the projections of the player and the selected entrance.
   function route(x,z,site,drive){
@@ -60592,6 +60700,106 @@ window.KubachiSurvey=function(D){
 
 </script>
 <script>
+// Both worlds use the same authored models. Only their placement changes.
+// Source anchors are local metres and a yaw measured from +z.
+window.KubachiLandmarks=function(T,M,scene){
+  const {vkit,regions}=window.VILLAGE;
+  const kit=vkit.makeKit(T,{hi:true,grad:true,aniso:4,baked:false,rim:['#FFE8D0',.2]});
+  const opts={THREE:T,scene,landmarkKit:kit,named:true,quality:'high'};
+  const parts=regions.kubachi.build(opts);
+  parts.hotel=regions.hotel.build(opts);
+  const {sin,cos,PI,hypot}=Math;
+  const anchors=[];
+  function put(id,x,z,yaw,size=1){
+    const part=parts[id], [a,b,c,forward]=part.userData.anchor;
+    const y=M.ground(x,z),angle=yaw-forward;
+    const holder=new T.Group();
+    holder.name='map:'+id;
+    holder.position.set(x,y,z);holder.rotation.y=angle;holder.scale.setScalar(size);
+    part.position.set(-a,-b,-c);holder.add(part);scene.add(holder);
+    anchors.push(holder);
+    for(const wall of part.userData.walls){
+      if(!['fence','bench','schoolPorch','schoolColumn','schoolAnnex','yardGoal','kmbFence','kmbLamp','kmbPylon','kmbStand','fountain','pergola','lamp','hedge','planter','festoonPole','fir','sapling','thuja'].includes(wall.id))continue;
+      const dx=(wall.x-a)*size,dz=(wall.z-c)*size;
+      const u=x+dx*cos(angle)+dz*sin(angle),v=z-dx*sin(angle)+dz*cos(angle);
+      const w=wall.w||2*wall.r,d=wall.d||2*wall.r;
+      M.obstacle(M.rect(u,v,w*size,d*size,-angle-(wall.ry||0)),y+(wall.y1-b)*size);
+    }
+    return holder;
+  }
+  // Match the surveyed height while keeping the original taper and crenellations.
+  put('tower',108,111.6,.73-PI,15.8/11.9);
+  put('school',-190,36,PI-.506);
+  put('hotel',-1571,175,PI);
+  put('works',-456.5,-955,.274,1.28);
+  put('cafe',53.65,33.92,PI-.264);
+  put('spring',-611,-512,.57-PI);
+  function shell(o){
+    if(['tower','hotel','school'].includes(o.special))return null;
+    // The cafe shares a long building. Keep its western neighbour. The
+    // historic factory takes the front wing, leaving the other wings intact.
+    if(o.id===410776658)return {...o,p:[31.3,24.7,48.9,29.46,47.25,35.87,38.5,33.9,29,29.7]};
+    if(o.special==='works')return {...o,p:o.p.slice(0,24).concat(-475.3,-959.5),special:null};
+    return o;
+  }
+  // Pick the edge facing the closest street. Keep irregular buildings in
+  // the polygon renderer, including all concave courtyards and garages.
+  function home(o){
+    const {p,id,lo,top,floors}=o;
+    if(o.special||o.garage||p.length!==8||id<=0)return;
+    const edges=[];
+    let front=0,best=Infinity,area=0;
+    for(let i=0;i<4;i++){
+      const a=p[2*i],b=p[2*i+1],c=p[(2*i+2)%8],d=p[(2*i+3)%8];
+      const x=c-a,z=d-b,len=hypot(x,z);
+      if(len<4.2||len>27)return;
+      area+=a*d-b*c;
+      edges.push({x:x/len,z:z/len,len});
+      const score=(M.near((a+c)/2,(b+d)/2)?.d??40)-len*.12;
+      if(score<best){best=score;front=i}
+    }
+    for(const [i,e] of edges.entries()){
+      const t=edges[(i+1)%4];
+      if(Math.abs(e.x*t.x+e.z*t.z)>.27||Math.sign(e.x*t.z-e.z*t.x)!==Math.sign(area))return;
+    }
+    const at=j=>((front+j+4)%4)*2;
+    const [l,r,bL,bR]=(area>0?[1,0,2,3]:[0,1,3,2]).map(at);
+    const w=edges[front].len,d=(edges[(front+1)%4].len+edges[(front+3)%4].len)/2;
+    const y0=M.ground((p[l]+p[r])/2,(p[l+1]+p[r+1])/2);
+    const cx=(p[r]-p[l])/w,cz=(p[r+1]-p[l+1])/w;
+    // A bilinear map places the four corners exactly on the collision walls.
+    function fit(P,N,start,end){
+      for(let i=3*start;i<3*end;i+=3){
+        const u=P[i]/w+.5,v=P[i+2]/d+.5;
+        for(const j of [0,1]){
+          const back=p[bL+j]*(1-u)+p[bR+j]*u,front=p[l+j]*(1-u)+p[r+j]*u;
+          P[i+2*j]=back+(front-back)*v;
+        }
+        const nx=N[i],nz=N[i+2];
+        N[i]=cx*nx-cz*nz;N[i+2]=cz*nx+cx*nz;
+      }
+    }
+    const style=Math.imul(id,2654435761)>>>0;
+    return {x:0,z:0,ry:0,fit,w,d,y0,top,lo,floors,id:(best<11&&style%3===0?'lq':'map')+id,
+      row:-1,nbL:-999,nbR:-999,type:'K2',blueBand:style%9===0,
+      wall:['rubbleY','ochre','cream','white','rubbleY','grey','ochre','grey','pink','blueFull','cream'][style%11],
+      roof:id%4===1?'flat':style%5===0?'hip':'gable',roofMat:['slate','rust','red','silverRust','slate'][style%5],
+      gallery:floors>1&&w>5&&style%3===1?{bays:Math.min(9,Math.floor(w/1.2)),proj:.4,frame:'frameBlue'}:null};
+  }
+  function update(x,z){
+    for(const holder of anchors){
+      const d=hypot(x-holder.position.x,z-holder.position.z);
+      holder.visible=d<850;
+      if(holder.name==='map:works')for(const m of parts.works.children){
+        if(m.name==='kombinatInside')m.visible=d<45;
+      }
+    }
+  }
+  return {home,shell,update,parts,kit};
+};
+
+</script>
+<script>
 // Streaming mesh batches for the real-scale village. Coordinates in metres.
 window.KubachiLandscape=function(T,M,people){
   const {ground,altitude}=M,scene=new T.Scene(),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -60600,21 +60808,42 @@ window.KubachiLandscape=function(T,M,people){
   const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   scene.background=new T.Color(0xd6e7ef);
   scene.fog=new T.FogExp2(0x91a4bb,.00092);
-  const hemi=new T.HemisphereLight(0xe0ebff,0xbcafa9,.55);
-  const sun=new T.DirectionalLight(0xffdfb7,1.19);
+  const hemi=new T.HemisphereLight(0xf3f4ff,0xe0cec1,.66);
+  const sun=new T.DirectionalLight(0xffe4c8,.64);
   sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);
   Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50,near:2,far:250});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00061;sun.shadow.normalBias=.08;
   scene.add(hemi,sun,sun.target);
   const sky=new T.Mesh(new T.SphereGeometry(10300,32,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,
     vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'varying vec3 ray;void main(){vec3 d=normalize(ray);float s=max(0.,dot(d,normalize(vec3(-1.,.62,.42))));vec3 c=mix(vec3(1.,.856,.71),vec3(.39,.62,.82),smoothstep(-.03,.46,d.y));c+=vec3(1.,.75,.38)*(.22*pow(s,12.)+.6*pow(s,360.));gl_FragColor=vec4(c,1.);}' }));
+    uniforms:{pano:{value:window.KubachiHighlands?.panorama||null},ready:{value:0}},
+    fragmentShader:`varying vec3 ray;
+    uniform sampler2D pano;uniform float ready;
+    void main(){
+      vec3 d=normalize(ray);
+      float s=max(0.,dot(d,normalize(vec3(.31,.74,-.62))));
+      vec3 c=mix(vec3(1.,.856,.71),vec3(.39,.62,.82),smoothstep(-.03,.46,d.y));
+      if(ready>0.){
+        float h=asin(clamp(d.y,-1.,1.));
+        float v=.157+h*.94;
+        vec3 mountain=texture2D(pano,vec2(atan(d.x,d.z)*.318309886+.016,clamp(v,.005,.995)),-.4).rgb;
+        mountain=mix(mountain,vec3(.16,.435,.714),smoothstep(.67,1.,v));
+        c=mix(vec3(.67,.746,.80),mountain,smoothstep(-.33,.01,h));
+      }
+      c+=vec3(1.,.75,.38)*(.22*pow(s,12.)+.6*pow(s,360.));
+      gl_FragColor=vec4(c,1.);
+    }`}));
+  sky.onBeforeRender=()=>{
+    const u=sky.material.uniforms;
+    if(u.pano.value?.image?.width){u.ready.value=1;sky.onBeforeRender=()=>{}}
+  };
   sky.renderOrder=-5;scene.add(sky);
+  const original=window.KubachiLandmarks?.(T,M,scene);
   const sheet=(n,draw)=>{
     const cv=document.createElement('canvas');cv.width=cv.height=n;
     draw(cv.getContext('2d'),n);
     const t=new T.CanvasTexture(cv);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;
-    t.encoding=T.sRGBEncoding;return t;
+    return t;
   };
   function grit(c,n,amount){
     const a=c.getImageData(0,0,n,n);
@@ -60821,7 +61050,10 @@ window.KubachiLandscape=function(T,M,people){
       for(const t of T.ShapeUtils.triangulateShape(outline,[]))poly(t.map(i=>pts[i]),tower?0xc0ae91:cover);
     }
   }
-  for(const o of M.buildings)tile(o.x,o.z).objects.push(o);
+  for(const source of M.buildings){
+    const o=original?original.shell(source):source;
+    if(o)tile(o.x,o.z).objects.push(o);
+  }
   for(const t of tiles.values()){
     const B=batch();t.objects.forEach(o=>house(B,o,false));t.outer=B.make();scene.add(t.outer);
   }
@@ -60860,8 +61092,11 @@ window.KubachiLandscape=function(T,M,people){
         c.lineWidth=r.w+2.4;c.strokeStyle='#8e774a83';c.stroke(s);
         c.lineWidth=r.w+1;c.strokeStyle='#baa078c2';c.stroke(s);
       }
-      c.fillStyle='#b5a190';c.fillRect(-31,3,55,22);c.fillRect(-1605,144,72,59);c.fillRect(92,97,26,24);
-      c.fillStyle='#c4b099';c.fillRect(-215,-9,56,30);
+      c.fillStyle='#b5a190';c.fillRect(-31,3,55,22);c.fillRect(-1604,125,60,66);c.fillRect(92,97,26,24);
+      c.fillStyle='#c4b099';
+      c.save();c.translate(-190,36);c.rotate(.506);c.fillRect(-22,-46,47,52);c.restore();
+      c.save();c.translate(-456.5,-955);c.rotate(-.274);c.fillRect(-16,-8,32,31);c.restore();
+      c.fillRect(40,21,22,11);
       for(const [s,r] of paths){
         c.lineWidth=r.w;c.strokeStyle=r.kind==='tertiary'?'#858589':r.w<2?'#d3bc9e':'#b4a393';c.stroke(s);
         if(r.w>2&&r.kind!=='tertiary'){c.lineWidth=r.w*.63;c.strokeStyle='#eed7b424';c.stroke(s)}
@@ -61085,12 +61320,12 @@ window.KubachiLandscape=function(T,M,people){
     const c=cv.getContext('2d');c.fillStyle=bg;c.fillRect(0,0,1024,160);
     c.strokeStyle=ink;c.lineWidth=5;c.strokeRect(8,8,1008,144);
     c.fillStyle=ink;c.textAlign='center';c.font='bold 80px Georgia';c.fillText(text,512,106,949);
-    const map=new T.CanvasTexture(cv);map.encoding=T.sRGBEncoding;
+    const map=new T.CanvasTexture(cv);
     const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
     panel.rotation.y=a;panel.position.set(x,y,z);scene.add(panel);
   }
   const works=M.buildings.find(o=>o.special==='works'),hotel=M.buildings.find(o=>o.special==='hotel');
-  for(const o of M.buildings.filter(o=>['works','hotel','school','clinic','town','club','garden'].includes(o.special))){
+  for(const o of M.buildings.filter(o=>(!original||!['works','hotel','school'].includes(o.special))&&['works','hotel','school','clinic','town','club','garden'].includes(o.special))){
     const p=o.p,name=({works:'КУБАЧИНСКИЙ ХУДОЖЕСТВЕННЫЙ КОМБИНАТ',school:'КУБАЧИНСКАЯ ШКОЛА',hotel:'K U B A C H I    •    H O T E L',clinic:'БОЛЬНИЦА',town:'КУБАЧИ',club:'КЛУБ',garden:'ДЕТСКИЙ САД'})[o.special];
     for(let i=0;i<p.length;i+=2){
       const j=(i+2)%p.length,a=p[i],b=p[i+1],u=p[j]-a,v=p[j+1]-b,L=Math.hypot(u,v),ang=atan(v,u);
@@ -61110,7 +61345,7 @@ window.KubachiLandscape=function(T,M,people){
     }
   }
   // Red metal verge, rainwater pipes and the two chimneys of the hotel.
-  for(const s of [-1,1]){
+  if(!original)for(const s of [-1,1]){
     const x=hotel.x+s*17.5;
     box(x,hotel.top-6.4,hotel.z-9.13,.13,13.5,.13,0xa6402c);
     for(const v of [-1,1]){
@@ -61155,7 +61390,7 @@ window.KubachiLandscape=function(T,M,people){
   }
   wires([[-55,11],[-32,14],[-6,21],[13,26],[38,29],[66,26]]);
   wires([[-383,-886],[-352,-889],[-315,-896],[-288,-890],[-249,-879]]);
-  for(const [x,z] of [[98,105],[95,98],[83,86],[-288,-897],[-275,-893],[-196,-13],[-165,-5],[-1588,152],[-1555,151]]){
+  for(const [x,z] of [[98,105],[95,98],[83,86],[-288,-897],[-275,-893],[-196,-13],[-165,-5]]){
     const y=ground(x,z);
     M.obstacle(M.rect(x,z,.1,.1),y+4);
     box(x,y+1.83,z,.095,3.65,.095,0x39363b);
@@ -61182,6 +61417,24 @@ window.KubachiLandscape=function(T,M,people){
     count++;
   }
   leaves.count=count*2;trunks.count=count;scene.add(leaves,trunks);
+  // Use the same leafy canopies as the story, with trunks outside the roads.
+  const breeze={value:0},beds={grove:[],poplars:[],pots:[],garden:[]};
+  function plant(x,z,h,narrow=false){
+    const near=M.near(x,z);
+    if(M.hit(x,z,.95)||(near&&near.d<near.s.road.w/2+1.35))return;
+    const list=narrow?beds.poplars:beds.grove;
+    list.push([x,z,h,[0xd59537,0x829344,0xbb6328,0xe6ad41,0x6c8434][list.length%5]]);
+    M.obstacle(M.rect(x,z,.34,.34),ground(x,z)+h);
+  }
+  for(const p of [[-30,3,4],[-5,1,5],[4,4,3],[19,25,3.9],[35,16,4],[62,17,4],[73,27,4],
+    [82,95,4],[87,93,3.2],[97,99,5],[108,95,3.7],[125,120,4.6],[-217,19,6],[-206,9,4.2],
+    [-171,40,6],[-164,35,4],[-204,15,4.8],[-158,20,5],[-190,3,3.8],[-433,-933,4],[-466,-949,4]])plant(...p);
+  for(const side of [-1,1]){
+    for(let i=0;i<6;i++)plant(-1571+side*(23+i%2),134+9*i,6+i%4,true);
+    for(let i=0;i<4;i++)plant(-1571+side*28,131+i*12,3.6+i*.28);
+  }
+  for(const p of [[90,100,7],[89,102,5],[59,16,6],[-162,25,6],[-164,28,7],[-166,32,6],[-212,17,7],[-213,20,7]])plant(...p,true);
+  const garden=window.KubachiView?.foliage(T,{region:{root:scene,ground},liveWind:breeze},scene,beds);
   const release=g=>{scene.remove(g);g.traverse(o=>o.geometry?.dispose())};
   const walkers=[];
   if(people)for(const [i,[x,z,a]] of [[-17,5,.3],[-12,7,2.75],[-9,8,-1.2],[-5,18,-.45],[3,16,2.7],[7,18,-2.1],[18,20,1.35],[67,58,2.3],[97,102,.5],[-305,-896,.4],[-166,6,1.6],[-1564,153,-1.5],[-421,-935,.3],[124,339,1.9],[-386,-895,-1.2]].entries()){
@@ -61194,15 +61447,27 @@ window.KubachiLandscape=function(T,M,people){
   let prevX,prevZ;
   function update(x,y,z,dt){
     for(const person of walkers){const p=person.root.position;person.root.visible=Math.hypot(p.x-x,p.z-z)<87;if(person.root.visible)person.anim.update(dt,{idle:true,speed:0})}
-    sky.position.set(x,y,z);sun.position.set(x-67,y+66,z+38);sun.target.position.set(x,y,z);
+    original?.update(x,z);
+    breeze.value+=dt;
+    if(garden)for(const o of garden.children){
+      const center=o.userData.center;
+      if(center)o.visible=Math.hypot(center[0]-x,center[1]-z)<185;
+    }
+    sky.position.set(x,y,z);sun.position.set(x+57,y+68,z-39);sun.target.position.set(x,y,z);
     if(Math.hypot(x-prevX,z-prevZ)<18)return;
     prevX=x;prevZ=z;
     for(const t of tiles.values()){
       const d=Math.hypot(x-t.x,z-t.z);
-      t.outer.visible=d<1670;
-      if(d<177&&!t.detail){
-        const B=batch();t.objects.forEach(o=>house(B,o,true));t.detail=B.make();scene.add(t.detail);
-      }else if(d>261&&t.detail){release(t.detail);t.detail=null}
+      if(d<145&&!t.detail){
+        const B=batch(),homes=[];
+        for(const o of t.objects){
+          const h=original?.home(o);
+          if(h)homes.push(h);
+          else {house(B,o,false);house(B,o,true)}
+        }
+        t.detail=B.make();original?.parts.neighbourhood(t.detail,homes);scene.add(t.detail);
+      }else if(d>209&&t.detail){release(t.detail);t.detail=null}
+      t.outer.visible=!t.detail&&d<1670;
     }
     for(const t of landscape.values()){
       const d=Math.hypot(x-t.x-50,z-t.z-50);
@@ -61222,7 +61487,7 @@ window.KubachiLandscape=function(T,M,people){
       t.low.visible=true;
     }
   }
-  return {scene,update};
+  return {scene,update,sun,hemi};
 };
 
 </script>
@@ -61240,7 +61505,7 @@ window.KubachiMap=function(ctx,el,leave,credit){
   const activities=[
     [0,29,'visit7','Лавка мастера'],[1,15,'roof-trail','Забег по крышам'],
     [4,28,'visit2','Футбол'],[5,42,'visit9','Зиплайн'],
-    [6,59,'visit5','К верстаку'],[11,14,'visit6','Набрать воды']
+    [6,59,'visit5','К верстаку'],[12,19,'visit1','В Мархарай'],[11,14,'visit6','Набрать воды']
   ];
   let activity=null;
   let guidance=null,remaining=0,target=-1,refresh=0,onTower=false;
@@ -61542,7 +61807,7 @@ window.KubachiMap=function(ctx,el,leave,credit){
       if(dir){dx=dir[0]*speed*dt;dz=dir[1]*speed*dt;ry=lerpAng(ry,atan2(dx,dz),1-Math.exp(-dt*14))}
       fly=Math.max(0,fly+up*dt);up=fly?up-14*dt:0;
     }
-    if(onTower&&hypot(x+dx-108,z+dz-111.6)>5.12){dx=dz=0;speed=0}
+    if(onTower&&hypot(x+dx-108,z+dz-111.6)>3.77){dx=dz=0;speed=0}
     const n=Math.max(1,Math.ceil(hypot(dx,dz)/.16));
     for(let i=0;i<n;i++){
       const X=clamp(x+dx/n,-2090,1290),Z=clamp(z+dz/n,-2090,1090);
@@ -61605,13 +61870,12 @@ window.KubachiMap=function(ctx,el,leave,credit){
     camera.position.set(x-camDist*sin(a),camY+b*camDist,z-camDist*cos(a));
     const facing=sites[choice],distance=hypot(x-facing.x,z-facing.z);
     const near=clamp((50-distance)/7,0,1)*clamp((camDist-2.4)/3,0,1);
-    const lift=free?4:onTower?-.08:driving?.86:1.06+near*(({2:1.28,3:.72,5:.96,7:1.53})[choice]||0)+near*(innerWidth>innerHeight&&choice===7?.46:0);
+    const lift=free?4:onTower?-.08:driving?.86:1.06+near*(({2:1.28,3:.72,5:1.4,6:1.18,7:1.53,12:-.46})[choice]||0)+near*(innerWidth>innerHeight&&choice===7?.46:0);
     camera.lookAt(x+1.3*sin(a),camY+lift+tilt*(camDist+1.3),z+1.3*cos(a));
     camera.aspect=innerWidth/innerHeight;camera.fov=innerWidth<innerHeight?75:66;camera.updateProjectionMatrix();
     world.update(x,y,z,dt);renderer.info.reset();
-    const encoding=renderer.outputEncoding;
-    renderer.outputEncoding=T.sRGBEncoding;
-    try{renderer.render(world.scene,camera)}finally{renderer.outputEncoding=encoding}
+    if(ctx.live)ctx.live.draw(camera,world);
+    else renderer.render(world.scene,camera);
     cool-=dt;if(cool<=0&&note.textContent)note.textContent='';
     const lane=M.near(x,z);
     let loc=lane&&lane.d<9&&lane.s.road.name||'Кубачи',nearest=60;
@@ -61820,7 +62084,7 @@ window.FirstDay = {
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
-        task('geo','Карта Кубачи',false,'12 мест · 3D')+
+        task('geo','Карта Кубачи',false,'13 мест · 3D')+
         (online?task('net-list','Друзья в Telegram',false,'В гости')+'<small data-cloud>'+cloud.label+'</small>':'')+
         task('family-book',family.title,false,'Семья')+dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+

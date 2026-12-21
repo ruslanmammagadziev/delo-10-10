@@ -70,7 +70,7 @@ body.drive #day .geo-actions{margin-bottom:96px}
 #day .geo-go [data-map=guide]{background:#e6dbc4;color:#233b38}
 #day[data-mode=geo]>[data-map=navigate]{position:absolute;top:calc(75px + env(safe-area-inset-top));background:#133937db;border:var(--stroke);border-radius:28px;font-size:13px;max-width:78%;padding:10px 14px;color:white}
 #day .geo-actions [data-map=tower]{background:#795523bf}
-.survey #c{filter:contrast(1.105) saturate(1.14)}
+
 @media(min-width:900px) and (min-height:601px){
   #day .geo-map{display:grid;grid-template-columns:1fr clamp(366px,34%,495px);grid-template-rows:auto 1fr}
   .geo-map header{grid-column:1/-1}

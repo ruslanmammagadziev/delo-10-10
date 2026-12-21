@@ -11,7 +11,7 @@ window.KubachiMap=function(ctx,el,leave,credit){
   const activities=[
     [0,29,'visit7','Лавка мастера'],[1,15,'roof-trail','Забег по крышам'],
     [4,28,'visit2','Футбол'],[5,42,'visit9','Зиплайн'],
-    [6,59,'visit5','К верстаку'],[11,14,'visit6','Набрать воды']
+    [6,59,'visit5','К верстаку'],[12,19,'visit1','В Мархарай'],[11,14,'visit6','Набрать воды']
   ];
   let activity=null;
   let guidance=null,remaining=0,target=-1,refresh=0,onTower=false;
@@ -313,7 +313,7 @@ window.KubachiMap=function(ctx,el,leave,credit){
       if(dir){dx=dir[0]*speed*dt;dz=dir[1]*speed*dt;ry=lerpAng(ry,atan2(dx,dz),1-Math.exp(-dt*14))}
       fly=Math.max(0,fly+up*dt);up=fly?up-14*dt:0;
     }
-    if(onTower&&hypot(x+dx-108,z+dz-111.6)>5.12){dx=dz=0;speed=0}
+    if(onTower&&hypot(x+dx-108,z+dz-111.6)>3.77){dx=dz=0;speed=0}
     const n=Math.max(1,Math.ceil(hypot(dx,dz)/.16));
     for(let i=0;i<n;i++){
       const X=clamp(x+dx/n,-2090,1290),Z=clamp(z+dz/n,-2090,1090);
@@ -376,13 +376,12 @@ window.KubachiMap=function(ctx,el,leave,credit){
     camera.position.set(x-camDist*sin(a),camY+b*camDist,z-camDist*cos(a));
     const facing=sites[choice],distance=hypot(x-facing.x,z-facing.z);
     const near=clamp((50-distance)/7,0,1)*clamp((camDist-2.4)/3,0,1);
-    const lift=free?4:onTower?-.08:driving?.86:1.06+near*(({2:1.28,3:.72,5:.96,7:1.53})[choice]||0)+near*(innerWidth>innerHeight&&choice===7?.46:0);
+    const lift=free?4:onTower?-.08:driving?.86:1.06+near*(({2:1.28,3:.72,5:1.4,6:1.18,7:1.53,12:-.46})[choice]||0)+near*(innerWidth>innerHeight&&choice===7?.46:0);
     camera.lookAt(x+1.3*sin(a),camY+lift+tilt*(camDist+1.3),z+1.3*cos(a));
     camera.aspect=innerWidth/innerHeight;camera.fov=innerWidth<innerHeight?75:66;camera.updateProjectionMatrix();
     world.update(x,y,z,dt);renderer.info.reset();
-    const encoding=renderer.outputEncoding;
-    renderer.outputEncoding=T.sRGBEncoding;
-    try{renderer.render(world.scene,camera)}finally{renderer.outputEncoding=encoding}
+    if(ctx.live)ctx.live.draw(camera,world);
+    else renderer.render(world.scene,camera);
     cool-=dt;if(cool<=0&&note.textContent)note.textContent='';
     const lane=M.near(x,z);
     let loc=lane&&lane.d<9&&lane.s.road.name||'Кубачи',nearest=60;

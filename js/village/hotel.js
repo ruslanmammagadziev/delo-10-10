@@ -385,7 +385,7 @@
     const season = opts.season === 'winter' ? 'winter' : 'autumn', WIN = season === 'winter';
     const quality = opts.quality === 'high' ? 'high' : 'low', HI = quality === 'high';
     const t0 = (window.performance || Date).now();
-    const K = VK.makeKit(T, { rim: ['#FFE8D0', 0.2], aniso: HI ? 4 : 1, grad: HI, hi: HI, baked: !HI });
+    const K = opts.landmarkKit || VK.makeKit(T, { rim: ['#FFE8D0', 0.2], aniso: HI ? 4 : 1, grad: HI, hi: HI, baked: !HI });
     const C = n => rgb(PAL[n] || n), SNOW = C('snow');
     const root = new T.Group(); root.name = 'village:hotel'; scene.add(root);
     const R = rng(4321);
@@ -443,12 +443,12 @@
     // покрытия кладём на свои высоты (у каждой площадки — своя y): сдвигаем вершины по padAt после постройки
     function liftToPads(bk, from) { for (let i = from * 3; i < bk.P.length; i += 3) { const p = padAt(bk.P[i], bk.P[i + 2]); if (p && bk.N[i + 1] > 0.9) bk.P[i + 1] += p.y; } }
     const vc0 = vc.n, at0 = at.n;
-    padSurfaces();
+    if(!opts.landmarkKit)padSurfaces();
     liftToPads(vc, vc0); liftToPads(at, at0);
     // бетон (фото-лестница, бортик двора) и тёмный металл (поручни, ограды, перила)
     const CONC = WIN ? rgb('#E4E8EC') : rgb('#D4D2CA'), METAL = rgb('#2E2D31');
     // лестницы: ступени и бортики — светлый бетон, как фото-лестница (своя, photoStair)
-    STAIRS.forEach(s => {
+    if(!opts.landmarkKit)STAIRS.forEach(s => {
       if (s.land) { photoStair(s); return; }
       const run = s.axis === 'z' ? s.z1 - s.z0 : s.x1 - s.x0, rise = s.yb - s.ya, n = Math.max(4, Math.round(Math.abs(rise) / 0.17)), w = s.axis === 'z' ? s.x1 - s.x0 : s.z1 - s.z0;
       for (let i = 0; i < n; i++) {
@@ -499,7 +499,7 @@
     // края площадок: подпорная стенка до склона (вверх или вниз) + низкий парапет над обрывом
     const SEGS = edgeSegments();
     // смотровая площадка: настил, стеклянные перила с деревянным поручнем, опоры до склона
-    { const P = PADS.find(q => q.id === 'deck'), cx = (P.x0 + P.x1) / 2, w = P.x1 - P.x0;
+    if(!opts.landmarkKit){ const P = PADS.find(q => q.id === 'deck'), cx = (P.x0 + P.x1) / 2, w = P.x1 - P.x0;
       for (let i = 0; i < 14; i++) { const z0 = P.z0 + i * (P.z1 - P.z0) / 14, z1 = z0 + (P.z1 - P.z0) / 14 - 0.03; vc.box(F0, cx, -0.04, (z0 + z1) / 2, w, 0.16, z1 - z0, { col: snowTop(i % 2 ? rgb('#B58B62') : rgb('#A9805A'), 0.8) }); }
       vc.box(F0, cx, -0.3, (P.z0 + P.z1) / 2, w - 0.2, 0.32, P.z1 - P.z0, { col: rgb('#7E5A3E'), skip: { py: true } });
       [[P.x0, 'x'], [P.x1, 'x'], [P.z0, 'z']].forEach(([c, ax]) => {
@@ -508,7 +508,7 @@
       });
       [[P.x0 + 0.3, P.z0 + 0.3], [P.x1 - 0.3, P.z0 + 0.3], [P.x0 + 0.3, (P.z0 + P.z1) / 2], [P.x1 - 0.3, (P.z0 + P.z1) / 2]].forEach(([x, z]) => { const g = hillY(x, z); vc.cyl(x, g - 0.3, z, 0.14, 0.14, -0.45 - g + 0.3, { seg: 6, col: rgb('#6E523C') }); vc.box(new K.Frame(x, 0, z, 0), 0, (g - 0.45) / 2 - 0.1, 0, 0.06, Math.max(0.5, -g * 0.7), 0.06, { col: rgb('#6E523C'), rot: 0.6 }); });
     }
-    SEGS.forEach(sg => {
+    if(!opts.landmarkKit)SEGS.forEach(sg => {
       if (sg.id === 'deck') return;
       // край двора к долине — низкий бетонный бортик и металлическая ограда (фото h3); бортики фото-лестницы — в photoStair
       const fenceEdge = sg.id === 'top' && sg.ax === 'z' && sg.sgn < 0, photo = sg.id === 'st_top', stE = /^st_/.test(sg.id);
@@ -1694,6 +1694,28 @@
        ===================================================================== */
     const bTri0 = vc.count() + at.count() + ledGlowB.count(), bWin0 = glaz.length;
     mainBuilding();
+    if(opts.landmarkKit){
+      // The map supplies its own mountain and road network. Keep the original
+      // hotel, windows, metalwork, courtyard, fountain and entrance pergola.
+      courtyard();
+      root.remove(pivot);
+      root.userData.anchor=[(MAIN.x0+MAIN.x1)/2,0,(MAIN.z0+MAIN.z1)/2,PI];
+      root.userData.walls=colliders;
+      const mat=K.keep(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
+      const glass=K.keep(new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.4,depthWrite:false,side:T.DoubleSide}));
+      for(const [b,m] of [[at,K.atlasMat],[vc,K.vcMat],[vcD,K.vcMatD],[paneB,mat],[lantB,mat],[glassB,glass]]){
+        const mesh=b.mesh(m);if(!mesh)continue;
+        mesh.castShadow=mesh.receiveShadow=m!==mat&&m!==glass;root.add(mesh);
+      }
+      const windows=K.merged(K.keep(new T.PlaneGeometry(1,1)),K.glazMatV,glaz,{tiles:true});
+      if(windows)root.add(windows);
+      if(waterB.n){
+        const g=K.keep(new T.BufferGeometry());
+        g.setAttribute('position',new T.Float32BufferAttribute(waterB.P,3));g.setIndex(waterB.I);
+        root.add(new T.Mesh(g,K.keep(new T.MeshBasicMaterial({color:0x529aab,side:T.DoubleSide}))));
+      }
+      return root;
+    }
     const mainTris = vc.count() + at.count() + ledGlowB.count() - bTri0 + (glaz.length - bWin0) * 2;
     poolHall(); courtyard(); tower(); launchTower(); parking(); sports(); relax(); photoGrounds(); lookout();
     // деревья на склонах и у подножия (не на дороге, не на площадках, не под тросом: в полосе 7 м, где он ниже 20 м над склоном)

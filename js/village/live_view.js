@@ -107,7 +107,7 @@ window.KubachiView = (() => {
     };
     material.needsUpdate=true;
   }
-  function foliage(T,S,scene){
+  function foliage(T,S,scene,plantings){
     let seed=350;
     const rnd=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
     const group=new T.Group(), parts=[],canopies=[],wood=[];
@@ -123,7 +123,7 @@ window.KubachiView = (() => {
       }
     }
     // Детали поверх существующих групп крон (20 треугольников в упрощённой сетке).
-    scene.traverse(m=>{
+    if(!plantings)scene.traverse(m=>{
       if(m.name!=='crownsNearLo' && m.name!=='crownsFar')return;
       const pos=m.geometry.attributes.position;
       const box=new T.Box3(), v=new T.Vector3();
@@ -170,16 +170,17 @@ window.KubachiView = (() => {
         shrub(xx,ground(xx,zz)+.17,zz,.47+rnd()*.4,.42,new T.Color(0x829848));
       }
     }
-    KubachiHighlands.grove.forEach(a=>tree(...a));
-    for(const [x,z] of KubachiHighlands.pots){
+    const beds=plantings||KubachiHighlands;
+    beds.grove.forEach(a=>tree(...a));
+    for(const [x,z] of beds.pots){
       const y=ground(x,z);
       stem(x,y,z,.55,.3,.44,0xa54e32);stem(x,y+.49,z,.12,.49,.49,0xea9760);
       shrub(x,y+.8,z,.58,.59,new T.Color(0x6f9d52));
       for(let j=0;j<12;j++)parts.push([x+rnd()-.5,y+1+rnd()*.3,z+rnd()-.5,.11,new T.Color(j%2?0xe54144:0xffd284)]);
     }
     // Сады по сторонам главной улицы и за подпорными стенами.
-    for(const a of KubachiHighlands.garden)tree(...a);
-    for(const a of KubachiHighlands.poplars)poplar(...a);
+    for(const a of beds.garden)tree(...a);
+    for(const a of beds.poplars)poplar(...a);
     // A single batch of tapering branches, rather than a draw call per twig.
     const bark=[],shade=[],idx=[];
     for(const [x,y,z,u,v,w,b,t,c] of wood){
@@ -584,7 +585,7 @@ window.KubachiView = (() => {
     });
     post.add(new T.Mesh(new T.PlaneGeometry(2,2),mat));
 
-    function draw(cam){
+    function draw(cam,world){
       const playing=!S.cover&&!S.journal;
       budget.sample(playing);
       cam.updateMatrixWorld();
@@ -603,10 +604,10 @@ window.KubachiView = (() => {
         focus.value.set(S.px,S.py+.85,S.pz,1).applyMatrix4(cam.matrixWorldInverse);
         focus.value.w=S.mode==='drive'?3.3:S.roofs?.active?1.25:2.25;
       }else focus.value.w=0;
-      const sun=lights?.sun,hemi=lights?.hemi;
+      const sun=world?.sun||lights?.sun,hemi=world?.hemi||lights?.hemi;
       const si=sun?.intensity, hi=hemi?.intensity;
       if (sun&&hemi){
-        const a=.88*(1-Math.min(1,S.night||0));
+        const a=(world ? .21 : .88)*(1-Math.min(1,S.night||0));
         sunBase.copy(sun.color);skyBase.copy(hemi.color);earthBase.copy(hemi.groundColor);
         sun.color.lerp(gold,a);sun.intensity+=(.91-si)*a;
         hemi.color.lerp(blue,a);hemi.groundColor.lerp(earth,a);hemi.intensity+=(.57-hi)*a;
@@ -631,7 +632,7 @@ window.KubachiView = (() => {
       // Reuse the last light-space matrix and depth texture between refreshes.
       if(auto && !ultra && cam===lastCam && playing && !S.busy && S.mode!=='drive' && ++shadowFrame%(detailed?2:3)!==0)
         shadows.autoUpdate=false;
-      r.render(scene,cam);
+      r.render(world?.scene||scene,cam);
       shadows.autoUpdate=auto;lastCam=cam;
       if(plot)plot.visible=wasVisible;
       weather.reset();
@@ -646,5 +647,5 @@ window.KubachiView = (() => {
     }
     return {weather,attach,detach,follow,draw,setDetail,cycleDetail,get preset(){return ultra?'Ультра':detailed?'Высокая':'Баланс';},stats:()=>[rt.width/Math.max(1,size.x),rt.width,rt.height],get detailed(){return detailed;},get active(){return active;}};
   }
-  return {gravel,verge,create,lacquer};
+  return {gravel,verge,create,lacquer,foliage};
 })();
