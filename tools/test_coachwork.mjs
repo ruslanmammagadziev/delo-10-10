@@ -1,0 +1,132 @@
+// Run with node tools/test_coachwork.mjs. Uses the shipped Telegram meshes.
+// The canvas is stubbed. This exercises pose, clipping and camera transforms,
+// including the rear-view budget, without requiring a browser or GPU.
+import {strict as assert} from 'node:assert';
+import {readFileSync as read} from 'node:fs';
+import {createRequire} from 'node:module';
+import {gunzipSync} from 'node:zlib';
+const require=createRequire(import.meta.url),T=require('../js/vendor/three.min.js');
+const canvas=new Proxy({},{get:()=>()=>canvas});
+let now=0;
+Object.assign(globalThis,{
+  window:globalThis,document:{createElement:()=>canvas},
+  KUBACHI_SQUARE_META:{},KUBACHI_SQUARE_INLINE:null,
+  THREE:T,fflate:require('../js/vendor/fflate.min.js')
+});
+Object.defineProperty(globalThis,'performance',{value:{now:()=>now+=120}});
+for(const name of ['circle_scene','gait','hands','portrait','coachwork'])require('../js/village/'+name+'.js');
+const packed=name=>gunzipSync(read(new URL('../site/highland/'+name+'.kz',import.meta.url)));
+function unpack(name){
+  const b=packed(name),raw=KubachiCircleScene.unpack(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));
+  return KubachiCircleScene.parse(T,raw).geometries;
+}
+const studio=KubachiPortraits(T,unpack('people'),canvas);
+const garage=JSON.parse(packed('atlas')),cars=new Map(),scene=new T.Scene();
+const mirrors=new Set();
+let rider,passes=0;
+const renderer={
+  shadowMap:{autoUpdate:true},target:null,
+  getRenderTarget(){return this.target},
+  setRenderTarget(rt){this.target=rt},
+  render(s,camera){
+    assert.equal(s,scene);
+    assert(camera.projectionMatrix.elements.every(Number.isFinite));
+    assert(!this.shadowMap.autoUpdate,'Recursively rendered shadows in a rear-view pass');
+    mirrors.add(this.target.texture.name);passes++;
+  }
+};
+const vehicle=KubachiCoachwork(T,garage,cars,{
+  ground:()=>0,person:i=>rider=studio.person(i),renderer,scene,camera:{position:{x:0,z:0}}
+});
+const probe=new T.Vector3(),toRim=new T.Matrix4(),tmp=[];
+let triangles=0,clearance=Infinity,lowest=Infinity;
+function verifyGrip(palm,column,radius,tube){
+  const geo=palm.geometry,p=geo.attributes.position,ix=geo.index.array;
+  assert(geo.attributes.normal.array.every(Number.isFinite));
+  assert(palm.morphTargetInfluences.every(i=>i===0),'Running pose leaked onto the wheel');
+  toRim.copy(column.matrixWorld).invert().multiply(palm.matrixWorld);
+  const distance=pt=>Math.hypot(pt.x,Math.hypot(pt.y,pt.z)-radius)-tube;
+  let nearest=Infinity;
+  for(let i=0;i<p.count;i++){
+    const v=tmp[i]??=new T.Vector3();
+    nearest=Math.min(nearest,distance(v.fromBufferAttribute(p,i).applyMatrix4(toRim)));
+  }
+  // Convex finger edges can penetrate a curved rim even when the vertices
+  // are clear. Sample every edge midpoint and triangle centre as well.
+  for(let i=0;i<ix.length;i+=3){
+    const a=tmp[ix[i]],b=tmp[ix[i+1]],c=tmp[ix[i+2]];
+    nearest=Math.min(nearest,
+      distance(probe.copy(a).lerp(b,.5)),
+      distance(probe.copy(a).lerp(c,.5)),
+      distance(probe.copy(c).lerp(b,.5)),
+      distance(probe.copy(a).add(b).add(c).multiplyScalar(1/3)));
+    triangles++;
+  }
+  assert(nearest>=0&&nearest<.007,'Unexpected palm-to-wheel clearance '+nearest);
+  clearance=Math.min(nearest,clearance);
+}
+for(let n=0;n<garage.garage.length;n++){
+  const model=unpack('auto'+n);
+  cars.set(n,model);
+  const car=vehicle(n,0),cam=new T.PerspectiveCamera();
+  const column=car.root.children[0].children.find(o=>o.isGroup&&Math.abs(o.rotation.z+.314)<.001);
+  const radius=[0,3,7,8,9].includes(n)?.18:.169,tube=[0,3,7].includes(n)?.016:.0205;
+  assert(column);
+  // All cast spokes must meet the rolled edge, including the forked rims.
+  const tyre=model.get(2),attr=tyre.attributes;
+  const tips=new Map();
+  let tread=0,outer=0;
+  for(let j=0;j<attr.position.count;j++){
+    const x=attr.position.getX(j),y=attr.position.getY(j),r=Math.hypot(x,y);
+    const type=attr.coach.getX(j);
+    if(type===10)tread=Math.max(tread,r);
+    if(type===32)outer=Math.max(outer,r);
+    if(type===31){
+      const side=Math.sign(attr.position.getZ(j));
+      tips.set(side,Math.max(tips.get(side)||0,r));
+    }
+  }
+  if([2,4,5,6,9].includes(n)){
+    assert.equal(tips.size,2);
+    // Rolled stock is 18 mm wide from the inner face to the outside lip.
+    for(const r of tips.values())assert(r>=outer-.018&&r<=outer,'Rim gap on vehicle '+n);
+  }
+  assert(Math.abs(tread-garage.garage[n][8]*.001)<.002,'Incorrect tyre radius');
+  scene.add(car.root);
+  const start=passes;
+  for(let look=0;look<6;look++)for(const turn of [-1,0,1]){
+    car.animate(.5,9,'',.21,{x:0,z:0,look,turn});
+    car.root.updateMatrixWorld(true);
+    rider.root.traverseVisible(o=>{
+      if(!o.isMesh)return;
+      const p=o.geometry.attributes.position;
+      for(let i=0;i<p.count;i++){
+        probe.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);
+        lowest=Math.min(lowest,probe.y);
+      }
+    });
+    assert(lowest>.27,'A visible driver mesh crossed the floor on '+n+' / '+look);
+    for(const l of rider.limbs)assert(!l.thigh.visible&&!l.shin.visible&&!l.foot.visible);
+    cam.aspect=turn?2.8:.55;
+    car.cockpit(cam,{hour:6.75});
+    car.root.updateMatrixWorld(true);
+    for(const l of rider.limbs)verifyGrip(l.wrist.children[0],column,radius,tube);
+    assert.equal(renderer.target,null);
+    assert(renderer.shadowMap.autoUpdate);
+  }
+  assert(passes-start>0&&passes-start<=Math.ceil(18/4),'Exceeded mirror budget');
+  const before=passes;
+  for(let k=0;k<70;k++)car.animate(.016,9,'',.5,{pid:'lane',x:k,z:0,turn:.5,look:2});
+  assert.equal(passes,before,'Rendered rear views outside cockpit');
+  assert(!rider.root.visible,'Distant traffic still draws the detailed driver');
+  car.root.traverse(o=>{
+    if(!o.isMesh)return;
+    o.geometry.computeBoundingBox();
+    assert(Number.isFinite(o.geometry.boundingBox.max.x));
+  });
+  scene.remove(car.root);car.dispose();
+}
+assert.equal(mirrors.size,3);
+console.log('Fleet OK · '+garage.garage.length+' vehicles × 6 drivers × 3 turns · '+triangles+
+  ' hand triangles sampled · minimum rim clearance '+(clearance*1000).toFixed(2)+
+  ' mm · lowest visible driver point '+lowest.toFixed(3)+' m · 3 rear views');

@@ -167,6 +167,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     let found=0;
     for(let i=0;i<p.count;i++){
       if(coach.getX(i)===6&&abs(p.getX(i)-x)<.085&&abs(p.getZ(i))<.13&&abs(p.getY(i)-H+.148)<.078){
+        if(found<56&&p.getY(i)>H-.147)p.setY(i,H-.147+(p.getY(i)-H+.147)*.559);
         coach.setX(i,found<56?26:16);found++;
       }else if(found)break;
     }
@@ -186,10 +187,11 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     m.onBeforeCompile=s=>{
       Object.assign(s.uniforms,params);
       s.vertexShader='attribute float coach; varying float part; varying vec3 hardpoint; uniform vec3 remount, pivot; uniform float inside;\n'+s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\npart=coach;hardpoint=position;if(coach>=13.){part=mod(coach,10.);vec3 w=position-pivot;if(coach>20.){w.x+=.055;w.y+=.024;}else if(coach<15.){w.z-=.005;}vec2 spun=mat2(.932,.362,-.362,.932)*w.xz;w.xz=spun;transformed=mix(position,pivot+w+remount,inside);}');
+        '#include <begin_vertex>\npart=coach;hardpoint=position;if(coach>=13.&&coach<30.){part=mod(coach,10.);vec3 w=position-pivot;if(coach>20.){w.x+=.055;w.y+=.024;}else if(coach<15.){w.z-=.005;}vec2 spun=mat2(.932,.362,-.362,.932)*w.xz;w.xz=spun;transformed=mix(position,pivot+w+remount,inside);}');
       s.fragmentShader=`
         varying float part; varying vec3 hardpoint;
-        uniform sampler2D streets, rearImage, leftImage, rightImage;
+        uniform float model;
+        uniform sampler2D markings, streets, rearImage, leftImage, rightImage;
         uniform vec2 wings;
         uniform vec4 mirrorBox;
         uniform vec3 paintColor;
@@ -246,6 +248,25 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             material.diffuseColor=mix(material.diffuseColor,vec3(.32,.29,.24),.09+.15*wear);
           }
           material.specularShininess=128.;
+        }else if(kind==11.||kind==12.){
+          float signal=hardpoint.z<.0?signalL:signalR;
+          float t=fract(135.*(hardpoint.z+.84*hardpoint.x));
+          float facet=.77+.23*smoothstep(.19,.77,t);
+          if(kind==11.){
+            bool tip=hardpoint.x<1.95;
+            material.diffuseColor=(tip?vec3(.71,.387,.112):vec3(.52,.58,.62))*facet;
+            accent=tip?vec3(1.,.44,.065):vec3(.92,.966,1.);
+            emit=tip?.025+.79*signal:.031+.44*dark;
+          }else{
+            float h=hardpoint.y-.02*abs(hardpoint.z);
+            bool strip=h>.808&&h<.872;
+            bool orange=strip&&abs(hardpoint.z)>.66;
+            material.diffuseColor=(strip?vec3(.69,.662,.623):vec3(.42,.014,.011))*facet;
+            accent=orange?vec3(1.,.36,.06):strip?vec3(.94,.98,1.):vec3(1.,.02,.006);
+            emit=orange?.02+signal*.81:strip?.01+.49*reverseOn:.041+.62*brake+.224*dark;
+          }
+          highlight=.198;gloss=.105+.175*fresnel;
+          material.specularShininess=94.;
         }else if(kind==4.||kind==8.||kind==9.){
           highlight=.30;gloss=.15+.23*fresnel;
           float red=step(tint.g*1.55,tint.r)*step(.28,tint.r);
@@ -277,18 +298,43 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           float threads=dust(floor((hardpoint.zx+hardpoint.y*vec2(.69,-1.))*310.));
           material.diffuseColor*=.76+threads*.083;
           highlight=.042;material.specularShininess=18.;
+        }else if(kind>=31.){
+          float radius=length(hardpoint.xy);
+          float scratches=.5+.5*sin(radius*1544.)*(1.-smoothstep(1.,3.,length(vViewPosition)));
+          if(kind==33.){
+            // Concentric wear on the brake rotor behind cast alloys.
+            material.diffuseColor=vec3(.255,.241,.219)*(.64+.28*scratches);
+            gloss=.069;highlight=.077;
+          }else{
+            float steel=kind==31.?.752:kind==32.?.59:.77;
+            float dish=.65+.35*smoothstep(.026,.081,radius);
+            float polish=.953+.047*scratches;
+            material.diffuseColor=tint*steel*dish*polish;
+            gloss=(kind==34.?.435:kind==31.?.234:.189)+.2*fresnel;
+            highlight=kind==34.?.268:.139;
+            material.specularShininess=88.;
+          }
         }else if(kind==10.){
           highlight=.013;
           float y=length(hardpoint.xy)/arches.z;
           float groove=sin(atan(hardpoint.y,hardpoint.x)*69.+abs(hardpoint.z)*96.);
-          material.diffuseColor=vec3(.082,.08,.077)*(.84+.37*smoothstep(.7,.96,y))*(1.+smoothstep(.93,.99,y)*groove*.25);
+          float ring=.782;
+          float height=(y-ring)*4.19+.5;
+          float angle=atan(hardpoint.y,hardpoint.x)*.15915494;
+          float stamp=texture2D(markings,vec2(.5+angle*sign(hardpoint.z),1.-.1*(model+clamp(height,.065,.935)))).r;
+          float sidewall=smoothstep(.34,.45,abs(hardpoint.z)/arches.w);
+          float pore=dust(floor(hardpoint.xy*690.));
+          float bead=1.-smoothstep(.001,.007,abs(y-.868));
+          float worn=.029*pore+.019*bead+.096*stamp*sidewall;
+          material.diffuseColor=vec3(.092,.091,.087)*(.84+.37*smoothstep(.7,.96,y))*(1.+smoothstep(.93,.99,y)*groove*.25)+vec3(worn);
+          gloss=.019+.027*sidewall*fresnel;
         }
         material.specularColor=vec3(highlight);
         `)
         .replace('#include <output_fragment>',windowPane?`
-        float glaze=(.41+.45*fresnel)*(1.-.87*inside);
+        float glaze=(.416+.51*fresnel)*(1.-.87*inside);
         outgoingLight=mix(vec3(.044,.084,.096),env,glaze);
-        diffuseColor.a=(.40+.31*fresnel)*(1.-.81*inside);
+        diffuseColor.a=(.44+.40*fresnel)*(1.-.81*inside);
         #include <output_fragment>`:`
         if(kind==.0){
           outgoingLight=outgoingLight*(1.-gloss*.47)+env*gloss;
@@ -449,8 +495,88 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     };
     const result={geo,material};wheelEdges.set(key,result);return result;
   }
-  function cluster(n,mount,column,pin,style){
+  // Centre displays use real street segments and the actor's current heading.
+  // They are only created for a vehicle actually viewed from the driver's seat.
+  const radioFaces=new Map();
+  function radio(n){
+    if(radioFaces.has(n))return radioFaces.get(n);
+    const screen=document.createElement('canvas');screen.width=256;screen.height=48;
+    const c=screen.getContext('2d');
+    const amber=[0,3,7,9].includes(n);
+    c.fillStyle=amber?'#343418':'#172e29';c.fillRect(0,0,256,48);
+    c.font='bold 36px monospace';c.textAlign='center';c.textBaseline='middle';
+    c.fillStyle=amber?'#d8d493':'#a5dec7';c.fillText('КУБАЧИ',123,26);
+    for(let i=0;i<5;i++){
+      c.fillRect(208+8*i,32-i*4,5,5+i*4);
+      c.fillRect(15+8*i,32-i*4,5,5+i*4);
+    }
+    const map=new T.CanvasTexture(screen);map.anisotropy=4;
+    const material=new T.MeshBasicMaterial({map});radioFaces.set(n,material);return material;
+  }
+  function navigatorPanel(n,panel,seat,eye){
+    const modern=n===4||n===5||n===6;
+    let canvas,paint,map,material;
+    if(modern){
+      canvas=document.createElement('canvas');canvas.width=416;canvas.height=208;
+      paint=canvas.getContext('2d');map=new T.CanvasTexture(canvas);map.anisotropy=4;
+      material=new T.MeshBasicMaterial({map});
+    }else material=radio(n);
+    const face=new T.Mesh(new T.PlaneGeometry(modern?.271:.148,modern?.137:.0258),material);
+    face.rotation.y=-PI/2;
+    face.position.set(seat+(modern?.468:n===7?.342:.493),eye-(modern?.155:.272),0);
+    panel.add(face);
+    let stamp=-1e5,oldX=1e4,oldZ=1e4,oldA=0,oldTarget;
+    function update(p){
+      if(!modern)return;
+      const now=performance.now(),x=p.x||0,z=p.z||0,a=p.a||0,goal=p.navigationGoal;
+      if(now-stamp<126)return;
+      stamp=now;
+      if(hypot(oldX-x,oldZ-z)<.8&&abs(oldA-a)<.044&&oldTarget===goal)return;
+      oldX=x;oldZ=z;oldA=a;oldTarget=goal;
+      const c=paint,U=cos(a),V=sin(a),scale=2.68;
+      c.fillStyle='#1d3539';c.fillRect(0,0,416,208);
+      c.save();c.translate(208,124);c.scale(scale,scale);c.rotate(-PI/2-a);c.translate(-x,-z);
+      c.beginPath();
+      for(const b of blocks){
+        if(abs(b.x-x)>111||abs(b.z-z)>111)continue;
+        const poly=b.poly;
+        c.moveTo(poly[0][0],poly[0][1]);
+        for(let j=1;j<poly.length;j++)c.lineTo(poly[j][0],poly[j][1]);
+        c.closePath();
+      }
+      c.fillStyle='#375259';c.fill();
+      c.beginPath();c.lineCap='round';
+      for(const road of atlas.roads){
+        const x0=road[0],z0=road[1],x1=road[2],z1=road[3];
+        if(x0<x-100&&x1<x-100||x0>x+100&&x1>x+100||z0<z-100&&z1<z-100||z0>z+100&&z1>z+100)continue;
+        c.moveTo(x0,z0);c.lineTo(x1,z1);
+      }
+      c.lineWidth=3.15;c.strokeStyle='#10222d';c.stroke();
+      c.lineWidth=1.93;c.strokeStyle='#99acb3';c.stroke();c.restore();
+      c.fillStyle='#142529db';c.fillRect(0,0,416,39);
+      c.textAlign='left';c.fillStyle='#f1eee2';c.font='bold 28px Arial';c.fillText('Кубачи',14,29);
+      if(goal&&Number.isFinite(goal[0])&&Number.isFinite(goal[1])){
+        const dx=goal[0]-x,dz=goal[1]-z,d=hypot(dx,dz);
+        const u=(dz*U-dx*V)*scale,v=-(dx*U+dz*V)*scale;
+        const k=Math.max(1,abs(u)/188,abs(v)/68),xx=208+u/k,yy=124+v/k;
+        c.fillStyle='#ffc66c';c.textAlign='right';c.font='bold 26px Arial';
+        c.fillText(Math.round(d)+' м',403,28);
+        c.save();c.translate(xx,yy);c.rotate(atan2(u,-v));
+        c.beginPath();
+        if(k>1){c.moveTo(0,-13);c.lineTo(10,10);c.lineTo(0,6);c.lineTo(-10,10);c.closePath()}
+        else c.arc(0,0,9,0,PI*2);
+        c.lineWidth=5;c.strokeStyle='#22323a';c.stroke();c.fill();c.restore();
+      }
+      c.fillStyle='#0c2835';c.beginPath();c.arc(208,124,20,0,PI*2);c.fill();
+      c.fillStyle='#61e0dc';c.beginPath();c.moveTo(208,110);c.lineTo(219,136);
+      c.lineTo(208,130);c.lineTo(197,136);c.closePath();c.fill();
+      map.needsUpdate=true;
+    }
+    return {update,dispose(){face.geometry.dispose();if(modern){map.dispose();material.dispose()}}};
+  }
+  function cluster(n,mount,column,pin,style,seat,eye){
     const panel=new T.Group(),trim=new T.Group();mount.add(panel);column.add(trim);
+    const nav=navigatorPanel(n,panel,seat,eye);
     const x=pin.position.x-.0046,y=pin.position.y;
     const theme=[0,3,7].includes(n)?0:[4,5,6].includes(n)?2:n===9?3:1;
     const disk=(g,m,x,y,z,p=panel)=>{
@@ -476,11 +602,12 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       disk(geo,digitMaterial,x-.0008,y-.0315,z+(z<-.4?-.006:.006));screens.push(geo);
     }
     let lastText='',rpm=.9;
-    function refresh(speed,hour,dt,turn){
+    function refresh(speed,hour,dt,turn,p){
+      nav.update(p);
       const kph=abs(speed)*3.6,gear=Math.max(1,Math.min(5,Math.ceil((kph+5)/24)));
       rpm+=(clamp(speed<0?1.1+kph*.125:.895+kph*.124/Math.pow(gear,.76),.79,7.4)-rpm)*clamp(dt*9,.035,1);
       tach.rotation.x=-2.1991+4.3982*rpm/8;
-      trim.rotation.x=-turn*3.96;
+      trim.rotation.x=turn;
       panel.visible=trim.visible=true;
       const clock=String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour*60%60)).padStart(2,'0');
       const mode=speed<-.08?'R':kph<.31?'N':theme===2?'D':String(gear);
@@ -493,7 +620,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       draw.fillText(clock,128,35);draw.fillText(readout,384,35);digits.needsUpdate=true;
     }
     return {refresh,hide(){panel.visible=trim.visible=false},dispose(){
-      digits.dispose();digitMaterial.dispose();for(const geo of screens)geo.dispose();
+      nav.dispose();digits.dispose();digitMaterial.dispose();for(const geo of screens)geo.dispose();
     }};
   }
   // Develop the scanned hand onto the actual steering torus. In the local
@@ -552,6 +679,29 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     g.deleteAttribute('normal');g.computeVertexNormals();g.computeBoundingSphere();
     shapes.set(key,g);return g;
   }
+  // The anatomical grip is built on an 18 mm tube, 180 mm radius. Adjust
+  // the section to the leather thickness and radius of this model. Tangent
+  // length, nail plates and phalanges remain in the driver's local scale.
+  function fittedGrip(reference,size,tube,scale){
+    let shapes=gripCache.get(reference);
+    if(!shapes)gripCache.set(reference,shapes=new Map());
+    const key=size+':'+tube+':'+scale;
+    if(shapes.has(key))return shapes.get(key);
+    const result=reference.clone(),pos=result.attributes.position;
+    const wheel=size/scale,delta=tube/scale-.018;
+    for(let i=0;i<pos.count;i++){
+      const tr=pos.getX(i)+wristT,z=.18+pos.getZ(i)+wristR;
+      let f=wristF-pos.getY(i),r=hypot(tr,z)-.18;
+      const d=hypot(f,r);
+      const t=clamp((.067-d)/.031,0,1);
+      const k=1+delta*t*t*(3-2*t)/d;
+      r*=k;f*=k;
+      const theta=atan2(tr,z)*.18/wheel;
+      pos.setXYZ(i,(wheel+r)*sin(theta)-wristT,wristF-f,(wheel+r)*cos(theta)-wheel-wristR);
+    }
+    result.deleteAttribute('normal');result.computeVertexNormals();result.computeBoundingSphere();
+    shapes.set(key,result);return result;
+  }
   const wells=[],rubber=new T.MeshBasicMaterial({color:0x151514,side:T.DoubleSide});
   function wheelHousings(n,front,rear,F,R,W,r,width){
     if(wells[n])return wells[n];
@@ -571,6 +721,194 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const g=new T.BufferGeometry();g.setIndex(index);g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     return wells[n]=g;
   }
+  const shaped=new WeakSet();
+  // The original sedan pack reused one curved lamp layout and the same
+  // bowed shut lines. Adjust the body stations once, before making any LOD.
+  function refineBody(g,n){
+    if(shaped.has(g))return;
+    shaped.add(g);
+    const {position:p,coach,color}=g.attributes,C=color.array,M=coach.array;
+    const ease=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)};
+    const triplet=(i,r,a,b)=>C[3*i]===r&&C[3*i+1]===a&&C[3*i+2]===b;
+    if(n===2||n===4)for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i),w=abs(z),side=Math.sign(z),kind=M[i];
+      let X=x,Y=y,Z=w;
+      if(n===2){
+        // VAZ-2170: pronounced boot, a steeper backlight, longer roof and
+        // upright B-pillar. The inner seals follow exactly the same stations.
+        const rear=ease(-.98,-1.4,x)*ease(-1.93,-1.57,x);
+        X+=rear*.074*ease(.77,1.008,y)*(1-ease(1.04,1.307,y));
+        X-=.033*ease(-.38,-.94,x)*ease(1.135,1.309,y);
+        X+=.078*ease(.04,.31,x)*ease(1.111,1.311,y);
+        X-=.059*ease(.61,1.054,x)*ease(1.48,1.16,x)*ease(.778,.908,y);
+        Y+=.036*ease(.85,1.349,y)*ease(.29,.667,w);
+        Y-=.033*ease(-.4,-1.24,x)*ease(.665,1.02,y)*(1-ease(1.04,1.33,y));
+        // A narrow raised pressing down either edge of the bonnet.
+        if(kind===0&&x>1.11){
+          const edge=.572-.19*(x-1.1);
+          Y+=ease(.772,.877,y)*ease(1.11,1.32,x)*ease(2.14,1.93,x)*
+            (.017*Math.exp(-((w-edge)**2)*472)-.012*ease(.32,.7,w));
+        }
+        // Twin clear, tall reflectors with a dedicated ribbed corner lamp.
+        const rim=kind===1&&triplet(i,12,14,18);
+        const optical=kind===4||kind===8||kind===9;
+        if(x>1.743&&y>.558&&y<.827&&w>.296&&(rim||optical||kind===2&&w>.333&&y>.66)){
+          const t=clamp((w-.31)/.413,0,1);
+          if(kind===8&&triplet(i,42,48,59)||kind===4&&triplet(i,184,192,196)){
+            const q=clamp((2.009-x)/.248,0,1);
+            const base=.76+.047*q;
+            Y=.747+.041*q+(y-base)*(2.94-1.18*q);
+            X+=.025*(1-q);Z+=.019-.009*q;
+            if(kind===8)M[i]=11;
+          }else{
+            const base=.656+.104*(.6*t+.4*t*t);
+            const h=.121*(.57+.66*sin(t*PI)-.32*t);
+            const k=clamp((.134+.033*sin(t*PI))/h,1.14,3.25);
+            Y=.658+.084*t+(y-base)*k;
+            X+=.007+.009*t;
+            if(kind===8&&triplet(i,26,32,43))M[i]=11;
+          }
+        }
+        if(kind===2&&w<.322&&x>2.141&&y>.61&&y<.722&&w>.087){
+          M[i]=1;C.set([62,65,68],i*3);
+        }
+        // Stand-up divided tail clusters. Shorter side returns and a
+        // concealed exhaust distinguish the compact car from the Camry.
+        if((rim||optical)&&x< -1.796&&w>.445&&y>.749&&y<1.031){
+          const t=ease(.454,.74,w);
+          Z+=.025*(1-t);
+          Y=.846+.022*t+(y-.87-.048*t)*1.18;
+          if(x> -2.0)X-=.048*ease(-2.0,-1.79,x);
+          if(optical)M[i]=12;
+        }
+        if(x< -1.999&&w>.45&&w<.56&&y<.297&&(kind===2||kind===1))X+=.182;
+      }else{
+        // Camry: a shallow arc flowing into the deck lid, a longer swept
+        // rear quarter glass, and a slightly more pronounced waist crease.
+        const aft=ease(-.9,-1.78,x)*ease(-2.37,-1.99,x);
+        X-=.074*aft*ease(.82,1.087,y);
+        Y-=.032*ease(1.05,1.42,y)+.016*ease(-.52,-1.87,x)*ease(.77,1.07,y);
+        Z+=.008*ease(.723,.884,w)*Math.exp(-((y-.756+.035*x)**2)*517);
+        // Blend the rolled roof header into the upper rubber seal.
+        if((kind===0||kind===6)&&y>1.30&&x>.05&&x<.449){
+          const tip=.372-.058*w*w;
+          const fold=ease(.052,tip,x)*clamp((.449-x)/(.449-tip),0,1)*ease(1.30,1.34,y);
+          X+=.047*fold;Y-=.014*fold*ease(1.333,1.373,y);
+        }
+      }
+      p.setXYZ(i,X,Y,side*Z);
+    }
+    // Fit each tube cross-section to the two panel joints after shaping.
+    // Keep the free return above the rear arch and the hinge under the mirror.
+    for(let i=0;i<p.count;){
+      if(M[i]!==1||!triplet(i,31,29,31)){i++;continue}
+      const sections=[];
+      let end=i,l=p.getX(i),r=l,lo=p.getY(i),hi=lo;
+      while(end<p.count&&M[end]===1&&triplet(end,31,29,31)&&abs(p.getX(end)-l)<.22){
+        const x=p.getX(end),y=p.getY(end),s=sections[sections.length-1];
+        l=Math.min(l,x);r=Math.max(r,x);lo=Math.min(lo,y);hi=Math.max(hi,y);
+        if(s&&abs(y-s.y)<.010){
+          s.min=Math.min(s.min,x);s.max=Math.max(s.max,x);s.end=end+1;
+        }else sections.push({min:x,max:x,y,start:end,end:end+1});
+        end++;
+      }
+      if(hi-lo>.24&&r-l<.17&&sections.length>=8){
+        const center=s=>(s.min+s.max)*.5;
+        const first=center(sections[0]),last=center(sections[sections.length-1]);
+        for(let k=0;k<sections.length;k++){
+          const s=sections[k],t=k/(sections.length-1);
+          const f=l<-.5?1-(1-t)**2.35:l>.5?t**3.6:t;
+          const dx=first+(last-first)*f-center(s);
+          for(let j=s.start;j<s.end;j++){
+            const z=p.getZ(j);
+            p.setX(j,p.getX(j)+dx);
+            p.setZ(j,z+Math.sign(z)*.0019);
+          }
+        }
+      }
+      i=end;
+    }
+    p.needsUpdate=coach.needsUpdate=color.needsUpdate=true;
+    g.computeBoundingSphere();
+  }
+  // Common three-point belt in pelvis coordinates. The strap curves out
+  // over the collarbone and chest, then back in to the centre buckle.
+  let shoulderStrap;
+  function seatBelt(){
+    if(!shoulderStrap){
+      const route=new T.CatmullRomCurve3([
+        V(-.116,.54,-.269),V(.012,.476,-.172),V(.095,.423,-.128),
+        V(.145,.365,-.074),V(.158,.288,-.002),V(.161,.182,.091),
+        V(.14,.072,.176),V(.07,-.036,.228)]);
+      const xyz=[],indices=[],tones=[];
+      for(let j=0;j<=22;j++){
+        const point=route.getPointAt(j/22),t=route.getTangentAt(j/22);
+        const dir=V(0,t.z,-t.y).normalize();
+        for(const d of [-.024,-.021,.021,.024]){
+          xyz.push(point.x,point.y+d*dir.y,point.z+d*dir.z);
+          const c=abs(d)>.022?.218:.086;
+          tones.push(c,c,c*1.04);
+        }
+        if(j)for(let i=4*j;i<4*j+3;i++)indices.push(i-4,i-3,i,i,i-3,i+1);
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+      geo.setAttribute('color',new T.Float32BufferAttribute(tones,3));
+      geo.setIndex(indices);geo.computeVertexNormals();
+      shoulderStrap=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+    }
+    return shoulderStrap.clone();
+  }
+  // The exporter preserves radial stations. Give the cast spokes a real web
+  // between the hub and rim without changing the rolling radius or offset.
+  function alloy(g,n){
+    if(shaped.has(g))return;
+    shaped.add(g);
+    const {position:p,color,coach}=g.attributes;
+    const count=[0,0,7,0,10,10,10,0,0,15][n];
+    const split=n===4||n===6,span=2*PI/count;
+    for(let i=0;i<p.count;i++){
+      if(coach.getX(i)!==2)continue;
+      const red=color.array[i*3];
+      if(red===88){coach.setX(i,33);continue}
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i),rad=hypot(x,y);
+      coach.setX(i,red===206?34:32);
+      if(!count||red!==139)continue;
+      const a=atan2(y,x),center=Math.round((a+.08)/span)*span;
+      const root=rad<.076,tip=rad>[0,0,.158,0,.188,.2,.21,0,0,.165][n];
+      const branch=split?(a-center<-.062?-1:1):0;
+      const web=root?-.139:tip?-.051+.096*branch:-.059+.054*branch;
+      const strength=split?(root?3.1:tip?2.45:2.6):n===9?2.87:root?4.23:tip?5.57:4.27;
+      const yaw=center+web+(a-center-web)*strength;
+      const lip=tip?(n===5?.0055:.002):root?-.0022:.0028;
+      // Sink the end of each spoke inside the rolled rim. The source
+      // strips stopped up to 6 mm short of its inner edge.
+      const reach=rad+(tip?(n===5?.021:n===6?.019:.014):.0);
+      p.setXYZ(i,reach*cos(yaw),reach*sin(yaw),z+Math.sign(z)*lip);
+      coach.setX(i,31);
+    }
+    p.needsUpdate=coach.needsUpdate=true;
+  }
+  // The lettering runs around the sidewall in tyre space, so that the cast
+  // construction marks and nominal section sizes turn with the real axle.
+  const rubberStamp=document.createElement('canvas');
+  rubberStamp.width=1024;rubberStamp.height=512;
+  const ink=rubberStamp.getContext('2d');
+  ink.fillStyle='#000';ink.fillRect(0,0,1024,512);
+  ink.textBaseline='middle';ink.textAlign='center';ink.fillStyle='#ddd';
+  const sizes=['175/70 R13','175/70 R13','185/65 R14','185/75 R16','215/55 R17',
+    '285/60 R18','235/55 R19','225/75 R15','185/75 R16','195/65 R15'];
+  for(let j=0;j<10;j++){
+    const y=25.6+j*51.2;
+    ink.font='bold 30px Arial';
+    ink.fillText(sizes[j],161,y);
+    ink.font='bold 21px Arial';
+    ink.fillText('RADIAL   •   TUBELESS',655,y);
+    ink.font='16px Arial';ink.fillText('M + S',905,y);
+    for(let a=327;a<465;a+=5)ink.fillRect(a,y-9,2,18);
+  }
+  const markings=new T.CanvasTexture(rubberStamp);
+  markings.wrapS=T.RepeatWrapping;
   const vehicle=(n,paint)=>{
     const g=cars.get(n),spec=atlas.garage[n];
     const [L,W,H,B,F,R,O,r,width]=spec.slice(1,10).map(i=>i/1000);
@@ -578,12 +916,13 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const front=L*.5-O,rear=front-B;
     const van=n===7;
     surface(g.get(1),spans[n][0]);surface(g.get(2),spans[n][1]);
+    refineBody(g.get(1),n);alloy(g.get(2),n);
     const mount=locateMirrors(g.get(1),H);
     dashboard();
     const root=new T.Group(),shell=new T.Group();
     root.add(shell);
     const uniforms={
-      streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
+      markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
       mirrorBox:{value:new T.Vector4(mount.y,mount.sideY,W*.5+.085,mount.h)},remount:{value:V()},pivot:{value:V(mount.x,mount.y,0)},
       paintColor:{value:new T.Color(parseInt(finish[paint]||'ffffff',16))},repaint:{value:paint>0?1:0},
       brake:{value:0},dark:{value:0},inside:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
@@ -623,7 +962,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     let speedBefore=0,roll=0,turn=0,lean=0,braking=0;
     const point=V(),inv=new T.Matrix4(),up=V(0,1,0),inverseQ=new T.Quaternion(),normal=V();
     // A seated version of the selected resident, with two-link IK in pelvis
-    // space. The wrists regrip the rim instead of following a full 228° turn.
+    // space. The wrist frames follow the same angle as the spokes and leather.
     let rider,lookId=-1,head,hidden=[];
     const size=[0,3,7,8,9].includes(n)?.18:.169;
     const tube=[0,3,7].includes(n)?.016:.0205;
@@ -646,13 +985,23 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           if(o.geometry.boundingBox.min.y<-.23&&!limbs.some(l=>l.arm===o))o.visible=false;
         }
       }
-      hidden=body.children.filter(o=>o.visible&&!limbs.some(l=>l.arm===o));
+      body.add(seatBelt());
       for(const {d,thigh,shin,foot,wrist} of limbs){
         const palm=wrist?.children[0];
-        if(palm?.isMesh)palm.geometry=clasp(palm.geometry,size,tube,character.scale.x);
+        if(palm?.isMesh){
+          const chart=palm.geometry.attributes.handChart;
+          palm.geometry=palm.steeringGrip?
+            fittedGrip(palm.steeringGrip,size,tube,character.scale.x):
+            clasp(palm.geometry,size,tube,character.scale.x);
+          if(chart&&chart.count===palm.geometry.attributes.position.count)palm.geometry.setAttribute('handChart',chart);
+          palm.morphTargetInfluences?.fill(0);
+        }
         if(!thigh||!shin||!foot)continue;
-        thigh.rotation.z=1.61;shin.rotation.z=-1.27;foot.rotation.z=.26;
+        // The lower body is fully occluded by the seat, door card and
+        // transmission tunnel. Do not project the feet through a low floor.
+        thigh.visible=shin.visible=foot.visible=false;
       }
+      hidden=body.children.filter(o=>o.visible&&!limbs.some(l=>l.arm===o));
       character.updateMatrix();body.updateMatrix();
       invBody.multiplyMatrices(character.matrix,body.matrix).invert();
       baseOrientation.copy(body.quaternion).invert().multiply(column.quaternion);
@@ -665,7 +1014,11 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       const scale=rider.root.scale.x;
       for(const {d,arm,hand,wrist,tailor} of rider.limbs){
         if(!arm||!hand||!wrist)continue;
-        const grip=.405-d*.63*turn;
+        // A positive turn steers towards +Z. Keep each hand on its own
+        // stitch of the rim, including during the return through centre.
+        const grip=.424+.025*d-d*steeringWheel.rotation.x;
+        arm.position.y=.377+.003*sin(2.22*t)-.011*d*turn;
+        arm.position.x=-d*turn*.013;
         const radial=size+wristR*scale,tangent=wristT*scale;
         goal.set(wristF*scale,radial*sin(grip)+tangent*cos(grip),d*(radial*cos(grip)-tangent*sin(grip)));
         goal.applyQuaternion(column.quaternion).add(column.position).applyMatrix4(invBody);
@@ -707,7 +1060,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       lean+=k*(clamp(accel,-10,7)*.0023-lean);
       shell.rotation.z=lean;
       shell.rotation.x+=k*(clamp(turn*speed*.0041,-.055,.055)-shell.rotation.x);
-      steeringWheel.rotation.x=-turn*3.96;
+      // Compress steering travel to the range achievable without crossing
+      // the forearms on the compact mobile rig.
+      steeringWheel.rotation.x=turn*.91;
       pin.position.x=seat+(van?.452:.603)-.101;
       pin.rotation.x=-2.1991+4.3982*clamp(abs(speed)*.0225,0,1);
       const distance=own||!camera?0:hypot(p.x-camera.position.x,p.z-camera.position.z);
@@ -752,8 +1107,8 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const eyePoint=V(),target=V();
     function cockpit(cam,p){
       uniforms.inside.value=1;
-      if(!instrumentsPanel)instrumentsPanel=cluster(n,shell,column,pin,gloss);
-      instrumentsPanel.refresh(speedBefore,p.hour??12,step,turn);
+      if(!instrumentsPanel)instrumentsPanel=cluster(n,shell,column,pin,gloss,seat,eye);
+      instrumentsPanel.refresh(speedBefore,p.hour??12,step,steeringWheel.rotation.x,p);
       pin.position.x=seat+(van?.452:.603)-.111;
       for(const o of hidden)o.visible=false;
       root.updateWorldMatrix(true,false);

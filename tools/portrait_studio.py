@@ -8,6 +8,7 @@ from collections import defaultdict
 import numpy as np
 from PIL import Image
 from mobile_mesh import pack,out
+from face_profiles import reference
 
 art=Path(sys.argv[1])/'SourceArt'
 src=art/'scans'
@@ -42,61 +43,8 @@ def relax(p,t,amt):
         for other in [(i+1)%3,(i+2)%3]:
             np.add.at(q,t[:,i],p[t[:,other]]);np.add.at(cnt,t[:,i],1)
     return p+amt*(q/np.maximum(cnt,1)-p)
-# The two hands use an anatomically separate mesh mirrored about the sagittal plane.
-base=[];groups=defaultdict(set);polys=[]
-for line in (src/'base.obj').read_text().splitlines():
-    if line.startswith('v '):base.append([float(t) for t in line.split()[1:4]])
-    if line.startswith('g '):key=line.split()[1]
-    if line.startswith('f '):
-        face=[int(t.split('/')[0])-1 for t in line.split()[1:]]
-        groups[key].update(face)
-        if key=='body':
-            for j in range(2,len(face)):polys.append([face[0],face[j-1],face[j]])
-for index,sex in enumerate(['female','male']):
-    points=np.array(base)
-    for ln in gzip.open(src/('caucasian-'+sex+'-young.target.gz')):
-        k,*v=ln.split();points[int(k)]+=np.array(v,float)
-    joint=lambda label:points[list(groups['joint-l-'+label])].mean(0)
-    wrist=joint('hand')
-    down=unit(joint('finger-3-4')-wrist)
-    forward=unit(joint('finger-2-1')-joint('finger-5-1'))
-    across=unit(np.cross(down,forward));forward=unit(np.cross(across,down))
-    hand=(points-wrist)@np.column_stack((forward,-down,across))
-    region=(hand[:,1]<.6)&(hand[:,1]>-2.7)&(abs(hand[:,0])<1)&(abs(hand[:,2])<1)
-    sel=np.asarray(polys);sel=sel[region[sel].all(axis=1)]
-    keys,inv=np.unique(sel,return_inverse=True);p=hand[keys];t=inv.reshape(-1,3)
-    p*=([.176,.198][index]/(-p[:,1].min()))
-    # Resting palm faces medially. Curl increases from the index to the little finger.
-    thumb=hand[groups['joint-l-finger-1-4'].copy().pop()]
-    if thumb[2]>0:p[:,2]*=-1;t=t[:,::-1]
-    x,y,z=p.T
-    bend=smooth(-.072,-.18,y)
-    z-=bend*(.022-.29*x)
-    y+=bend**2*(.009-.13*x)
-    x+=.004*bend
-    p,t,col=refine(p,t,np.ones_like(p))
-    for _ in range(2):p=relax(p,t,.31)
-    n=normals(p,t)
-    if (n[:,2]*p[:,2]).mean()<0:n*=-1;t=t[:,::-1]
-    x,y,z=p.T
-    c=np.ones_like(p)*[.99,.94,.89]
-    c+=smooth(-.1,-.17,y)[:,None]*[.01,-.08,-.065]
-    meshes[1+index].append((p,n,255*c,t))
-    # Closed running grip. Rotate around the knuckles, then progressively
-    # fold the next two phalanges. The thumb rests across the index finger.
-    grip=p.copy()
-    x,y,z=grip.T
-    thumb=smooth(.038,.058,x)*smooth(-.114,-.082,y)
-    curl=smooth(-.064,-.14,y)*(1-thumb)
-    spread=1-smooth(-.058,-.123,y)*.18
-    x*=spread
-    z-=.032*curl
-    y+=.055*curl**2
-    x-=.028*thumb
-    z-=.012*thumb
-    y-=.006*thumb
-    meshes[3+index].append((grip,normals(grip,t),255*c,t))
-    print(sex,len(p),p.min(0).round(3),p.max(0).round(3))
+from hand_studio import build_hands
+build_hands(art,meshes)
 buf=(art/'Visage.glb').read_bytes()
 end=20+struct.unpack_from('<I',buf,12)[0]
 g=json.loads(buf[20:end])
@@ -106,8 +54,10 @@ def arr(k):
     return np.frombuffer(buf,{5126:'<f4',5125:'<u4',5123:'<u2',5121:'u1'}[a['componentType']],a['count']*width,
         end+8+b.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1,width).copy()
 heads=[16,15,8,1,12,0]
+profiles=reference(src)
 raw=[]
 for i,number in enumerate(heads):
+    deform=profiles(i,number)
     female=i in (0,1,3)
     obj=next(n for n in g['nodes'] if n['name']=='Citizen%02d'%number)
     for primitive in g['meshes'][obj['mesh']]['primitives']:
@@ -118,6 +68,14 @@ for i,number in enumerate(heads):
         if c.max()>3:c/=65535
         c*=255.
         x,y,z=p.T
+        if mat=='Porcelain':
+            # Encode the unwarped cornea coordinates before the facial morphs.
+            # Both eyeballs retain their own curved UV plane and limbus.
+            u=abs(z)
+            mid=(u.min()+u.max())*.5
+            c=np.column_stack((.5+(u-mid)*np.sign(z)/.029,.5+(y+.00057)/.029,(x-.05)/.036))
+            c=np.rint(c.clip(0,1)*255)
+        deform(p)
         if mat.startswith('Complexion'):
             # Preserve original UV seams, never stretch a flat photograph over the face.
             uv=arr(a['TEXCOORD_0'])
@@ -139,9 +97,9 @@ for i,number in enumerate(heads):
             else:
                 z*=1+smooth(-.035,-.085,y)*smooth(.004,.06,x)*[0,0,.05,0,.02,.035][i]
             # Blend the open neck seam into the moving collar. Leave the jaw free.
-            throat=smooth(-.072,-.118,y)*smooth(.071,.012,x)
-            z*=1-.72*throat
-            x-=(x+.014)*.77*throat
+            throat=smooth(-.062,-.12,y)*smooth(.064,.018,x)
+            z*=1-.51*throat
+            x-=(x+.019)*.78*throat
             crown=smooth(.047,.08,y)
             x-=.007*crown
             z*=1-.075*crown
@@ -161,7 +119,7 @@ for i,number in enumerate(heads):
             k=100+i;raw.append(k)
         elif mat=='Strands':
             # No stubble ribbons protruding through the lip contour or eyelashes.
-            keep=((y>-.032)|(x<.02))&(x<.099)
+            keep=((y>-.032)|(x<.02))&(x<.099)&~((x>.055)&(abs(z)<.049)&(y<.007))
             t=t[keep[t].all(1)]
             scalp=smooth(.027,.097,y)
             y+=scalp*(.012+(.013 if not female else .001)*smooth(.07,-.025,x))
@@ -173,13 +131,11 @@ for i,number in enumerate(heads):
                 x+=.001*brow
             brow=smooth(.006,.012,y)*smooth(.041,.025,y)*smooth(.048,.073,x)
             c=c*.89+brow[:,None]*np.array([19,13,9])
-            x-=.00072*brow
+            x-=.00023*brow
             if i==4:c+=np.array([4,4,6])
             k=110+i
-        elif mat in ('Porcelain','Chrome','Lights'):
-            k=120+i
-            if mat=='Lights':c[:]=[255,253,249]
-            elif mat=='Porcelain':c=c*1.18+np.array([6,4,3])
+        elif mat=='Porcelain':
+            k=120+i;raw.append(k)
         else:continue
         # Apply the same anatomical variation to skin, cornea, brow and hair.
         # Keeping these transforms in sync prevents exposed eye rims.
@@ -187,7 +143,7 @@ for i,number in enumerate(heads):
         u=np.abs(z)
         area=np.exp(-((u-.030)/.022)**4)*smooth(.034,.061,x)
         lid=area*np.exp(-((y+.0007)/.011)**2)
-        y+=lid*(y+.0007)*[.355,.21,.175,.29,.088,.184][i]
+        y+=lid*(y+.0007)*[.16,.134,.205,.197,.17,.139][i]
         y+=area*np.exp(-(y/.021)**2)*[.002,.0004,0,.0011,-.001,.0004][i]*(u-.031)/.014
         z+=area*np.sign(z)*np.exp(-(y/.024)**2)*[.0007,-.0005,.0002,.0016,.0014,-.0008][i]
         z*= [1.018,1.063,.99,.964,1.067,.977][i]
@@ -213,7 +169,7 @@ for i,number in enumerate(heads):
         # the temples before meeting the ear and the neck.
         plane=smooth(.029,.075,x)
         jaw=smooth(-.025,-.086,y)*smooth(-.133,-.103,y)
-        z*=1+jaw*[.045,.094,.049,.048,.039,-.05][i]
+        z*=1+jaw*[.032,.058,.04,.01,.027,-.025][i]
         chin=np.exp(-((y+.098)/.015)**2)*plane
         x+=chin*[-.003,.002,.005,-.002,.002,-.002][i]
         y+=chin*[.002,-.002,.004,-.001,.002,.004][i]
@@ -236,6 +192,62 @@ for i,number in enumerate(heads):
             if i==5:
                 c=c*[.72,.74,.76]
                 y-=.008*hair
+        # Groom each hairline relative to its own fitted cranium. Short
+        # temples, side part, swept fringe and a higher receding hairline
+        # share the brow anchors but have different silhouettes.
+        hairline=smooth(.034,.071,y)
+        if mat=='Strands':
+            brow=smooth(.053,.078,x)*smooth(.008,.016,y)*smooth(.039,.024,y)
+            dist=abs(z)-.033
+            y+=brow*dist*[.009,.071,.079,-.071,-.062,.057][i]
+            y-=brow*(y-.018)*[.06,-.07,-.18,.02,-.29,.02][i]
+            c+=brow[:,None]*[4,7,4]
+            if female:
+                # The part falls under the veil. Keep loose hairs below
+                # the hem, and break the hairline into temples and fringe.
+                part=[.007,-.024,0,.033][i]
+                distance=z-part-.19*(x-.059)
+                parting=np.exp(-(distance/.004)**2)*hairline
+                y-=.0031*parting
+                c+=parting[:,None]*[16,8,5]
+                band=hairline*smooth(.016,.073,x)
+                y+=band*np.cos(73*distance)*[.0016,.004,0,-.004][i]
+                x+=band*np.sin(56*distance)*[.002,-.003,0,.005][i]
+                z+=band*[.001,-.003,0,.003][i]
+            else:
+                fringe=hairline*smooth(.018,.072,x)
+                if i==2:
+                    y+=.008*fringe*np.sin(42*z+.1)
+                    x+=.006*hairline*np.sin(38*z-1.4)
+                    z+=.007*hairline
+                elif i==4:
+                    y+=.006*fringe*(1-.55*np.cos(90*z))
+                    x-=.003*fringe
+                    x+=.0018*np.cos(169*z)*fringe
+                    c+=hairline[:,None]*[4,5,5]
+                else:
+                    y-=.011*fringe*np.cos(36*z+1.2)
+                    x+=.006*fringe*np.cos(47*z-.2)
+                    z-=.005*hairline
+                temple=smooth(.024,.065,abs(z))*smooth(-.024,.022,y)
+                z*=1-temple*(.026 if i!=4 else .061)
+        if not female and mat!='Porcelain':
+            band=smooth(.047,.099,y)
+            y-=band*[0,0,.004,0,.013,.008][i]
+            z*=1-band*[0,0,.025,0,.051,.032][i]
+        if k==100+i:
+            # Recompute the normals on the final shape. The eye socket, nose
+            # and corners of the mouth must reflect light in their new poses.
+            n=normals(p,t)
+            key=np.unique(np.rint(p*1500).astype('i4'),axis=0,return_inverse=True)[1].ravel()
+            N=np.zeros_like(n);np.add.at(N,key,n);n=unit(N[key])
+            strength=(.56*smooth(.024,.045,abs(z))+.31*smooth(-.036,-.072,y)).clip(0,.64)
+            strength*=1-.82*np.exp(-((y+.004)/.013)**2)
+            n=unit(relax(n,t,strength[:,None]))
         meshes[k].append((p,n,c,t))
+from crowd_bake import bake
+for i in range(6):
+    bake(meshes,folder,meta,i)
+    raw.append(130+i)
 print(meta)
 pack('people',meshes,raw_color=raw)

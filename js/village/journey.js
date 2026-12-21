@@ -23,6 +23,7 @@
   const story=KubachiStory(data,friend,save),q=story.q;
   const names=['Базарная площадь','Мархарай','Акайла-кала','Семейный дом','Школа','Отель «Кубачи»','Комбинат','Верхняя мечеть','Джума','Смотровая','Родник','Мастерская','Лавка','Свадебный двор','Соседи','Подъём к башне','В кругу','Каменный мост'];
   const spots=world.atlas.spots.map(a=>[a[0],a[1],a[3]*PI/180]);
+  spots[7][2]=-.335;
   spots[5][2]=1.67;spots[4][2]=2.19;spots[2]=[101.25,92.3,1.25];spots[0]=[-8.72,13.44,2.13];
   spots.push([52.29,47.21,-2.58],[-59.9,32.75,2.65],[-12.32,20.42,2]);
   const cars=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ','Газель','Mercedes W124'];
@@ -120,11 +121,11 @@
   }
   const residents=['Расул','Ахмед','Камиль','Мадина','Рамазан','Айшат','Шамиль','Патимат','Мурад'].map((name,i)=>{
     const key=i<3?'square'+i:'dancer'+(i-3);
-    return {key,name,i,p:memory.bind(key,i)};
+    return {key,name,i,p:memory.bind(key,i),look:[2,4,5,1,2,0,4,3,2][i],profile:[2,3,1,5,4,2,1,4,5][i]};
   });
   const family=KubachiFamily({data,town:{memory,visits:{all:residents}},btn:b,row,panel:(id,body)=>sheet('',body,id),wallet,save,ping,craft,
     dance:r=>{partner=r;travel(16);circle.show('yard')},walk:close,toast});
-  const circle=KubachiCircle({ctx,people:{neighbor:i=>{const a=world.person(i%6);return {root:a.root,anim:a.rig.anim,dispose:a.dispose}}},story,data,el,save,ping,panel,
+  const circle=KubachiCircle({ctx,people:{neighbor:i=>{const r=residents[i%residents.length],a=world.person(r.look,r.profile);return {root:a.root,anim:a.rig.anim,dispose:a.dispose}}},story,data,el,save,ping,panel,
     award:(type,n)=>{if(type==='dance'&&partner){family.complete(n);partner=null}},town:{earn(){}},tg,goBack:close});
   ctx.onChapter=id=>{
     const index=({yard:16,guests:16,final:16,portrait:16,road:15,tower:2,arch:17})[id]??0;
@@ -258,7 +259,7 @@
   }
   function enterHouse(i){
     travel(i);p.inside=i===3&&farm.flooring?2:interiors[i];
-    const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,1.49,-.22],8:[-.88,-1.49,.22],11:[-1.05,.79,.4],12:[-.9,-1,.38]};
+    const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,.05,0],8:[-.88,.05,0],11:[-.93,1.48,.38],12:[-.9,-1,.38]};
     [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
   }
   function party(){
@@ -559,7 +560,7 @@
         nx-=sin(p.a)*step;nz+=cos(p.a)*step;
       }
       if(dist(nx,nz)<3.35)nearby=i;
-      list.push({pid:'v'+i,x:nx,z:nz,a,car:-1,look:[2,4,5,1,2,0,4,3,2][i],inside:0,speed:abs(cos(k))*.66});
+      list.push({pid:'v'+i,x:nx,z:nz,a,car:-1,look:residents[i].look,profile:residents[i].profile,inside:0,speed:abs(cos(k))*hypot(X-x,Z-z)*.5/(8+i%4)});
     }
     let count=0;
     for(const {id,points,speed,x0,z0,x1,z1} of lanes){
@@ -733,11 +734,13 @@
     }
     p.hour=h.hour;
     if(p.inside&&h.guest!=null){
-      peers.push({pid:'resident',name:residents[h.guest].name,inside:p.inside,ix:1.19,iz:.55,x:p.x,z:p.z,look:(h.guest+1)%6,car:-1,a:PI});
+      peers.push({pid:'resident',name:residents[h.guest].name,inside:p.inside,ix:1.19,iz:.55,x:p.x,z:p.z,look:residents[h.guest].look,profile:residents[h.guest].profile,car:-1,a:PI});
     }else if(!p.inside)delete h.guest;
     if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
     else if(S.circle)S.circle.frame(dt);
     else{
+      const cargo=cargoId();
+      p.navigationGoal=spots[run?.finish??marker??(cargo===1||cargo===2?cargo+3:stages[path()]??16)];
       world.draw(p,peers.concat(village()),dt,trip.clock(),cam);
       if(!opened)hud();
     }

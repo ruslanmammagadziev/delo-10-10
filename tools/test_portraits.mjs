@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib';
 import {strict as assert} from 'node:assert';
 import vm from 'node:vm';
 const ctx=vm.createContext({window:{},console,KUBACHI_SQUARE_META:{},KUBACHI_SQUARE_INLINE:null});
-for(const file of ['vendor/three.min','village/circle_scene','village/portrait']){
+for(const file of ['vendor/three.min','village/circle_scene','village/gait','village/hands','village/portrait']){
   vm.runInContext(read('js/'+file+'.js','utf8'),ctx);
 }
 const T=ctx.THREE,C=ctx.window.KubachiCircleScene;
@@ -14,13 +14,38 @@ function data(path){
 }
 const {geometries}=data('highland/people'),{animation}=data('circle/circle');
 const studio=ctx.window.KubachiPortraits(T,geometries,{load:url=>{assert(read('site/'+url.split('?')[0]).length>512);return {}}});
+for(const track of ctx.window.KubachiGait){
+  assert.equal(track.length,48);
+  assert(track.every(sample=>sample.length===21&&sample.every(Number.isFinite)));
+}
+for(let i=0;i<6;i++){
+  const mesh=geometries.get(130+i),mat=studio.audience(i,mesh);
+  assert(mesh.index.count<=1500*3&&mesh.attributes.uv.count===mesh.attributes.position.count);
+  assert(mat.map,'No audience albedo');
+}
+// Exercise the uniform switches on the shared materials in non-sorted order.
+for(let i=0;i<6;i++){
+  const scene=new T.Group(),guest=studio.head(scene,i);
+  const face=guest.root.children[0].children[0];
+  const forms=new Set();
+  for(const look of [0,3,2,1,4,5,0]){
+    guest.identify(look);face.onBeforeRender();guest.iris.onBeforeRender();
+    forms.add(face.material.uniforms.traits.value.toArray().join(':'));
+    const pigment=guest.iris.material.uniforms.pigment.value;
+    assert(pigment.r<.41&&pigment.g>.54*pigment.r,'Eye colour out of range');
+    guest.root.traverse(o=>{if(o.material)assert(o.geometry?.attributes.position?.count>0)});
+  }
+  assert.equal(forms.size,6,'Missing guest variations');
+}
 const bones=Array.from({length:14},()=>new T.Object3D());
 const checkRig=(m,look,grip)=>{
   m.root.updateMatrixWorld(true);
   const female=[0,1,3].includes(look);
   m.root.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite)));
   for(const l of m.limbs){
-    assert(l.palm.geometry===geometries.get((female?1:2)+(grip?2:0)), 'Wrong hand pose, style '+look+' grip '+grip);
+    assert(l.palm.geometry===geometries.get(female?1:2),'Wrong anatomical base');
+    assert(l.palm.morphTargetInfluences.every(x=>x>=0&&x<=1));
+    if(grip)assert(l.palm.morphTargetInfluences[0]>.5,'Missing hand curl');
     assert(l.hand.parent===l.arm);
     assert(l.wrist.parent===l.hand);
     assert(l.palm.parent===l.wrist);
@@ -37,8 +62,10 @@ for(let i=0;i<6;i++){
   checkRig(m,i,false);
   for(let f=0;f<52;f++){
     m.animate(1/30,f<16?1.7:6.1,f>=42?'jump':'');
-    checkRig(m,i,f>=16);
+    checkRig(m,i,f>=30&&f<42);
   }
+  // The legs must reset after the festival and at least one sole must be
+  // planted throughout a walking cycle. A running stride has a flight phase.
   let low=Infinity,high=-Infinity;
   for(let f=0;f<360;f+=5){
     const offset=[0,1,3].includes(i)?42:28;
@@ -53,6 +80,28 @@ for(let i=0;i<6;i++){
     assert(Math.hypot(m.body.position.x,m.body.position.z)<.15,'Player left dance spot');
   }
   assert(high-low>.048,'Feet frozen during dance');
-  for(let step=0;step<10;step++)m.animate(.05,0);checkRig(m,i,false);m.dispose();
+  for(let step=0;step<10;step++)m.animate(.05,0);checkRig(m,i,false);
+  if(i===0||i===2){
+    const pt=new T.Vector3();
+    for(const speed of [2.05,6.1]){
+      let flight=0,plant=0;
+      for(let f=0;f<70;f++){
+        m.animate(1/60,speed);m.root.updateMatrixWorld(true);
+        if(f<19)continue;
+        let soleY=Infinity;
+        for(const {foot} of m.limbs){
+          const shoe=foot.children[0],vertices=shoe.geometry.attributes.position;
+          for(let k=0;k<vertices.count;k+=2)
+            soleY=Math.min(soleY,pt.fromBufferAttribute(vertices,k).applyMatrix4(shoe.matrixWorld).y);
+        }
+        assert(soleY>-.013&&soleY<.171,'Sole left its expected range');
+        if(soleY>.027)flight++;
+        if(soleY<.009)plant++;
+      }
+      if(speed<3)assert.equal(flight,0,'Walk became a jog');
+      else assert(flight>=8&&plant>=8,'Run needs both push off and flight phases');
+    }
+  }
+  m.dispose();
 }
 console.log('Portraits OK · six rigs, wrists and cuffs, walk, run, jump, wedding and return');

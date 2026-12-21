@@ -7,22 +7,22 @@ export function buildHighland(out,fonts){
   meta.packed=Object.fromEntries(districts.map(k=>[k,file('site/circle/'+k+'.kz').length]));
   const safe=s=>s.replace(/<\/script/ig,'<\\/script');
   const js=f=>'<script>\n'+safe(read('js/'+f+'.js')
-    .replace('KUBACHI_SQUARE_META',()=>JSON.stringify(meta)).replace('KUBACHI_SQUARE_INLINE','null').replaceAll('.kz?v=12','.kz?v=14').replaceAll('.kz?v=13','.kz?v=14'))+'\n</script>';
+    .replace('KUBACHI_SQUARE_META',()=>JSON.stringify(meta)).replace('KUBACHI_SQUARE_INLINE','null').replace(/\.(kz|webp)\?v=1[234]\b/g,'.$1?v=15'))+'\n</script>';
   const css=[...new Set(fonts.split('\n').filter(l=>l.includes('Nunito')&&l.includes('weight: 800')))].join('\n')+
     [read('css/circle.css'),read('css/highland.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
       (match,side)=>'max('+match+',var(--kubachi-'+side+',0px))');
-  const modules=['telegram','cloud','circle_scene','circle','memory','family','mystery','engraving','courier','coachwork','portrait','landscape','sky','highland','trip','journey'];
+  const modules=['telegram','cloud','circle_scene','circle','memory','family','mystery','engraving','courier','coachwork','gait','hands','feast','portrait','landscape','sky','light','highland','trip','journey'];
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:,"><meta name="theme-color" content="#22231f"><title>Кубачи · Вместе в горах</title>
 <script async src="https://telegram.org/js/telegram-web-app.js?65" onload="window.KubachiTG?.attach()"></script>
-${['atlas','people','d7_7','rooms','../circle/square'].map(k=>'<link rel="preload" as="fetch" crossorigin="anonymous" href="highland/'+k+'.kz?v=14">').join('')}
+${['atlas','people','d7_7','rooms','../circle/square'].map(k=>'<link rel="preload" as="fetch" crossorigin="anonymous" href="highland/'+k+'.kz?v=15">').join('')}
 <script>
   (()=>{
     const a=new URLSearchParams(location.search),b=new URLSearchParams(location.hash.slice(1));
     const token=a.get('tgWebAppStartParam')||b.get('tgWebAppStartParam')||new URLSearchParams(b.get('tgWebAppData')||'').get('start_param');
     if(token==='wedding'||/^dance_/.test(token||'')){
-      const link=document.createElement('link');link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';link.href='circle/circle.kz?v=14';document.head.append(link);
+      const link=document.createElement('link');link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';link.href='circle/circle.kz?v=15';document.head.append(link);
     }
   })();
 </script><style>${css}</style></head><body><canvas id="land"></canvas>
