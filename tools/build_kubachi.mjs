@@ -9,7 +9,7 @@ const read = f => readFileSync(f,'utf8').replace(/\r\n/g,'\n');
 const uri = (f,type) => 'data:'+type+';base64,'+readFileSync(f).toString('base64');
 const fonts = read('css/fonts.css').replace(/url\(\.\.\/(fonts\/[^)]+)\)/g, (_,f) => 'url('+uri(f,'font/woff2')+')');
 const study = process.argv.includes('--study');
-const modules = study ? ['light_study'] : ['sports','runner_eggs','runner_kit','runner_actors','runner_ui','runner','shell','atmosphere','highlands','contacts','live_view','courier','mystery','house','homestead_model','homestead','engraving','postcard','atlas','people','lezginka','cast','estate','parcels','motors','traffic','passers','pigeons','street_stories','memory','visits','neighborhood','rooftops','family','geodata','geo_model','geo_landmarks','geo_scene','geo_play','first_day'];
+const modules = study ? ['light_study'] : ['sports','runner_eggs','runner_kit','runner_actors','runner_ui','runner','shell','atmosphere','highlands','contacts','live_view','courier','mystery','house','homestead_model','homestead','engraving','postcard','atlas','people','lezginka','cast','estate','parcels','motors','traffic','passers','pigeons','street_stories','memory','visits','neighborhood','rooftops','family','geodata','geo_model','geo_landmarks','street','geo_scene','geo_play','first_day'];
 if(telegram)modules.unshift('telegram','cloud','online');
 const theme=study?'':(read('css/kubachi.css')+'\n'+read('css/geography.css'))
   .replace('ARRIVAL_WEBP',uri('art/kubachi/arrival.webp','image/webp'))
@@ -21,6 +21,7 @@ let html = read('village.html')
   .replace('<!-- first-day-modules -->', modules.map(m => '<script src="js/village/'+m+'.js"></script>').join('\n'))
   .replace(/<script src="(js\/[^"]+)"[^>]*><\/script>/g, (_,f) => {
     const js = read(f)
+      .replace('KUBACHI_STREET_DATA',()=>readFileSync('art/kubachi/street.bin').toString('base64'))
       .replace('FABRIC_WEBP',()=>uri('art/kubachi/fabric.webp','image/webp'))
       .replace('MOTORS_WEBP',()=>uri('art/kubachi/motors.webp','image/webp'))
       .replace('HORIZON_WEBP',()=>uri('art/kubachi/horizon.webp','image/webp')).replace(/audio\/[\w.]+\.mp3/g, p => telegram&&p.startsWith('audio/wedding.')?p:uri(p,'audio/mpeg'))

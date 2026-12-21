@@ -197,8 +197,10 @@ window.KubachiLandscape=function(T,M,people){
       }
       for(let j=0;j<count;j++){
         const s=len*(j+.5)/count,[X,,Z]=at(s,0,.28),floor=ground(X,Z);
+        const door=j===Math.floor(count/2)&&(special==='juma'?i===6:len>=longest*.94||special==='upper'&&i===12||special==='works'&&i===24)&&floor<top-2.8;
         for(let k=0;k<levels;k++){
           const y=top-2.42-k*3.04;
+          if(door&&y<floor+2.72)continue;
           if(y<floor+.15||o.garage)continue;
           const w=Math.min(len/count*.72,hotel?(j===0||j===count-1?1.56:2.53):1.48);
           if(special==='upper'){
@@ -223,11 +225,18 @@ window.KubachiLandscape=function(T,M,people){
             }
           }else{
             if(hotel&&k===3&&len>25&&j!==2&&j!==6)continue;
-            flat(s,y,.048,w,hotel?2.02:1.59,paint===0x4e6a87?0xdbeaff:0xffffff,3);
+            if(!hotel&&!special&&Math.abs(X)<250&&Math.abs(Z)<220){
+              const rim=id%3?0x6e5041:0x3b5b62;
+              cross(s,y+.8,.028,w+.22,1.81,.041,0x423534);
+              for(const edge of [-1,1])cross(s+edge*(w+.058)*.5,y+.8,.088,.082,1.69,.16,rim);
+              cross(s,y+1.65,.097,w+.27,.115,.22,rim);
+              cross(s,y-.04,.137,w+.31,.109,.32,0xad9882);
+            }
+            flat(s,y,.051,w,hotel?2.02:1.59,paint===0x4e6a87?0xdbeaff:0xffffff,3);
             if(k===0||special)cross(s,y,.092,w+.21,.096,.26,paint);
           }
         }
-        if(j===Math.floor(count/2)&&(special==='juma'?i===6:len>=longest*.94||special==='upper'&&i===12||special==='works'&&i===24)&&floor<top-2.8){
+        if(door){
           flat(s,floor,.10,1.64,2.53,0x3d3028);
           flat(s,floor+.05,.115,1.46,2.33,paint);
           cross(s,floor+2.51,.19,1.98,.145,.52,0x7c644e);
@@ -256,14 +265,15 @@ window.KubachiLandscape=function(T,M,people){
     const B=batch();t.objects.forEach(o=>house(B,o,false));t.outer=B.make();scene.add(t.outer);
   }
   // Each nearby square uses a local road raster, avoiding a village-sized texture.
-  const dust=sheet(256,(c,n)=>{
-    c.fillStyle='#dedede';c.fillRect(0,0,n,n);grit(c,n,32);
-    for(let i=0;i<940;i++){
-      c.fillStyle=rnd()<.5?'#44332730':'#fffffe6d';
-      c.fillRect(rnd()*n,rnd()*n,1+rnd()*2,rnd()*1.8);
+  const dust=sheet(512,(c,n)=>{
+    c.fillStyle='#e1ded9';c.fillRect(0,0,n,n);grit(c,n,41);
+    for(let i=0;i<4300;i++){
+      const x=rnd()*n,y=rnd()*n,w=.55+4*rnd()**4,h=w*(.42+.49*rnd());
+      c.fillStyle='#4a37284b';c.fillRect(x+.64,y+.88,w,h);
+      c.fillStyle=rnd()<.4?'#ad967b88':'#fffaf1b0';c.fillRect(x,y,w,h);
     }
   });
-    function atlas(x,z){
+  function atlas(x,z){
     const texture=sheet(512,(c,n)=>{
       c.scale(n/100,n/100);c.translate(-x,-z);
       c.fillStyle='#798252';c.fillRect(x,z,100,100);
@@ -282,12 +292,13 @@ window.KubachiLandscape=function(T,M,people){
         const {p}=road;
         for(let i=2;i<p.length;i+=2){
           if(Math.min(p[i-2],p[i])>x+106||Math.max(p[i-2],p[i])<x-6||Math.min(p[i-1],p[i+1])>z+106||Math.max(p[i-1],p[i+1])<z-6)continue;
-          paths.push([trace(p.slice(i-2,i+2)),road]);
+          paths.push([trace(p.slice(i-2,i+2)),road,i]);
         }
       }
       c.lineCap=c.lineJoin='round';
       for(const [s,r] of paths){
-        c.lineWidth=r.w+2.4;c.strokeStyle='#8e774a83';c.stroke(s);
+        c.lineWidth=r.w+2.9;c.strokeStyle='#735b404a';c.stroke(s);
+        c.lineWidth=r.w+1.9;c.strokeStyle='#927541a2';c.stroke(s);
         c.lineWidth=r.w+1;c.strokeStyle='#baa078c2';c.stroke(s);
       }
       c.fillStyle='#b5a190';c.fillRect(-31,3,55,22);c.fillRect(-1604,125,60,66);c.fillRect(92,97,26,24);
@@ -299,10 +310,34 @@ window.KubachiLandscape=function(T,M,people){
         c.lineWidth=r.w;c.strokeStyle=r.kind==='tertiary'?'#858589':r.w<2?'#d3bc9e':'#b4a393';c.stroke(s);
         if(r.w>2&&r.kind!=='tertiary'){c.lineWidth=r.w*.63;c.strokeStyle='#eed7b424';c.stroke(s)}
       }
+      // Twin worn tracks with shared endpoints. Use the bisector at a bend.
+      for(const [,r,i] of paths){
+        if(r.w<3||r.kind==='tertiary')continue;
+        const p=r.p;
+        function track(k,side){
+          const j=Math.max(0,k-2),l=Math.min(p.length-2,k+2);
+          const u=p[l]-p[j],v=p[l+1]-p[j+1],s=side*(.79+.05*sin(.52*p[k]+p[k+1]*.27))/(Math.hypot(u,v)||1);
+          return [p[k]-v*s,p[k+1]+u*s];
+        }
+        for(const side of [-1,1]){
+          const [a,b]=track(i-2,side),[A,B]=track(i,side);
+          const l=Math.hypot(a-A,b-B),n=Math.max(1,Math.ceil(l/1.5)),q=new Path2D();
+          q.moveTo(a,b);
+          for(let j=1;j<=n;j++){
+            const t=j/n,k=sin(t*PI)*.16*sin(a*.6+t*l*.35+b*.3)/(l||1);
+            q.lineTo(a+t*(A-a)+k*(B-b),b+t*(B-b)-k*(A-a));
+          }
+          c.strokeStyle='#70543f20';c.lineWidth=.85;c.stroke(q);
+          c.strokeStyle='#71553b49';c.lineWidth=.53;c.stroke(q);
+          c.strokeStyle='#efcf9955';c.lineWidth=.27;c.stroke(q);
+        }
+      }
       for(const o of M.buildings){
         if(o.l>x+105||o.r<x-5||o.t>z+105||o.bottom<z-5)continue;
         const path=trace(o.p);path.closePath();c.fillStyle='#a9937e';c.fill(path);
-        c.strokeStyle='#41301e33';c.lineWidth=1.4;c.stroke(path);
+        c.strokeStyle='#4835221e';c.lineWidth=1.95;c.stroke(path);
+        c.strokeStyle='#36281d38';c.lineWidth=.81;c.stroke(path);
+        c.strokeStyle='#21101236';c.lineWidth=.29;c.stroke(path);
       }
     });
     texture.wrapS=texture.wrapT=T.ClampToEdgeWrapping;
@@ -356,7 +391,7 @@ window.KubachiLandscape=function(T,M,people){
       mat.onBeforeCompile=s=>{
         s.uniforms.surface={value:mat.userData.surface};
         s.vertexShader='attribute vec2 uv2;varying vec2 roadUV;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n roadUV=uv2;');
-        s.fragmentShader='uniform sampler2D surface;varying vec2 roadUV;\n'+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb*=texture2D(surface,roadUV).rgb;');
+        s.fragmentShader='uniform sampler2D surface;varying vec2 roadUV;\n'+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n vec2 km=roadUV*100.;vec2 grit=texture2D(map,km*.054).rg; float large=sin(.76*km.x+2.*sin(km.y*.51))*sin(km.y*.81);vec2 scatter=.0025*vec2(large,sin(.9*km.y+.68*km.x))+.018*(grit-vec2(.87));vec3 base=texture2D(surface,clamp(roadUV+scatter*smoothstep(0.,.007,min(min(roadUV.x,1.-roadUV.x),min(roadUV.y,1.-roadUV.y))),.001,.999)).rgb; diffuseColor.rgb*=base*(1.045+.055*large);');
       };
       mat.userData.surface=atlas(x,z);
     }
@@ -400,20 +435,7 @@ window.KubachiLandscape=function(T,M,people){
     for(const k of [-1,1])box(...point(0,5.43,k*1.46),9.6,.85,.33,0xc6b29a,ang,1);
   }
   bridge();
-  // Market fabric, timber frames, crates and produce. Leave the fork and the stairs free.
-  function stall(x,z,ang,tint){
-    const y=ground(x,z),at=(u,v,h)=>[x+u*cos(ang)-v*sin(ang),y+h,z+u*sin(ang)+v*cos(ang)];
-    for(const u of [-1.85,1.85])for(const v of [-.96,.96])box(...at(u,v,1),.07,3.35,.07,0x604832,ang);
-    box(...at(0,0,2.61),4.12,.085,2.4,tint,ang);
-    for(let k=-4;k<=4;k++)box(...at(k*.45,1.18,2.49),.44,.22,.05,k%2?tint:0xcfc39b,ang);
-    box(...at(0,.29,.56),3.7,.81,1.13,0x81583b,ang);
-    for(let i=-2;i<=2;i++){
-      box(...at(i*.71,.28,1),.66,.18,.86,0xc89756,ang);
-      for(let j=0;j<12;j++)box(...at(i*.71+(j%3-1)*.18,Math.floor(j/3)*.18,1.15+rnd()*.1),.15,.14,.15,[0xbd4e2e,0xecad37,0x7f903c,0x882e2b,0xe0cb72][i+2],ang);
-    }
-    M.obstacle(M.rect(x,z,4,1.99,ang),y+2.7);
-  }
-  stall(-13,5,.43,0x308b87);stall(-18,3,.43,0x477cad);stall(4,13,.43,0x32868a);
+  const street=window.KubachiStreet(T,M,scene);
   // Steps cut into the steeper portions of the old trail.
   for(const r of M.roads.filter(r=>r.kind==='steps'||r.id===1245843098)){
     const p=r.p;
@@ -588,13 +610,6 @@ window.KubachiLandscape=function(T,M,people){
   }
   wires([[-55,11],[-32,14],[-6,21],[13,26],[38,29],[66,26]]);
   wires([[-383,-886],[-352,-889],[-315,-896],[-288,-890],[-249,-879]]);
-  for(const [x,z] of [[98,105],[95,98],[83,86],[-288,-897],[-275,-893],[-196,-13],[-165,-5]]){
-    const y=ground(x,z);
-    M.obstacle(M.rect(x,z,.1,.1),y+4);
-    box(x,y+1.83,z,.095,3.65,.095,0x39363b);
-    box(x,y+3.73,z,.29,.5,.29,0xf7db9c);
-    box(x,y+4.02,z,.47,.089,.47,0x353431);
-  }
   const special=details.make();scene.add(special);
   // Low-cost trees in the valleys. No trees on building footprints or streets.
   const leafGeo=new T.IcosahedronGeometry(1,0),bark=new T.CylinderGeometry(.12,.26,4,5);
@@ -645,7 +660,7 @@ window.KubachiLandscape=function(T,M,people){
   let prevX,prevZ;
   function update(x,y,z,dt){
     for(const person of walkers){const p=person.root.position;person.root.visible=Math.hypot(p.x-x,p.z-z)<87;if(person.root.visible)person.anim.update(dt,{idle:true,speed:0})}
-    original?.update(x,z);
+    original?.update(x,z);street(x,z);
     breeze.value+=dt;
     if(garden)for(const o of garden.children){
       const center=o.userData.center;
@@ -685,5 +700,5 @@ window.KubachiLandscape=function(T,M,people){
       t.low.visible=true;
     }
   }
-  return {scene,update,sun,hemi};
+  return {scene,update,sun,hemi,contact:window.KubachiContact(T,M,scene)};
 };

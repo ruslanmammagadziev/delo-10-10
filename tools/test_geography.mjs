@@ -8,10 +8,10 @@ const canvas=new Proxy({}, {get(_,key){
   if(key==='getImageData'||key==='createImageData')return (x,y,w,h)=>({data:new Uint8ClampedArray(4*(w||x)*(h||y))});
   return ()=>canvas;
 }});
-const sandbox={window,performance, document:{createElement:()=>({getContext:()=>canvas})},
+const sandbox={window,performance,atob, document:{createElement:()=>({getContext:()=>canvas})},
   Path2D:class{moveTo(){} lineTo(){} closePath(){}}, console};
-for(const name of ['vendor/three.min','village/vkit','village/kombinat','village/kubachi','village/hotel','village/geo_landmarks','village/geodata','village/geo_model','village/geo_scene']){
-  runInNewContext(readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8'),sandbox,{filename:name+'.js'});
+for(const name of ['vendor/three.min','village/vkit','village/kombinat','village/kubachi','village/hotel','village/geo_landmarks','village/geodata','village/geo_model','village/street','village/geo_scene']){
+  runInNewContext(readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8').replace('KUBACHI_STREET_DATA',()=>readFileSync(new URL('../art/kubachi/street.bin',import.meta.url)).toString('base64')),sandbox,{filename:name+'.js'});
 }
 const d=window.KubachiGeoData, m=window.KubachiSurvey(d);
 assert.equal(d.houses.length,1562);
@@ -36,6 +36,17 @@ for(const id of ['hotel','cafe','school','works','tower','spring']){
   const holder=world.scene.getObjectByName('map:'+id);
   assert(holder?.children[0]?.children.length>0,'Original '+id);
 }
+for(const id of ['market','harvest','cafe','tower'])assert(world.scene.getObjectByName('street:'+id));
+world.contact(55,m.ground(55,23),23,1.4,true,0,12,1/60,false);
+world.contact(54,m.ground(54,23),23,1.4,true,0,12,.08,false);
+assert(world.scene.getObjectByName('wheel dust').visible);
+world.contact(84,m.ground(84,84),84,.7,false,.92,0,.016,false);
+world.contact(84,m.ground(84,84),84,.7,false,0,0,.016,false);
+assert(!world.scene.getObjectByName('wheel dust').visible);
+assert(m.hit(-18,3,.12),'market counter');
+assert(m.hit(53.65+1.93+1.26,33.92+.52-4.65,.1),'bistro');
+assert(!m.hit(54.3,30,.24),'cafe door is clear');
+assert(m.hit(80.9,86.9,.18),'terrace foot');
 let checked=0;
 const problems=new Set();
 for(const site of m.sites){

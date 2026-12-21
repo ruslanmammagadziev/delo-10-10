@@ -379,7 +379,9 @@ window.KubachiMap=function(ctx,el,leave,credit){
     const lift=free?4:onTower?-.08:driving?.86:1.06+near*(({2:1.28,3:.72,5:1.4,6:1.18,7:1.53,12:-.46})[choice]||0)+near*(innerWidth>innerHeight&&choice===7?.46:0);
     camera.lookAt(x+1.3*sin(a),camY+lift+tilt*(camDist+1.3),z+1.3*cos(a));
     camera.aspect=innerWidth/innerHeight;camera.fov=innerWidth<innerHeight?75:66;camera.updateProjectionMatrix();
-    world.update(x,y,z,dt);renderer.info.reset();
+    world.update(x,y,z,dt);
+    world.contact(x,y,z,ry,driving,fly,speed,dt,onTower);
+    renderer.info.reset();
     if(ctx.live)ctx.live.draw(camera,world);
     else renderer.render(world.scene,camera);
     cool-=dt;if(cool<=0&&note.textContent)note.textContent='';
