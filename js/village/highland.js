@@ -72,7 +72,8 @@ window.KubachiHighland=async function(canvas){
   };
   const group=(parent=scene)=>{const g=new T.Group();parent.add(g);return g};
   const signal=new AbortController().signal;
-  const special=k=>C.load(T,k,signal,()=>{});
+  let progress=0;
+  const special=k=>C.load(T,k,signal,(s,n)=>{if(k==='circle')progress=n||0});
   const tiles=new Map(),waiting=new Set(),errors=new Map();
   // Sparse four-metre buckets hold exact projected faces. Terrain interpolation
   // uses the triangle actually rendered beneath each wheel, including irregular LOD cells.
@@ -369,9 +370,9 @@ window.KubachiHighland=async function(canvas){
     }
     dress(x,z);
   }
-  let danceRequest;
+  let danceRequest,retryAfter=0;
   function loadWedding(){
-    return danceRequest??=landmark('circle').catch(e=>{danceRequest=null;throw e});
+    return danceRequest??=landmark('circle').catch(e=>{danceRequest=null;retryAfter=Date.now()+3200;throw e});
   }
   function draw(p,peers,dt,clock,cam){
     const interior=p.inside,stage=weddingNear(p.x,p.z),parked=!!p.ride,car=p.car>=0||parked;
@@ -382,7 +383,7 @@ window.KubachiHighland=async function(canvas){
     for(const {g} of tiles.values())g.visible=!interior;
     for(const g of batches.values())g.visible=!interior;
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
-    if(!interior&&hypot(x+62,z-34)<39&&!wedding)loadWedding().catch(()=>{});
+    if(!interior&&hypot(x+62,z-34)<39&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
     if(!interior&&hypot(x+62,z-34)<48)showDance?.(clock,p.action==='dance'&&peers.some(u=>u.action==='dance'&&weddingNear(u.x,u.z)));
     const y=interior?-500:floorY(x,z);
     actor(p,dt,clock,interior);
@@ -440,5 +441,5 @@ window.KubachiHighland=async function(canvas){
   fetchData('detail').then(g=>{decorMeshes=g;lastDecorX=1e5}).catch(()=>{});
   for(const k of ['road','tower'])landmark(k).catch(()=>setTimeout(()=>landmark(k),5000));
   return {scene,renderer,draw,atlas,pass,ground,person,orderCar,loadWedding,label,
-    get party(){return !!wedding},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
+    get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

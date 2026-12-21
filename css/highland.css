@@ -40,3 +40,9 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 #map{width:100%;height:auto;max-height:30vh;object-fit:contain;touch-action:pan-y;border-radius:16px;background:#1d282c;margin:6px 0 12px}
 @media(max-width:365px){#play header{gap:5px}#play header>button{padding:0 10px;font-size:13px}#stick{width:98px;height:98px;margin-left:0}#pad button{font-size:13px}}
 @media(max-height:520px){#stick{height:90px;width:90px}#task{min-height:40px;font-size:12px;top:calc(var(--top) + 51px)}#ride button{height:57px}#wheel{bottom:calc(var(--bottom) + 63px)}#pad button{min-height:41px}#notify{top:var(--top)}}
+#arrival{position:fixed;z-index:70;inset:0;display:grid;place-items:center;text-align:center;background:linear-gradient(165deg,#2e3839d9,#111722eb);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+#arrival h2{font:500 32px/1.16 Georgia,serif;margin:10px 0 20px}
+#arrival progress{width:min(68vw,300px);height:5px;accent-color:var(--sun);overflow:hidden;border:0;border-radius:8px}
+#arrival progress::-webkit-progress-bar{background:#fff3}
+#arrival progress::-webkit-progress-value{background:var(--sun);transition:width .2s}
+#arrival p{font-size:14px;color:#eee8da}#arrival button{margin-top:15px}

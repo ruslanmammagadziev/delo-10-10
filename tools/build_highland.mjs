@@ -17,7 +17,16 @@ export function buildHighland(out,fonts){
 <link rel="icon" href="data:,"><meta name="theme-color" content="#22231f"><title>Кубачи · Вместе в горах</title>
 <script async src="https://telegram.org/js/telegram-web-app.js?65" onload="window.KubachiTG?.attach()"></script>
 ${['atlas','walk','d7_7','rooms','../circle/square'].map(k=>'<link rel="preload" as="fetch" crossorigin="anonymous" href="highland/'+k+'.kz?v=13">').join('')}
-<style>${css}</style></head><body><canvas id="land"></canvas>
+<script>
+  (()=>{
+    const a=new URLSearchParams(location.search),b=new URLSearchParams(location.hash.slice(1));
+    const token=a.get('tgWebAppStartParam')||b.get('tgWebAppStartParam')||new URLSearchParams(b.get('tgWebAppData')||'').get('start_param');
+    if(token==='wedding'||/^dance_/.test(token||'')){
+      const link=document.createElement('link');link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';link.href='circle/circle.kz?v=13';document.head.append(link);
+    }
+  })();
+</script><style>${css}</style></head><body><canvas id="land"></canvas>
+<section id="arrival" hidden><div><span class="over">Кубачи</span><h2></h2><progress max="100"></progress><p></p><button hidden>На площадь</button></div></section>
 <div id="tags"></div><main id="play" hidden></main><div id="day" hidden></div><div id="notify" hidden role="status"></div>
 <section id="boot"><div><i>✧</i><h1>Кубачи</h1><small>Дагестан &nbsp; / &nbsp; 1 700 м</small></div><p>Поднимаемся к площади…</p></section>
 ${js('vendor/three.min')+js('vendor/fflate.min')+js('engine_sound')+modules.map(f=>js('village/'+f)).join('\n')}

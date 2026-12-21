@@ -177,6 +177,7 @@
   }
   function dance(){
     if(distance(16)>6)travel(16);
+    if(!world.party){world.loadWedding().then(()=>{if(distance(16)<5&&!p.action&&!opened)dance()}).catch(()=>toast('Не удалось загрузить двор'));return}
     if(p.action==='dance'){stopAction();trip.send();return}
     reset();p.car=-1;p.ride='';p.action='dance';cam.yaw=atan2(34-p.z,-62-p.x);p.a=cam.yaw;
     music.currentTime=trip.clock();music.play().catch(()=>{});
@@ -544,7 +545,14 @@
     for(const [i,x,z,X,Z] of locals){
       if(dist(x,z)>36)continue;
       const k=t/(8+i%4)+i*1.36,u=.5+.5*sin(k),a=atan2(Z-z,X-x)+(cos(k)<0?PI:0);
-      const nx=x+(X-x)*u,nz=z+(Z-z)*u;
+      let nx=x+(X-x)*u,nz=z+(Z-z)*u;
+      // Move pedestrians clear of the player's lane before the car reaches them.
+      if(p.car>=0||p.ride){
+        const forward=(nx-p.x)*cos(p.a)+(nz-p.z)*sin(p.a);
+        const side=(nz-p.z)*cos(p.a)-(nx-p.x)*sin(p.a);
+        const step=clamp((10-abs(forward))*.23,0,1)*Math.max(0,2.45-abs(side))*(side<0?-1:1);
+        nx-=sin(p.a)*step;nz+=cos(p.a)*step;
+      }
       if(dist(nx,nz)<3.35)nearby=i;
       list.push({pid:'v'+i,x:nx,z:nz,a,car:-1,look:[2,4,5,1,2,0,4,3,2][i],inside:0,speed:abs(cos(k))*.66});
     }
@@ -687,7 +695,19 @@
   function frame(t){
     const dt=Math.min(.077,(t-last)*.001);last=t;peers=trip.frame(dt);
     if(p.ride&&!world.ready(p.x,p.z))update(0);
-    if(!opened&&world.ready(p.x,p.z)){
+    const loading=!world.ready(p.x,p.z)||distance(16)<5&&!world.party;
+    const cover=$('arrival');
+    if(loading&&!opened){
+      if(cover.hidden){
+        cover.hidden=false;cover.dataset.since=t;
+        cover.querySelector('h2').textContent=distance(16)<5?'Свадебный двор':names[closest()];
+      }
+      const bar=cover.querySelector('progress'),percent=distance(16)<5?world.progress:0;
+      if(percent)bar.value=percent;else bar.removeAttribute('value');
+      cover.querySelector('p').textContent=percent?'Собираются гости · '+percent+'%':'Загружаем квартал…';
+      cover.querySelector('button').hidden=t-Number(cover.dataset.since)<5000;
+    }else cover.hidden=true;
+    if(!opened&&!loading){
       update(dt);d.seconds+=dt;h.hour+=dt/135;
       if(h.hour>=24)morning();
       if(t-savedAt>35000){savedAt=t;save()}
@@ -705,6 +725,7 @@
     requestAnimationFrame(frame);
   }
   EngineSound.setMuted(!!h.quiet);music.muted=!!h.quiet;
+  $('arrival').querySelector('button').onclick=()=>travel(0);
   play.hidden=false;
   if(invite)sheet('Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
   else if(tg.chapter==='yard'||tg.goal)travel(16);
