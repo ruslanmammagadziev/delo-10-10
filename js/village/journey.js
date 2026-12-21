@@ -257,7 +257,8 @@
       b('map','Карта')));
   }
   function enterHouse(i){
-    travel(i);p.inside=i===3&&farm.flooring?2:interiors[i];const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],11:[-1.05,-.74,.3],12:[-.9,-1,.38]};
+    travel(i);p.inside=i===3&&farm.flooring?2:interiors[i];
+    const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,1.49,-.22],8:[-.88,-1.49,.22],11:[-1.05,.79,.4],12:[-.9,-1,.38]};
     [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
   }
   function party(){
@@ -639,8 +640,8 @@
     gallery??=world.studio.fittingRoom(world.renderer);previewIndex=i;fullFigure=full;
     const fabrics=['Бирюза','Гранат','Жемчуг','Индиго','Графит','Серебро'];
     const palette=fabrics.map((label,j)=>'<button data-go="fabric'+j+'" aria-label="'+label+'" aria-pressed="'+(i===j)+'" style="--tone:#'+world.studio.colors[j].toString(16).padStart(6,'0')+'"></button>').join('');
-    panel('fitting','<div class="try-head">'+b('zoomLook',full?'Портрет':'В полный рост')+b('close','×','round')+
-      '</div><div class="try-spin" aria-label="Повернуть персонажа"></div><div class="try-select"><h2>'+fabrics[i]+'</h2><div class="try-swatches">'+palette+'</div>'+
+    panel('fitting','<div class="try-head">'+b('zoomLook',full?'Портрет':'В полный рост')+'<h2>'+fabrics[i]+'</h2>'+b('close','×','round')+
+      '</div><div class="try-spin" aria-label="Повернуть персонажа"></div><div class="try-select"><div class="try-swatches">'+palette+'</div>'+
       b('facePick'+i,p.look===i?'Вернуться в село':'Выбрать образ','main')+'</div>');
     el.dataset.mode='fitting';
     const view=el.querySelector('.try-spin');

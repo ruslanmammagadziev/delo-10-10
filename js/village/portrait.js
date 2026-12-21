@@ -222,9 +222,9 @@ window.KubachiPortraits=function(T,library,loader){
     const torso=loft('tailor'+w,w?[
       [-.103,.102,.149],[-.051,.109,.16],[.014,.112,.161],[.082,.105,.145],[.125,.093,.121],[.154,.09,.118],
       [.194,.093,.122],[.241,.103,.134],[.274,.111,.144,.009],[.298,.114,.147,.009],[.34,.106,.154,.005],
-      [.372,.092,.158],[.397,.081,.172],[.414,.072,.174],[.431,.062,.156],[.458,.06,.091],[.463,.052,.055],[.463,.002,.002]
+      [.372,.092,.158],[.397,.081,.184],[.414,.072,.173],[.431,.062,.149],[.458,.06,.091],[.463,.052,.055],[.463,.002,.002]
     ]:[
-      [.031,.112,.14],[.049,.12,.154],[.086,.124,.155],[.111,.113,.154],[.136,.117,.161],[.169,.121,.152],[.202,.121,.153],[.263,.124,.163],[.314,.125,.185],[.354,.121,.195],[.399,.099,.202],[.425,.081,.185],[.452,.069,.142],[.463,.061,.083],[.46,.002,.002]
+      [.031,.112,.14],[.049,.12,.154],[.086,.124,.155],[.111,.113,.154],[.136,.117,.161],[.169,.121,.152],[.202,.121,.153],[.263,.124,.163],[.314,.125,.185],[.354,.121,.195],[.399,.095,.211],[.418,.083,.199],[.433,.074,.168],[.45,.068,.135],[.463,.061,.083],[.46,.002,.002]
     ],.0032,50);
     put(parent,torso,jacket);
     const neck=put(parent,loft('neck'+w,[[.408,.067,.061],[.456,.057,.054],[.505,.049,.046],[.545,.046,.044,-.008],[.566,.044,.042,-.011],[.602,.037,.034]],0),exposed(i));
@@ -284,11 +284,11 @@ window.KubachiPortraits=function(T,library,loader){
     if(scarf)scarf.position.copy(skull.position);
     const pants=trousers();
     const limbs=[-1,1].map(d=>{
-      const arm=newGroup(body);arm.position.set(0,.377,(w?.161:.193)*d);
+      const arm=newGroup(body);arm.position.set(0,.377,(w?.166:.194)*d);
       const hand=newGroup(arm);hand.position.y=-.286;
       const wrist=newGroup(hand);wrist.position.y=-.244;
       // The underarm gusset stays beneath the shoulder as the sleeve rotates.
-      pearl(arm,base,0,-.018,-.023*d,.073,.067,.065);
+      pearl(arm,base,0,-.018,-.034*d,.069,.057,.062);
       // Single sleeve from cuff to shoulder. Bend intermediate rings in
       // the bisector plane so no hard cut opens at the elbow or shoulder.
       const shape=loft('sleeve',[
@@ -296,7 +296,7 @@ window.KubachiPortraits=function(T,library,loader){
         [-.449,.05,.045],[-.431,.047,.044],[-.403,.05,.046],[-.381,.052,.047],[-.347,.056,.052],
         [-.322,.054,.05],[-.304,.055,.052],[-.297,.052,.049],[-.287,.055,.052],[-.274,.053,.051],
         [-.25,.057,.054],[-.222,.058,.054],[-.205,.057,.056],[-.192,.062,.056],[-.185,.059,.057],
-        [-.14,.064,.058],[-.074,.07,.061],[-.017,.073,.067],[.011,.067,.061],[.028,.058,.052],[.044,.043,.036],[.053,.018,.016],[.055,.001,.001]
+        [-.14,.064,.058],[-.074,.07,.061],[-.017,.073,.067],[.011,.066,.06],[.024,.054,.051],[.033,.041,.036],[.036,.018,.016],[.037,.001,.001]
       ],.0023,24);
       const sleeve=put(arm,shape.clone(),base);
       const rest=shape.attributes.position,source=shape.attributes.normal;
@@ -315,7 +315,7 @@ window.KubachiPortraits=function(T,library,loader){
           center.set(0,y+.286,0);
           if(y<-.286)center.applyQuaternion(turn);
           center.y-=.286;
-          const size=w?.915:1;
+          const size=w?.915:.968;
           for(let v=j*25;v<j*25+25;v++){
             point.set(rest.getX(v)*size,0,rest.getZ(v)*size).applyQuaternion(rot).add(center);
             pos.setXYZ(v,point.x,point.y,point.z);
@@ -382,7 +382,7 @@ window.KubachiPortraits=function(T,library,loader){
         const cycle=d*turn,lift=clamp(-sin(phase)*d)*stride;
         const idle=.038*sin(time*1.77+d);
         arm.position.y=.377+d*.015*turn+.004*cos(2.4*time);
-        arm.rotation.set(-d*(.189+.065*pace+.56*jump+idle*.38),.05*d,-.105-.197*pace-cycle*(.316+.214*pace)+idle);
+        arm.rotation.set(-d*(.162+.065*pace+.56*jump+idle*.38),.05*d,-.105-.197*pace-cycle*(.316+.214*pace)+idle);
         hand.rotation.set(.06*d,0,.263+pace*.92+stride*.111+.096*cycle);
         wrist.rotation.set(.029*d,(.02+.21*pace)*d+.092*cycle,-.014-.216*pace+idle);
         if(action==='wave'&&d===1){arm.rotation.x=-1.76;hand.rotation.x=-1.24+sin(time*8)*.37}
@@ -418,7 +418,7 @@ window.KubachiPortraits=function(T,library,loader){
         let left=0,right=0;
         for(const [kx,ky,above,below] of sections){
           const reach=y>=ky?-y*above:kx+(ky-y)*below;
-          const knee=1-ease(.02,.18,abs(ky-y));
+          const knee=1-ease(.016,.255,abs(ky-y));
           left=Math.min(left,reach,kx*knee);right=Math.max(right,reach,kx*knee);
         }
         const blend=ease(.044,-.119,y);
@@ -426,19 +426,19 @@ window.KubachiPortraits=function(T,library,loader){
         // it sharply back around the shin.
         if(row<24){
           const free=ease(-.22,-.63,y);
-          const near=.22+.34*free;
+          const near=.23+.35*free;
           const a=sections[0],b=sections[1];
           const back=Math.min(0,a[0],b[0]),front=Math.max(0,a[0],b[0]);
           left+=near*(Math.min(left*.43,back*.45-.035)-left);
           right+=near*(Math.max(right*.64,front*(.95-.36*free))-right);
         }
-        drapeMid[row]=(left+right)*.49*blend;
+        drapeMid[row]=(left+right)*(.49-.063*pace)*blend;
         drapeWidth[row]=Math.max(0,(right-left)*.5-.033)*blend;
         drapeY[row]=rise;
       }
       // Low-pass the silhouette along the warp. A lifted knee pushes a broad
       // area of fabric forward, leaving enough slack to keep a natural hem.
-      for(let pass=0;pass<4;pass++)for(const band of [drapeMid,drapeWidth]){
+      for(let pass=0;pass<6;pass++)for(const band of [drapeMid,drapeWidth]){
         for(let row=2,before=band[0],near=band[1];row<39;row++){
           const cur=band[row];
           band[row]=(before+4*near+6*cur+4*band[row+1]+band[row+2])/16;
