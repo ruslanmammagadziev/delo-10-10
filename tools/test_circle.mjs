@@ -36,8 +36,12 @@ for(const outcome of ['cover','joke']){
 }
 const meta=JSON.parse(readFileSync('art/kubachi/square.json','utf8'));
 for(const row of Object.values(meta.grids))assert.equal(row[2].length,89*89);
+runInNewContext(readFileSync('js/village/circle_scene.js','utf8'),{window,KUBACHI_SQUARE_META:meta,KUBACHI_SQUARE_INLINE:null});
 for(const key of Object.keys(meta.frames)){
   const raw=gunzipSync(readFileSync('site/circle/'+key+'.k12'));
+  const smaller=gunzipSync(readFileSync('site/circle/'+key+'.kz'));
+  const recovered=window.KubachiCircleScene.unpack(Uint8Array.from(smaller).buffer);
+  assert(raw.equals(Buffer.from(recovered)),'lossless '+key);
   let p=0;const ids=new Set();
   while(true){
     const [id,n,t,scale]=[0,4,8,12].map(k=>raw.readUInt32LE(p+k));p+=16;if(!n)break;

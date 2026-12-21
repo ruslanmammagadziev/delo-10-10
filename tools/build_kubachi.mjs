@@ -1,5 +1,6 @@
 /* node tools/build_kubachi.mjs [output.html] — независимая сборка без npm. */
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {pack,districts} from './pack_circle.mjs';
 import {dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
@@ -8,6 +9,7 @@ const out=process.argv.slice(2).find(s=>!s.startsWith('--'))||(telegram?'site/in
 const read = f => readFileSync(f,'utf8').replace(/\r\n/g,'\n');
 const uri = (f,type) => 'data:'+type+';base64,'+readFileSync(f).toString('base64');
 const fonts = read('css/fonts.css').replace(/url\(\.\.\/(fonts\/[^)]+)\)/g, (_,f) => 'url('+uri(f,'font/woff2')+')');
+const packed=Object.fromEntries(districts.map(key=>[key,pack(key)]));
 const study = process.argv.includes('--study');
 const modules = study ? ['light_study'] : ['sports','runner_eggs','runner_kit','runner_actors','runner_ui','runner','shell','atmosphere','highlands','contacts','live_view','courier','mystery','house','homestead_model','homestead','engraving','postcard','atlas','people','lezginka','cast','estate','parcels','motors','traffic','passers','pigeons','street_stories','memory','visits','neighborhood','rooftops','family','geodata','geo_model','geo_landmarks','street','geo_scene','geo_play','circle_scene','circle','first_day'];
 if(telegram)modules.unshift('telegram','cloud','online');
@@ -21,8 +23,8 @@ let html = read('village.html')
   .replace('<!-- first-day-modules -->', (study?'':'<script src="js/vendor/fflate.min.js"></script>')+modules.map(m => '<script src="js/village/'+m+'.js"></script>').join('\n'))
   .replace(/<script src="(js\/[^"]+)"[^>]*><\/script>/g, (_,f) => {
     const js = read(f)
-      .replace('KUBACHI_SQUARE_META',()=>read('art/kubachi/square.json'))
-      .replace('KUBACHI_SQUARE_INLINE',()=>telegram?'null':JSON.stringify(Object.fromEntries(['circle','road','square','tower','shop0','shop1','shop2'].map(k=>[k,uri('site/circle/'+k+'.k12','application/octet-stream')]))))
+      .replace('KUBACHI_SQUARE_META',()=>JSON.stringify({...JSON.parse(read('art/kubachi/square.json')),packed}))
+      .replace('KUBACHI_SQUARE_INLINE',()=>telegram?'null':JSON.stringify(Object.fromEntries(districts.map(k=>[k,uri('site/circle/'+k+'.kz','application/octet-stream')]))))
       .replace('KUBACHI_STREET_DATA',()=>readFileSync('art/kubachi/street.bin').toString('base64'))
       .replace('FABRIC_WEBP',()=>uri('art/kubachi/fabric.webp','image/webp'))
       .replace('MOTORS_WEBP',()=>uri('art/kubachi/motors.webp','image/webp'))
@@ -33,6 +35,17 @@ let html = read('village.html')
   });
 if(telegram){
   html=html.replace('<meta charset="utf-8" />',`<meta charset="utf-8" />
+  <script>
+    // Start the requested district in parallel with parsing the main game.
+    (()=>{
+      const h=new URLSearchParams(location.hash.slice(1)),a=new URLSearchParams(location.search);
+      const start=a.get('tgWebAppStartParam')||h.get('tgWebAppStartParam')||new URLSearchParams(h.get('tgWebAppData')||'').get('start_param');
+      const key=({wedding:'circle',tower:'tower',square:'square',__proto__:null})[start];
+      if(key){
+        const l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='circle/'+key+'.kz?v=12';document.head.append(l);
+      }
+    })();
+  </script>
   <meta name="description" content="До свадьбы один день. Загляни в гости, прокатись по Кубачи и станцуй лезгинку." />
   <script async src="https://telegram.org/js/telegram-web-app.js?65" onload="window.KubachiTG?.attach()"></script>`)
     .replace(/env\(safe-area-inset-(top|bottom|left|right)\)/g,

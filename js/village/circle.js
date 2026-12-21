@@ -121,10 +121,10 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
     $('#circle-more').hidden=!entry||q.end||story.next[1]===stage;
     $('#circle-more').textContent='Дальше · '+story.next[0]+' ›';
   }
-  function indicate(status){
+  function indicate(status,percent){
     const tip=$('#circle-load');if(!tip)return;
     ready=status==='ready';tip.hidden=ready;
-    tip.innerHTML=ready?'':status==='loading'?'Собираем сцену…':'Связь прервалась '+b('retry','Повторить');
+    tip.innerHTML=ready?'':status==='loading'?(percent==null?'Собираем сцену…':percent>=99?'Расставляем детали…':'Загрузка · '+percent+'%'):'Связь прервалась '+b('retry','Повторить');
     $('#circle-bottom').hidden=!ready;
     if(ready&&pending){const start=pending;pending=false;play(start)}
   }

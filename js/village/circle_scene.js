@@ -24,10 +24,45 @@ window.KubachiCircleScene=(()=>{
     }
     return {geometries,animation:new Int16Array(bytes,p)};
   }
-  async function load(T,key,signal){
-    const resp=await fetch(inline?.[key]||'circle/'+key+'.k12?v=12',{signal});
+  function unpack(bytes){
+    const src=new Uint8Array(bytes),out=src.slice(),data=new DataView(out.buffer);let p=0;
+    for(;;){
+      const n=data.getUint32(p+4,true),t=data.getUint32(p+8,true);p+=16;
+      if(!n)break;
+      const width=n>65535?4:2;
+      if(p+n*12+t*width>out.length)throw Error('Incomplete 3D file');
+      for(let j=0;j<12;j++)for(let i=0;i<n;i++)out[p+12*i+j]=src[p+n*j+i];
+      for(let i=1;i<n;i++){
+        const pos=p+i*12;
+        for(let j=0;j<6;j+=2)data.setUint16(pos+j,data.getUint16(pos+j,true)+data.getUint16(pos+j-12,true),true);
+      }
+      p+=12*n;
+      let prev=0;
+      for(let i=0;i<t;i++){
+        let delta=0;
+        for(let j=0;j<width;j++)delta|=src[p+t*j+i]<<(8*j);
+        prev=(prev+delta)&(width===2?65535:0xffffffff);
+        if(width===2)data.setUint16(p+i*2,prev,true);
+        else data.setUint32(p+i*4,prev,true);
+      }
+      p+=t*width;
+    }
+    return out.buffer;
+  }
+  async function load(T,key,signal,progress){
+    const resp=await fetch(inline?.[key]||'circle/'+key+'.kz?v=12',{signal});
     if(!resp.ok)throw Error('District '+resp.status);
-    const packed=await resp.arrayBuffer();
+    let packed;
+    if(!inline&&resp.body?.getReader){
+      const reader=resp.body.getReader(),chunks=[];let size=0,last=-1;
+      for(;;){
+        const {value,done}=await reader.read();if(done)break;
+        chunks.push(value);size+=value.byteLength;
+        const percent=Math.min(99,Math.floor(100*size/meta.packed[key]));
+        if(!signal.aborted&&percent!==last)progress('loading',last=percent);
+      }
+      packed=await new Blob(chunks).arrayBuffer();
+    }else packed=await resp.arrayBuffer();
     let bytes=packed;
     if(new Uint8Array(packed)[0]===31){
       if(typeof DecompressionStream==='function'&&Blob.prototype.stream){
@@ -37,7 +72,7 @@ window.KubachiCircleScene=(()=>{
         bytes=unpacked.buffer.slice(unpacked.byteOffset,unpacked.byteOffset+unpacked.byteLength);
       }
     }
-    if(!signal.aborted)return parse(T,bytes);
+    if(!signal.aborted)return parse(T,unpack(bytes));
   }
   function open(ctx,people,report){
     const {T,renderer}=ctx;
@@ -300,7 +335,7 @@ window.KubachiCircleScene=(()=>{
       pending?.abort();world?.dispose();world=null;key=k;
       const req=pending=new AbortController();
       report('loading');
-      load(T,k,req.signal).then(bundle=>{
+      load(T,k,req.signal,report).then(bundle=>{
         if(req.signal.aborted||disposed||!bundle)return;
         world=build(k,bundle);frame(0);report('ready');
       }).catch(e=>{if(!req.signal.aborted){console.error(e);report('error')}});
@@ -315,5 +350,5 @@ window.KubachiCircleScene=(()=>{
       dispose(){stop();disposed=true;pending?.abort();world?.dispose();world=null}
     };
   }
-  return {open};
+  return {open,unpack};
 })();
