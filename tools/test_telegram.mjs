@@ -8,13 +8,19 @@ const WebApp={
   disableVerticalSwipes(){swipes++},onEvent(){},openTelegramLink(url){shared=url},
   BackButton:{onClick(fn){backHandler=fn},show(){},hide(){}}
 };
-function load(search){
-  const window={};
-  vm.runInNewContext(source('telegram'),{window,document:{documentElement:{style:{setProperty(){}}}},location:{search},URLSearchParams});
+function load(search,hash='',window={}){
+  vm.runInNewContext(source('telegram'),{window,document:{documentElement:{style:{setProperty(){}}}},location:{search,hash},URLSearchParams});
   return window;
 }
 for(const param of ['dance_-5','dance_00','dance_42','dance_9<script>','dance_2.5','foo']){
   assert.equal(load('?tgWebAppStartParam='+param).KubachiTG.goal,0);
+}
+assert.equal(load('?tgWebAppStartParam=map').KubachiTG.openMap,true);
+assert.equal(load('', '#tgWebAppData=start_param%3Dmap%26auth_date%3D0').KubachiTG.openMap,true);
+assert.equal(load('', '',{Telegram:{WebApp:{...WebApp,initDataUnsafe:{start_param:'map'}}}}).KubachiTG.openMap,true);
+swipes=0;
+for(const s of ['','dance_8','home_abc','maps','map<script>']){
+  assert.equal(load('?tgWebAppStartParam='+s).KubachiTG.openMap,false);
 }
 const browser=load('?tgWebAppStartParam=dance_12');
 const tg=browser.KubachiTG;

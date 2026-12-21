@@ -181,6 +181,7 @@ window.FirstDay = {
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
+        task('geo','Карта Кубачи',false,'12 мест · 3D')+
         (online?task('net-list','Друзья в Telegram',false,'В гости')+'<small data-cloud>'+cloud.label+'</small>':'')+
         task('family-book',family.title,false,'Семья')+dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
@@ -512,15 +513,12 @@ window.FirstDay = {
       el.innerHTML=walkBar();
       toast(label,3000);
     },500);
-    el.onclick = e => {
-      const id = e.target.closest('button')?.dataset.go;
-      if (!id) return;
-      if(id==='geo'){
-        const from=mode;
+    function openMap(from){
+        challenge=0;
         panel('geo','');
         ctx.mapPeople=people;
         S.geo=KubachiMap(ctx,el,destination=>{
-          if(!destination)return from==='title'?title():S.roofs.click('places');
+          if(!destination)return from==='places'?S.roofs.click('places'):from==='board'?board():title();
           S.onFoot=true;
           if(S.rid!=='kubachi'&&destination!=='visit9')ctx.loadRegion('kubachi','start');
           if(S.mode==='drive'){
@@ -530,8 +528,11 @@ window.FirstDay = {
           S.roofs.click(destination);
         },creditVisit);
         tg?.back(()=>S.geo?.back());
-        return;
-      }
+    }
+    el.onclick = e => {
+      const id = e.target.closest('button')?.dataset.go;
+      if (!id) return;
+      if(id==='geo')return openMap(mode);
       if(id==='reload')return location.reload();
       if(id.startsWith('family-'))return family.act(id.slice(7));
       if(id.startsWith('net-'))return online?.click(id.slice(4));
@@ -620,6 +621,7 @@ window.FirstDay = {
     else if(challenge)result('Вызов друга · Лезгинка','Рекорд друга — '+challenge,
       'Нажимай «Хоп!» в такт музыке. Чтобы выиграть, набери больше попаданий за 12 секунд.',
       row(btn('dance','Принять вызов','main'),btn('title','Меню')));
+    else if(tg?.openMap)openMap('title');
     else title();
   }
 };

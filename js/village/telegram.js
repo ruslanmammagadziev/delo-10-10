@@ -1,7 +1,12 @@
-// Параметр ссылки — только цель для дружеского вызова. Награды зависят от самой игры.
+// Параметр запуска управляет только навигацией и целью дружеского вызова.
 window.KubachiTG = (() => {
   let app,native=false;
-  const param=new URLSearchParams(location.search).get('tgWebAppStartParam')||window.Telegram?.WebApp?.initDataUnsafe?.start_param||'';
+  // The SDK may load after the game. Telegram also sends the start parameter
+  // in the URL and in the launch data. Only use these hints for navigation.
+  const query=new URLSearchParams(location.search);
+  const hash=new URLSearchParams((location.hash||'').slice(1));
+  const param=query.get('tgWebAppStartParam')||window.Telegram?.WebApp?.initDataUnsafe?.start_param||
+    hash.get('tgWebAppStartParam')||new URLSearchParams(hash.get('tgWebAppData')||'').get('start_param')||'';
   const goal=/^dance_([1-9]|[12]\d|30)$/.test(param)?Number(param.slice(6)):0;
   const url='https://t.me/delo1010_bot/delo';
   const support=v=>native&&app.isVersionAtLeast(v);
@@ -43,5 +48,5 @@ window.KubachiTG = (() => {
   }
   function pulse(){if(support('6.1'))app.HapticFeedback.impactOccurred('light');}
   attach();
-  return {goal,back,share,pulse,attach};
+  return {goal,openMap:param==='map',back,share,pulse,attach};
 })();

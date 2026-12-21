@@ -1,6 +1,7 @@
 # Кубачи в Telegram
 
 - Вход через https://t.me/delo1010_bot/delo и https://delo-10-10-seven.vercel.app/
+- Прямой вход на карту — https://t.me/delo1010_bot/delo?startapp=map . В обычном браузере — https://delo-10-10-seven.vercel.app/?tgWebAppStartParam=map . При ошибке синхронизации или конфликте сохранений сначала показывается соответствующий экран.
 - Сборка для Vercel — `node tools/build_kubachi.mjs --telegram`. Публикуется `site/index.html` вместе с существующей папкой `site/audio/`. Музыка свадьбы загружается отдельно.
 - Автономная сборка — `node tools/build_kubachi.mjs` создаёт `site/kubachi.html`.
 - Тесты — `node tools/test_telegram.mjs`. Для ручной проверки открыть https://t.me/delo1010_bot/delo?startapp=dance_8 и принять вызов.

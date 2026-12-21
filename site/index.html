@@ -44158,10 +44158,15 @@ body.kh-on #hud,body.kh-on #fx,body.kh-on #layer>*,body.kh-on .w-root>:not(canva
 
 </script>
   <script>
-// Параметр ссылки — только цель для дружеского вызова. Награды зависят от самой игры.
+// Параметр запуска управляет только навигацией и целью дружеского вызова.
 window.KubachiTG = (() => {
   let app,native=false;
-  const param=new URLSearchParams(location.search).get('tgWebAppStartParam')||window.Telegram?.WebApp?.initDataUnsafe?.start_param||'';
+  // The SDK may load after the game. Telegram also sends the start parameter
+  // in the URL and in the launch data. Only use these hints for navigation.
+  const query=new URLSearchParams(location.search);
+  const hash=new URLSearchParams((location.hash||'').slice(1));
+  const param=query.get('tgWebAppStartParam')||window.Telegram?.WebApp?.initDataUnsafe?.start_param||
+    hash.get('tgWebAppStartParam')||new URLSearchParams(hash.get('tgWebAppData')||'').get('start_param')||'';
   const goal=/^dance_([1-9]|[12]\d|30)$/.test(param)?Number(param.slice(6)):0;
   const url='https://t.me/delo1010_bot/delo';
   const support=v=>native&&app.isVersionAtLeast(v);
@@ -44203,7 +44208,7 @@ window.KubachiTG = (() => {
   }
   function pulse(){if(support('6.1'))app.HapticFeedback.impactOccurred('light');}
   attach();
-  return {goal,back,share,pulse,attach};
+  return {goal,openMap:param==='map',back,share,pulse,attach};
 })();
 
 </script>
@@ -54783,8 +54788,8 @@ window.KubachiShell=(()=>{
       '<div class="mist">'+Array.from({length:20},(_,i)=>'<i style="--u:'+(i*37%100)+'%;--v:'+(i*23%35)+'%;--t:-'+(i*1.29)+'s"></i>').join('')+'</div>'+
       '<button class="adjust" data-go="settings" aria-label="Настройки">'+icon('settings')+'</button>'+
       '<section class="intro"><div class="emblem"></div><h1>Кубачи</h1><p>До свадьбы один день</p>'+
-      '<div class="doors"><button class="start" data-go="'+(resume?'board':'job0')+'">'+(resume?'Продолжить':'Начать игру')+icon('next')+'</button>'+
-      '<div class="explore-links"><button class="stroll" data-go="geo">'+icon('places')+'Карта Кубачи</button><button class="stroll" data-go="walk">'+icon('walk')+'Прогулка</button></div></div></section>'+
+      '<div class="doors"><button class="start" data-go="geo">Карта Кубачи'+icon('next')+'</button>'+
+      '<div class="explore-links"><button class="stroll" data-go="'+(resume?'board':'job0')+'">'+icon('board')+(resume?'Продолжить сюжет':'Начать сюжет')+'</button><button class="stroll" data-go="walk">'+icon('walk')+'Прогулка</button></div></div></section>'+
       '<nav class="quick">'+action('home','Мой дом')+action(resume?'places':'board',resume?'Все места':'Дневник')+action('looks','Герои')+'</nav></div>';
   }
   function decorate(mode,el){
@@ -62153,6 +62158,7 @@ window.FirstDay = {
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
         (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
+        task('geo','Карта Кубачи',false,'12 мест · 3D')+
         (online?task('net-list','Друзья в Telegram',false,'В гости')+'<small data-cloud>'+cloud.label+'</small>':'')+
         task('family-book',family.title,false,'Семья')+dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
@@ -62484,15 +62490,12 @@ window.FirstDay = {
       el.innerHTML=walkBar();
       toast(label,3000);
     },500);
-    el.onclick = e => {
-      const id = e.target.closest('button')?.dataset.go;
-      if (!id) return;
-      if(id==='geo'){
-        const from=mode;
+    function openMap(from){
+        challenge=0;
         panel('geo','');
         ctx.mapPeople=people;
         S.geo=KubachiMap(ctx,el,destination=>{
-          if(!destination)return from==='title'?title():S.roofs.click('places');
+          if(!destination)return from==='places'?S.roofs.click('places'):from==='board'?board():title();
           S.onFoot=true;
           if(S.rid!=='kubachi'&&destination!=='visit9')ctx.loadRegion('kubachi','start');
           if(S.mode==='drive'){
@@ -62502,8 +62505,11 @@ window.FirstDay = {
           S.roofs.click(destination);
         },creditVisit);
         tg?.back(()=>S.geo?.back());
-        return;
-      }
+    }
+    el.onclick = e => {
+      const id = e.target.closest('button')?.dataset.go;
+      if (!id) return;
+      if(id==='geo')return openMap(mode);
       if(id==='reload')return location.reload();
       if(id.startsWith('family-'))return family.act(id.slice(7));
       if(id.startsWith('net-'))return online?.click(id.slice(4));
@@ -62592,6 +62598,7 @@ window.FirstDay = {
     else if(challenge)result('Вызов друга · Лезгинка','Рекорд друга — '+challenge,
       'Нажимай «Хоп!» в такт музыке. Чтобы выиграть, набери больше попаданий за 12 секунд.',
       row(btn('dance','Принять вызов','main'),btn('title','Меню')));
+    else if(tg?.openMap)openMap('title');
     else title();
   }
 };
