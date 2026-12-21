@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from highland_skin import complexion
 root=Path(sys.argv[1])
+party_only="--party" in sys.argv
 out=Path('site/circle')
 out.mkdir(parents=True,exist_ok=True)
 src=root/'Content/Highland'
@@ -72,11 +73,20 @@ poses[:,:,:3]-=np.array(frames['circle'])[[0,2,1]]
 poses[:,:,:3]*=2000;poses[:,:,3:]*=32767
 assert np.max(abs(poses))<=32768
 for zone,entries in groups.items():
+    if party_only and zone!="circle":continue
     payload=bytearray()
     center=frames[zone]
     for i,parts in entries.items():
-        cell=.005 if i>=200 else .027 if i>=120 else .017 if zone=='circle' and i==100 else .0032 if i in (1,15) else None
-        p,n,c,t=combine(parts,cell)
+        cell=.005 if i>=200 else .012 if i>=120 else .016 if zone=='circle' and i==100 else .0032 if i in (1,15) else None
+        if 120<=i<200:
+            # Keep skin, hair, eyes and veil in separate clusters. Sampling
+            # across a fringe used to spread dark hair over the eyes and jaw.
+            layers=[]
+            for part in parts:
+                a,b,r,d=combine([part],cell if len(part[0])>5000 else .0085)
+                if len(d):layers.append((a,b,r,d))
+            p,n,c,t=combine(layers,None)
+        else:p,n,c,t=combine(parts,cell)
         if not len(t):continue
         scale=min(8000,int(32750/max(.01,abs(p).max())))
         a=np.zeros((len(p),12),'u1')
@@ -91,6 +101,7 @@ for zone,entries in groups.items():
     compressed=gzip.compress(bytes(payload),compresslevel=6,mtime=0)
     (out/(zone+'.k12')).write_bytes(compressed)
     print(zone,len(payload),len(compressed),flush=True)
+if party_only:sys.exit(0)
 terrain=np.load(art/'Beds.npz')['core']
 grids={}
 for k in ['square','tower','road','circle']:

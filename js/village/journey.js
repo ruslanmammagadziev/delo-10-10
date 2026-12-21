@@ -32,7 +32,7 @@
   const cam={yaw:p.a,pitch:.015};
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
-  const S={},ctx={S,T,renderer:world.renderer,hero:world.person(p.look),V:{}};
+  const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look),V:{}};
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,jumped=0,keys=new Set(),driveKeys=new Set(),lastHUD='',lastMove=0;
   const icons={
     people:'M9 12a4 4 0 1 0-.01 0M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6',
@@ -62,7 +62,7 @@
   const engine={driving:true,onGround:true};
   const music=new Audio('audio/lezgi.011.mp3');music.loop=true;music.preload='none';music.volume=.46;
   function place(x,z,a){
-    stopAction();reset();p.inside=0;p.ride='';p.x=clamp(x,-2099,1299);p.z=clamp(z,-2099,1099);p.a=cam.yaw=a;cam.pitch=.015;
+    stopAction();reset();p.inside=0;p.ride='';p.x=clamp(x,-2099,1299);p.z=clamp(z,-2099,1099);p.a=cam.yaw=a;cam.pitch=.015;cam.driver=false;
     world.request(p.x,p.z);trip.send();lastHUD='';
   }
   function travel(i,driving=false){
@@ -80,6 +80,7 @@
     if(i===2&&!data.tower||i===5&&!data.hotel){data[i===2?'tower':'hotel']=true;credit(120,'Первый визит')}
   }
   function inCar(on){
+    cam.driver=false;
     if(distance(16)<5||p.inside){travel(13);return}
     stopAction();reset();p.ride='';
     p.car=on?h.auto:-1;p.paint=h.paint[h.auto]||0;
@@ -123,7 +124,7 @@
   });
   const family=KubachiFamily({data,town:{memory,visits:{all:residents}},btn:b,row,panel:(id,body)=>sheet('',body,id),wallet,save,ping,craft,
     dance:r=>{partner=r;travel(16);circle.show('yard')},walk:close,toast});
-  const circle=KubachiCircle({ctx,people:{neighbor:i=>{const a=world.person(i%6);return {root:a.root,anim:a.rig.anim}}},story,data,el,save,ping,panel,
+  const circle=KubachiCircle({ctx,people:{neighbor:i=>{const a=world.person(i%6);return {root:a.root,anim:a.rig.anim,dispose:a.dispose}}},story,data,el,save,ping,panel,
     award:(type,n)=>{if(type==='dance'&&partner){family.complete(n);partner=null}},town:{earn(){}},tg,goBack:close});
   ctx.onChapter=id=>{
     const index=({yard:16,guests:16,final:16,portrait:16,road:15,tower:2,arch:17})[id]??0;
@@ -162,7 +163,7 @@
       const r=await trip.enter(invite);if(!r)return friends();
       if(invite){
         const host=r.peers.find(u=>u.host)||r.peers[0];
-        if(host){if(host.look===p.look){p.look=(p.look+2)%6;ctx.hero=world.person(p.look)}meet(host)}else close();
+        if(host){meet(host)}else close();
         toast('Вы вместе · '+phases[r.stage]);
       }else friends();
     }catch(e){sheet('Не удалось войти',para(e.message==='closed'?'Все места заняты или поездка уже закончилась.':'Проверь связь и попробуй ещё раз.')+b(invite?'accept':'host','Повторить'))}
@@ -370,8 +371,10 @@
       case 'quality':world.renderer.shadowMap.enabled=!world.renderer.shadowMap.enabled;return settings();
       case 'rescueNow':close();return rescue();
       case 'local':case 'server':return cloud.resolve(id==='local');
-      case 'faces':return sheet('Внешность','<div class="grid">'+['Бирюза','Вишня','Слива','Бордо','Графит','Индиго'].map((s,j)=>b('facePick'+j,s,p.look===j?'main':'')).join('')+'</div>');
-      case 'facePick':close();p.look=h.look=n;ctx.hero=world.person(n);cam.yaw=p.a+PI;save();trip.send();return;
+      case 'faces':return dressing(p.look);
+      case 'fabric':return dressing(n);
+      case 'zoomLook':return dressing(previewIndex,!fullFigure);
+      case 'facePick':close();p.look=h.look=n;ctx.hero.dispose?.();ctx.hero=world.person(n);cam.yaw=p.a+PI;save();trip.send();return;
       case 'garage':return garage();
       case 'rideNow':close();if(p.inside||distance(16)<5)travel(0);return inCar(true);
       case 'select':return buy(h.own.includes(n)?0:price[n],()=>{
@@ -630,6 +633,20 @@
     }
     place(...(dest||[-18.8,7.58,.454]));toast('Снова на дороге');
   }
+  let gallery,previewIndex=0,fullFigure=false,turn=.18;
+  function dressing(i,full=false){
+    gallery??=world.studio.fittingRoom(world.renderer);previewIndex=i;fullFigure=full;
+    const fabrics=['Бирюза','Гранат','Жемчуг','Индиго','Графит','Серебро'];
+    const palette=fabrics.map((label,j)=>'<button data-go="fabric'+j+'" aria-label="'+label+'" aria-pressed="'+(i===j)+'" style="--tone:#'+world.studio.colors[j].toString(16).padStart(6,'0')+'"></button>').join('');
+    panel('fitting','<div class="try-head">'+b('zoomLook',full?'Портрет':'В полный рост')+b('close','×','round')+
+      '</div><div class="try-spin" aria-label="Повернуть персонажа"></div><div class="try-select"><h2>'+fabrics[i]+'</h2><div class="try-swatches">'+palette+'</div>'+
+      b('facePick'+i,p.look===i?'Вернуться в село':'Выбрать образ','main')+'</div>');
+    el.dataset.mode='fitting';
+    const view=el.querySelector('.try-spin');
+    view.onpointerdown=e=>{view.setPointerCapture(e.pointerId)};
+    view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))turn+=e.movementX*.009};
+    cleanup=()=>gallery.release();
+  }
   function act(id){
     if(id?.startsWith('circle-'))return circle.click(id.slice(7));
     if(id?.startsWith('family-'))return family.act(id.slice(7));
@@ -666,7 +683,7 @@
       case 'exit':return inCar(false);
       case 'passenger':if(nearCar()){p.ride=nearCar().pid;p.car=-1;$('notify').hidden=true;trip.send()}return;
       case 'jump':if(!jumped&&p.car<0&&!p.ride){stopAction();jumped=.75;p.action='jump';trip.send()}return;
-      case 'face':cam.yaw+=PI;return;
+      case 'face':if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
       case 'rescue':return rescue();
       case 'cancel':run=null;return;
       case 'campaign':return q.end?journal():circle.click('next');
@@ -716,7 +733,8 @@
     if(p.inside&&h.guest!=null){
       peers.push({pid:'resident',name:residents[h.guest].name,inside:p.inside,ix:1.19,iz:.55,x:p.x,z:p.z,look:(h.guest+1)%6,car:-1,a:PI});
     }else if(!p.inside)delete h.guest;
-    if(S.circle)S.circle.frame(dt);
+    if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
+    else if(S.circle)S.circle.frame(dt);
     else{
       world.draw(p,peers.concat(village()),dt,trip.clock(),cam);
       if(!opened)hud();

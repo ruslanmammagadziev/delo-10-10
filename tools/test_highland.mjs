@@ -8,13 +8,13 @@ const context={window:{},KUBACHI_SQUARE_META:{},KUBACHI_SQUARE_INLINE:null};
 vm.runInNewContext(read('js/village/circle_scene.js','utf8'),context);
 const decode=context.window.KubachiCircleScene.unpack;
 const index=read('site/index.html','utf8');
-for(const name of ['KubachiHighland','KubachiTrip','KubachiStory','tripJoin','tripSync','KubachiEngrave'])assert(index.includes(name),name);
+for(const name of ['KubachiHighland','KubachiTrip','KubachiStory','tripJoin','tripSync','KubachiEngrave','KubachiPortraits','KubachiLandscape','KubachiSky','KubachiCoachwork'])assert(index.includes(name),name);
 for(const name of ['KubachiGeoScene','KubachiPeople','KubachiRunner','hero3d.js','kubachi.first-day.v0','KUBACHI_SQUARE_META'])assert(!index.includes(name),name);
 const files=new Map();
 for(const f of readdirSync(out)){
   if(!f.endsWith('.kz'))continue;
   const raw=gunzipSync(read(out+f));
-  if(f.startsWith('p')||f==='atlas.kz'){files.set(f,JSON.parse(raw));continue}
+  if(/^p\d+_\d+\.kz$/.test(f)||f==='atlas.kz'){files.set(f,JSON.parse(raw));continue}
   const data=Buffer.from(decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.length)));
   const ids=new Set();
   let p=0;
@@ -31,6 +31,12 @@ for(const f of readdirSync(out)){
 }
 for(let i=0;i<12;i++)for(let j=0;j<12;j++)assert(files.get('d'+i+'_'+j+'.kz').has(4));
 for(let i=0;i<10;i++)assert.deepEqual([...files.get('auto'+i+'.kz')].sort(),[1,2]);
+const actors=files.get('people.kz');
+assert(actors.has(1)&&actors.has(2),'Left/right anatomical palm source missing');
+for(let j=0;j<6;j++)for(const key of [100,110,120])assert(actors.has(key+j),'Incomplete face '+j);
+for(const dir of ['studio','scape'])for(const file of readdirSync(out+dir)){
+  if(file.endsWith('.webp'))assert.equal(read(out+dir+'/'+file).toString('ascii',8,12),'WEBP');
+}
 const atlas=files.get('atlas.kz');
 for(const [i,j] of atlas.props)assert(files.has('p'+i+'_'+j+'.kz'));
 assert(atlas.spots.length===15&&atlas.roads.length>2000&&atlas.buildings.length>1500);

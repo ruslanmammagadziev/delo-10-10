@@ -50,7 +50,7 @@ window.KubachiCircleScene=(()=>{
     return out.buffer;
   }
   async function load(T,key,signal,progress){
-    const resp=await fetch(inline?.[key]||'circle/'+key+'.kz?v=12',{signal});
+    const resp=await fetch(inline?.[key]||'circle/'+key+'.kz?v=13',{signal});
     if(!resp.ok)throw Error('District '+resp.status);
     let packed;
     if(!inline&&resp.body?.getReader){
@@ -120,7 +120,14 @@ window.KubachiCircleScene=(()=>{
       const span=dancing?12:22;
       Object.assign(warm.shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:.5,far:90});
       warm.shadow.camera.updateProjectionMatrix();warm.shadow.autoUpdate=false;warm.shadow.needsUpdate=true;
-      const extra=[],peopleParts=[],shades=[],instances=[];
+      const leads=[],extra=[],peopleParts=[],shades=[],instances=[];
+      const shared=!inside&&ctx.scenery;
+      if(shared){
+        base.material.dispose();
+        base.material=dancing?shared.party:shared.mats[6];
+      }
+      const backdrop=shared&&window.KubachiSky?.(T,320);
+      if(backdrop)scene.add(backdrop);
       const [ox,oy,oz]=meta.frames[k];
       const local=([x,y,z])=>new T.Vector3(x-ox,z-oz,y-oy);
       const item=(geo,material)=>{const obj=new T.Mesh(geo,material);scene.add(obj);extra.push(obj);return obj};
@@ -157,10 +164,18 @@ window.KubachiCircleScene=(()=>{
           if(!groups.has(face))groups.set(face,[]);groups.get(face).push(o.matrix);
         }
         for(const [face,data] of groups){
-          const group=new T.InstancedMesh(geometries.get(120+face),mat,data.length);
+          const group=new T.InstancedMesh(geometries.get(120+face),ctx.studio?.audience||mat,data.length);
           data.forEach((m,i)=>group.setMatrixAt(i,m));group.frustumCulled=false;scene.add(group);instances.push(group);
         }
         for(let i=0;i<56;i++){
+          if(ctx.studio&&i>=28){
+            if(i%14===0){
+              const performer=ctx.studio.person(i===28?2:1);
+              scene.add(performer.root);leads.push(performer);
+            }
+            peopleParts.push(new T.Object3D());
+            continue;
+          }
           const a=geometries.has(i)?mesh(i):new T.Group();
           if(i===29||i===43)a.add(mesh(i===29?208:209));
           scene.add(a);peopleParts.push(a);
@@ -186,12 +201,16 @@ window.KubachiCircleScene=(()=>{
           setQ(o.quaternion,j).slerp(setQ(q,h),a);
           if(i%14===0)shades[i/14].position.set(o.position.x,.018,o.position.z);
         });
+        if(ctx.studio)ctx.studio.musicTime.value=t;
+        leads.forEach((performer,j)=>performer.dance(peopleParts,28+14*j,false,t));
       }
-      return {scene,local,pose,vendor,warm,sky,parts:peopleParts,dispose(){
+      return {scene,local,pose,vendor,warm,sky,backdrop,parts:peopleParts,dispose(){
+        leads.forEach(m=>m.dispose());
+        if(backdrop){backdrop.geometry.dispose();backdrop.material.dispose()}
         for(const g of geometries.values())g.dispose();
         for(const o of extra){o.geometry.dispose();o.material.dispose()}
         for(const o of instances)o.dispose?.();
-        shades[0]?.material.map.dispose();warm.shadow.dispose?.();stone.dispose();base.material.dispose();mat.dispose();vendor?.root.skeleton?.dispose();
+        shades[0]?.material.map.dispose();warm.shadow.dispose?.();stone.dispose();if(!shared)base.material.dispose();mat.dispose();vendor?.dispose?.();vendor?.root.skeleton?.dispose();
       }};
     }
     function frame(dt){
@@ -216,6 +235,8 @@ window.KubachiCircleScene=(()=>{
       dir.y+=tilt*dir.length();
       camera.position.copy(eye);camera.lookAt(eye.clone().add(dir));
       camera.aspect=aspect;camera.fov=clamp(s[6]*(aspect<.95?([3,23,4,10].includes(i)?1.32:1.14):.74)*zoom,34,101);camera.updateProjectionMatrix();
+      if(ctx.studio)ctx.studio.daylight.value=night?0:1;
+      if(world.backdrop)world.backdrop.material.uniforms.daylight.value=night?0:1;
       world.pose(time);
       if(walk)walk.frame(dt);
       world.vendor?.anim.update(dt,{speed:0,idle:true});
