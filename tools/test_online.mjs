@@ -23,7 +23,7 @@ await schema(sql);
 if(live)for(const p of [a,b,c])p.id='smoke_'+crypto.randomUUID();
 try{
 for(const p of [a,b,c])await call(p,'load');
-const state={silver:900,bought:[0,1,5],farm:{hidden:[1],paint:2,cash:34},wins:[]};
+const state={silver:900,bought:[0,1,5],circle:{order:true,bag:[1,0,0]},farm:{hidden:[1],paint:2,cash:34,paltar:true},wins:[]};
 await call(a,'save',{rev:0,state});
 assert.deepEqual((await call(a,'load')).state,state);
 assert.equal((await call(b,'load')).state,null);
@@ -31,7 +31,7 @@ await assert.rejects(call(a,'save',{rev:0,state}),/conflict/);
 const {room,invite}=await call(a,'open');
 await assert.rejects(call(c,'join',{room}),/closed/);
 const visit=await call(b,'join',{invite});
-assert.equal(visit.home.farm.paint,2);assert.deepEqual(visit.home.bought,[0,5]);
+assert.equal(visit.home.farm.paltar,true);assert(!('circle' in visit.home));assert.equal(visit.home.farm.paint,2);assert.deepEqual(visit.home.bought,[0,5]);
 assert.ok(!('silver' in visit.home)&&!('cash' in visit.home.farm));
 await assert.rejects(call(c,'join',{invite}),/closed/);
 await assert.rejects(call(c,'sync',{room,mine:true}),/closed/);

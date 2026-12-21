@@ -1392,6 +1392,7 @@
       frame(Math.min(.1,elapsed));
     }
     function frame(dt) {
+      if(S.circle){S.circle.frame(dt);return;}
       if(S.geo){S.geo.frame(dt);return;}
       if(S.sport){
         S.sport.update(dt);

@@ -16,6 +16,9 @@ for(const param of ['dance_-5','dance_00','dance_42','dance_9<script>','dance_2.
   assert.equal(load('?tgWebAppStartParam='+param).KubachiTG.goal,0);
 }
 assert.equal(load('?tgWebAppStartParam=map').KubachiTG.openMap,true);
+for(const [input,output] of [['wedding','yard'],['square','square'],['story','next'],['tower','tower'],['constructor',null],['__proto__',null],['earn_1000',null]]){
+  assert.equal(load('?tgWebAppStartParam='+input).KubachiTG.chapter,output);
+}
 assert.equal(load('', '#tgWebAppData=start_param%3Dmap%26auth_date%3D0').KubachiTG.openMap,true);
 assert.equal(load('', '',{Telegram:{WebApp:{...WebApp,initDataUnsafe:{start_param:'map'}}}}).KubachiTG.openMap,true);
 swipes=0;

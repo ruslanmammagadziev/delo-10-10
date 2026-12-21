@@ -412,6 +412,18 @@ window.KubachiHomesteadModel=function(T,scene){
         box(wood,x,.55,z,1.33,1,1.23);box(honey,x,1.12,z,1.43,.1,1.36);
         for(const s of [-1,1])cyl(0xb2bebe,x+s*.27,1.27,z+.07,.16,.22);
       }
+      if(f.paltar){
+        box(wood,.38,2.14,5.25,.69,1.09,.075);
+        ball(0x242024,.38,2.23,5.14,.258,.353,.12);
+        for(const s of [-1,1]){
+          for(let j=0;j<16;j++){
+            const a=j*Math.PI/8;
+            ball(0xeaddb9,.38+s*.105+.09*Math.sin(a),2.29+.114*Math.cos(a),5.012,.023,.023,.024);
+          }
+          box(0xeaddb9,.38+s*.081,2.08,5.018,.199,.04,.035,0,0,s*.5);
+          box(0xeaddb9,.38+s*.095,1.91,5.09,.239,.045,.034,0,0,s*.49);
+        }
+      }
       if(f.familyMark){
         box(cedar,-2.24,1.82,5.25,1.48,.98,.075);
         box(0x4d706d,-2.24,1.82,5.19,1.31,.8,.06);

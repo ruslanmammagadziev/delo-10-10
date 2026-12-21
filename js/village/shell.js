@@ -53,8 +53,8 @@ window.KubachiShell=(()=>{
       '<div class="mist">'+Array.from({length:20},(_,i)=>'<i style="--u:'+(i*37%100)+'%;--v:'+(i*23%35)+'%;--t:-'+(i*1.29)+'s"></i>').join('')+'</div>'+
       '<button class="adjust" data-go="settings" aria-label="Настройки">'+icon('settings')+'</button>'+
       '<section class="intro"><div class="emblem"></div><h1>Кубачи</h1><p>До свадьбы один день</p>'+
-      '<div class="doors"><button class="start" data-go="geo">Карта Кубачи'+icon('next')+'</button>'+
-      '<div class="explore-links"><button class="stroll" data-go="'+(resume?'board':'job0')+'">'+icon('board')+(resume?'Продолжить сюжет':'Начать сюжет')+'</button><button class="stroll" data-go="walk">'+icon('walk')+'Прогулка</button></div></div></section>'+
+      '<div class="doors"><button class="start" data-go="campaign">'+(resume?'Продолжить сюжет':'Начать сюжет')+icon('next')+'</button>'+
+      '<div class="explore-links"><button class="stroll" data-go="geo">'+icon('places')+'Карта Кубачи</button><button class="stroll" data-go="walk">'+icon('walk')+'Прогулка</button></div></div></section>'+
       '<nav class="quick">'+action('home','Мой дом')+action(resume?'places':'board',resume?'Все места':'Дневник')+action('looks','Герои')+'</nav></div>';
   }
   function decorate(mode,el){

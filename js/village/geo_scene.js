@@ -577,11 +577,11 @@ window.KubachiLandscape=function(T,M,people){
     box(hotel.x+s*7,hotel.top+2.62,hotel.z+3,.87,2.2,.82,0xe8d1b6);
     box(hotel.x+s*7,hotel.top+3.76,hotel.z+3,1.17,.15,1,0x873428);
   }
-  // Timber frames around the stalls.
-  for(const [x,z,w,a] of [[-7,2.9,13,.5],[9.5,10,18,.43]]){
-    const y=ground(x,z);
-    box(x,y+3.1,z,w,.29,1.66,0x5d7282,a);
-    for(const s of [-1,1])box(x+s*w*.46*cos(a),y+1.5,z+s*w*.46*sin(a),.12,3.3,.14,0x494336,a);
+  // Ground-floor shops on an existing surveyed facade. The street stays clear.
+  const shops=['ПРОДУКТЫ','СЕРЕБРО','ЛАВКА'],angle=Math.atan2(6.6,13.1);
+  for(let i=0;i<3;i++){
+    const x=-14.5+13.1*(i+.5)/3,z=1.8+6.6*(i+.5)/3;
+    sign(shops[i],x-.23,ground(x,z)+3.05,z+.43,3.36,.65,-angle,'#233736','#fae7c5');
   }
   // Small details at eye level: lamp posts, utility lines and the market.
   function pole(x,z){

@@ -52,6 +52,7 @@ window.FirstDay = {
     const wallet = () => '<span class="coin" title="Серебро">'+KubachiShell.icon('medal')+'<b>'+data.silver+'</b></span>';
     const warning = () => memory ? '<p>Сохранение недоступно. Прогресс действует до закрытия игры.</p>' : '';
     function panel(next,html,view) {
+      if(S.circle)S.circle.cleanup();
       if(cleanup){cleanup();cleanup=null;}
       if(next!=='walk'){S.roofs?.stop();S.farm?.close();}
       mode = next;
@@ -105,6 +106,24 @@ window.FirstDay = {
     const mystery=KubachiMystery.create({ctx,btn,row,el,panel,wallet,data,save,ping,board,result});
     S.farm=KubachiHomestead({ctx,data,save,ping,items,el,panel,walkBar,studio,mode:()=>mode});
     const family=KubachiFamily({data,town,btn,row,panel,wallet,save,ping,craft,dance,walk,toast});
+    const story=KubachiStory(data,town.memory.remember,save);
+    let resumeHere=null;
+    const circle=KubachiCircle({ctx,people,story,data,el,save,ping,panel,award,town,tg,
+      goBack(){if(resumeHere){const prev=resumeHere;resumeHere=null;openMap('board',prev)}
+        else if(S.rid==='kubachi'&&S.mode==='walk'&&walkOrigin){walkOrigin=false;panel('walk',walkBar())}
+        else board()}});
+    let walkOrigin=false;
+    setInterval(()=>{
+      if(mode!=='walk')return;
+      let near=el.querySelector('.circle-near');
+      const w=S.region.places?.wedding;
+      const area=S.rid==='kubachi'&&S.mode==='walk'&&!S.course&&!S.busy&&!S.sport&&!S.view&&!S.inShop&&!S.sitting&&!S.paused&&!S.climb&&!S.dance&&!S.treat&&!S.zip&&!S.farm.active&&!S.roofs?.active&&(
+        w&&Math.hypot(S.px-w.x,S.pz-w.z)<14?'yard':S.level==='top'?'tower':Math.hypot(S.px-15,S.pz+7)<11?'square':null);
+      if(!area){near?.remove();return}
+      if(!near)near=el.appendChild(document.createElement('button'));
+      near.className='circle-near tag';near.dataset.go='circle-'+area;
+      near.textContent=({square:'Заглянуть в магазины',tower:'Тайник у башни',yard:'К пальтарам'})[area]+' ›';
+    },350);
     let stroll=0;
     setInterval(()=>{
       if(mode==='walk'&&!S.paused&&!S.busy&&!S.course&&!S.farm.active&&!S.sport&&!S.dance&&S.rid==='kubachi'&&(S.walking||S.mode==='drive')){
@@ -157,7 +176,7 @@ window.FirstDay = {
       bonusText=' Испытание дня пройдено! Ещё +150 ✦.'+(data.days===7?' Кубок ждёт дома!':'');
     }
     function title(){
-      const played=!!(town.visits.played||town.memory.count||data.town.count||data.town.order||data.look||data.records.length||data.pattern||data.wins.length||data.silver||data.bought.length||data.farm.harvest||data.farm.beds[0]);
+      const played=!!(story.count||town.visits.played||town.memory.count||data.town.count||data.town.order||data.look||data.records.length||data.pattern||data.wins.length||data.silver||data.bought.length||data.farm.harvest||data.farm.beds[0]);
       panel('title',KubachiShell.title(played),'wedding');
     }
     let settingsBack='title';
@@ -172,16 +191,28 @@ window.FirstDay = {
         '<div class="town-line">Управление</div><p>WASD или джойстик для движения. Shift для разбега, пробел для прыжка. На телефоне потяни джойстик до края для бега. За рулём поворачивай стрелками слева, справа держи ↑ для газа или ↓ для торможения и заднего хода.</p><p>F для действия, C для смены камеры. Застрял? Нажми R или круглую стрелку рядом с камерой. Поворачивай вид пальцем или клавишами Q и E.</p>'+
         row(btn(settingsBack,'Готово','main'))+'</article>','p1');
     }
+    function nextErrand(){
+      const next=jobs.findIndex((j,i)=>!data.records[i]);
+      if(!story.q.end)return ['circle-next',story.next[0]];
+      if(next>=0)return ['job'+next,jobs[next].name];
+      if(!data.wins.some(Boolean))return ['runs','Убежать от пальтара'];
+      if(!data.pattern)return ['craft','Брошь для невесты'];
+      if(!data.dance)return ['dance','Лезгинка'];
+      return data.feast?['circle-yard','Праздник продолжается']:['feast','К свадебному столу'];
+    }
     function board(){
-      const total=jobs.length+3, count=data.records.filter(Boolean).length+Number(data.wins.some(Boolean))+Number(!!data.pattern)+Number(data.dance>0);
+      resumeHere=null;walkOrigin=false;
+      const total=jobs.length+4, count=Number(!!story.q.end)+data.records.filter(Boolean).length+Number(data.wins.some(Boolean))+Number(!!data.pattern)+Number(data.dance>0);
       const quests=[!data.tower&&'на башню',!data.hotel&&'в отель'].filter(Boolean);
       const task=(id,name,ok,value)=>btn(id,'<span>'+(ok?'✓  ':'')+name+'</span><b>'+value+'</b>','item'+(ok?' solved':''));
       panel('board',row(btn('title','‹ Меню','tag'),btn('settings','Настройки','tag'),wallet())+
         '<article class="board hub"><small>К свадьбе · '+count+' из '+total+'</small>'+
         '<h2>'+(data.feast?'После свадьбы':count===total?'Всё готово!':'До свадьбы один день')+'</h2>'+
         '<div class="meter"><i style="width:'+count*100/total+'%"></i></div>'+
-        (count===total?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
-        task('geo','Карта Кубачи',false,'13 мест · 3D')+
+        '<button class="circle-quest" data-go="campaign"><span>'+(story.q.end?'Застёжка найдена · 8 / 8':'Пропавшая застёжка · '+story.count+' / 8')+'</span><b>'+nextErrand()[1]+'</b><em>›</em></button>'+
+        (count===total||data.feast?btn('feast',data.feast?'Вспомнить свадьбу':'К свадебному столу  ·  +500 ✦','main feast'):'')+
+        task('geo','Карта Кубачи',false,'14 мест · 3D')+
+        task('circle-yard','Свадебный двор',story.q.prank,'Пальтары')+task('circle-doors','Магазины',false,'В сумке · '+story.q.bag.reduce((a,b)=>a+b,0))+
         (online?task('net-list','Друзья в Telegram',false,'В гости')+'<small data-cloud>'+cloud.label+'</small>':'')+
         task('family-book',family.title,false,'Семья')+dailyLine()+task('dance','Лезгинка на свадьбе',data.dance,'до +90 ✦')+task('town-book','Все жители',false,'В гости')+task('town-friends','Соседи',false,town.memory.hint)+KubachiMystery.titles.map((name,i)=>task('case'+i,name,mystery.book.solved[i],mystery.book.open[i]?'Продолжить':'до 180 ✦')).join('')+
         jobs.map((j,i)=>task('job'+i,j.name,data.records[i],data.records[i]?(gold(i)?'★ ':'')+data.records[i].toFixed(1)+' с':'+'+j.reward+' ✦')).join('')+
@@ -201,7 +232,7 @@ window.FirstDay = {
       if(first){data.silver+=500;data.feast=true;save();ping();}
       result('Финал · Свадебный двор',first?'За тебя! +500 ✦':'За тебя!',
         'Невеста приколола брошь. Тренер уже в кругу, фотограф ловит кадр. Амин подмигнул и положил тебе на тарелку десятое чуду. «Без тебя бы точно не успели!»',
-        row(btn('home','Домой','main'),btn('board','Задания'),photoButton()));
+        row(btn('circle-yard','В круг','main'),btn('home','Домой'),btn('board','Дневник')));
       const w=S.region.places.wedding, y=S.region.ground(w.x,w.z);
       const bits=new T.InstancedMesh(new T.PlaneGeometry(.10,.18),new T.MeshBasicMaterial({side:T.DoubleSide}),200);
       const obj=new T.Object3D(),colors=[0xffc042,0xf04855,0x40ccc4,0xfff6de];
@@ -227,11 +258,11 @@ window.FirstDay = {
       };
     }
     function job(i){
-      if(i===1&&!data.records[1]&&!mystery.book.solved[0])return mystery.start(0);
+      if(i===1&&!story.q.found&&!data.records[1]&&!mystery.book.solved[0])return mystery.start(0);
       const j=jobs[i],record=data.records[i];
       panel('brief',row(btn('board','‹ Задания','tag'),wallet())+
         '<article class="board"><small>'+j.person+'</small><h2>'+j.name+'</h2><p>'+j.line+'</p><p>'+j.hint+'</p>'+
-        '<p>'+(j.foot?'Джойстик или WASD.':'Газ и тормоз справа, поворот джойстиком. На клавиатуре — WASD.')+' Следуй за золотой стрелкой.</p>'+
+        '<p>'+(j.foot?'Джойстик или WASD.':'Повороты стрелками слева, газ и тормоз справа. На клавиатуре — WASD.')+' Следуй за золотой стрелкой.</p>'+
         '<p>Финиш +'+j.reward+' ✦ · За '+j.par+' с или быстрее ещё +60 ✦<br>★ Золото за '+j.gold+' с'+(record?'<br>Личный рекорд — '+record.toFixed(1)+' с':'')+'</p>'+
         row(btn('course'+i,j.foot?'Побежали!':'Поехали!','main'),j.foot?btn('looks','Образы','sub',!S.changeLook):btn('garage','Гараж'))+'</article>',j.view);
     }
@@ -249,7 +280,7 @@ window.FirstDay = {
         data.silver+=reward;town.earn();award('job'+i,t);save();ping();
         result(j.name+' · '+t.toFixed(1)+' с',(t<=j.gold?'★ Золото!':record?'Новый рекорд!':'Успели!')+' +' +reward+' ✦',j.ending+(j.cargo?' За сохранность груза +'+bonus+' ✦.':'')+
           (newGold&&medals()===jobs.length?' В гараже открылась краска «Старое золото»!':t<=j.par?' В награду вошёл бонус за скорость.':' Пройди за '+j.par+' с и получишь ещё 60 серебра.'),
-          row(btn('board','Задания','main'),btn('course'+i,'Ещё раз'),btn('home','Домой')));
+          row(story.q.end?btn('campaign',nextErrand()[1],'main'):i===1&&story.q.found&&!story.q.clasp?btn('circle-tower','К тайнику','main'):btn('board','Задания','main'),btn('course'+i,'Ещё раз'),btn('home','Домой')));
       });
     }
     function craft(order=false){
@@ -264,10 +295,12 @@ window.FirstDay = {
             row(btn('family-shop','В мастерскую','main'),btn('board','Дневник')));
           return;
         }
-        const gift=town.memory.friend(1)?45:0;
+        const extra=story.q.blank&&!data.pattern?110:0;
+        story.q.blank=false;
+        const gift=(town.memory.friend(1)?45:0)+extra;
         data.pattern=true;data.silver+=140+bonus+gift;town.earn();award('craft',bonus);save();
-        result('Мастерская','Брошь готова! +'+(140+bonus+gift)+' ✦','Один экземпляр для невесты, второй для твоей гостиной. За точность — '+bonus+' серебра.'+(gift?' Ахмед добавил 45 ✦ за дружбу.':''),
-          row(btn('home','Посмотреть дома','main'),btn('board','Задания')));
+        result('Мастерская','Брошь готова! +'+(140+bonus+gift)+' ✦','Один экземпляр для невесты, второй для твоей гостиной. За точность — '+bonus+' серебра.'+(extra?' За чистое серебро +110 ✦.':'')+(gift>extra?' Ахмед добавил 45 ✦ за дружбу.':''),
+          row(story.q.clasp?btn('circle-yard','На свадьбу','main'):btn('home','Посмотреть дома','main'),btn('board','Задания')));
       });
     }
     function home(){S.farm.go();}
@@ -376,7 +409,7 @@ window.FirstDay = {
         result(route.name+' · '+d+' м',won?'Оторвались! +'+reward+' ✦':'Пальтар догнал!',
           won?'За финиш — '+route.reward+', за монеты — ещё '+(reward-route.reward)+'. Загляни домой и выбери что-нибудь для гостиной.':
           'До финиша осталось '+(route.length-d)+' м. Сначала обходи препятствия, потом собирай монеты.',
-          row(won?btn('home','Домой','main'):btn('start','Ещё раз','main'),btn('board','Задания')));
+          row(won&&story.q.end?btn('campaign',nextErrand()[1],'main'):won?btn('home','Домой','main'):btn('start','Ещё раз','main'),btn('board','Задания')));
       }
       try {
         if (window.AudioContext) {
@@ -428,7 +461,7 @@ window.FirstDay = {
         const hits = S.lastDance?.hits || 0;
         const earned = 10*Math.min(hits,9);
         data.silver += earned;if(hits)town.earn();award('dance',hits);
-        data.dance = Math.max(hits,data.dance);
+        data.dance = Math.max(hits,data.dance);if(hits>=4)story.q.danced=true;
         save();
         if(partner){
           const wedding=family.complete(hits);
@@ -513,11 +546,15 @@ window.FirstDay = {
       el.innerHTML=walkBar();
       toast(label,3000);
     },500);
-    function openMap(from){
+    function openMap(from,origin){
         challenge=0;
         panel('geo','');
         ctx.mapPeople=people;
-        S.geo=KubachiMap(ctx,el,destination=>{
+        S.geo=KubachiMap(ctx,el,(destination,here)=>{
+          if(destination?.startsWith('circle-')){
+            resumeHere=here;walkOrigin=false;return circle.click(destination.slice(7));
+          }
+          if(destination==='journal')return board();
           if(!destination)return from==='places'?S.roofs.click('places'):from==='board'?board():title();
           S.onFoot=true;
           if(S.rid!=='kubachi'&&destination!=='visit9')ctx.loadRegion('kubachi','start');
@@ -526,12 +563,20 @@ window.FirstDay = {
             const d=ctx.driver();d.teleport(S.region.carSpawn);d.S.mode='parked';
           }
           S.roofs.click(destination);
-        },creditVisit);
+        },creditVisit,origin);
         tg?.back(()=>S.geo?.back());
     }
     el.onclick = e => {
-      const id = e.target.closest('button')?.dataset.go;
+      let id = e.target.closest('button')?.dataset.go;
+      if(id==='campaign')id=nextErrand()[0];
+      if(id==='visit3')id='circle-yard';
+      if(id==='visit7')id='circle-doors';
       if (!id) return;
+      if(id.startsWith('circle-')){
+        if(mode!=='circle'){resumeHere=null;walkOrigin=mode==='walk';}
+        return circle.click(id.slice(7));
+      }
+      if(id==='geo-tower')return openMap('board',{choice:2});
       if(id==='geo')return openMap(mode);
       if(id==='reload')return location.reload();
       if(id.startsWith('family-'))return family.act(id.slice(7));
@@ -621,6 +666,7 @@ window.FirstDay = {
     else if(challenge)result('Вызов друга · Лезгинка','Рекорд друга — '+challenge,
       'Нажимай «Хоп!» в такт музыке. Чтобы выиграть, набери больше попаданий за 12 секунд.',
       row(btn('dance','Принять вызов','main'),btn('title','Меню')));
+    else if(tg?.chapter)circle.click(tg.chapter);
     else if(tg?.openMap)openMap('title');
     else title();
   }

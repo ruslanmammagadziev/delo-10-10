@@ -1,5 +1,5 @@
 // A coordinate-preserving excursion in the game. Story coordinates and save slots are untouched.
-window.KubachiMap=function(ctx,el,leave,credit){
+window.KubachiMap=function(ctx,el,leave,credit,origin){
   const {T,S,hero,renderer,keys,ped,moveInput}=ctx;
   const {sin,cos,hypot,atan2,PI}=Math;
   const M=ctx.survey ||= KubachiSurvey(window.KubachiGeoData);
@@ -9,7 +9,8 @@ window.KubachiMap=function(ctx,el,leave,credit){
     parent:hero.root.parent,pos:hero.root.position.clone(),q:hero.root.quaternion.clone(),visible:hero.root.visible};
   let world,car,driving=false,paused=true,ready=false,closed=false,free=false,choice=0,speed=0,fly=0,up=0;
   const activities=[
-    [0,29,'visit7','Лавка мастера'],[1,15,'roof-trail','Забег по крышам'],
+    [0,32,'circle-square','Площадь и магазины'],[1,15,'circle-arch','Под мост'],
+    [2,39,'circle-tower','Ворота башни'],[13,26,'circle-yard','На свадьбу'],
     [4,28,'visit2','Футбол'],[5,42,'visit9','Зиплайн'],
     [6,59,'visit5','К верстаку'],[12,19,'visit1','В Мархарай'],[11,14,'visit6','Набрать воды']
   ];
@@ -19,14 +20,14 @@ window.KubachiMap=function(ctx,el,leave,credit){
   const camera=new T.PerspectiveCamera(61,1,.065,14600);
   document.body.classList.add('survey');
   const clear=()=>{for(const k in keys)keys[k]=false;ctx.releasePedals()};
-  el.innerHTML='<div class="geo-bar"><button data-map="atlas">'+icon('places')+'Карта</button><span></span><button data-map="aerial" aria-label="Обзор с высоты">'+icon('roof')+'</button><button data-map="home" aria-label="Вернуться в игру">×</button></div>'+
+  el.innerHTML='<div class="geo-bar"><button data-map="atlas">'+icon('places')+'Карта</button><span></span><button data-map="aerial" aria-label="Обзор с высоты">'+icon('roof')+'</button><button data-map="home" aria-label="Дневник">'+icon('board')+'</button></div>'+
     '<div class="geo-caption"></div><button data-map="navigate" hidden></button><div class="geo-actions"><button data-map="activity" hidden></button><button data-map="tower" hidden>На башню</button><button data-map="jump">Прыжок</button><button data-map="vehicle">За руль</button></div>'+
     '<div class="geo-map"><header><button data-map="back">'+icon('back')+' Назад</button><strong>Карта Кубачи</strong><button data-map="reset" aria-label="Всё село">⌖</button></header>'+
     '<section><canvas aria-label="Дороги, дома и рельеф села Кубачи"></canvas><div class="geo-scale"></div>'+
     '<div class="geo-zoom"><button data-map="plus">+</button><button data-map="minus">−</button></div>'+
     '<div class="geo-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · ODbL · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen / SRTM</a></div></section>'+
     '<footer><div class="geo-pins">'+sites.map((s,i)=>'<button data-map="'+i+'">'+s.name+'</button>').join('')+'</div>'+
-    '<div class="geo-info"></div><div class="geo-go"><button data-map="foot">'+icon('walk')+' Пешком</button><button data-map="drive">'+icon('garage')+' На машине</button><button data-map="guide" hidden>Маршрут</button></div></footer></div>';
+    '<div class="geo-info"></div><button data-map="story" hidden></button><div class="geo-go"><button data-map="foot">'+icon('walk')+' Пешком</button><button data-map="drive">'+icon('garage')+' На машине</button><button data-map="guide" hidden>Маршрут</button></div></footer></div>';
   const get=s=>el.querySelector(s),atlas=get('.geo-map'),plot=get('canvas'),info=get('.geo-info'),readout=get('.geo-bar span'),note=get('.geo-caption');
   // North-up shaded relief, built directly from the same DEM as the scene.
   function relief(left,top){
@@ -127,6 +128,9 @@ window.KubachiMap=function(ctx,el,leave,credit){
   }
   function select(i,focus){
     choice=i;const s=sites[i];measure(i);
+    const link=get('[data-map=story]'),event=activities.find(a=>a[0]===i);
+    link.hidden=!event;
+    link.textContent=event?event[3]+' ›':'';
     if(focus){
       if(ready&&guidance&&remaining>30){
         const xs=guidance.map(p=>p.x).concat(s.x,x),zs=guidance.map(p=>p.z).concat(s.z,z);
@@ -187,7 +191,7 @@ window.KubachiMap=function(ctx,el,leave,credit){
       hero.root.removeFromParent();previous.parent?.add(hero.root);hero.root.position.copy(previous.pos);hero.root.quaternion.copy(previous.q);hero.root.visible=previous.visible;
       world.scene.remove(car.group);
     }
-    S.geo=null;leave(destination);
+    S.geo=null;leave(destination,ready?{x,z,ry,choice,driving,onTower,target}:{choice,atlas:true});
   }
   function back(){if(!paused)pause(true);else if(ready)pause(false);else close()}
   function fit(u,v,a,vehicle){
@@ -244,7 +248,9 @@ window.KubachiMap=function(ctx,el,leave,credit){
         world=ctx.landscape ||= KubachiLandscape(T,M,ctx.mapPeople);
         car=ctx.surveyCar ||= (S.motors ||= KubachiMotors(T)).makeCar(0x9a3233,4);
         world.scene.add(hero.root,car.group);renderer.shadowMap.autoUpdate=true;
-        locate(drive);
+        if(Number.isFinite(origin?.x)&&Number.isFinite(origin.z)){
+          ({x,z,ry,onTower,target}=origin);view(drive);ready=true;pause(false);origin=null;
+        }else locate(drive);
       }catch(e){console.error(e);close();ctx.toast('Не удалось открыть карту. Попробуй режим «Баланс».')}
       finally{atlas.classList.remove('loading')}
     }));
@@ -253,7 +259,8 @@ window.KubachiMap=function(ctx,el,leave,credit){
     const b=e.target.closest('[data-map]');if(!b)return;
     const id=b.dataset.map;
     if(id==='back')back();
-    else if(id==='home')close();
+    else if(id==='home')close('journal');
+    else if(id==='story')close(activities.find(a=>a[0]===choice)?.[2]);
     else if(id==='aerial')overhead();
     else if(id==='atlas'){cx=x;cz=z;zoom=1.15;pause(true)}
     else if(id==='reset'){cx=-465;cz=-550;zoom=0;mapDraw()}
@@ -288,7 +295,8 @@ window.KubachiMap=function(ctx,el,leave,credit){
     }
   }
   el.addEventListener('click',action);window.addEventListener('keydown',key,true);
-  select(0,false);pause(true);
+  select(origin?.choice||0,false);pause(true);
+  if(origin&&!origin.atlas)start(!!origin.driving);
   const lerpAng=(a,b,t)=>a+atan2(sin(b-a),cos(b-a))*t;
   function frame(dt){
     if(paused||!ready)return;

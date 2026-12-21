@@ -16,7 +16,7 @@ for(const name of ['vendor/three.min','village/vkit','village/kombinat','village
 const d=window.KubachiGeoData, m=window.KubachiSurvey(d);
 assert.equal(d.houses.length,1562);
 assert.equal(d.roads.length,231);
-assert.equal(m.sites.length,13);
+assert.equal(m.sites.length,14);
 assert.equal(d.dem.length,221**2);
 assert.equal(d.horizon.length,121**2);
 assert(d.dem.every(h=>h>0&&h<4000));
@@ -36,14 +36,15 @@ for(const id of ['hotel','cafe','school','works','tower','spring']){
   const holder=world.scene.getObjectByName('map:'+id);
   assert(holder?.children[0]?.children.length>0,'Original '+id);
 }
-for(const id of ['market','harvest','cafe','tower'])assert(world.scene.getObjectByName('street:'+id));
+for(const id of ['cafe','tower'])assert(world.scene.getObjectByName('street:'+id));
 world.contact(55,m.ground(55,23),23,1.4,true,0,12,1/60,false);
 world.contact(54,m.ground(54,23),23,1.4,true,0,12,.08,false);
 assert(world.scene.getObjectByName('wheel dust').visible);
 world.contact(84,m.ground(84,84),84,.7,false,.92,0,.016,false);
 world.contact(84,m.ground(84,84),84,.7,false,0,0,.016,false);
 assert(!world.scene.getObjectByName('wheel dust').visible);
-assert(m.hit(-18,3,.12),'market counter');
+assert(!m.hit(-18,3,.12),'market lane must stay clear');
+for(const id of ['market','harvest'])assert(!world.scene.getObjectByName('street:'+id));
 assert(m.hit(53.65+1.93+1.26,33.92+.52-4.65,.1),'bistro');
 assert(!m.hit(54.3,30,.24),'cafe door is clear');
 assert(m.hit(80.9,86.9,.18),'terrace foot');
@@ -77,4 +78,4 @@ for(const i of [0,5,7,3,0]){
     if(ix)assert(ix.array.every(k=>k<p.count));
   });
 }
-console.log('Geography OK. 13 destinations, 26 routes, '+checked+' collision samples and 5 terrain loads.');
+console.log('Geography OK. 14 destinations, 28 routes, '+checked+' collision samples and 5 terrain loads.');

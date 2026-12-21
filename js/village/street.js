@@ -37,22 +37,6 @@ window.KubachiStreet=function(T,M,scene){
   function frame(x,z,a){
     return (u,d)=>[x+u*cos(a)-d*sin(a),z+u*sin(a)+d*cos(a)];
   }
-  function booth(x,z,a,tint,j){
-    const y=M.ground(x,z),at=frame(x,z,a);
-    place('market','Bazaar',x,z,a,y,c=>c===0x287b78?tint:c);
-    const hues=[0xec9328,0xc83818,0xb5be46,0x7d2947,0xefc23f];
-    for(let i=0;i<4;i++){
-      const [X,Z]=at((i-1.5)*.90,.41),fruit=hues[(j+i)%hues.length];
-      place('harvest','Fruit',X,Z,a+(i%2)*PI/2,y+1.09,c=>{
-        if(((c>>16)&255)<185)return c;
-        return c===0xd53c1e?fruit-0x090909:c===0xc0331b?fruit-0x171713:fruit;
-      });
-    }
-    M.obstacle(M.rect(x,z,4,1.99,a),y+2.78);
-  }
-  booth(-13,5,.43,0x287e72,0);
-  booth(-18,3,.43,0xb24a31,2);
-  booth(4,13,.43,0x416c89,1);
   // Preserve access to the original door between the tables and bench.
   const angle=.264-PI,cafe=frame(53.65,33.92,angle),floor=M.ground(53.65,33.92);
   place('cafe','Canopy',...cafe(-1.1,3.33),angle,floor,c=>c===0x287b78?0x17645e:c);
@@ -169,7 +153,7 @@ window.KubachiStreet=function(T,M,scene){
   return (x,z)=>{
     for(const mesh of batches){
       const {center,radius}=mesh.geometry.boundingSphere;
-      mesh.visible=hypot(x-center.x,z-center.z)<radius+(mesh.name==='street:harvest'?34:mesh.name.startsWith('street:edge:')?42:126);
+      mesh.visible=hypot(x-center.x,z-center.z)<radius+(mesh.name.startsWith('street:edge:')?42:126);
     }
   };
 };
