@@ -46,13 +46,45 @@ await call(b,'join',{room});
 await call(a,'leave',{room});
 await assert.rejects(call(b,'sync',{room}),/closed/);
 assert.equal((await call(a,'friends')).friends[0].nick,b.name);
+const open=await call(a,'tripOpen');
+const hop=(who,x,z,more={})=>call(who,'tripSync',{room:open.room,pose:{x,z,a:0},...more});
+await assert.rejects(hop(b,0,0),/closed/);
+await assert.rejects(call(b,'tripJoin',{invite:open.room}),/closed/);
+const join=await call(b,'tripJoin',{invite:open.invite});
+assert.equal(join.invite,undefined);assert.equal(join.peers[0].pid,open.me);
+assert.equal((await hop(a,-18,8,{stage:2})).stage,0);
+assert.equal((await hop(a,-18,8,{stage:1,cargo:1})).stage,1);
+assert.equal((await hop(b,-13,20,{stage:2,cargo:2})).cargo,1);
+assert.equal((await hop(b,-175,8,{cargo:3})).cargo,3);
+for(const [stage,x,z] of [[3,101,94],[4,105,105],[5,-12,17],[6,-62,34]])
+  assert.equal((await hop(b,x,z,{stage})).stage,stage);
+const dance=who=>hop(who,-62,34,{stage:7,pose:{x:-62,z:34,a:0,action:'dance'}});
+assert.equal((await dance(b)).stage,6);assert.equal((await dance(a)).stage,7);
+const final=await hop(b,-62,34,{stage:8,ending:'cover'});
+assert.equal(final.stage,8);
+assert.equal((await hop(a,-62,34,{stage:8,ending:'joke'})).ending,'cover');
+if(!live){
+  const guest=n=>({id:'extra-'+n,name:'Игрок '+n});
+  await call(c,'tripJoin',{invite:open.invite});
+  const fourth=await call(guest(4),'tripJoin',{invite:open.invite});
+  assert.equal(fourth.peers.length,3);
+  await assert.rejects(call(guest(5),'tripJoin',{invite:open.invite}),/closed/);
+  assert.equal((await call(b,'tripJoin',{invite:open.invite})).me,join.me);
+  await assert.rejects(call(c,'tripSync',{room:open.room,pose:{x:Infinity,z:0,a:0}}),/invalid/);
+  assert(!JSON.stringify(fourth.peers).includes('extra-'));
+}
+await call(b,'tripLeave',{room:open.room});
+await assert.rejects(hop(b,0,0),/closed/);
+await call(a,'tripLeave',{room:open.room});
+await assert.rejects(call(c,'tripJoin',{invite:open.invite}),/closed/);
 }finally{
   if(live){
     for(const p of [a,b,c]){
+      await sql`DELETE FROM kb_trips WHERE owner=${p.id}`;
       await sql`DELETE FROM kb_rooms WHERE owner=${p.id}`;
       await sql`DELETE FROM kb_bonds WHERE a=${p.id} OR b=${p.id}`;
       await sql`DELETE FROM kb_players WHERE uid=${p.id}`;
     }
   }else await db.close();
 }
-console.log('OK · подпись Telegram, сохранение, конфликт ревизий, доступ, дружба, визит, движение, выход');
+console.log('OK · подпись Telegram, сохранение, конфликт ревизий, доступ, дружба, визит, движение, выход, общие задания, парная лезгинка');

@@ -4,7 +4,14 @@
   "installCommand": "npm ci --omit=dev --ignore-scripts",
   "buildCommand": "",
   "outputDirectory": "site",
+  "redirects": [
+    {"source": "/kubachi.html", "destination": "/", "permanent": false}
+  ],
   "headers": [
+    {
+      "source": "/highland/(.*)",
+      "headers": [{"key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=3600"}]
+    },
     {
       "source": "/circle/(.*)\\.kz",
       "headers": [

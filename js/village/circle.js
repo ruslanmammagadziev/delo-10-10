@@ -142,7 +142,7 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
       pan.onpointermove=pan.onpointerup=pan.onpointercancel=e=>view?.drag(e);
       tg?.back(back);
     }else if(remember&&stage!==id){history.push(stage);if(history.length>12)history.shift()}
-    stage=id;game=null;message=attempt='';pending=false;
+    stage=id;game=null;message=attempt='';pending=false;ctx.onChapter?.(id);
     ctx.V.weddingSong?.pause();
     music(['yard','final','portrait','guests'].includes(stage));
     draw();view.show(levels[id],undefined,['portrait','guests'].includes(id));
@@ -241,7 +241,7 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
       if(g.elapsed>g.until)$('#circle-count').textContent=g.hits+' / '+g.targets.length+'  ·  '+(g.dance?'Нужно 4':'Нужно 2');
       if(g.elapsed>g.targets.at(-1)+.56){
         const hits=g.hits,win=hits>=(g.dance?4:2);
-        const paid=action(g.dance?'dance':'prank',hits);
+        const paid=action(g.dance?'dance':'prank',hits);ctx.onBeat?.(g.dance,win);
         if(g.dance&&hits){town.earn();award('dance',hits);save();S.lastDance={hits}}
         show('yard',false);
         message=(!win?'Ещё попытка? ':'Отлично! ')+hits+' из '+g.targets.length+(paid?' · +'+(g.dance?Math.min(90,hits*10):80)+' ✦':'');

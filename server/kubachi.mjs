@@ -1,3 +1,4 @@
+import {createTrips,trip} from './trip.mjs';
 import {createPublicKey, verify, randomBytes} from 'node:crypto';
 
 const botId='8869150423';
@@ -23,6 +24,7 @@ export function identity(raw,key=telegramKey){
   return {id:String(user.id),name:String(user.first_name||'Гость').replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim().slice(0,22)||'Гость'};
 }
 export async function schema(sql){
+  await createTrips(sql);
   await sql`CREATE TABLE IF NOT EXISTS kb_players (
     uid text PRIMARY KEY, nick text NOT NULL, rev integer NOT NULL DEFAULT 0,
     state jsonb, changed timestamptz NOT NULL DEFAULT now())`;
@@ -50,6 +52,7 @@ function pose(p,name){
 export async function play(sql,{id,name},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
+  if(['tripOpen','tripJoin','tripSync','tripLeave'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='load'){
     const [p]=await sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})
       ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING rev,state`;

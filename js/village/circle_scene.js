@@ -350,5 +350,5 @@ window.KubachiCircleScene=(()=>{
       dispose(){stop();disposed=true;pending?.abort();world?.dispose();world=null}
     };
   }
-  return {open,unpack};
+  return {open,unpack,parse,load,meta};
 })();

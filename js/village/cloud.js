@@ -105,6 +105,6 @@ window.KubachiCloud=(()=>{
   window.addEventListener('pagehide',flush);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
   return {api,invite,invitation,boot:load(),queue,flush,resolve,
-    get active(){return !!launch()},get ready(){return ready},get label(){return label},
+    get profile(){return account?.profile},get active(){return !!launch()},get ready(){return ready},get label(){return label},
     get conflict(){return conflict},get saved(){return ready&&!conflict&&!pending&&!writing}};
 })();

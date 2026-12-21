@@ -1,0 +1,26 @@
+// Telegram uses a separate entry point. Do not load the legacy map or its actors.
+import {readFileSync as file,writeFileSync as write} from 'node:fs';
+import {districts} from './pack_circle.mjs';
+const read=f=>file(f,'utf8').replaceAll('\r\n','\n');
+export function buildHighland(out,fonts){
+  const meta=JSON.parse(read('art/kubachi/square.json'));
+  meta.packed=Object.fromEntries(districts.map(k=>[k,file('site/circle/'+k+'.kz').length]));
+  const safe=s=>s.replace(/<\/script/ig,'<\\/script');
+  const js=f=>'<script>\n'+safe(read('js/'+f+'.js')
+    .replace('KUBACHI_SQUARE_META',()=>JSON.stringify(meta)).replace('KUBACHI_SQUARE_INLINE','null').replaceAll('.kz?v=12','.kz?v=13'))+'\n</script>';
+  const css=[...new Set(fonts.split('\n').filter(l=>l.includes('Nunito')&&l.includes('weight: 800')))].join('\n')+
+    [read('css/circle.css'),read('css/highland.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
+      (match,side)=>'max('+match+',var(--kubachi-'+side+',0px))');
+  const modules=['telegram','cloud','circle_scene','circle','memory','family','mystery','engraving','courier','highland','trip','journey'];
+  const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:,"><meta name="theme-color" content="#22231f"><title>Кубачи · Вместе в горах</title>
+<script async src="https://telegram.org/js/telegram-web-app.js?65" onload="window.KubachiTG?.attach()"></script>
+${['atlas','walk','d7_7','rooms','../circle/square'].map(k=>'<link rel="preload" as="fetch" crossorigin="anonymous" href="highland/'+k+'.kz?v=13">').join('')}
+<style>${css}</style></head><body><canvas id="land"></canvas>
+<div id="tags"></div><main id="play" hidden></main><div id="day" hidden></div><div id="notify" hidden role="status"></div>
+<section id="boot"><div><i>✧</i><h1>Кубачи</h1><small>Дагестан &nbsp; / &nbsp; 1 700 м</small></div><p>Поднимаемся к площади…</p></section>
+${js('vendor/three.min')+js('vendor/fflate.min')+js('engine_sound')+modules.map(f=>js('village/'+f)).join('\n')}
+<script>for(const s of document.scripts)if(s.textContent.length>16000)s.textContent='';</script></body></html>`;
+  write(out,html);console.log(out,html.length);
+}

@@ -9,6 +9,7 @@ const out=process.argv.slice(2).find(s=>!s.startsWith('--'))||(telegram?'site/in
 const read = f => readFileSync(f,'utf8').replace(/\r\n/g,'\n');
 const uri = (f,type) => 'data:'+type+';base64,'+readFileSync(f).toString('base64');
 const fonts = read('css/fonts.css').replace(/url\(\.\.\/(fonts\/[^)]+)\)/g, (_,f) => 'url('+uri(f,'font/woff2')+')');
+if(telegram){(await import('./build_highland.mjs')).buildHighland(out,fonts);process.exit(0)}
 const packed=Object.fromEntries(districts.map(key=>[key,pack(key)]));
 const study = process.argv.includes('--study');
 const modules = study ? ['light_study'] : ['sports','runner_eggs','runner_kit','runner_actors','runner_ui','runner','shell','atmosphere','highlands','contacts','live_view','courier','mystery','house','homestead_model','homestead','engraving','postcard','atlas','people','lezginka','cast','estate','parcels','motors','traffic','passers','pigeons','street_stories','memory','visits','neighborhood','rooftops','family','geodata','geo_model','geo_landmarks','street','geo_scene','geo_play','circle_scene','circle','first_day'];

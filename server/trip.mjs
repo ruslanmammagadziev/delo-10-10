@@ -1,0 +1,75 @@
+// The invitation is a bearer capability. Live snapshots never disclose Telegram IDs,
+// private saves, or the invitation itself. A trip lives at most two hours.
+export async function createTrips(sql){
+  await sql`CREATE TABLE IF NOT EXISTS kb_trips(
+    owner text PRIMARY KEY, room text UNIQUE NOT NULL, invite text UNIQUE NOT NULL,
+    players jsonb NOT NULL, step smallint NOT NULL DEFAULT 0, ending text, cargo smallint NOT NULL DEFAULT 0,
+    started timestamptz NOT NULL DEFAULT now(), expires timestamptz NOT NULL DEFAULT now()+interval '2 hours')`;
+}
+export async function trip(sql,{id,name},q,check,nonce){
+  const {room,op,invite,pose:p}=q;
+  const token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{24}$/.test(v);
+  const closed=()=>check(false,409,'closed');
+  if(op!=='tripOpen'&&op!=='tripJoin')check(token(room));
+  if(op==='tripLeave'){
+    await sql`DELETE FROM kb_trips WHERE room=${room} AND owner=${id}`;
+    await sql`UPDATE kb_trips SET players=players-${id}::text WHERE room=${room} AND players ? ${id}`;
+    return {};
+  }
+  check([p?.x,p?.z,p?.a].every(Number.isFinite)&&p.x>=-2100&&p.x<=1300&&p.z>=-2100&&p.z<=1100);
+  const round=n=>Math.round(n*100)/100;
+  const now=Date.now();
+  const state={name,x:round(p.x),z:round(p.z),a:round(p.a%6.283185307),
+    run:!!p.run,car:Number.isInteger(p.car)&&p.car>=0&&p.car<10?p.car:-1,
+    paint:Number.isInteger(p.paint)&&p.paint>=0&&p.paint<7?p.paint:0,
+    look:Number.isInteger(p.look)&&p.look>=0&&p.look<6?p.look:0,
+    ride:token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
+    inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};
+  const raw=JSON.stringify(state);
+  let row;
+  if(op==='tripOpen'){
+    const roster=JSON.stringify({[id]:{...state,pid:nonce()}});
+    await sql`DELETE FROM kb_trips WHERE expires<now()`;
+    [row]=await sql`INSERT INTO kb_trips(owner,room,invite,players) VALUES(${id},${nonce()},${nonce()},${roster}::jsonb)
+      ON CONFLICT(owner) DO UPDATE SET room=excluded.room,invite=excluded.invite,players=excluded.players,
+      started=now(),expires=excluded.expires,step=0,ending=NULL,cargo=0 RETURNING *`;
+  }else if(op==='tripJoin'){
+    check(token(invite));
+    // Re-opening a link refreshes the same seat. Count under the row lock.
+    [row]=await sql`WITH admitted AS (
+      UPDATE kb_trips t SET players=jsonb_set(players,ARRAY[${id}::text],${raw}::jsonb||
+          jsonb_build_object('pid',coalesce(players->${id}::text->>'pid',${nonce()})))
+        WHERE invite=${invite} AND expires>now() AND owner<>${id}
+        AND (players ? ${id} OR (SELECT count(*) FROM jsonb_object_keys(t.players))<4)
+        RETURNING *), bond AS (
+          INSERT INTO kb_bonds(a,b) SELECT least(owner,${id}),greatest(owner,${id}) FROM admitted ON CONFLICT DO NOTHING
+        ) SELECT * FROM admitted`;
+  }else{
+    check(op==='tripSync');
+    const stage=Number.isInteger(q.stage)&&q.stage>=1&&q.stage<=8?q.stage:0;
+    const near=(x,z,r)=>Math.hypot(x-p.x,z-p.z)<r;
+    const dance=p.action==='dance'&&near(-62,34,12)&&state.car<0;
+    const ending=['joke','cover'].includes(q.ending)?q.ending:'';
+    const advance=[false,near(-13,17,28),near(-13,23,18),near(101,94,13)&&state.car<0,
+      near(105,105,22),near(-13,17,28)||near(-445,-924,25),near(-62,34,18),dance,near(-62,34,18)&&!!ending][stage]?stage:0;
+    const cargo=([1,2].includes(q.cargo)&&near(-18,8,25))||q.cargo===3&&near(-175,8,21)||q.cargo===4&&near(-1567,127,25)?q.cargo:0;
+    // Compare-and-advance protects against stale clients, retries and simultaneous choices.
+    [row]=await sql`UPDATE kb_trips t SET
+      players=jsonb_set(players,ARRAY[${id}::text],players->${id}::text || ${raw}::jsonb),
+      step=CASE WHEN step+1=${advance} AND (step<>6 OR EXISTS (
+        SELECT 1 FROM jsonb_each(t.players) f WHERE f.key<>${id}
+        AND f.value->>'action'='dance' AND (f.value->>'at')::bigint>${now-4200}
+        AND abs((f.value->>'x')::float+62)<12 AND abs((f.value->>'z')::float-34)<12
+        AND (f.value->>'car')::int=-1
+      )) THEN step+1 ELSE step END,
+      ending=CASE WHEN step=7 AND ${advance}=8 THEN ${ending} ELSE ending END,
+      cargo=CASE WHEN (cargo=0 AND ${cargo} IN (1,2)) OR (cargo IN (1,2) AND cargo+2=${cargo}) THEN ${cargo}::int ELSE cargo END
+      WHERE room=${room} AND expires>now() AND players ? ${id} RETURNING *`;
+  }
+  if(!row)closed();
+  const mine=row.owner===id;
+  return {room:row.room,mine,invite:mine?row.invite:undefined,me:row.players[id].pid,
+    now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,ending:row.ending,
+    peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
+      .map(([uid,v])=>({...v,host:row.owner===uid}))};
+}

@@ -1,10 +1,11 @@
 """Convert the KubachiSquare authoring files to lazy, gzip packed WebGL districts.
-Usage: python tools/export_square.py /path/to/KubachiSquare (numpy).
+Usage: python tools/export_square.py /path/to/KubachiSquare (numpy, Pillow).
 Positions are local signed millimetres or submillimetres. XYZ → XZY.
 """
 import sys, json, struct, gzip, math
 from pathlib import Path
 import numpy as np
+from highland_skin import complexion
 root=Path(sys.argv[1])
 out=Path('site/circle')
 out.mkdir(parents=True,exist_ok=True)
@@ -37,7 +38,7 @@ end=20+struct.unpack_from('<I',buf,12)[0]
 g=json.loads(buf[20:end])
 def arr(k):
     a=g['accessors'][k];b=g['bufferViews'][a['bufferView']]
-    width={'SCALAR':1,'VEC3':3,'VEC4':4}[a['type']]
+    width={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4}[a['type']]
     return np.frombuffer(buf,{5126:'<f4',5125:'<u4',5123:'<u2',5121:'u1'}[a['componentType']],a['count']*width,
         end+8+b.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1,width)
 for k in g['nodes']:
@@ -45,7 +46,7 @@ for k in g['nodes']:
     face=int(k['name'][7:9])
     for prim in g['meshes'][k['mesh']]['primitives']:
         a=prim['attributes']
-        col=arr(a['COLOR_0'])[:,:3]
+        col=complexion(art,g,prim,arr,arr(a['COLOR_0'])[:,:3])
         put('circle',120+face,arr(a['POSITION']),arr(a['NORMAL']),np.clip(col*255,0,255).astype('u1'),arr(prim['indices']))
 def combine(parts,cell):
     ps=[];ns=[];cs=[];ts=[];v=0
