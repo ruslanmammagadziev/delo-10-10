@@ -78,6 +78,19 @@ window.KubachiWeddingFloor=function(guests){
         dancers.find(q=>q!==a&&!used.has(q)&&(a.duet?q.duet===id(a)&&a.duet===id(q):!q.duet));
       pairs.push([a,mate]);used.add(a);if(mate)used.add(mate);
     }
+    // Explicit invitations get first choice. Two people who press Dance
+    // together still form a pair. Find a guest for each remaining soloist
+    // in the same order on all clients, without claiming an invited guest.
+    for(const pair of pairs){
+      const [a,b]=pair;
+      if(b||a.duet)continue;
+      const offset=[0,1,3].includes(a.look)?0:1;
+      const start=(a.dancePick||0)%3;
+      for(let n=0;n<6;n++){
+        const q=cast[(start+n)%3*2+(n<3?offset:1-offset)];
+        if(q&&!used.has(q)){pair[1]=q;used.add(q);break}
+      }
+    }
     if(occupied&&!pairs.length)resume=Math.ceil(beat);
     occupied=!!pairs.length;
     // One pulse in the recording is .625 s. Only one side changes per

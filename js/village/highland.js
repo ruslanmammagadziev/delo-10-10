@@ -337,8 +337,8 @@ window.KubachiHighland=async function(canvas){
       return parts;
     };
   }
-  function person(look=0,family=0){
-    const model=studio.person(look,family),root=new T.Group();
+  function person(look=0,family=0,hero=0){
+    const model=studio.person(look,family,hero),root=new T.Group();
     root.add(model.root);
     let play;
     return {...model,root,animate(dt,speed,action,t,p){
@@ -379,11 +379,11 @@ window.KubachiHighland=async function(canvas){
     if(p.ride||p.inside!==inside||p.storyOnly){remove(id);return}
     if(car)orderCar(p.car);
     if(car&&!cars.has(p.car)&&p.pid?.startsWith('lane'))return;
-    const ready=car&&cars.has(p.car),style=ready?'c'+p.car+'-'+p.paint:'p'+p.look+'-'+(p.profile||0);
+    const ready=car&&cars.has(p.car),style=(ready?'c'+p.car+'-'+p.paint:'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0)):coach(p.car,p.paint)):person(p.look,p.profile),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero)):coach(p.car,p.paint)):person(p.look,p.profile,p.hero),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};actors.set(id,item);
     }

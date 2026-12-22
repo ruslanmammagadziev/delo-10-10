@@ -2,7 +2,7 @@ async page=>{
 // Run with playwright-cli against tools/preview_highland.mjs.
 // Keep the first touch down while toggling twice with the other hand.
 const q=await page.context().browser().newPage({hasTouch:true,isMobile:true,viewport:{width:393,height:735}});
-const errors=[],url='http://127.0.0.1:8794/?check=sprint';
+const errors=[],url='http://127.0.0.1:8794/?tgWebAppStartParam=square&check=sprint';
 q.on('pageerror',e=>errors.push(e.message));
 try{
   await q.route(url,async route=>{

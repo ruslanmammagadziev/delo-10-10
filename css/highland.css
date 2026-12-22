@@ -138,3 +138,44 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 .try-swatches{display:grid;grid-template-columns:repeat(3,1fr)}
 #day .try-select .main{width:100%}
 }
+
+/* Live portrait. The five medallions use the same models as the scene. */
+#day[data-mode=heroes]{
+  --brass:#f6d79c;--cream:#fff7e6;
+  align-items:center;text-align:center;color:var(--cream);
+  background:linear-gradient(180deg,#13242cd9 0%,#19272d90 10%,transparent 26%,transparent 49%,#122128b8 64%,#101e26f7 84%,#0e1b21 100%);
+  text-shadow:0 1px 11px #12171d55;
+}
+.cast-drag{position:absolute;inset:0;cursor:grab;touch-action:none}
+.cast-drag:active{cursor:grabbing}
+.cast-title{padding-top:var(--top);pointer-events:none;z-index:1}
+.cast-title div{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--brass);font:800 11px/1.2 Nunito,sans-serif;letter-spacing:.27em;text-transform:uppercase}
+.cast-title h1,.cast-foot h2{font:400 clamp(27px,4.55vh,42px)/1.07 Georgia,serif;letter-spacing:-.02em;margin:8px 0 0}
+.cast-close{position:absolute;top:var(--top);right:15px;font-size:24px}
+#day button.cast-size{position:absolute;right:4%;top:19%;padding:0;min-height:0;width:44px;height:44px;border-radius:50%;font-size:12px;color:var(--cream)}
+.cast-foot{display:flex;flex-direction:column;align-items:center;gap:clamp(11px,2.26vh,22px);width:min(91%,392px);z-index:1;padding-bottom:var(--bottom)}
+.cast-foot h2{font-size:clamp(27px,min(8.3vw,4.3vh),40px);margin:0}
+.cast-foot p{color:var(--brass);font-size:clamp(12px,1.86vh,15px);margin:5px 0 0}
+.cast-strip{display:flex;justify-content:space-between;align-items:center;width:min(94%,355px)}
+#day .cast-strip button{
+  display:block;border-radius:50%;padding:0;overflow:hidden;border:1px solid #feeac37d;min-height:0;width:min(16.1%,8.3vh);aspect-ratio:1;transition:transform .16s,outline-color .16s;
+}
+.cast-strip img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+#day .cast-strip button[aria-pressed=true]{outline:2px solid #ffda94;outline-offset:3px;transform:scale(1.07);box-shadow:0 0 24px #fdc77d4d}
+#day .cast-foot .main{width:98%;font-size:16px;min-height:clamp(46px,7vh,57px);border-radius:19px;background:linear-gradient(132deg,#ffeab9,#f3c584);color:#302921}
+@media(max-height:620px) and (max-aspect-ratio:27/25){
+  #day button.cast-size{top:19%;width:41px;height:41px}
+  .cast-title h1{font-size:24px;margin-top:4px}
+  .cast-foot{gap:11px}
+}
+@media(min-aspect-ratio:27/25){
+  #day[data-mode=heroes]{justify-content:center;gap:clamp(15px,5vh,65px);padding-left:52%;padding-right:4%;background:linear-gradient(90deg,#21343b41,transparent 29%,#14283190 51%,#10212bde 83%,#0e1b25ed)}
+  #day button.cast-size{top:auto;bottom:var(--bottom);left:5%;right:auto}
+  .cast-title h1,.cast-foot h2{font-size:clamp(23px,4.8vh,43px)}
+  #day .cast-strip button{width:min(16.4%,13vh)}
+  .cast-foot{gap:clamp(13px,4.4vh,26px);width:min(95%,425px)}
+}
+
+@media(max-aspect-ratio:27/25){
+  #day[data-mode=heroes]:has(.cast-size[aria-pressed=true]){background:linear-gradient(#13242cd9,#19272d90 10%,transparent 27%,transparent 59%,#12212866 68%,#101e26ed 79%,#0e1b21)}
+}

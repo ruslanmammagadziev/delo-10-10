@@ -31,12 +31,12 @@
   spots[13]=[-10.3,7.81,-64*PI/180];
   const cars=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ','Газель','Mercedes W124','Alfa Romeo Giulia','Tesla Roadster'];
   const price=[0,2400,3800,3600,8400,12600,13900,2900,5200,6700,68000,250000];
-  const p={x:spots[0][0],z:spots[0][1],a:spots[0][2],speed:0,car:-1,look:h.look,action:'',ride:'',paint:0,inside:0};
+  const p={hero:h.hero||0,x:spots[0][0],z:spots[0][1],a:spots[0][2],speed:0,car:-1,look:h.look,action:'',ride:'',paint:0,inside:0};
   p.farm=farm;
   const cam={yaw:p.a,pitch:.015};
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
-  const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look),V:{}};
+  const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),lastHUD='',lastMove=0;
   let sprint=false;
   const icons={
@@ -333,8 +333,9 @@
         p.offer='';trip.send();
       }else if(u.offer===p.me||u.duet===p.me&&u.action==='dance')dance(u.pid);
     }
-    if(p.action!=='dance'||!p.duet)return;
-    const i=p.floor.cast.findIndex(u=>u.pid===p.duet);
+    if(p.action!=='dance')return;
+    const i=p.duet?p.floor.cast.findIndex(u=>u.pid===p.duet):p.floor.cast.indexOf(world.floorFrame?.partner);
+    if(!p.duet&&i<0){duetSince=0;return}
     if(i<0){
       const u=dancersHere().find(u=>u.pid===p.duet);
       if(u?.duet===p.me)joinedAt=-Infinity;
@@ -342,7 +343,7 @@
       return;
     }
     const guest=cast[i],f=world.floorFrame;
-    if(peers.some(u=>u.duet===p.duet&&u.pid<p.me)){
+    if(p.duet&&peers.some(u=>u.duet===p.duet&&u.pid<p.me)){
       stopAction();trip.send();toast(guest.name+' уже в паре');return;
     }
     if(f?.partner!==p.floor.cast[i]||f.cast[i].action!=='dance'||f.poses.get(p)?.action!=='dance'){
@@ -360,6 +361,7 @@
     if(!world.party){world.loadWedding().then(()=>{if(dist(-6,-1)<4.3&&!p.action&&!opened)dance(duet)}).catch(()=>toast('Не удалось загрузить двор'));return}
     if(p.action==='dance'){stopAction();trip.send();return}
     if(p.action==='jump')return;
+    if(!duet)p.dancePick=((p.dancePick??-1)+1)%3;
     inviteMenu=false;p.duet=duet;p.offer=p.pass='';joinedAt=performance.now();duetSince=0;cam.show=true;
     reset();walk.reset();p.car=-1;p.ride='';p.action='dance';cam.yaw=atan2(-1-p.z,-6-p.x);p.a=cam.yaw;
     hearYard();music.unlock();
@@ -404,7 +406,7 @@
     sheet('Дневник',list(b(trip.state?'team':'campaign','Пропавшая застёжка <b>'+ (trip.state?.stage??story.count)+' / 8</b>','main'),
       b('cargo','Ящик абрикосов',''),b('jobs','Поручения и забеги'),b('case0','Три свёртка'),b('case1','Плёнка без номеров'),
       b('circle-doors','Магазины на площади'),b('party','Свадьба и пальтары'),b('home','Семейный дом'),b('business','Дело и серебро'),
-      b('family-book',family.title),b('people','Знакомые'),b('garage','Гараж · '+cars[h.auto]),b('faces','Внешность'),b('settings','Настройки и сохранение'))+
+      b('family-book',family.title),b('people','Знакомые'),b('garage','Гараж · '+cars[h.auto]),b('heroes','Сменить героя'),b('faces','Другие образы'),b('settings','Настройки и сохранение'))+
       '<p data-cloud>'+cloud.label+'</p>','board','День '+h.day+'  /  '+timeText()+' · '+wallet());
   }
   const timeText=()=>String(Math.floor(h.hour)).padStart(2,'0')+':'+String(Math.floor(h.hour%1*60)).padStart(2,'0');
@@ -601,7 +603,11 @@
       case 'faces':return dressing(p.look);
       case 'fabric':return dressing(n);
       case 'zoomLook':return dressing(previewIndex,!fullFigure);
-      case 'facePick':close();p.look=h.look=n;ctx.hero.dispose?.();ctx.hero=world.person(n);cam.yaw=p.a+PI;save();trip.send();return;
+      case 'facePick':return chooseLook(n);
+      case 'heroes':return startChooser();
+      case 'cast':turn=.16;return chooseHero(n,firstChoice);
+      case 'heroZoom':fullFigure=!fullFigure;return chooseHero(selectedHero,firstChoice);
+      case 'heroGo':return chooseLook(KubachiHeroes[selectedHero].look,selectedHero);
       case 'garage':return garage();
       case 'rideNow':close();if(p.inside||distance(16)<10)travel(0);return inCar(true);
       case 'showroom':return $('shopTitle')?.scrollIntoView({block:'start',behavior:'smooth'});
@@ -813,6 +819,10 @@
   canvas.onlostpointercapture=()=>drag=null;
   addEventListener('blur',reset);
   addEventListener('keydown',e=>{
+    if(opened==='heroes'){
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();act('cast'+(1+(selectedHero+(e.key==='ArrowRight'?0:3))%5));return}
+      if(firstChoice&&e.key==='Escape')return;
+    }
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
     const cmd={KeyE:p.car>=0||p.ride?'exit':'auto',KeyM:'map',KeyF:nextAction()[0],KeyJ:'board',Space:'jump',KeyR:'rescue',KeyV:'face'}[e.code];
@@ -922,6 +932,52 @@
     if(!park)toast('Снова на дороге');
   }
   let gallery,previewIndex=0,fullFigure=false,turn=.18;
+  let selectedHero=1,firstChoice=false;
+  function chooseLook(look,hero=0){
+    const welcome=firstChoice;
+    firstChoice=false;
+    close();
+    if(p.action==='dance')stopAction();
+    p.hero=h.hero=hero;p.look=h.look=look;
+    ctx.hero.dispose?.();ctx.hero=world.person(look,0,hero);
+    if(!welcome&&p.car<0&&!p.ride)cam.yaw=p.a+PI;
+    save();trip.send();
+    if(welcome)startGame();
+  }
+  function chooseHero(index,welcome=false){
+    selectedHero=index;firstChoice=welcome;
+    gallery??=world.studio.fittingRoom(world.renderer);
+    const hero=KubachiHeroes[index];
+    const portraits=KubachiHeroes.slice(1).map(({name},j)=>
+      '<button data-go="cast'+(j+1)+'" aria-label="'+name+'" aria-pressed="'+(j+1===index)+'">'+
+      '<img src="highland/studio/hero'+(j+1)+'.webp" alt=""></button>').join('');
+    const symbol='<svg width="28" height="18" viewBox="0 0 40 26" aria-hidden="true"><path d="M1 23 13 7l4 5 5-9 17 20M10 23l7-11 8 11M2 23h36" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/></svg>';
+    panel('heroes',
+      '<div class="cast-drag" aria-label="Повернуть героя"></div>'+
+      '<div class="cast-title"><div>'+symbol+' Кубачи</div><h1>Выбери героя</h1></div>'+
+      (welcome?'':b('close','×','cast-close round'))+
+      '<button data-go="heroZoom" class="cast-size glass" aria-label="'+(fullFigure?'Портрет':'В полный рост')+'" aria-pressed="'+fullFigure+'">'+
+        '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+
+        (fullFigure?'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5':'M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5')+'"/></svg></button>'+
+      '<div class="cast-foot"><div aria-live="polite"><h2>'+hero.name+'</h2><p>'+hero.title+'</p></div>'+
+      '<div class="cast-strip" aria-label="Герои">'+portraits+'</div>'+
+      b('heroGo',welcome?'Войти в село':'Выбрать героя','main')+'</div>');
+    el.dataset.mode='heroes';
+    const view=el.querySelector('.cast-drag');
+    let lastX;
+    view.onpointerdown=e=>{lastX=e.clientX;view.setPointerCapture(e.pointerId)};
+    view.onpointermove=e=>{
+      if(!view.hasPointerCapture(e.pointerId))return;
+      turn+=(e.clientX-lastX)*.011;lastX=e.clientX;
+    };
+    if(welcome)tg.back(null);
+    cleanup=()=>gallery.release();
+  }
+  function startChooser(welcome=false){
+    fullFigure=false;turn=.16;
+    const preferred=KubachiHeroes.findIndex(role=>role?.look===h.look);
+    chooseHero(KubachiHeroes[h.hero]?h.hero:preferred>0?preferred:1,welcome);
+  }
   function dressing(i,full=false){
     gallery??=world.studio.fittingRoom(world.renderer);previewIndex=i;fullFigure=full;
     const fabrics=['Бирюза','Гранат','Жемчуг','Индиго','Графит','Серебро'];
@@ -1070,7 +1126,8 @@
       if(t-savedAt>35000){savedAt=t;save()}
     }
     p.hour=h.hour;hearYard();socialDance(t);
-    if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
+    if(opened==='heroes')gallery.show(KubachiHeroes[selectedHero].look,fullFigure,turn,dt,selectedHero);
+    else if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
     else if(S.circle)S.circle.frame(dt);
     else{
       const cargo=cargoId();
@@ -1084,6 +1141,7 @@
   }
   EngineSound.setMuted(!!h.quiet);hearYard();
   $('arrival').querySelector('button').onclick=()=>travel(0);
+  function startGame(){
   play.hidden=false;
   if(invite)sheet('Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
   else if(tg.chapter==='yard'||tg.goal)travel(16);
@@ -1091,6 +1149,10 @@
   else if(tg.chapter==='next')circle.click('next');
   else if(tg.openMap)map();
   else if(!tg.param&&trip.remembered())toast('Вместе → Вернуться к друзьям',5000);
+  }
+  // A direct wedding, map or friend link should still open its destination.
+  if(h.hero==null&&!tg.param&&!invite)startChooser(true);
+  else startGame();
   addEventListener('visibilitychange',()=>{
     reset();hearYard();
     if(document.hidden){save();cloud.flush()}

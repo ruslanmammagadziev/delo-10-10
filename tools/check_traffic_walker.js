@@ -1,6 +1,6 @@
 async page=>{
 // Loopback QA only. Exercise the live input loop on a road outside the square.
-const url='http://127.0.0.1:8794/?test=traffic-walker',errors=[];
+const url='http://127.0.0.1:8794/?tgWebAppStartParam=square&test=traffic-walker',errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 await page.route(url,async route=>{
   const response=await route.fetch();

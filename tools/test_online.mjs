@@ -71,6 +71,9 @@ if(!live){
   };
   assert.equal((await readPose({offer:join.me})).offer,join.me);
   assert.equal((await readPose({pass:join.me})).pass,join.me);
+  const illustrated=await readPose({look:5,hero:5,action:'dance',dancePick:2});
+  assert.equal(illustrated.hero,5);assert.equal(illustrated.dancePick,2);
+  assert.equal((await readPose({hero:91})).hero,0);
   const accepted=await readPose({action:'dance',duet:join.me});
   assert.equal(accepted.duet,join.me);assert(!accepted.offer&&!accepted.pass);
   assert.equal((await readPose({action:'dance',duet:'guest5'})).duet,'guest5');

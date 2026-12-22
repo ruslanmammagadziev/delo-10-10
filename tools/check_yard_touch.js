@@ -1,7 +1,7 @@
 async page=>{
 // Local-only probe with actual Chromium multi-touch, scene, audio and clock.
 const q=await page.context().browser().newPage({hasTouch:true,isMobile:true,viewport:{width:390,height:710}});
-const errors=[],url='http://127.0.0.1:8794/?check=yard';
+const errors=[],url='http://127.0.0.1:8794/?tgWebAppStartParam=square&check=yard';
 q.on('pageerror',e=>errors.push(e.message));
 try{
   await q.route(url,async route=>{

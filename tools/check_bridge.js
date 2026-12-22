@@ -1,7 +1,7 @@
 async page=>{
 // Run through playwright-cli against preview_highland.mjs. Start each route
 // once, then use the regular keyboard path without setting height or support.
-const url='http://127.0.0.1:8794/?check=bridge',errors=[];
+const url='http://127.0.0.1:8794/?tgWebAppStartParam=square&check=bridge',errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 await page.setViewportSize({width:390,height:650});
 await page.route(url,async route=>{

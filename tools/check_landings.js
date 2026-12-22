@@ -1,7 +1,7 @@
 async page=>{
 // Run playwright-cli run-code --filename tools/check_landings.js on a fresh
 // tools/preview_highland.mjs server. Expose the simulation on loopback only.
-const url='http://127.0.0.1:8794/?test=landings',errors=[];
+const url='http://127.0.0.1:8794/?tgWebAppStartParam=square&test=landings',errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 await page.route(url,async route=>{
   const response=await route.fetch();

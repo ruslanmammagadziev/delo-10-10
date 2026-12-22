@@ -2,7 +2,7 @@ async page=>{
 // Run against tools/preview_highland.mjs via playwright-cli run-code --filename.
 // Expose state only on the intercepted loopback page, with its normal tiles,
 // scenery and movement controller. Never write QA hooks into the game build.
-const url='http://127.0.0.1:8794/?test=footpaths',errors=[];
+const url='http://127.0.0.1:8794/?tgWebAppStartParam=square&test=footpaths',errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 await page.route(url,async route=>{
   const response=await route.fetch();

@@ -22,6 +22,8 @@ export async function trip(sql,{id,name},q,check,nonce){
   const state={name,x:round(p.x),z:round(p.z),a:round(p.a%6.283185307),
     run:!!p.run,car:Number.isInteger(p.car)&&p.car>=0&&p.car<12?p.car:-1,
     paint:Number.isInteger(p.paint)&&p.paint>=0&&p.paint<7?p.paint:0,
+    hero:Number.isInteger(p.hero)&&p.hero>=1&&p.hero<=5?p.hero:0,
+    dancePick:Number.isInteger(p.dancePick)&&p.dancePick>=0&&p.dancePick<3?p.dancePick:0,
     look:Number.isInteger(p.look)&&p.look>=0&&p.look<6?p.look:0,
     ride:token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
     inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};

@@ -98,6 +98,21 @@ for(const side of [-2,2]){
   }
   assert.equal(seen.size,6);
 }
+// Plain Dance works without an invitation. A reserved partner is never
+// taken, a second solo player joins and leaving restores the guest.
+for(const look of [0,2,1,4,5]){
+  const stage=make(),a={...player(stage,-1.32,-2.04),look,me:'a',action:'dance',dancePick:1};
+  const target=stage.cast[[0,1,3].includes(look)?2:3];
+  let view;
+  for(let n=0;n<210;n++)view=stage.frame(31+n*dt/.625,a,[],dt);
+  assert.equal(view.partner,target);
+  assert.equal(view.poses.get(a).action,'dance');
+  assert.equal(view.poses.get(target).action,'dance');
+  const b={...player(stage,1,-2),pid:'b',action:'dance',duet:target.pid};
+  assert.notEqual(stage.frame(37,a,[b],dt).partner,target);
+  b.duet='';assert.equal(stage.frame(38,a,[b],dt).partner,b);
+  assert.equal(stage.frame(39,a,[],dt).partner,target);
+}
 // A friend must agree before either side can dance with them.
 const q=player(floor,1,2);me.me='a';q.pid='b';me.duet='b';me.action='dance';
 assert(!floor.frame(3,me,[q],dt).partner);

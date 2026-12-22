@@ -130,8 +130,16 @@ const checkRig=(m,look,grip)=>{
     assert(wrist.distanceTo(cuff)<.016,'Wrist came out of sleeve');
   }
 };
-for(let i=0;i<6;i++){
-  const m=studio.person(i);
+const cast=ctx.window.KubachiHeroes;
+assert.equal(cast.length,6);
+const rigs=Array.from({length:6},(_,i)=>[i,0]);
+for(let hero=1;hero<cast.length;hero++){
+  const icon=read('site/highland/studio/hero'+hero+'.webp');
+  assert.equal(icon.toString('ascii',8,12),'WEBP');
+  rigs.push([cast[hero].look,hero]);
+}
+for(const [i,hero] of rigs){
+  const m=studio.person(i,0,hero);
   checkRig(m,i,false);
   for(let f=0;f<52;f++){
     m.animate(1/30,f<16?1.7:6.1,f>=42?'jump':'');
@@ -179,4 +187,4 @@ for(let i=0;i<6;i++){
   }
   m.dispose();
 }
-console.log('Portraits OK · six rigs, wrists and cuffs, walk, run, jump, wedding and return');
+console.log('Portraits OK · six base rigs, five heroes, wrists and cuffs, walk, run, jump, wedding and return');
