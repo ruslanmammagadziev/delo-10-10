@@ -27,6 +27,31 @@ for(let i=0;i<6;i++){
 for(let i=0;i<6;i++){
   const scene=new T.Group(),guest=studio.head(scene,i);
   const face=guest.root.children[0].children[0];
+  // Opposite UV edges must occupy identical positions. Separate texture
+  // coordinates are intentional and must not be averaged across the charts.
+  const attrs=face.geometry.attributes, border=new Map(),unpaired=new Map();
+  const idx=face.geometry.index.array;
+  for(let j=0;j<idx.length;j++){
+    const a=idx[j],b=idx[j%3===2?j-2:j+1];
+    if(!unpaired.delete(b*65536+a))unpaired.set(a*65536+b,a);
+  }
+  for(const j of unpaired.values()){
+    const key=[attrs.position.getX(j),attrs.position.getY(j),attrs.position.getZ(j)].join('/');
+    if(!border.has(key))border.set(key,[]);
+    border.get(key).push(j);
+  }
+  const joined=[...border.values()].filter(ids=>ids.length>1);
+  assert.equal(joined.filter(ids=>ids.length===2).length,130,'Open scalp or jaw split on head '+i);
+  assert.equal(joined.filter(ids=>ids.length===4).length,1,'Missing four-way join at nape');
+  for(const points of joined){
+    const texels=new Set(),directions=new Set();
+    for(const j of points){
+      texels.add([attrs.uv.getX(j),attrs.uv.getY(j)].join('/'));
+      directions.add([attrs.normal.getX(j),attrs.normal.getY(j),attrs.normal.getZ(j)].join('/'));
+    }
+    assert(texels.size>=2,'Lost texture seam on head '+i);
+    assert.equal(directions.size,1,'Mismatched shading across seam on head '+i);
+  }
   const forms=new Set();
   for(const look of [0,3,2,1,4,5,0]){
     guest.identify(look);face.onBeforeRender();guest.iris.onBeforeRender();

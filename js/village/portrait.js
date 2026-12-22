@@ -134,7 +134,8 @@ window.KubachiPortraits=function(T,library,loader){
           float pores=fract(sin(dot(floor(localPart*1076.),vec3(13.89,78.17,15.73)))*1724.58);
           float strand=dot(localPart.xz,vec2(1.,.54))+.42*localPart.y;
           outgoingLight*=.983+.036*pores+.021*sin(177.*strand)-.055*exp(-pow(abs(crease)/.0021,2.));
-          outgoingLight*=1.-smoothstep(.467,.55,localPart.y)*vec3(.064,.11,.103);
+          outgoingLight*=1.-smoothstep(.467,.55,localPart.y)*vec3(.092,.136,.136);
+          outgoingLight*=1.-.13*smoothstep(.504,.544,localPart.y);
           outgoingLight*=vec3(.775,.744,.718)+collar*.264-underJaw*vec3(.098,.117,.114)+tendon*.038-shade*.185;
           `}
           #include <output_fragment>`);
@@ -186,6 +187,67 @@ window.KubachiPortraits=function(T,library,loader){
         }
       }
     }
+    // UV charts part down the middle of the skull. The source relax pass
+    // pulled the two open borders apart. Walk the oriented boundary from
+    // its tip to the collar, welding only positions and normals. Each side
+    // must retain its own UVs; the jaw and the eye seams are independent.
+    const tip=ring.findIndex((r,i)=>r&&p[3*i]>.014&&Math.abs(p[3*i+2])<.001&&p[3*i+1]>.06);
+    if(tip>=0){
+      // At a manifold border the triangle sum ring[i] is next - previous.
+      let a=-1,b=-1;
+      for(let i=0;i<total;i++){
+        const j=i+ring[tip];
+        if(!ring[i]||!ring[j]||p[3*i+1]<.056||p[3*i]<.006)continue;
+        if(p[3*i]===p[3*j]&&p[3*i+1]===p[3*j+1]&&p[3*i+2]*p[3*j+2]<0){a=i;b=j;break}
+      }
+      let prevA=tip,prevB=tip;
+      while(a>=0&&b>=0&&a!==b&&ring[a]&&ring[b]){
+        const u=3*a,v=3*b;
+        if(p[u]!==p[v]||p[u+1]!==p[v+1]||p[u+2]*p[v+2]>=0)break;
+        if(Math.abs(p[u+2])>(p[u+1]<-.064?.0035:.0064))break;
+        p[u+2]=p[v+2]=(p[u+2]+p[v+2])*.5;
+        for(let k=0;k<3;k++)n[u+k]=n[v+k]=Math.round((n[u+k]+n[v+k])*.5);
+        const nextA=prevA-ring[a],nextB=prevB+ring[b];
+        prevA=a;prevB=b;a=nextA;b=nextB;
+      }
+    }
+    // The second UV split runs along the underside of the jaw. The two
+    // perimeter loops wind in opposite directions, from chin to occiput.
+    const chin=[];
+    for(let i=0;i<total;i++)if(ring[i]&&p[3*i]>.001&&p[3*i+1]<-.095&&Math.abs(p[3*i+2])<.001)chin.push(i);
+    if(chin.length===2){
+      const around=c=>{
+        const edges=new Set();
+        for(let i=0;i<idx.length;i++)if(idx[i]===c){
+          for(const j of [idx[i%3===2?i-2:i+1],idx[i%3===0?i+2:i-1]]){
+            if(!edges.delete(j))edges.add(j);
+          }
+        }
+        const [a,b]=edges;
+        return a-b===ring[c]?[a,b]:[b,a];
+      };
+      const [start,end]=chin.sort((a,b)=>p[3*b]-p[3*a]);
+      const front=around(start),throat=around(end),junction=[];
+      function weld(ids){
+        for(let k=0;k<3;k++){
+          let pos=0,norm=0;
+          for(const i of ids){pos+=p[3*i+k];norm+=n[3*i+k]}
+          for(const i of ids){p[3*i+k]=pos/ids.length;n[3*i+k]=Math.round(norm/ids.length)}
+        }
+      }
+      weld(chin);
+      for(let branch=0;branch<2;branch++){
+        let a=front[branch],b=throat[1-branch],u=start,v=end;
+        const d=branch===0?1:-1;
+        for(let step=1;step<=48;step++){
+          if(!ring[a]||!ring[b]||Math.abs(p[3*a+2]-p[3*b+2])>.017)break;
+          if(step===48){junction.push(a,b);break}
+          weld([a,b]);
+          const x=u+d*ring[a],y=v-d*ring[b];u=a;v=b;a=x;b=y;
+        }
+      }
+      if(junction.length===4)weld(junction);
+    }
     g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true;
     g.userData.softJaw=true;
   }
@@ -225,9 +287,12 @@ window.KubachiPortraits=function(T,library,loader){
           local.z*=1.-.126*crop;
           local.x-=crop*(local.x+.021)*.13;
           local.y-=crop*.012;
-          float napeFold=smoothstep(.058,.098,-local.y)*(1.-smoothstep(-.027,.032,local.x));
-          local.z*=1.-.15*napeFold;
-          local.x+=napeFold*.012;
+          float napeFold=smoothstep(.062,.102,-local.y)*(1.-smoothstep(-.025,.029,local.x));
+          local.z*=1.-.1*napeFold;
+          local.x+=napeFold*.008;
+          float throatEdge=smoothstep(.054,.096,-local.y)*(1.-smoothstep(-.01,.024,local.x));
+          local.x+=throatEdge*(-.02-local.x)*.18;
+          local.y-=.007*throatEdge*smoothstep(.023,.046,u);
           local.x-=chin*(.003+.004*male);
           local.y+=chin*(.001+.0035*male);
           local.z*=1.-male*.031*jaw;
@@ -361,10 +426,13 @@ window.KubachiPortraits=function(T,library,loader){
             under=pow(under,.657);
             under*=1.-smoothstep(.016,.042,point.x);
             vec3 rootTone=mix(vec3(.133,.088,.071),vec3(.357,.292,.256),variant==4.?.884:age*.67);
-            float strand=980.*y-208.*point.z+cos(103.*point.x+400.*y);
-            rootTone*=1.+.109*sin(strand)*(1.-smoothstep(.71,3.14,fwidth(strand)));
+            float strand=1378.*point.z+164.*point.x+2.3*sin(182.*y+84.*point.z);
+            strand+=1.13*sin(2041.*point.z+127.*y);
+            rootTone*=1.+.081*sin(strand)*(1.-smoothstep(.71,3.14,fwidth(strand)));
             c=mix(c,rootTone*(.81+.27*diffuse+.22*grain),under*.999);
           }
+          float atNape=smoothstep(.053,.105,-y)*(1.-smoothstep(-.016,.034,point.x));
+          c*=1.-.134*atNape;
           gl_FragColor=vec4(c*mix(vec3(.56,.66,.8),vec3(1.),daylight),1.);
         }`
       });
@@ -573,7 +641,7 @@ window.KubachiPortraits=function(T,library,loader){
       [.031,.112,.14],[.049,.12,.154],[.086,.124,.155],[.111,.113,.154],[.136,.117,.161],[.169,.121,.152],[.202,.121,.153],[.263,.124,.163],[.314,.125,.185],[.354,.121,.195],[.399,.095,.211],[.418,.083,.199],[.433,.074,.168],[.45,.068,.135],[.463,.061,.083],[.46,.002,.002]
     ],.0032,50);
     put(parent,torso,jacket);
-    const neck=put(parent,loft('neck'+w,[[.408,.067,.061],[.456,.063,.056],[.475,.054,.051],[.487,.047,.046],[.496,.046,.044],[.507,.045,.043,-.002],[.518,.045,.044,-.004],[.527,.046,.044,-.005],[.536,.049,.046,-.007],[.547,.053,.049,-.006],[.563,.057,.053,-.006],[.602,.046,.038]],0),exposed(i));
+    const neck=put(parent,loft('neck'+w,[[.408,.067,.061],[.456,.063,.056],[.475,.054,.051],[.487,.047,.046],[.496,.046,.044],[.507,.045,.043,-.002],[.518,.044,.042,-.004],[.527,.044,.041,-.005],[.536,.043,.04,-.007],[.547,.042,.039,-.006],[.563,.043,.038,-.006],[.602,.046,.038]],0),exposed(i));
     neck.scale.z=w?.94:1.046;
     let gown;
     if(w){
