@@ -1,12 +1,12 @@
 // Grounded locomotion, step negotiation and ballistic jumps share one sole
 // height in world space. The floor below may change several times in flight.
-window.KubachiWalk=function(world,p){
+window.KubachiWalk=function(world,p,space){
   const {abs,min,max,hypot}=Math,stepUp=.293,gravity=12.8;
   let velocity=0,vx=0,vz=0,prep=0,air=false,takeoff=0,recover=0,impact=0,hang=0;
   const unit=x=>max(0,min(1,x));
   let spawnSurface;
   function reset(surface){
-    spawnSurface=surface;delete p.hit;
+    spawnSurface=surface;delete p.hit;delete p.bump;
     velocity=vx=vz=prep=takeoff=recover=impact=hang=0;air=false;
     p.supportY=p.footY=p.jumpPose=null;p.lift=0;
     if(p.action==='jump')p.action='';
@@ -35,7 +35,11 @@ window.KubachiWalk=function(world,p){
     if(ceiling<p.footY+1.81)return false;
     prep=.10;recover=0;p.action='jump';return true;
   }
+  let substep=0;
   function advance(dx,dz,y){
+    const ox=p.inside?p.ix:p.x,oz=p.inside?p.iz:p.z;
+    const contact=space?.constrain(ox,oz,ox+dx,oz+dz,y,substep);
+    if(contact){dx=contact[0]-ox;dz=contact[1]-oz}
     if(p.inside){
       p.ix=max(-1.6,min(1.8,p.ix+dx));p.iz=max(-1.7,min(1.7,p.iz+dz));return true;
     }
@@ -73,7 +77,7 @@ window.KubachiWalk=function(world,p){
     if(!init())return;
     // Keep the same spatial resolution on steps and narrow walls at double speed.
     const parts=max(1,Math.ceil(dt*110),Math.ceil(dt*max(hypot(inputX,inputZ),hypot(vx,vz))/.06)),h=dt/parts;
-    const startX=p.x,startZ=p.z;
+    const startX=p.x,startZ=p.z;substep=h;
     for(let i=0;i<parts;i++){
       if(recover>0)recover=max(0,recover-h);
       if(prep>0){
@@ -106,7 +110,7 @@ window.KubachiWalk=function(world,p){
         }
       }
       const dx=vx*h,dz=vz*h;
-      if((dx||dz)&&!advance(dx,dz,y)){
+      if((dx||dz||space?.near)&&!advance(dx,dz,y)){
         // Slide along the fence instead of freezing both axes on a corner.
         let moved=abs(dx)>1e-6&&advance(dx,0,y)||abs(dz)>1e-6&&advance(0,dz,y);
         // A rotated doorway can block both world axes while a tangent

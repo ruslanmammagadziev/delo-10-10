@@ -66,7 +66,8 @@
   function sheet(title,content,id='sheet',over='Кубачи  /  '+wallet()){
     panel(id,'<section class="sheet"><div class="bar"><span class="over">'+over+'</span>'+b('close','×')+'</div>'+(title?'<h2>'+title+'</h2>':'')+content+'</section>');
   }
-  const walk=KubachiWalk(world,p);
+  const space=KubachiPersonalSpace(world,p,ping);
+  const walk=KubachiWalk(world,p,space);
   function stopAction(){
     // Leave the player where the last step landed. A teleport will
     // immediately replace this pose with the destination.
@@ -825,7 +826,7 @@
     [3,-176,11,-186,21],[4,-1570,131,-1576,125],[5,-441,-919,-449,-921],
     [6,-37,11.4,-40,13.2],[7,-53.4,20,-51,15.15],[8,51.9,44.5,43.6,39.5]
   ];
-  let nearby;
+  let nearby,homeGuest,street=[];
   const pedestrians=KubachiPedestrians(world,(npc,car,force)=>{
     if(car!==p)return;
     const i=Number(npc.pid.slice(1)),hard=force>=3.45;
@@ -866,6 +867,7 @@
     const landing=p.descend;
     motion.step(dt,f,u,h.tune[p.car]||0,h.wear[p.car]||0);
     if(landing&&!p.descend&&p.hover)toast('Посадка отменена. Найди свободную дорогу');
+    street=village(dt);
     if(drive&&wasAirborne!==(p.lift>.085)&&trip.state?.peers.length&&performance.now()-lastMove>155){
       lastMove=performance.now();trip.send();
     }
@@ -882,6 +884,11 @@
     }
     if(!drive){
       const before=p.action,ox=p.x,oz=p.z,down=!!p.hit;
+      const floor=world.floorFrame;
+      const people=peers.map(q=>floor?.poses.get(q)||q);
+      people.push(...street);
+      if(!p.inside&&floor)people.push(...floor.cast,...world.crowdContacts);
+      space.prepare(people,dt);
       if(!down)walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
       pedestrians.player(p,motion.traffic(),dt,ox,oz);
       if(down&&!p.hit){walk.reset(p.footY);walk.step(0,0,0)}
@@ -1026,7 +1033,20 @@
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=Math.min(.077,(t-last)*.001);last=t;peers=trip.frame(dt);
+    if(p.inside&&h.guest!=null){
+      const guest=residents[h.guest];
+      if(!homeGuest||homeGuest.name!==guest.name||homeGuest.inside!==p.inside)
+        homeGuest={pid:'resident',name:guest.name,inside:p.inside,ix:1.19,iz:.55,x:p.x,z:p.z,look:guest.look,profile:guest.profile,car:-1,a:PI};
+      if(homeGuest.bump){
+        const b=homeGuest.bump,k=dt*Math.exp(-3.7*b.age);
+        homeGuest.ix=clamp(homeGuest.ix+k*b.vx,-1.55,1.75);
+        homeGuest.iz=clamp(homeGuest.iz+k*b.vz,-1.65,1.65);
+        if((b.age+=dt)>1.05)delete homeGuest.bump;
+      }
+      peers.push(homeGuest);
+    }else if(!p.inside){homeGuest=null;delete h.guest}
     if(p.ride&&!world.ready(p.x,p.z))update(0);
+    if(p.ride||p.climb||cam.survey||opened)street=village(0);
     const needsYard=!p.inside&&dist(-6,-1)<19&&!world.party;
     const loading=!world.ready(p.x,p.z)||needsYard;
     const cover=$('arrival');
@@ -1050,16 +1070,13 @@
       if(t-savedAt>35000){savedAt=t;save()}
     }
     p.hour=h.hour;hearYard();socialDance(t);
-    if(p.inside&&h.guest!=null){
-      peers.push({pid:'resident',name:residents[h.guest].name,inside:p.inside,ix:1.19,iz:.55,x:p.x,z:p.z,look:residents[h.guest].look,profile:residents[h.guest].profile,car:-1,a:PI});
-    }else if(!p.inside)delete h.guest;
     if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
     else if(S.circle)S.circle.frame(dt);
     else{
       const cargo=cargoId();
       p.navigationGoal=spots[run?.finish??marker??(cargo===1||cargo===2?cargo+3:stages[path()]??16)];
       const clock=trip.clock(),pulse=music.beat();
-      world.draw(p,peers.concat(village(opened?0:dt)),dt,clock,cam,music.choreography(clock,pulse),pulse);
+      world.draw(p,peers.concat(street),dt,clock,cam,music.choreography(clock,pulse),pulse);
       if(!opened)hud();
     }
     if(!loaded){loaded=true;$('boot').remove()}

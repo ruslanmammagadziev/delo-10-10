@@ -50,7 +50,7 @@ window.KubachiWeddingFloor=function(guests){
         if(d>1.85||d<.001)continue;
         const x=a.x-b.x,y=a.y-b.y;
         if(x*u+y*v<=0)continue;
-        const tangent=Math.asin(Math.min(1,.78/d));
+        const tangent=Math.asin(Math.min(1,(a.to.exchange&&b.to?.exchange ? .545 : .78)/d));
         const angle=atan2(x*v-y*u,x*u+y*v);
         if(Math.abs(angle)>=tangent)continue;
         const dodge=(angle<0?1:-1)*(tangent-Math.abs(angle))*1.13;
@@ -80,18 +80,27 @@ window.KubachiWeddingFloor=function(guests){
     }
     if(occupied&&!pairs.length)resume=Math.ceil(beat);
     occupied=!!pairs.length;
-    const bar=phase(beat+1,24),round=floor((beat+1)/24),next=phase(round,3);
-    // A stopped dance hands the circle back on the next beat. A late
-    // handover goes straight to the short comedy break before the next pair.
-    const since=beat-resume,entrance=Math.min(bar,since);
-    const running=!occupied&&since>=0&&(since>=bar||bar-since<=11);
-    const phaseIn=ease(entrance/4),phaseOut=ease((bar-16)/4);
-    const dance=running&&entrance>=3.7&&bar<=16.3;
-    const active=running&&bar<20;
+    // One pulse in the recording is .625 s. Only one side changes per
+    // phrase. A shared clock also determines the pair on a late join.
+    const counts=32,clock=Math.max(0,beat),slot=floor(clock/counts),elapsed=phase(clock,counts);
+    const men=k=>2*phase(floor((k+1)/2),3),women=k=>1+2*phase(floor(k/2),3);
+    const first=men(slot),second=women(slot);
+    const round=floor((beat+1)/24),bar=phase(beat+1,24);
+    const entrance=beat-resume,running=!occupied&&entrance>=0,active=running;
+    const switchAt=elapsed>counts/2?slot+1:slot;
+    const time=clock-switchAt*counts,changeMan=switchAt%2===1;
+    const index=changeMan?men:women;
+    const incoming=index(switchAt),departing=index(switchAt-1),sign=changeMan?-1:1;
+    const changing=running&&switchAt>0&&time>=-4.8&&time<5.8&&entrance>4;
+    const wide=changing?ease((time+4.8)/1.8)*(1-ease((time-3.2)/2.6)):0;
+    const pause=changing?ease((time+3.65)/2.2)*(1-ease((time-1.1)/2.4)):0;
     // Leave room for people who have stopped in the middle of the circle.
     const idle=users.filter(q=>!dancers.includes(q)).map(local);
-    const viewer=idle.find(([u,v])=>hypot(u,v)<1.93);
-    const lane=viewer?(viewer[1]>0?-1.46:1.46):0;
+    const viewer=idle.find(([u,v])=>hypot(u,v)<1.93||Math.abs(u)<2.67&&Math.abs(v)<.96);
+    // The two shoulder positions both need clearance. Score the whole
+    // lane, including the waiting spot behind the current partner.
+    const clearance=v=>idle.reduce((d,[x,y])=>Math.min(d,hypot(Math.max(0,Math.abs(x)-2.18),y-v)),3);
+    const lane=viewer?(clearance(1.46)>=clearance(-1.46)?1.46:-1.46):0;
     const poses=new Map(),old=new Map(steps);
     const put=(q,...args)=>{
       const key=id(q);
@@ -103,15 +112,16 @@ window.KubachiWeddingFloor=function(guests){
     };
     // Pairs follow different curves and trade the lead every four counts.
     // The feet and hands still play the original two 14-joint Lezginka takes.
-    function duet(a,b,t,style,midU=0,midV=0,compact=false){
+    function duet(a,b,t,style,midU=0,midV=0,compact=false,pause=0){
       const turn=(style%2?-1:1)*(.69*sin(t*PI/6)+.127*sin(t*PI/2));
       const radius=(compact?.91:1.12)+.127*sin(t*PI/2);
-      const u=radius*cos(turn),v=radius*sin(turn);
+      const u=radius*cos(turn)*(1-pause)+1.12*pause,v=radius*sin(turn)*(1-pause);
       const side=cast.indexOf(b);
       const left=side>=0?(side%2?-1:1):(local(a)[0]<=0?-1:1);
       if(!b){put(a,midU+.52*sin(t*PI/6),midV+.23*cos(t*PI/3),face(.66*sin(t*PI/3),-1),true);return}
       for(const [q,s] of [[a,left],[b,-left]]){
-        put(q,midU+s*u,midV+s*v,face(-s*u,-s*v),true);
+        const enter=changing&&q===cast[incoming]&&time>=0 ? .61*(1-ease((time-.34)/1.54)):0;
+        put(q,midU+s*(u+enter),midV+s*v,face(-s*u,-s*v),true);
         const pose=poses.get(q),woman=[0,1,3].includes(q.look);
         // Anchor each supporting foot around the middle of the beat.
         // In the last phrase one partner turns, then the other answers.
@@ -120,8 +130,10 @@ window.KubachiWeddingFloor=function(guests){
         const angular=(style%2?-1:1)*PI*(.69/6*cos(t*PI/6)+.127/2*cos(t*PI/2));
         pose.plant=[-radial*contact,radius*angular*contact];
         const release=ease((t-(woman?6:8.6))/(woman?2.45:2.15));
-        pose.spin=(woman?1:-1)*PI*2*release;
-        pose.accent=sin(PI*release);
+        const mid=phase(clock-t+(woman?7.22:9.67),counts);
+        const clear=occupied||Math.min(mid,counts-mid)>3.5;
+        pose.spin=clear?(woman?1:-1)*PI*2*release:0;
+        pose.accent=clear?sin(PI*release):0;
 
       }
     }
@@ -129,23 +141,78 @@ window.KubachiWeddingFloor=function(guests){
       const n=pairs.length,side=i%2?1:-1;
       duet(a,b,phase(beat,12),i,n===1?0:side*1.66,n<3?0:i<2?-1.38:1.38,n>1);
     });
-    const first=next*2;
-    if(dance)duet(cast[first],cast[first+1],bar-4,next,0,lane);
+    const home=i=>{
+      const line=[0,-1.54,1.54][floor(i/2)];
+      return [(i%2?1:-1)*(3.99-.25*Math.abs(line)),line];
+    };
+    if(running){
+      duet(cast[first],cast[second],phase(clock,12),0,0,lane,false,pause);
+      // Approach from behind on the same side as the person being
+      // replaced. The outgoing dancer leaves on a separate curved path.
+      if(changing){
+        const pick=time<0?incoming:departing;
+        const [u,v]=home(pick);
+        const along=sign*1.12,behind=sign*1.73;
+        if(time<0){
+          const k=ease((time+4.8)/3.72);
+          put(cast[pick],u+(behind-u)*k,v+(lane-v)*k,face(-sign,0),false);
+        }else{
+          const k=ease(time/4.78),clear=ease(time/1.61);
+          const exit=v<0?-1:1;
+          put(cast[pick],along+(u-along)*k,lane+(v-lane)*k+exit*1.06*clear*(1-k),face(-sign,-v),false);
+        }
+        const fresh=poses.get(cast[incoming]),prior=poses.get(cast[departing]);
+        const reach=ease((time+1.38)/.82)*(1-ease((time+.28)/.63));
+        const nod=ease((time+.8)/.51)*(1-ease((time-.04)/.78));
+        if(reach&&hypot(fresh.u-prior.u,fresh.v-prior.v)<.87){
+          fresh.tap={to:prior.pid,amount:reach,side:-sign};
+          prior.acknowledge=-sign*nod;
+        }
+        fresh.exchange=prior.exchange=true;
+      }
+    }
     cast.forEach((q,i)=>{
       if(poses.has(q))return;
-      const s=i%2?1:-1,j=floor(i/2),line=j===0?0:j===1?-1.54:1.54;
-      const k=active&&j===next?phaseIn*(1-phaseOut):0;
-      const u=s*((3.99-.25*Math.abs(line))*(1-k)+1.12*k);
-      const v=line*(1-k)+lane*k+.43*sin(k*PI)*(j===2?1:-1);
+      const [u,v]=home(i);
       put(q,u,v,face(-u,-v),false);
     });
     if(!snap)passBy(poses,old,dt,id,idle);
+    // Maintain the last few centimetres of clearance even when two
+    // people are both diverted by the same spectator.
+    const bodies=[...poses.values()];
+    const anchors=idle.map(([u,v])=>({u,v,fixed:true}));
+    for(let n=0;n<3;n++){
+      let solved=true;
+      for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length+anchors.length;j++){
+        const a=bodies[i],b=bodies[j]||anchors[j-bodies.length];
+        const u=b.u-a.u,v=b.v-a.v,d=hypot(u,v);
+        const gap=b.fixed ? .556 : .538;
+        if(d>=gap-.0001)continue;
+        const du=d>.0001?u/d:1,dv=d>.0001?v/d:0;
+        const shift=(gap-d)*(b.fixed?1:.5);
+        a.u-=du*shift;a.v-=dv*shift;
+        if(!b.fixed){b.u+=du*shift;b.v+=dv*shift}
+        solved=false;
+      }
+      if(solved)break;
+      for(const a of bodies)Object.assign(a,coords(a.u,a.v));
+    }
+    for(const q of cast){
+      const pose=poses.get(q),reaction=old.get(q.pid)?.bump;
+      if(!snap&&reaction&&pose.action!=='dance'&&(reaction.age+=dt)<1){
+        pose.bump=reaction;
+        const k=.14*Math.sin(PI*reaction.age)*reaction.force;
+        const du=k*(-V*reaction.vx+U*reaction.vz),dv=k*(U*reaction.vx+V*reaction.vz);
+        if(hypot(pose.u+du,pose.v+dv)<4.23)Object.assign(pose,coords(pose.u+du,pose.v+dv));
+      }
+    }
     const joke=window.KubachiJoke?.(beat,p,peers);
     const gag=phase(round,4);
-    const reaction=joke?.63+.37*ease((joke.age-12)/2):.27+.73*ease((bar-15)/2)*(1-ease((bar-22)/2));
+    const reaction=joke?.63+.37*ease((joke.age-12)/2):.27+.73*Math.max(ease((bar-15)/2)*(1-ease((bar-22)/2)),changing?ease((time+.64)/.72)*(1-ease((time-1)/2)):0);
     const eyes=occupied?pairs.flat().filter(Boolean).map(q=>poses.get(q)):
-      bar>=16?[coords(0,bar<18?2:0)]:[poses.get(cast[first]),poses.get(cast[first+1])];
-    return {poses,cast:cast.map(q=>poses.get(q)),joke,bar,entrance,eyes,gag,round,active,running,first,
+      [poses.get(cast[first]),poses.get(cast[second])];
+    return {poses,cast:cast.map(q=>poses.get(q)),joke,bar,entrance,eyes,gag,round,active,running,first,second,wide,
+      change:changing?{incoming,departing,time}:null,
       reaction,occupied,viewer,partner:pairs.find(pair=>pair.includes(p))?.find(q=>q!==p)};
   }
   return {frame,coords,face,cast};

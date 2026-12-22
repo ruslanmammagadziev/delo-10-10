@@ -102,10 +102,35 @@ window.KubachiPedestrians=function(world,onHit){
     if(!u){u={...walk};memory.set(walk.pid,u)}
     if(dt<=0)return u;
     const ox=u.x,oz=u.z;
-    if(!u.hit){
+    if(u.hit)delete u.bump;
+    if(u.bump){
+      const r=u.bump;
+      // Let the shoulder absorb the impact before the feet move.
+      const age=Math.max(0,r.age-.046);
+      const k=(Math.exp(-3.05*age)-Math.exp(-3.05*Math.max(0,r.age+dt-.046)))/3.05;
+      r.age+=dt;
+      move(u,r.vx*k,r.vz*k);
+      if(r.age<.48)u.a+=r.turn*Math.min(dt,.48-r.age)*.68;
+      u.speed=hypot(u.x-ox,u.z-oz)/dt;
+      if(r.age>=1.04){delete u.bump;u.yielded=true}
+    }else if(!u.hit){
+      // After an encounter, resume the route around the person. Waiting
+      // at its edge is preferable to repeatedly walking back into them.
+      const person=cars[0];
+      if(u.yielded&&person?.car<0&&!person.inside){
+        const rx=ox-person.x,rz=oz-person.z,gap=hypot(rx,rz);
+        const dx=walk.x-person.x,dz=walk.z-person.z;
+        if(gap>1.8)delete u.yielded;
+        else if(gap>.01&&gap<1.12&&(rx*dx+rz*dz)<.62*gap){
+          const turn=clamp(atan2(rx*dz-rz*dx,rx*dx+rz*dz),-.47,.47);
+          const a=atan2(rz,rx)+turn;
+          walk={...walk,x:person.x+.64*cos(a),z:person.z+.64*sin(a),speed:0};
+        }
+      }
       const dx=walk.x-u.x,dz=walk.z-u.z,r=hypot(dx,dz);
       if(r>.09){
-        u.a=atan2(dz,dx);move(u,dx*min(1,dt*1.45/r),dz*min(1,dt*1.45/r));
+        const turn=atan2(dz,dx)-u.a;
+        u.a+=atan2(sin(turn),cos(turn))*min(1,dt*8);move(u,dx*min(1,dt*1.45/r),dz*min(1,dt*1.45/r));
       }else Object.assign(u,walk);
       u.speed=r>.09?hypot(u.x-ox,u.z-oz)/dt:walk.speed;
     }
@@ -207,5 +232,97 @@ window.KubachiImpactPose=function({body,head,limbs,gown},hit){
       }
     }
     a.needsUpdate=true;
+  }
+};
+// A horizontal capsule per person, limited to the same floor. The walk
+// integrator calls constrain for every 6 cm substep, even at sprint speed.
+window.KubachiPersonalSpace=function(world,p,pulse){
+  const {sin,cos,hypot,min,max,abs}=Math;
+  const near=[],held=new Set();
+  let cooldown=0;
+  // Shallower from chest to back than across the shoulders. A single
+  // round radius left a visible gap on a straight, head-on encounter.
+  function extent(a,x,z){
+    const lateral=cos(a)*z-sin(a)*x;
+    return .153+.118*lateral*lateral;
+  }
+  function prepare(people,dt){
+    const x=p.inside?p.ix:p.x,z=p.inside?p.iz:p.z;
+    near.length=0;cooldown=max(0,cooldown-dt);
+    if(p.bump&&(p.bump.age+=dt)>.64)delete p.bump;
+    if(p.action==='dance'||p.ride||p.climb||p.hit||p.car>=0){held.clear();return}
+    for(const q of people){
+      if(q===p||q.car>=0||q.ride||(q.inside||0)!==(p.inside||0))continue;
+      const X=p.inside?q.ix:q.x,Z=p.inside?q.iz:q.z;
+      if(!Number.isFinite(X+Z)||abs(X-x)>2||abs(Z-z)>2)continue;
+      const dist=hypot(X-x,Z-z);
+      const r=q.radius??(q.hit?.fall ? .55 : q.action==='dance' ? .5 : null);
+      const y=p.inside?-500:q.footY??(q.supportY??world.ground(X,Z))+(q.lift||0);
+      if(dist>(r??.54)+.18||abs((p.footY??y)-y)>1.5)held.delete(q.pid);
+      near.push({q,x:X,z:Z,r,y,height:q.hit?.fall ? .51 : 1.53});
+    }
+    for(const key of held)if(!near.some(b=>b.q.pid===key))held.delete(key);
+  }
+  function touch(q,nx,nz,closing){
+    if(held.has(q.pid)||q.hit)return;
+    held.add(q.pid);
+    const side=cos(p.a)*nz-sin(p.a)*nx;
+    const s=abs(side)>.035?Math.sign(side):(q.pid.charCodeAt(q.pid.length-1)%2?1:-1);
+    const force=min(1,max(0,closing)/7);
+    if(!cooldown&&closing>.18){
+      cooldown=.45;
+      p.bump={age:0,side:s,force:.13+.53*force,runner:true};
+      if(closing>2.7)pulse?.();
+    }
+    if(q.spectator){q.spectator.flinch=.06+.092*force;return}
+    if(q.mask||q.action==='dance'||!Number.isFinite(q.a))return;
+    // Glance towards the player and take a short diagonal recovery step.
+    // Only locally simulated villagers transfer momentum to their route.
+    const to=Math.atan2(-nz,-nx);
+    const turn=Math.atan2(sin(to-q.a),cos(to-q.a));
+    if(q.bump?.age<.8)return;
+    q.bump={age:0,side:turn>0?1:-1,force:.32+.68*force,turn,
+      vx:nx*(.35+1.45*force)-s*nz*(1.06+.68*force),
+      vz:nz*(.35+1.45*force)+s*nx*(1.06+.68*force)};
+  }
+  function constrain(ox,oz,x,z,y,h){
+    if(!near.length||h<=0)return;
+    let blocked=false;
+    for(let j=0;j<2;j++)for(const b of near){
+      if(y>=b.y+b.height||y+1.54<=b.y)continue;
+      const dx=b.x-x,dz=b.z-z,d=hypot(dx,dz);
+      if(d>.59)continue;
+      const rx=b.x-ox,rz=b.z-oz,prev=hypot(rx,rz);
+      if(prev<d-1e-6)continue; // Always allow a step away.
+      const nx=d>.0001?dx/d:cos(p.a),nz=d>.0001?dz/d:sin(p.a);
+      const r=b.r??(extent(p.a,nx,nz)+extent(b.q.a||0,nx,nz));
+      if(d>r+1e-6)continue;
+      const speed=((x-ox)*nx+(z-oz)*nz)/h;
+      if(!j)touch(b.q,nx,nz,speed);
+      // Keep tangential motion. Ease apart if a network update or an NPC's
+      // own step put either capsule slightly inside the other.
+      const back=min(r-d,max(0,prev-d)+h*1.6);
+      if(back>0){x-=nx*back;z-=nz*back;blocked=true}
+    }
+    if(blocked)return [x,z];
+  }
+  return {prepare,constrain,get near(){return near.length>0}};
+};
+window.KubachiContactPose=function({body,head,limbs},reaction){
+  if(!reaction||!body)return;
+  const {side,force,age,turn=0}=reaction;
+  const smooth=x=>(x=Math.min(1,Math.max(0,x)),x*x*(3-2*x));
+  const brace=force*smooth(age/.113)*(1-smooth((age-.14)/.46));
+  const glance=smooth(age/.18)*(1-smooth((age-.38)/.6));
+  const lean=reaction.runner?force*(1-smooth(age/.16)):0;
+  body.rotation.z+=brace*.127-.132*lean;
+  body.rotation.y+=side*brace*.26;
+  head.rotation.y-=Math.max(-.63,Math.min(.63,turn))*glance;
+  head.rotation.z-=brace*.08;
+  for(const {d,arm,hand,tailor} of limbs){
+    arm.rotation.x-=d*brace*(d===side?.46:.26);
+    arm.rotation.z+=brace*(d===side?.45:.23)+lean*.32;
+    hand.rotation.z+=brace*.84+.55*lean;
+    tailor();
   }
 };

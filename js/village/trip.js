@@ -45,6 +45,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       const jump=!old||p.inside!==old.inside||Math.hypot(old.x-p.x,old.z-p.z)>19;
       const from=jump?p:old;
       const u={...p,time:now,dt,x:from.x,z:from.z,a:from.a,to:p,ix:1.1,iz:0};
+      if(!jump&&old.bump)u.bump=old.bump;
       if(p.car>=0&&(p.flight||old?.lift>.002)){
         const prev=jump||old.car!==p.car?p:old;
         u.lift=prev.lift??prev.flight?.[0]??0;
@@ -117,6 +118,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   function frame(dt){
     const list=[...view.values()];
     for(const u of list){
+      if(u.bump&&(u.bump.age+=dt)>1)delete u.bump;
       const k=Math.min(1,dt*2.6/u.dt);
       u.x+=(u.to.x-u.x)*k;u.z+=(u.to.z-u.z)*k;
       u.a+=Math.atan2(Math.sin(u.to.a-u.a),Math.cos(u.to.a-u.a))*k;

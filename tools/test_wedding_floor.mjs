@@ -28,10 +28,25 @@ const floor=make(),me=player(floor,-1.32,-2.04),dt=1/60;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const turns=new Set(),sketches=new Set();
 let previous;
-for(let i=0;i<3600;i++){
+const taps=new Set();
+for(let i=0;i<7650;i++){
   const f=floor.frame(i*dt/.625-1,me,[],dt);
   assert.equal(f.cast.length,6);
   const pair=f.cast.filter(q=>q.action==='dance');
+  // A new dancer replaces only the person they touched. The other
+  // partner keeps dancing through the whole entrance and exit.
+  assert.equal(pair.length,2,'empty circle or two couples at '+i);
+  if(f.change){
+    const {incoming,departing,time}=f.change;
+    const a=f.cast[incoming],b=f.cast[departing];
+    assert.equal(incoming%2,departing%2);
+    if(time>-.54&&time<-.34){
+      assert.equal(a.tap?.to,b.pid);
+      assert(a.tap.amount>.95&&distance(a,b)<.67);
+      taps.add(a.pid+'>'+b.pid);
+    }
+    if(time>5)assert(Math.hypot(b.u,b.v)>3.7);
+  }
   if(pair.length){
     assert.equal(pair.length,2);
     assert(distance(...pair)>1.9);
@@ -44,7 +59,8 @@ for(let i=0;i<3600;i++){
   });
   previous=f.cast;
 }
-assert.deepEqual([...turns],['n0/n1','n2/n3','n4/n5']);
+assert.deepEqual([...turns],['n0/n1','n1/n2','n2/n3','n3/n4','n4/n5','n0/n5']);
+assert.equal(taps.size,6);
 assert.equal(sketches.size,4);
 for(const stop of [24,27,48,68,90,102]){
   const floor=make(),p=player(floor,-1,-2);
@@ -65,6 +81,23 @@ for(const stop of [24,27,48,68,90,102]){
   }
   assert(delay<4,'empty circle after stopping on beat '+stop);
 }
+// Stand right where a new partner would walk in. At 30 Hz the
+// two changing dancers must still meet, touch and leave separately.
+for(const side of [-2,2]){
+  const stage=make(),p=player(stage,side,0);
+  const seen=new Set();
+  for(let i=0;i<30*123;i++){
+    const f=stage.frame(i/30/.625-1,p,[],1/30);
+    assert.equal(f.cast.filter(q=>q.action==='dance').length,2);
+    if(!f.change)continue;
+    const {incoming,departing}=f.change;
+    const next=f.cast[incoming],prior=f.cast[departing];
+    if(next.tap?.amount>.9)seen.add(incoming);
+    assert(distance(next,prior)>.52);
+    assert(distance(p,next)>.515&&distance(p,prior)>.515);
+  }
+  assert.equal(seen.size,6);
+}
 // A friend must agree before either side can dance with them.
 const q=player(floor,1,2);me.me='a';q.pid='b';me.duet='b';me.action='dance';
 assert(!floor.frame(3,me,[q],dt).partner);
@@ -73,7 +106,7 @@ const first=make().frame(20,me,[q],dt);
 const second=make().frame(20,{...q,me:'b',pid:''},[{...me,pid:'a'}],dt);
 assert.equal(first.partner,q);
 assert(distance(first.poses.get(me),second.poses.get(second.partner))<1e-6);
-console.log('Wedding floor OK: 3 turns, 4 sketches, invitations, return and shared positions');
+console.log('Wedding floor OK: 6 alternating shoulder taps, 4 sketches, invitations, return and shared positions');
 // Invite a guest on the same side as the departing partner, mid-phrase.
 for(const [start,i] of [[56,0],[61,1],[58,0],[32,5],[14,2]]){
   const floor=make(),p=player(floor,-1.4,-1.8);
