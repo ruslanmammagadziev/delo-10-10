@@ -48,7 +48,7 @@ window.KubachiHighland=async function(canvas){
   // Sparse four-metre buckets hold exact projected faces. Terrain interpolation
   // uses the triangle actually rendered beneath each wheel, including irregular LOD cells.
   function index(parent,terrain,wall){
-    const buckets=new Map();
+    const buckets=new Map();buckets.tops=new Map();
     parent.updateMatrixWorld(true);
     for(const child of parent.children){
       if(!child.isMesh||child.isInstancedMesh||!child.geometry.index)continue;
@@ -64,18 +64,22 @@ window.KubachiHighland=async function(canvas){
         const rise=Math.max(0,h,k)-Math.min(0,h,k);
         // Slanted walls, rails, bollards and thin gateposts also have volume.
         // Only steep faces block travel. The surface sampler must see terrain alone.
-        if(soil?abs(det)<.00001:rise<.145||Math.max(abs(u),abs(w),abs(r),abs(s))<.026||
-           det*det>.69*((h*s-k*w)**2+(u*k-r*h)**2))continue;
+        const top=!soil&&abs(det)>.018&&det*det>=1.12*((h*s-k*w)**2+(u*k-r*h)**2);
+        if(!top&&(soil?abs(det)<.00001:rise<.145||Math.max(abs(u),abs(w),abs(r),abs(s))<.026||
+           det*det>.69*((h*s-k*w)**2+(u*k-r*h)**2)))continue;
+        const cells=top?buckets.tops:buckets;
         const face=[x,z,y,u,w,r,s,h,k,det,!soil];
         for(let i=floor((x+Math.min(0,u,r))/4);i<=floor((x+Math.max(0,u,r))/4);i++)
         for(let j=floor((z+Math.min(0,w,s))/4);j<=floor((z+Math.max(0,w,s))/4);j++){
-          const key=i*4096+j;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(face);
+          const key=i*4096+j;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(face);
         }
       }
     }
     return buckets;
   }
-  const cell=x=>clamp(floor((x+2200)/300),0,11);
+  // Use the same side of an exact seam as bucket(). Adding 2200 first can
+  // round e.g. 199.99999999999994 across the tile edge and drop the floor.
+  const cell=x=>clamp(floor((floor(x)+2200)/300),0,11);
   const keyAt=(x,z)=>cell(x)+'_'+cell(z),bucket=(x,z)=>floor(x/4)*4096+floor(z/4);
   const plot=KubachiPlot;
   let estate;
@@ -215,6 +219,7 @@ window.KubachiHighland=async function(canvas){
     const g=group(),[x,z,y]=C.meta.frames[key];g.position.set(x,y,z);
     mesh(geometries.get(100),key==='circle'?scenery.party:mats[6],g);
     scenery.landmark?.(key,g,ground);
+    if(key==='square')squareSteps(g);
     if(key==='circle'){
       wedding={geometries,animation};
       const clap=studio.hands.audience?.(g,geometries.get(100),C.meta);
@@ -259,13 +264,13 @@ window.KubachiHighland=async function(canvas){
     const model=studio.person(look,family),root=new T.Group();
     root.add(model.root);
     let play;
-    return {...model,root,animate(dt,speed,action,t){
+    return {...model,root,animate(dt,speed,action,t,p){
       const dance=action==='dance'&&!!wedding;
       if(dance){
         play??=dancer(root,[0,1,3].includes(look)?3:2,model);
         return play(t);
       }
-      model.animate(dt,speed,action,t);
+      model.animate(dt,speed,action,t,p);
     }};
   }
   const cars=new Map(),loading=new Set();
@@ -305,7 +310,7 @@ window.KubachiHighland=async function(canvas){
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};actors.set(id,item);
     }
     const {model,o}=item;
-    const {x,z,a}=p,y=inside?-500:car?floorY(x,z):scenery.rockSurface(x,z,floorY(x,z));
+    const {x,z,a}=p,y=inside?-500:car?floorY(x,z):p.supportY??scenery.rockSurface(x,z,floorY(x,z));
     o.position.set(inside?p.ix||0:x,y,inside?p.iz||0:z);o.rotation.set(0,-a,0,'YXZ');
     if(ready){
       const U=cos(a),V=sin(a),h=(u,w)=>ground(x+u*U-w*V,z+u*V+w*U)??y;
@@ -386,19 +391,87 @@ window.KubachiHighland=async function(canvas){
       KubachiSolids.check(tiles.values(),x,z,y+.05,y+.42,0,r,r)||
       KubachiSolids.check(focus,x,z,y+.05,y+.42,0,r,r);
   }
-  function pass(p,x,z){
-    if(x< -2099||x>1299||z< -2099||z>1099||p.inside)return false;
+  // A landing on the far side of the square used to end three metres
+  // above the alley. Build the return flight in the same frame as square.kz.
+  function squareSteps(g){
+    const positions=[],normals=[],colors=[],indices=[],angle=116*PI/180;
+    const U=cos(angle),V=sin(angle);
+    function block(u,v,top,w,d,h,tint){
+      const color=new T.Color(tint),offset=positions.length/3;
+      const b=new T.BoxGeometry(w,h,d).rotateY(-angle-PI/2);
+      b.translate(v*U-u*V,top-g.position.y-h/2,v*V+u*U);
+      positions.push(...b.attributes.position.array);normals.push(...b.attributes.normal.array);
+      for(let i=0;i<b.attributes.position.count;i++)colors.push(color.r,color.g,color.b);
+      for(const i of b.index.array)indices.push(i+offset);
+      b.dispose();
+    }
+    const stone=[0xafa28d,0xb0a796,0xa69d8f,0xb2a48f];
+    for(let j=0;j<16;j++){
+      const v=6.55+.35*(j+.5),y=3.619-.162*(j+1);
+      block(8.36,v,y-.068,1.57,.352,y-.42,0x796e60);
+      block(8.36,v,y,1.59,.369,.071,stone[j%4]);
+    }
+    // Solid stone sitting edge and a timber bench at the margins of the square.
+    for(let j=0;j<3;j++){
+      const u=-8.8+j*.81;
+      for(let row=0;row<3;row++){
+        const split=.36+.061*((j+row)%3);
+        block(u-.405+split/2,-3.88,.638+row*.201,split-.009,.805,.195,stone[(j+row)%4]);
+        block(u+split/2,-3.88,.638+row*.201,.8-split,.815,.195,stone[(j+row+2)%4]);
+      }
+      block(u,-3.88,1.14,.81,.89,.105,stone[j]);
+    }
+    for(const u of [4.13,5.89])block(u,-4.84,.834,.245,.57,.515,0x736a61);
+    for(let i=-1;i<=1;i++)block(5.01,-4.84+.222*i,.927,2.39,.214,.095,i?0x865638:0x946445);
+    const geo=new T.BufferGeometry();
+    for(const [k,r] of Object.entries({position:positions,normal:normals,color:colors}))
+      geo.setAttribute(k,new T.Float32BufferAttribute(r,3));
+    geo.setIndex(indices);
+    const m=new T.Mesh(geo,mats[6]);
+    m.castShadow=m.receiveShadow=true;g.add(m);
+  }
+  // One x,z can have a road, a vault and a deck. Select by the current
+  // foot/head height, never by the highest ray hit from the sky.
+  function surfaceAt(x,z,limit,overhead){
+    const base=ground(x,z);
+    if(base==null)return overhead?Infinity:null;
+    if(weddingNear(x,z))return overhead?Infinity:6.454;
+    let y=overhead?Infinity:scenery.rockSurface(x,z,base);
+    const key=bucket(x,z);
+    function scan(rows){
+      if(!rows)return;
+      for(const f of rows){
+        const u=((x-f[0])*f[6]-(z-f[1])*f[5])/f[9];
+        if(u<-.0001||u>1.0001)continue;
+        const v=((z-f[1])*f[3]-(x-f[0])*f[4])/f[9];
+        if(v<-.0001||u+v>1.0001)continue;
+        const h=f[2]+f[7]*u+f[8]*v;
+        if(overhead?h>=limit&&h<y:h<=limit&&h>y)y=h;
+      }
+    }
+    for(const row of tiles.values())scan(row.grid.tops?.get(key));
+    for(const row of focus)scan(row.grid?.tops?.get(key));
+    return y;
+  }
+  function walkFloor(x,z,ceiling){return surfaceAt(x,z,ceiling,false)}
+  function walkCeiling(x,z,feet){return surfaceAt(x,z,feet+.25,true)}
+  function footPass(p,x,z,y){
+    return pass(p,x,z,y)&&walkCeiling(x,z,y)>y+1.68;
+  }
+  function pass(p,x,z,feet){
+    if(x< -2199||x>1399||z< -2199||z>1199||p.inside)return false;
     if(weddingNear(p.x,p.z))return hypot(x+62,z-34)<3.79;
     const base=ground(x,z);if(base==null)return false;
-    if(estate&&abs(x-plot.x)<20&&abs(z-plot.z)<20&&hypot(x-p.x,z-p.z)<1.5){
+    if(feet==null&&estate&&abs(x-plot.x)<20&&abs(z-plot.z)<20&&hypot(x-p.x,z-p.z)<1.5){
       const origin=ground(p.x,p.z);
       if(origin!=null&&p.airY==null&&(base-origin>.49||p.car<0&&base-origin<-.71))return false;
     }
-    if(p.car<0&&!p.lift&&hypot(p.x-x,p.z-z)<.45&&
+    if(feet==null&&p.car<0&&!p.lift&&hypot(p.x-x,p.z-z)<.45&&
         scenery.rockSurface(x,z,base)-scenery.rockSurface(p.x,p.z,ground(p.x,p.z)??base)>.49)return false;
     const car=p.car>=0,dim=car?atlas.garage[p.car]:null;
-    const l=dim?dim[1]/2000:.233,w=dim?dim[2]/2000:.233;
-    const h=car?p.airY??base:base+(p.lift||0);
+    const radius=feet==null?.233:.18;
+    const l=dim?dim[1]/2000:radius,w=dim?dim[2]/2000:radius;
+    const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
     if(hypot(x+62,z-34)<9+(car?l:0))return false;
     const c=cos(p.a),s=sin(p.a);
@@ -443,7 +516,11 @@ window.KubachiHighland=async function(canvas){
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
     if(!interior&&hypot(x+62,z-34)<39&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
     if(!interior&&hypot(x+62,z-34)<48)showDance?.(clock,p,peers);
-    const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):floorY(x,z);
+    const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
+    if(!car&&!interior){
+      const aim=y-Math.min(.43,(p.lift||0)*.55);
+      cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
+    }else cam.walkY=null;
     if(wedding&&!interior&&stage)pairDancers(p,peers);else partners.clear();
     actor(p,dt,clock,interior);
     for(const u of peers)actor(u,dt,clock,interior);
@@ -469,10 +546,17 @@ window.KubachiHighland=async function(canvas){
     const arcade=approach(old[0],old[1],old[3]*PI/180);
     const scenic=tower+plaza,portrait=clamp(1.32-camera.aspect,0,1);
     const dist=car?6.29:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
-    let arm=dist;
+    let arm=dist,roofSlope=Infinity;
+    const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
     if(!interior&&!stage){
       for(let q=.36;q<dist;q+=.28){
         const X=x-q*dx,Z=z-q*dz;
+        if(underpass){
+          // Keep the complete view ray below the arch when emerging from it.
+          const roof=walkCeiling(X,Z,y+.61);
+          if(roof<y+1.64){arm=Math.max(.6,q-.25);break}
+          roofSlope=Math.min(roofSlope,(roof-.15-y-1.51)/q);
+        }
         if(barrier(X,Z,.14,y+.87+q*.2)||(ground(X,Z)??y)>y+1.48+q*.22){arm=q;break}
         // Stay ahead of the trunk and the spreading lower boughs. Don't
         // retract inside a vehicle or interfere with the driver's view.
@@ -486,10 +570,11 @@ window.KubachiHighland=async function(canvas){
     }
     if(actors.get('me'))actors.get('me').o.visible=arm>.82;
     const backX=x-dx*arm,backZ=z-dz*arm;
-    const high=interior||stage?y:Math.max(y,ground(backX,backZ)??y);
+    const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
+    if(Number.isFinite(roofSlope))camera.position.y=Math.min(camera.position.y,y+1.51+roofSlope*arm);
     const pan=tower*.77-plaza*.36;
-    camera.lookAt(x+dx*1.42-dz*pan,y+(car?1.02:1.16)+tower*2.72+plaza*.6+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
+    camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
     camera.fov=(camera.aspect<1?(stage?76:69):58)+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
@@ -518,7 +603,7 @@ window.KubachiHighland=async function(canvas){
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
   }
   function label(p){
-    const a=v(p.inside?p.ix:p.x,(p.inside?-500:floorY(p.x,p.z))+2.03,p.inside?p.iz:p.z);
+    const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+2.03,p.inside?p.iz:p.z);
     const delta=actors.get(p.pid||'me')?.arc;if(delta)a.add(delta);a.project(camera);
     return a.z>1||a.z<0?null:[(a.x+1)*innerWidth*.5,(1-a.y)*innerHeight*.5];
   }
@@ -535,6 +620,6 @@ window.KubachiHighland=async function(canvas){
   loadDecor('7_7',tiles.get('7_7'));orderCar(0);
   fetchData('detail').then(g=>{decorMeshes=g;lastDecorX=1e5}).catch(()=>{});
   for(const k of ['road','tower'])landmark(k).catch(()=>setTimeout(()=>landmark(k),5000));
-  return {scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,ground,person,orderCar,loadWedding,label,
+  return {scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

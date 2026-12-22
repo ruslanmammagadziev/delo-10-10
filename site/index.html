@@ -4582,6 +4582,15 @@ window.KubachiPortraits=function(T,library,loader){
         transformed.z+=top*.0032*style.y*sin(position.x*23.);
         transformed.x+=top*front*(.007*style.z+.004*style.w*side);
         transformed.z+=top*(.007*style.w-.0019*temple*sign(position.z)*style.y);
+        if(cutStyle<.5){
+          // Tuck the outer ribbons inside the scarf. Leave the brow and
+          // the hairline visible in front of its opening.
+          float tucked=smoothstep(.045,.093,abs(position.z))*(1.-smoothstep(.022,.068,position.x));
+          transformed.z*=1.-.137*tucked;
+          transformed.x+=.013*tucked*smoothstep(.021,.087,-position.x);
+          transformed.x*=1.-.058*top;
+          transformed.y-=.004*top;
+        }
         if(cutStyle>.5){
           float rear=1.-smoothstep(-.09,.027,position.x);
           float crown=smoothstep(.01,.099,position.y);
@@ -5014,13 +5023,15 @@ window.KubachiPortraits=function(T,library,loader){
     }));
   }
   const rope=(parent,id,points,r,m)=>put(parent,reuse('p'+id,()=>new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),points.length*3,r,6,false)),m);
-  function cloth(key,base,detail){
+  function cloth(key,base,detail,pattern=false){
     return reuse(key,()=>{
       const m=soft(base,0x0c0a09);
       m.customProgramCacheKey=()=>key;
       m.onBeforeCompile=s=>{
-        s.vertexShader='varying vec3 textileP;varying vec2 seam;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntextileP=position;seam=uv;');
-        s.fragmentShader=`varying vec3 textileP;varying vec2 seam;
+        const varying='varying vec3 textileP;varying vec2 seam;'+(pattern?'varying vec2 embroidery;':'')+'\n';
+        s.vertexShader=varying+(pattern?'attribute vec2 panelUV;\n':'')+s.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\ntextileP=position;seam=uv;'+(pattern?'embroidery=panelUV;':''));
+        s.fragmentShader=varying+`
           float sprig(vec2 p){
             p.y+=.02*cos(12.*p.x);
             float e=length(p),a=atan(p.y,p.x);
@@ -5109,52 +5120,150 @@ window.KubachiPortraits=function(T,library,loader){
     if(i!==4)pearl(root,lock,-.033,.056,0,.061,volume*.784,.061);
     if(female){
       for(const s of [-1,1]){
-        pearl(root,gold,.022,-.043,.081*s,.004,.007,.004);
-        pearl(root,gold,.022,-.056,.081*s,.0042,.009,.0042);
-        pearl(root,color(0xeee1c6),.023,-.067,.081*s,.0046);
+        const ear=i===1?.081:i===3?.071:.076;
+        pearl(root,gold,.029,-.043,ear*s,.004,.007,.004);
+        pearl(root,gold,.032,-.056,(ear-.003)*s,.0042,.009,.0042);
+        pearl(root,color(0xeee1c6),.034,-.067,(ear-.007)*s,.0046);
       }
     }
     return {root:mount,expression,iris,identify};
   }
-  function wrap(parent,i){
-    // Bias-cut white head covering. U runs around the face, V along the folds over the back.
-    const scarf=cloth('shawl'+i,i===0?0xeee5d8:i===1?0xdec39e:0xe2dfeb,`
-      vec2 repeatUV=seam*vec2(17.,21.);
-      repeatUV.x+=floor(repeatUV.y)*.5;
-      float thread=sprig(fract(repeatUV)-.5);
-      float hem=min(min(seam.x,1.-seam.x),min(seam.y,1.-seam.y));
-      float edge=1.-smoothstep(.001,.0025,abs(hem-.012));
-      diffuseColor.rgb*=.94+.05*cos(90.*seam.x+1.3*sin(11.*seam.y));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.525,.226),clamp(edge+.74*thread,0.,1.));
-    `);
-    const g=reuse('shawlGeo',()=>strip(74,49,(u,v)=>{
-      const a=(2*u-1)*2.13,k=abs(a),t=sin(v*PI*.5),drop=ease(.04,.84,v);
-      const side=ease(1.54,2.13,k);
-      const wave=.005*cos(11*a+5*t)+.002*sin(22*a-t*7)+.002*cos(31*a+t*9);
-      const w=.112+wave+t*.016+drop*.086;
-      const x=.067-.044*ease(.16,1.52,k)-.216*sin(v*PI*.77)-.039*drop+.035*side;
-      const y=.015+.117*cos(a)+wave*.69-.216*side-.638*v**3.18+.035*sin(PI*v);
-      const z=w*sin(a)*(1+.34*side)+.032*side*Math.sign(a)*drop;
-      return [x-.024*t*t+drop*.029*cos(8*a+v*4),y+.024*drop*cos(a*7),z];
+  function wrap(parent,i,skull){
+    // One continuous cut from the forehead over the crown and the nape.
+    // The face opening is folded back, the long bias-cut point lies on the back.
+    const fabric=cloth('shawl'+i,i===0?0xeee5d8:i===1?0xdec39e:0xe2dfeb,`
+      float v=seam.y;
+      float w=(.32+.68*smoothstep(0.,.18,v))*(1.-.958*smoothstep(.726,1.,v));
+      vec2 weave=embroidery/.049+vec2(.5,.197);
+      weave.x+=floor(weave.y)*.5;
+      float hem=min(min(seam.x,1.-seam.x)*w,(1.-v)*.62);
+      float stitch=1.-smoothstep(.001,.003,abs(hem-.014));
+      float scallop=1.-smoothstep(.001,.003,abs(hem-.027-.006*sin(180.*v)));
+      float motif=sprig(fract(weave)-.5)*smoothstep(.056,.081,hem)*smoothstep(.032,.068,embroidery.y);
+      float open=smoothstep(.139,.21,v);
+      float weaveLight=.968+.021*cos(79.*seam.x+1.3*sin(11.*v));
+      diffuseColor.rgb*=weaveLight*(1.-.077*smoothstep(.37,.485,v));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.786,.552,.241),clamp((stitch+.56*scallop)*open+.76*motif,0.,1.));
+    `,true);
+    // y, longitudinal centre and radius, half-width, wrap angle measured
+    // from the spine. The last rows tighten from the shoulders to the waist.
+    const cut=[
+      [.132,-.012,.001,.001,PI], [.13,-.012,.031,.024,PI],
+      [.122,-.011,.059,.047,PI], [.11,-.012,.079,.066,PI],
+      [.096,-.011,.093,.081,PI], [.09,-.011,.098,.086,2.776],
+      [.075,-.011,.105,.09,2.353], [.052,-.009,.113,.093,2.126],
+      [.026,-.008,.115,.097,2.021], [-.008,-.008,.115,.099,2.001],
+      [-.038,-.008,.106,.094,2.044], [-.067,-.006,.092,.082,2.242],
+      [-.091,-.005,.084,.072,2.454], [-.112,-.004,.083,.074,2.691],
+      [-.132,-.002,.088,.091,2.717], [-.151,-.002,.094,.117,2.595],
+      [-.171,-.002,.097,.141,2.366], [-.189,-.003,.102,.164,2.051],
+      [-.211,-.009,.108,.179,1.602], [-.234,-.017,.114,.184,1.137],
+      [-.261,-.024,.116,.177,.954], [-.302,-.036,.112,.179,.851],
+      [-.344,-.05,.096,.174,.737], [-.389,-.058,.085,.153,.631],
+      [-.436,-.059,.076,.121,.564], [-.472,-.058,.076,.101,.429],
+      [-.502,-.056,.081,.095,.252], [-.523,-.058,.082,.083,.058]
+    ];
+    const cols=60,rows=(cut.length-1)*2;
+    const rest=reuse('shawl-cut-'+i,()=>strip(cols,rows,(u,v,idx,row)=>{
+      const j=Math.floor(row*.5),A=cut[j],B=cut[Math.min(j+1,cut.length-1)];
+      const [y,c,r,s,angle]=row%2?A.map((k,l)=>{
+        const left=cut[Math.max(0,j-1)][l],right=cut[Math.min(j+2,cut.length-1)][l];
+        return (9*(k+B[l])-left-right)/16;
+      }):A;
+      const a=(u*2-1)*Math.min(PI,angle),k=abs(u*2-1),drape=ease(-.083,-.268,y);
+      const fold=.61*sin(4.9*a+8*y)+.29*sin(9*a-7*y)+.14*cos(17*a+6*y);
+      const ridge=ease(.843,.951,k)*ease(1,.971,k)*ease(.126,.079,y);
+      const pleat=(.0021+.009*drape)*fold*ease(.096,.066,y)*(.28+.72*ease(0,.089,angle))+.003*ridge;
+      const zScale=1+(i===1?.088:i===3?-.061:0)*(1-ease(-.09,-.191,y));
+      const bias=ease(-.199,-.502,y),pinned=ease(-.16,-.21,y)*ease(-.266,-.211,y);
+      const shoulder=ease(-.205,-.24,y)*ease(-.331,-.261,y)*ease(.43,.99,k);
+      const brow=ease(.119,.095,y)*ease(.066,.092,y)*ease(.813,1,k);
+      return [c-(r+pleat)*cos(a)-.026*shoulder-.002*brow,
+        y+.003*fold*drape+.014*k*k*bias+.006*pinned*k-.003*brow,
+        (s+pleat)*sin(a)*zScale+.021*bias+.005*sin(24*y)*drape];
     },true));
-    const panel=put(parent,g.clone(),scarf);
-    const reference=g.attributes.position.array,position=panel.geometry.attributes.position;
-    const weight=new Float32Array(position.count);
-    for(let j=0;j<weight.length;j++)weight[j]=ease(-.075,-.51,reference[j*3+1]);
-    let tucked=false;
-    panel.userData.wind=(pace,phase)=>{
-      if(!tucked&&pace<.001)return;
-      tucked=pace>.001;
-      const p=position.array,sway=.031*sin(phase-.7),lift=.024*cos(phase*2-1);
-      // Keep the folds around the head fastened. Only fabric below the
-      // shoulders streams back, clear of each swinging arm.
-      for(let j=0,k=0;j<p.length;j+=3,k++){
-        const force=weight[k]*pace;
-        p[j]=reference[j]-.095*force;
-        p[j+1]=reference[j+1]+(.045+lift)*force;
-        p[j+2]=reference[j+2]*(1-.32*force)+sway*force;
+    // Measure the weft on each row out from the centre line. Measure the
+    // warp down the spine. The border keeps its own coordinates, so neither
+    // the shoulder flare nor the taper at the tip stretches the embroidery.
+    if(!rest.attributes.panelUV){
+      const points=rest.attributes.position,uv=new T.BufferAttribute(new Float32Array(2*points.count),2);
+      const length=(i,j)=>Math.hypot(points.getX(i)-points.getX(j),points.getY(i)-points.getY(j),points.getZ(i)-points.getZ(j));
+      let warp=0;
+      for(let row=0;row<=rows;row++){
+        const mid=row*(cols+1)+cols/2;
+        if(row)warp+=length(mid,mid-cols-1);
+        uv.setXY(mid,0,warp);
+        for(const side of [-1,1]){
+          let weft=0;
+          for(let col=1;col<=cols/2;col++){
+            const index=mid+side*col;
+            weft+=length(index,index-side);uv.setXY(index,side*weft,warp);
+          }
+        }
       }
-      position.needsUpdate=true;
+      rest.setAttribute('panelUV',uv);
+    }
+    const panel=put(parent,rest.clone(),fabric);
+    panel.name='Головной платок';panel.position.copy(skull.position);
+    const {position,normal}=panel.geometry.attributes,src=rest.attributes.position.array;
+    position.setUsage(T.DynamicDrawUsage);normal.setUsage(T.DynamicDrawUsage);
+    const m=new T.Matrix4(),motion=[];
+    for(let row=0;row<=rows;row++){
+      const h=src[(row*(cols+1)+cols/2)*3+1];
+      motion.push([ease(-.173,-.065,h),ease(-.203,-.526,h),ease(-.2,-.486,h)]);
+    }
+    let stream=0,lift=0,drift=0,lastAngle=null,turn=0;
+    panel.userData.wind=(dt,time,pace,phase,stride,actor,up=0,fall=0,land=0)=>{
+      // Let the wind stay in world space. The damped free point lags turns,
+      // acceleration and braking, while the brow follows the head exactly.
+      const heading=actor?.a??0,h=clamp(dt,0,.1);
+      if(lastAngle!==null&&h>0){
+        const yaw=Math.atan2(sin(heading-lastAngle),cos(heading-lastAngle));
+        turn=turn*Math.exp(-h*8)+clamp(yaw,-.68,.68);
+      }
+      lastAngle=heading;
+      const angle=.74-heading+.52*sin(.627*time);
+      const breeze=actor?.inside?0:.613+.216*sin(1.76*time)+.182*sin(.891*time+.45);
+      const wind=breeze*sin(angle),gust=breeze*(.66+.34*cos(angle));
+      const trail=.012*stride+.146*pace+.042*up+.033*fall+.035*gust;
+      const side=.065*wind+.011*sin(2.163*time)*breeze+.023*stride*sin(phase-.29)+.041*clamp(turn,-1,1);
+      const rise=.018*gust+.068*pace+.025*up+.097*fall+.041*land;
+      stream+=(trail-stream)*(1-Math.exp(-h*10));
+      drift+=(side-drift)*(1-Math.exp(-h*8));
+      lift+=(rise-lift)*(1-Math.exp(-h*13));
+      const e=m.makeRotationFromQuaternion(skull.quaternion).elements,p=position.array;
+      // Even a following wind sends a small cross-wave down the free cloth.
+      // Keep it independent of walking cadence. In a sprint the cloth pulls
+      // taut, so only the short ripple at the bias-cut tip remains.
+      const flutter=actor?.inside?0:(.71+.45*breeze)*(1-.81*pace);
+      const roll=3.31*time+.46*sin(1.397*time);
+      for(let row=0;row<=rows;row++){
+        const [head,free,cloth]=motion[row],start=row*(cols+1)*3,stop=start+(cols+1)*3;
+        const ripple=(.007*breeze+.012*pace+.01*fall)*sin(6*time-5*cloth+.48*phase);
+        const swell=sin(roll-1.96*cloth);
+        const curl=sin(6.183*time-3.34*cloth+.65);
+        const dx=free*(stream+ripple+.013*flutter*(.51+.49*swell));
+        const dy=free*(lift+.011*stride*cos(phase*2-2*cloth)+.013*flutter*(.57*curl+swell));
+        const dz=cloth*(drift+flutter*(.034*swell+.012*curl*free));
+        for(let j=start;j<stop;j+=3){
+          const x=src[j],y=src[j+1],z=src[j+2];
+          p[j]=x+head*((e[0]-1)*x+e[4]*y+e[8]*z)-dx+cloth*z*drift*1.97;
+          p[j+1]=y+head*(e[1]*x+(e[5]-1)*y+e[9]*z)+dy+free*drift*z*1.92;
+          p[j+2]=z+head*(e[2]*x+e[6]*y+(e[10]-1)*z)+dz;
+        }
+      }
+      // Central differences on this regular grid follow the moving folds
+      // without accumulating triangle normals or allocating scratch vectors.
+      const n=normal.array,rowPitch=3*(cols+1);
+      for(let row=0,k=0;row<=rows;row++)for(let col=0;col<=cols;col++,k+=3){
+        const l=col?k-3:k,r=col<cols?k+3:k,t=row?k-rowPitch:k,b=row<rows?k+rowPitch:k;
+        const x=p[r]-p[l],y=p[r+1]-p[l+1],z=p[r+2]-p[l+2];
+        const u=p[b]-p[t],v=p[b+1]-p[t+1],w=p[b+2]-p[t+2];
+        const nx=v*z-w*y,ny=w*x-u*z,nz=u*y-v*x;
+        const scale=1/Math.max(1e-10,sqrt(nx*nx+ny*ny+nz*nz));
+        n[k]=nx*scale;n[k+1]=ny*scale;n[k+2]=nz*scale;
+      }
+      position.needsUpdate=normal.needsUpdate=true;
     };
     return panel;
   }
@@ -5244,13 +5353,8 @@ window.KubachiPortraits=function(T,library,loader){
     const w=[0,1,3].includes(i),root=new T.Group(),body=newGroup(root);
     root.scale.setScalar(w?.987:1.058);
     const {gown,base}=outfit(body,i,w),face=head(body,i,family),skull=face.root;
-    skull.position.set(.013,.611,0);skull.scale.setScalar(w?.966:1.015);
-    const scarf=w?wrap(body,i):null;
-    if(scarf){
-      scarf.position.copy(skull.position);
-      if(i===1)scarf.scale.set(1.02,.98,.93);
-      if(i===3)scarf.scale.set(.961,1.028,.96);
-    }
+    skull.position.set(w?.004:.013,w?.619:.611,0);skull.scale.setScalar(w?.966:1.015);
+    const scarf=w?wrap(body,i,skull):null;
     const pants=trousers();
     const limbs=[-1,1].map(d=>{
       const arm=newGroup(body);arm.position.set(0,.377,(w?.166:.194)*d);
@@ -5309,6 +5413,41 @@ window.KubachiPortraits=function(T,library,loader){
       if(w)put(hand,loft('lace',[[-.244,.04,.039],[-.239,.04,.04]]),gold);
       pearl(hand,w?gold:color(0xe1e1db),.023,-.228,d*.032,.005);
       const palm=hands.create(wrist,i,d);
+      // Find contact points once on the actual open and curled hand meshes.
+      // Mirroring into the other hand happens after the morphs, at the wrist.
+      const probes=w&&reuse('hand-contact',()=>{
+        const g=palm.geometry,vertices=new Set();
+        for(const shape of [g.attributes.position,...g.morphAttributes.position]){
+          for(const direction of ['getX','getY','getZ']){
+            let best=0;
+            for(let j=1;j<shape.count;j++)if(shape[direction](j)<shape[direction](best))best=j;
+            vertices.add(best);
+          }
+        }
+        return Array.from(vertices);
+      });
+      const reach=new T.Matrix4(),sample=new T.Vector3(),delta=new T.Vector3();
+      function clearDress(stride,pace){
+        arm.updateMatrix();hand.updateMatrix();wrist.updateMatrix();palm.updateMatrix();
+        reach.multiplyMatrices(arm.matrix,hand.matrix).multiply(wrist.matrix).multiply(palm.matrix);
+        const weights=palm.morphTargetInfluences,rest=palm.geometry.attributes.position;
+        const shapes=palm.geometry.morphAttributes.position;
+        const base=1-weights[0]-weights[1]-weights[2];
+        let room=0;
+        for(const index of probes){
+          sample.fromBufferAttribute(rest,index).multiplyScalar(base);
+          for(let f=0;f<3;f++)if(weights[f])sample.addScaledVector(delta.fromBufferAttribute(shapes[f],index),weights[f]);
+          sample.applyMatrix4(reach);
+          const {x,y,z}=sample;
+          const across=.147+.065*stride+.14*pace;
+          const width=.136+(.092+.006*stride)*ease(.102,-.048,y);
+          const depth=ease(across+.132,across-.023,abs(x));
+          room=Math.max(room,(width*depth-d*z)/Math.max(.263,arm.position.y-y));
+        }
+        // Rotate about the shoulder before fitting the sleeve. Beyond the
+        // forward edge of the moving skirt the forearm is free to swing in.
+        arm.rotation.x-=d*clamp(room,0,.222);
+      }
       const thigh=newGroup(body);thigh.position.set(0,0,d*(w?.091:.084));
       const shin=newGroup(thigh);shin.position.y=-.406;
       const foot=newGroup(shin);foot.position.y=-.409;
@@ -5332,27 +5471,41 @@ window.KubachiPortraits=function(T,library,loader){
       ],.0003),shoe);
       if(!w)for(let j=0;j<4;j++)rope(foot,'lace'+j,[[.063+j*.013,.002-j*.006,-.026],[.075+j*.013,.01-j*.007,0],[.071+j*.013,.002-j*.006,.026]],.0019,color(0x181519));
       else pearl(foot,gold,.112,-.012,0,.007,.004,.018);
-      return {d,arm,hand,wrist,palm,thigh,shin,foot,sleeve,tailor};
+      return {d,arm,hand,wrist,palm,thigh,shin,foot,sleeve,tailor,clearDress};
     });
     let time=i*.87+family*1.361,phase=0,stride=0,pace=0;
-    function animate(dt,speed=0,action='',clock=0){
-      time+=dt;const jump=action==='jump'?1:0;
+    let springing=false,lead=1;
+    function animate(dt,speed=0,action='',clock=0,actor){
+      time+=dt;
+      // The world controller owns height. These weights only move the
+      // skeleton relative to the feet, including anticipation and recovery.
+      const pose=actor?.jumpPose;
+      const crouch=pose?.crouch??0,land=pose?.land??0;
+      const up=pose?.up??(action==='jump'&&!actor?.jumpPose?1:0),fall=pose?.fall??0;
+      const jump=clamp(up+fall),compress=clamp(crouch+land);
+      const active=clamp(jump+compress),step=1-active;
       speed=abs(speed);
       stride+=(clamp(speed/.93)-stride)*Math.min(1,dt*13);
       pace+=(ease(1.96,5.95,speed)-pace)*Math.min(1,dt*9);
       // Sample retargeted FK tracks by distance. Blend joint directions, then
       // solve the ankles in this costume's proportions at the ground plane.
       const cadence=clamp(speed/1.32,.54,1.53)*(1-pace)+clamp(speed/3.66,1.18,1.86)*pace;
-      phase=(phase+dt*tau*(speed>0?cadence:.69))%tau;
+      phase=(phase+dt*tau*(speed>0?cadence:.69)*(1-.88*jump))%tau;
       const [walk,run]=window.KubachiGait,u=phase*walk.length/tau;
       const a=Math.floor(u),b=(a+1)%walk.length,f=u-a;
       const at=k=>.0001*((1-pace)*(walk[a][k]*(1-f)+walk[b][k]*f)+pace*(run[a][k]*(1-f)+run[b][k]*f));
-      const swing=sin(phase),turn=cos(phase)*stride;
-      const tilt=-.012-.37*at(2)*stride-.049*jump;
-      const yaw=-at(3)*(.59-.12*pace)*stride;
-      body.position.set(0,.896+.003*sin(time*2.2)+stride*(.76*at(0)-.025-.02*pace),.69*(at(1)-.02+.04*pace)*stride);
-      body.rotation.set(clamp(-at(4)*.23,-.066,.066)*stride,yaw,tilt);
-      skull.rotation.set(.012*sin(time*1.39)-.67*body.rotation.x,-.73*yaw+.13*sin(time*.82)*(1-stride),-.84*tilt+.011*cos(phase*2)*stride);
+      if(active>0&&!springing)lead=stride>.4&&at(9)>at(17)?-1:1;
+      springing=active>0;
+      const walkWeight=stride*step,turn=cos(phase)*walkWeight;
+      const incline=w?.007-at(2)*(.119+.052*pace)*walkWeight:-.012-.37*at(2)*walkWeight;
+      const tilt=incline-.168*crouch-.047*up-.019*fall-.184*land;
+      const yaw=-at(3)*(.59-.12*pace)*walkWeight-.109*lead*up+.047*lead*fall;
+      const drop=.131*crouch+.139*land;
+      body.position.set(-.048*compress,.896+.003*sin(time*2.2)+walkWeight*(.76*at(0)-.025-.02*pace)-drop,
+        (w?.526:.69)*(at(1)-.02+.04*pace)*walkWeight);
+      body.rotation.set(clamp(-at(4)*.23,-.066,.066)*walkWeight+.029*lead*up,yaw,tilt);
+      skull.rotation.set(.012*sin(time*1.39)-.67*body.rotation.x,-.73*yaw+.113*sin(time*.82)*(1-stride)*step,
+        (w?.027:0)-.84*tilt+.009*cos(phase*2)*walkWeight+.052*up-.055*fall-.064*land);
       const beat=time%(3.97+.19*i+.061*family)-2.11;
       const blink=beat<0?ease(-.063,0,beat):1-ease(.013,.14,beat);
       // Brief fixations and a quick saccade. Gaze leads the head on a turn.
@@ -5363,44 +5516,46 @@ window.KubachiPortraits=function(T,library,loader){
       face.expression.smile=[.18,-.23,-.08,.16,-.29,-.02][i]+.34*sin(time*(1.19+i*.068))*(1-.6*pace)-.22*profiles[family].x;
       face.iris.position.x=-.0038*blink;
       face.iris.visible=blink<.92;
-      if(scarf){
-        scarf.rotation.set(.021*swing*stride,skull.rotation.y*.49,-.36*tilt+.016*stride*cos(phase));
-        scarf.position.x=skull.position.x+[-.007,.021,0,.002][i];
-        // Tuck the cloth toward the spine, clear of the swinging elbows.
-        scarf.userData.wind(pace,phase);
-        scarf.rotation.y+=.043*stride*sin(phase-.78);
-      }
-      for(const {d,arm,hand,wrist,palm,thigh,shin,foot,tailor} of limbs){
+      scarf?.userData.wind(dt,time,pace,phase,stride,actor,up,fall,land);
+      for(const {d,arm,hand,wrist,palm,thigh,shin,foot,tailor,clearDress} of limbs){
         const j=d<0?5:13,idle=.038*sin(time*1.77+d),relax=1-stride;
-        arm.position.y=.375+d*.007*turn+.004*cos(2.4*time);
-        const outward=clamp(-d*at(j+1)*.69,.16,.368);
-        arm.rotation.set(-d*((.162+idle*.38)*relax+outward*stride+.56*jump),.05*d,
-          (-.105+idle)*relax+(at(j)*.82-tilt)*stride);
+        const front=d===lead;
+        arm.position.y=(w?.369:.375)+d*.005*turn+.003*cos(2.4*time)+.013*up-.006*land;
+        const outward=clamp(-d*at(j+1)*(w?.597:.69),w?.168+.034*pace:.16,w?.304:.368);
+        const sweep=(w?.736:.82)*at(j)-incline;
+        arm.rotation.set(-d*(((w?.143:.162)+idle*.29)*relax*step+outward*walkWeight+
+          .246*crouch+(front?.322:.436)*up+.769*fall+.316*land),.05*d,
+          (-.105+idle)*relax*step+sweep*walkWeight-.744*crouch+(front?-.676:.864)*up+
+          (front?.218:-.142)*fall+.272*land);
         const fold=clamp(at(j+2)-at(j),.14,1.71);
-        hand.rotation.set(d*(.06+stride*clamp(outward+d*at(j+3)*.5,-.16,.26)),0,.263*relax+fold*stride);
-        wrist.rotation.set(.029*d,(.02+.21*pace)*d+.092*turn*d,-.014-.216*pace+idle);
+        const elbow=.066+walkWeight*clamp(outward+d*at(j+3)*.5,-.16,.26);
+        hand.rotation.set(d*(w?Math.min(.042,elbow):elbow),0,
+          (w?.236:.263)*relax*step+fold*walkWeight+.431*crouch+(front?.612:1.027)*up+.319*fall+.623*land);
+        wrist.rotation.set(.029*d,(.02+.21*pace)*d+.092*turn*d,-.014-.148*pace+idle-.039*up+.07*fall);
         if(action==='wave'&&d===1){arm.rotation.x=-1.76;hand.rotation.x=-1.24+sin(time*8)*.37}
         hands.pose(palm,dt,time,phase,pace,stride,action);
+        if(w&&!(action==='wave'&&d===1))clearDress(stride,pace);
         tailor();
         // Solve a two-link leg to keep the loaded foot at floor height.
-        const toe=clamp(at(j+6)*.72,-1.17,.35)*stride;
-        const ankleX=at(j+4)*.84*stride+.026*d*relax+jump*(d===1?.293:-.127);
-        const ankleY=Math.max(.087+at(j+5)*.8*stride,.087*cos(toe)-.178*sin(toe))+
-          jump*(d===1?.223:.105);
+        const toe=clamp(at(j+6)*.72,-1.17,.35)*walkWeight-(front?.259:.598)*up-(front?.071:.226)*fall;
+        const ankleX=at(j+4)*.84*walkWeight+.026*d*relax*step+.048*compress+
+          (front?.178:-.224)*up+(front?.128:-.11)*fall+(front?.081:-.081)*compress;
+        const ankleY=Math.max(.087+at(j+5)*.8*walkWeight,.087*cos(toe)-.178*sin(toe))+
+          (front?.147:.057)*up+(front?.016:.048)*fall;
         const drop=body.position.y-ankleY;
         const reach=Math.hypot(ankleX,drop);
         const length=clamp(reach,.23,.8147);
         const stretch=clamp(reach/length,1,1.046);
         thigh.scale.setScalar(stretch);foot.scale.setScalar(1/stretch);
         const knee=Math.acos(clamp((length*length-.406*.406-.409*.409)/(2*.406*.409),-1,1));
-        const side=clamp(at(j+7)+d*.089,-.049,.049)*stride;
+        const side=clamp(at(j+7)+d*.089,-.049,.049)*walkWeight-.047*d*jump;
         thigh.rotation.set(side-body.rotation.x,-yaw,Math.atan2(ankleX,drop)+knee*.502-tilt);
         shin.rotation.set(0,0,-knee);
         foot.rotation.set(-side,-.09*d,-thigh.rotation.z+knee-tilt+toe);
       }
       if(gown){
         if(lastDance>=0){lastDance=-1;falloff.fill(0)}
-        drape(phase,stride,pace,jump,false,dt);
+        drape(phase,stride*(1-.87*active),pace*(1-.86*active),.844*up+.271*fall+.493*compress,false,dt);
       }
     }
     // At each height wrap the skirt around both thigh and shin segments. One
@@ -5476,6 +5631,7 @@ window.KubachiPortraits=function(T,library,loader){
         }
       }
       const recoil=dt>0?Math.exp(-dt*14.7):0;
+      const heelLoad=ease(.018,.57,Math.max(pace,stride,jump));
       for(let row=0;row<=40;row++){
         const rise=drapeY[row],weight=1-row/40;
         const outward=drapeWidth[row]>breadth[row];
@@ -5523,16 +5679,29 @@ window.KubachiPortraits=function(T,library,loader){
           }else if(x<-.024&&row<27){
             const cell=row*81+p;
             let compression=0;
-            if(pace>.03)for(const heel of heels){
-              const vertical=(a.array[j+1]-heel.y)/.275,lateral=(a.array[j+2]-heel.z)/.191;
-              const pressure=1-ease(.016,1,vertical*vertical+lateral*lateral);
-              const slack=.047+.017*pressure;
-              const push=clamp(a.array[j]-heel.x+slack,0,.145);
-              compression=Math.max(compression,push*pressure*ease(-.024,-.094,x)*ease(.03,.53,pace));
+            if(heelLoad>0)for(const heel of heels){
+              const vertical=(a.array[j+1]-heel.y)/.274,lateral=(a.array[j+2]-heel.z)/.217;
+              const pressure=1-ease(.117,1,vertical*vertical+lateral*lateral);
+              const slack=.041+.02*pressure;
+              const push=clamp(a.array[j]-heel.x+slack,0,.203);
+              compression=Math.max(compression,push*pressure*ease(-.024,-.088,x)*heelLoad);
             }
             // The maximum is taken over both legs before applying pressure.
             falloff[cell]=Math.max(compression,falloff[cell]*recoil);
             a.array[j]-=falloff[cell];
+          }
+        }
+      }
+      if(!dancing&&stride>.03){
+        // Distribute the raised knee's pressure up and down each pleat. A
+        // lifted shin supports a broad arc instead of a sharp fold at one row.
+        const span=3*81,weight=ease(.03,.86,stride),p=a.array;
+        for(let c=0;c<=80;c++){
+          if(c>20&&c<60)continue;
+          for(let row=4,k=row*span+3*c;row<=29;row++,k+=span){
+            const near=.25*(p[k-span]+p[k+span])+.17*(p[k-2*span]+p[k+2*span])+.08*(p[k-4*span]+p[k+4*span]);
+            const delta=near-p[k];
+            p[k]+=weight*(delta>0?.937:.477)*delta;
           }
         }
       }
@@ -5580,11 +5749,7 @@ window.KubachiPortraits=function(T,library,loader){
       face.expression.gy=-.019-.066*bow+.03*lift;
       face.iris.visible=blink<.9;face.iris.position.x=-.0038*blink;
       face.expression.smile=.49+.37*answer+.14*accent;
-      if(scarf){
-        scarf.quaternion.identity().slerp(skull.quaternion,.5);
-        scarf.userData.wind(0,0);
-        scarf.rotateY(.068*turn);
-      }
+      scarf?.userData.wind(clamp(time-lastDance,0,.077),time,0,.5*beat,.63);
       for(let side=0;side<2;side++){
         const {arm,hand,wrist,thigh,shin,foot}=limbs[side];
         arm.position.y=.377+.019*stamp*(side?1:-1)+.009*abs(step);
@@ -9571,6 +9736,112 @@ window.KubachiPlot=(()=>{
 })();
 </script>
 <script>
+// Grounded locomotion, step negotiation and ballistic jumps share one sole
+// height in world space. The floor below may change several times in flight.
+window.KubachiWalk=function(world,p){
+  const {abs,min,max,hypot}=Math,stepUp=.293,gravity=12.8;
+  let velocity=0,vx=0,vz=0,prep=0,air=false,takeoff=0,recover=0,impact=0,hang=0;
+  const unit=x=>max(0,min(1,x));
+  let spawnSurface;
+  function reset(surface){
+    spawnSurface=surface;
+    velocity=vx=vz=prep=takeoff=recover=impact=hang=0;air=false;
+    p.supportY=p.footY=p.jumpPose=null;p.lift=0;
+    if(p.action==='jump')p.action='';
+  }
+  function init(){
+    if(p.footY!=null)return true;
+    const base=p.inside?-500:world.ground(p.x,p.z);
+    if(base==null)return false;
+    p.footY=p.supportY=p.inside?base:world.walkFloor(p.x,p.z,base+stepUp);
+    if(!p.inside&&Number.isFinite(spawnSurface)){
+      const level=world.walkFloor(p.x,p.z,spawnSurface+stepUp);
+      if(level!=null&&abs(spawnSurface-level)<.36&&world.footPass(p,p.x,p.z,level))p.supportY=p.footY=level;
+    }
+    spawnSurface=null;
+    // Spawning on overlapping stair flights can leave a low, enclosed
+    // tread below the intended one. Never move a valid spawn out of a tunnel.
+    if(!p.inside&&p.footY!=null&&!world.footPass(p,p.x,p.z,p.footY)){
+      const top=world.walkFloor(p.x,p.z,base+1.24);
+      if(top>p.footY&&world.footPass(p,p.x,p.z,top))p.footY=p.supportY=top;
+    }
+    return p.footY!=null;
+  }
+  function jump(){
+    if(p.car>=0||p.ride||!init()||prep||air||recover>.11)return false;
+    const ceiling=p.inside?Infinity:world.walkCeiling(p.x,p.z,p.footY);
+    if(ceiling<p.footY+1.81)return false;
+    prep=.10;recover=0;p.action='jump';return true;
+  }
+  function advance(dx,dz,y){
+    if(p.inside){
+      p.ix=max(-1.6,min(1.8,p.ix+dx));p.iz=max(-1.7,min(1.7,p.iz+dz));return true;
+    }
+    const x=p.x+dx,z=p.z+dz;
+    // Only take a riser on foot. In the air clear the lip physically first.
+    const limit=air?max(y,p.footY)+.009:p.footY+stepUp;
+    const terrain=world.walkFloor(x,z,limit);
+    if(terrain==null||terrain>limit)return false;
+    const standing=!air&&terrain>=p.footY-.32;
+    if(!world.footPass(p,x,z,standing?terrain:max(terrain,y)))return false;
+    p.x=x;p.z=z;p.supportY=terrain;
+    if(standing)p.footY=terrain;
+    return true;
+  }
+  function step(dt,inputX,inputZ){
+    if(!init())return;
+    const parts=max(1,Math.ceil(dt*110)),h=dt/parts;
+    const startX=p.x,startZ=p.z;
+    for(let i=0;i<parts;i++){
+      if(recover>0)recover=max(0,recover-h);
+      if(prep>0){
+        prep=max(0,prep-h);
+        if(prep<1e-6){prep=0;velocity=4.75;air=true;takeoff=1;hang=0;vx=inputX;vz=inputZ}
+      }
+      if(!air){vx=inputX;vz=inputZ}
+      else{
+        const ax=inputX-vx,az=inputZ-vz;
+        const k=min(1,h*(inputX||inputZ?9:3.1)/(hypot(ax,az)||1));
+        vx+=ax*k;vz+=az*k;hang+=h;
+      }
+      let y=p.footY;
+      if(air){
+        y+=(velocity-.5*gravity*h)*h;velocity-=gravity*h;
+        if(velocity>0&&!p.inside){
+          const high=world.walkCeiling(p.x,p.z,p.footY)-1.7;
+          if(y>high){y=max(p.footY,high);velocity=0}
+        }
+      }
+      const dx=vx*h,dz=vz*h;
+      if((dx||dz)&&!advance(dx,dz,y)){
+        // Slide along the fence instead of freezing both axes on a corner.
+        if(!(abs(dx)>1e-6&&advance(dx,0,y))&&!(abs(dz)>1e-6&&advance(0,dz,y)))vx=vz=0;
+      }
+      if(!air&&p.footY>p.supportY+.32){
+        air=true;takeoff=0;prep=hang=recover=0;velocity=0;p.action='jump';
+      }
+      if(air){
+        p.footY=y;
+        if(velocity<=0&&p.footY<=p.supportY+.001){
+          p.footY=p.supportY;impact=unit(-velocity/4.75);
+          velocity=takeoff=0;air=false;recover=.24;p.action='';
+        }
+      }
+    }
+    p.lift=max(0,p.footY-p.supportY);
+    if(dt&&!p.inside&&hypot(p.x-startX,p.z-startZ)<.0001)p.speed=0;
+    const down=unit((1-velocity)/3);
+    p.jumpPose=prep?{crouch:unit(1-prep/.10),up:0,fall:0,land:0}:
+      air?{crouch:takeoff*unit(1-hang/.09),up:takeoff*unit(hang/.115)*(1-down),
+        fall:down*unit(hang/.22),land:0}:
+      recover?{crouch:0,up:0,fall:impact*unit(1-(.24-recover)/.075),
+        land:impact*min(unit((.24-recover)/.07),unit(recover/.17))}:null;
+  }
+  return {step,jump,reset};
+};
+
+</script>
+<script>
 // GPU buffers baked from the KubachiSquare build. East = +x, south = +z, yaw points east.
 window.KubachiHighland=async function(canvas){
   const T=THREE,C=KubachiCircleScene, {sin,cos,abs,hypot,floor,PI}=Math;
@@ -9621,7 +9892,7 @@ window.KubachiHighland=async function(canvas){
   // Sparse four-metre buckets hold exact projected faces. Terrain interpolation
   // uses the triangle actually rendered beneath each wheel, including irregular LOD cells.
   function index(parent,terrain,wall){
-    const buckets=new Map();
+    const buckets=new Map();buckets.tops=new Map();
     parent.updateMatrixWorld(true);
     for(const child of parent.children){
       if(!child.isMesh||child.isInstancedMesh||!child.geometry.index)continue;
@@ -9637,18 +9908,22 @@ window.KubachiHighland=async function(canvas){
         const rise=Math.max(0,h,k)-Math.min(0,h,k);
         // Slanted walls, rails, bollards and thin gateposts also have volume.
         // Only steep faces block travel. The surface sampler must see terrain alone.
-        if(soil?abs(det)<.00001:rise<.145||Math.max(abs(u),abs(w),abs(r),abs(s))<.026||
-           det*det>.69*((h*s-k*w)**2+(u*k-r*h)**2))continue;
+        const top=!soil&&abs(det)>.018&&det*det>=1.12*((h*s-k*w)**2+(u*k-r*h)**2);
+        if(!top&&(soil?abs(det)<.00001:rise<.145||Math.max(abs(u),abs(w),abs(r),abs(s))<.026||
+           det*det>.69*((h*s-k*w)**2+(u*k-r*h)**2)))continue;
+        const cells=top?buckets.tops:buckets;
         const face=[x,z,y,u,w,r,s,h,k,det,!soil];
         for(let i=floor((x+Math.min(0,u,r))/4);i<=floor((x+Math.max(0,u,r))/4);i++)
         for(let j=floor((z+Math.min(0,w,s))/4);j<=floor((z+Math.max(0,w,s))/4);j++){
-          const key=i*4096+j;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(face);
+          const key=i*4096+j;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(face);
         }
       }
     }
     return buckets;
   }
-  const cell=x=>clamp(floor((x+2200)/300),0,11);
+  // Use the same side of an exact seam as bucket(). Adding 2200 first can
+  // round e.g. 199.99999999999994 across the tile edge and drop the floor.
+  const cell=x=>clamp(floor((floor(x)+2200)/300),0,11);
   const keyAt=(x,z)=>cell(x)+'_'+cell(z),bucket=(x,z)=>floor(x/4)*4096+floor(z/4);
   const plot=KubachiPlot;
   let estate;
@@ -9788,6 +10063,7 @@ window.KubachiHighland=async function(canvas){
     const g=group(),[x,z,y]=C.meta.frames[key];g.position.set(x,y,z);
     mesh(geometries.get(100),key==='circle'?scenery.party:mats[6],g);
     scenery.landmark?.(key,g,ground);
+    if(key==='square')squareSteps(g);
     if(key==='circle'){
       wedding={geometries,animation};
       const clap=studio.hands.audience?.(g,geometries.get(100),C.meta);
@@ -9832,13 +10108,13 @@ window.KubachiHighland=async function(canvas){
     const model=studio.person(look,family),root=new T.Group();
     root.add(model.root);
     let play;
-    return {...model,root,animate(dt,speed,action,t){
+    return {...model,root,animate(dt,speed,action,t,p){
       const dance=action==='dance'&&!!wedding;
       if(dance){
         play??=dancer(root,[0,1,3].includes(look)?3:2,model);
         return play(t);
       }
-      model.animate(dt,speed,action,t);
+      model.animate(dt,speed,action,t,p);
     }};
   }
   const cars=new Map(),loading=new Set();
@@ -9878,7 +10154,7 @@ window.KubachiHighland=async function(canvas){
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};actors.set(id,item);
     }
     const {model,o}=item;
-    const {x,z,a}=p,y=inside?-500:car?floorY(x,z):scenery.rockSurface(x,z,floorY(x,z));
+    const {x,z,a}=p,y=inside?-500:car?floorY(x,z):p.supportY??scenery.rockSurface(x,z,floorY(x,z));
     o.position.set(inside?p.ix||0:x,y,inside?p.iz||0:z);o.rotation.set(0,-a,0,'YXZ');
     if(ready){
       const U=cos(a),V=sin(a),h=(u,w)=>ground(x+u*U-w*V,z+u*V+w*U)??y;
@@ -9959,19 +10235,87 @@ window.KubachiHighland=async function(canvas){
       KubachiSolids.check(tiles.values(),x,z,y+.05,y+.42,0,r,r)||
       KubachiSolids.check(focus,x,z,y+.05,y+.42,0,r,r);
   }
-  function pass(p,x,z){
-    if(x< -2099||x>1299||z< -2099||z>1099||p.inside)return false;
+  // A landing on the far side of the square used to end three metres
+  // above the alley. Build the return flight in the same frame as square.kz.
+  function squareSteps(g){
+    const positions=[],normals=[],colors=[],indices=[],angle=116*PI/180;
+    const U=cos(angle),V=sin(angle);
+    function block(u,v,top,w,d,h,tint){
+      const color=new T.Color(tint),offset=positions.length/3;
+      const b=new T.BoxGeometry(w,h,d).rotateY(-angle-PI/2);
+      b.translate(v*U-u*V,top-g.position.y-h/2,v*V+u*U);
+      positions.push(...b.attributes.position.array);normals.push(...b.attributes.normal.array);
+      for(let i=0;i<b.attributes.position.count;i++)colors.push(color.r,color.g,color.b);
+      for(const i of b.index.array)indices.push(i+offset);
+      b.dispose();
+    }
+    const stone=[0xafa28d,0xb0a796,0xa69d8f,0xb2a48f];
+    for(let j=0;j<16;j++){
+      const v=6.55+.35*(j+.5),y=3.619-.162*(j+1);
+      block(8.36,v,y-.068,1.57,.352,y-.42,0x796e60);
+      block(8.36,v,y,1.59,.369,.071,stone[j%4]);
+    }
+    // Solid stone sitting edge and a timber bench at the margins of the square.
+    for(let j=0;j<3;j++){
+      const u=-8.8+j*.81;
+      for(let row=0;row<3;row++){
+        const split=.36+.061*((j+row)%3);
+        block(u-.405+split/2,-3.88,.638+row*.201,split-.009,.805,.195,stone[(j+row)%4]);
+        block(u+split/2,-3.88,.638+row*.201,.8-split,.815,.195,stone[(j+row+2)%4]);
+      }
+      block(u,-3.88,1.14,.81,.89,.105,stone[j]);
+    }
+    for(const u of [4.13,5.89])block(u,-4.84,.834,.245,.57,.515,0x736a61);
+    for(let i=-1;i<=1;i++)block(5.01,-4.84+.222*i,.927,2.39,.214,.095,i?0x865638:0x946445);
+    const geo=new T.BufferGeometry();
+    for(const [k,r] of Object.entries({position:positions,normal:normals,color:colors}))
+      geo.setAttribute(k,new T.Float32BufferAttribute(r,3));
+    geo.setIndex(indices);
+    const m=new T.Mesh(geo,mats[6]);
+    m.castShadow=m.receiveShadow=true;g.add(m);
+  }
+  // One x,z can have a road, a vault and a deck. Select by the current
+  // foot/head height, never by the highest ray hit from the sky.
+  function surfaceAt(x,z,limit,overhead){
+    const base=ground(x,z);
+    if(base==null)return overhead?Infinity:null;
+    if(weddingNear(x,z))return overhead?Infinity:6.454;
+    let y=overhead?Infinity:scenery.rockSurface(x,z,base);
+    const key=bucket(x,z);
+    function scan(rows){
+      if(!rows)return;
+      for(const f of rows){
+        const u=((x-f[0])*f[6]-(z-f[1])*f[5])/f[9];
+        if(u<-.0001||u>1.0001)continue;
+        const v=((z-f[1])*f[3]-(x-f[0])*f[4])/f[9];
+        if(v<-.0001||u+v>1.0001)continue;
+        const h=f[2]+f[7]*u+f[8]*v;
+        if(overhead?h>=limit&&h<y:h<=limit&&h>y)y=h;
+      }
+    }
+    for(const row of tiles.values())scan(row.grid.tops?.get(key));
+    for(const row of focus)scan(row.grid?.tops?.get(key));
+    return y;
+  }
+  function walkFloor(x,z,ceiling){return surfaceAt(x,z,ceiling,false)}
+  function walkCeiling(x,z,feet){return surfaceAt(x,z,feet+.25,true)}
+  function footPass(p,x,z,y){
+    return pass(p,x,z,y)&&walkCeiling(x,z,y)>y+1.68;
+  }
+  function pass(p,x,z,feet){
+    if(x< -2199||x>1399||z< -2199||z>1199||p.inside)return false;
     if(weddingNear(p.x,p.z))return hypot(x+62,z-34)<3.79;
     const base=ground(x,z);if(base==null)return false;
-    if(estate&&abs(x-plot.x)<20&&abs(z-plot.z)<20&&hypot(x-p.x,z-p.z)<1.5){
+    if(feet==null&&estate&&abs(x-plot.x)<20&&abs(z-plot.z)<20&&hypot(x-p.x,z-p.z)<1.5){
       const origin=ground(p.x,p.z);
       if(origin!=null&&p.airY==null&&(base-origin>.49||p.car<0&&base-origin<-.71))return false;
     }
-    if(p.car<0&&!p.lift&&hypot(p.x-x,p.z-z)<.45&&
+    if(feet==null&&p.car<0&&!p.lift&&hypot(p.x-x,p.z-z)<.45&&
         scenery.rockSurface(x,z,base)-scenery.rockSurface(p.x,p.z,ground(p.x,p.z)??base)>.49)return false;
     const car=p.car>=0,dim=car?atlas.garage[p.car]:null;
-    const l=dim?dim[1]/2000:.233,w=dim?dim[2]/2000:.233;
-    const h=car?p.airY??base:base+(p.lift||0);
+    const radius=feet==null?.233:.18;
+    const l=dim?dim[1]/2000:radius,w=dim?dim[2]/2000:radius;
+    const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
     if(hypot(x+62,z-34)<9+(car?l:0))return false;
     const c=cos(p.a),s=sin(p.a);
@@ -10016,7 +10360,11 @@ window.KubachiHighland=async function(canvas){
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
     if(!interior&&hypot(x+62,z-34)<39&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
     if(!interior&&hypot(x+62,z-34)<48)showDance?.(clock,p,peers);
-    const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):floorY(x,z);
+    const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
+    if(!car&&!interior){
+      const aim=y-Math.min(.43,(p.lift||0)*.55);
+      cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
+    }else cam.walkY=null;
     if(wedding&&!interior&&stage)pairDancers(p,peers);else partners.clear();
     actor(p,dt,clock,interior);
     for(const u of peers)actor(u,dt,clock,interior);
@@ -10042,10 +10390,17 @@ window.KubachiHighland=async function(canvas){
     const arcade=approach(old[0],old[1],old[3]*PI/180);
     const scenic=tower+plaza,portrait=clamp(1.32-camera.aspect,0,1);
     const dist=car?6.29:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
-    let arm=dist;
+    let arm=dist,roofSlope=Infinity;
+    const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
     if(!interior&&!stage){
       for(let q=.36;q<dist;q+=.28){
         const X=x-q*dx,Z=z-q*dz;
+        if(underpass){
+          // Keep the complete view ray below the arch when emerging from it.
+          const roof=walkCeiling(X,Z,y+.61);
+          if(roof<y+1.64){arm=Math.max(.6,q-.25);break}
+          roofSlope=Math.min(roofSlope,(roof-.15-y-1.51)/q);
+        }
         if(barrier(X,Z,.14,y+.87+q*.2)||(ground(X,Z)??y)>y+1.48+q*.22){arm=q;break}
         // Stay ahead of the trunk and the spreading lower boughs. Don't
         // retract inside a vehicle or interfere with the driver's view.
@@ -10059,10 +10414,11 @@ window.KubachiHighland=async function(canvas){
     }
     if(actors.get('me'))actors.get('me').o.visible=arm>.82;
     const backX=x-dx*arm,backZ=z-dz*arm;
-    const high=interior||stage?y:Math.max(y,ground(backX,backZ)??y);
+    const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
+    if(Number.isFinite(roofSlope))camera.position.y=Math.min(camera.position.y,y+1.51+roofSlope*arm);
     const pan=tower*.77-plaza*.36;
-    camera.lookAt(x+dx*1.42-dz*pan,y+(car?1.02:1.16)+tower*2.72+plaza*.6+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
+    camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
     camera.fov=(camera.aspect<1?(stage?76:69):58)+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
@@ -10091,7 +10447,7 @@ window.KubachiHighland=async function(canvas){
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
   }
   function label(p){
-    const a=v(p.inside?p.ix:p.x,(p.inside?-500:floorY(p.x,p.z))+2.03,p.inside?p.iz:p.z);
+    const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+2.03,p.inside?p.iz:p.z);
     const delta=actors.get(p.pid||'me')?.arc;if(delta)a.add(delta);a.project(camera);
     return a.z>1||a.z<0?null:[(a.x+1)*innerWidth*.5,(1-a.y)*innerHeight*.5];
   }
@@ -10108,7 +10464,7 @@ window.KubachiHighland=async function(canvas){
   loadDecor('7_7',tiles.get('7_7'));orderCar(0);
   fetchData('detail').then(g=>{decorMeshes=g;lastDecorX=1e5}).catch(()=>{});
   for(const k of ['road','tower'])landmark(k).catch(()=>setTimeout(()=>landmark(k),5000));
-  return {scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,ground,person,orderCar,loadWedding,label,
+  return {scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };
 
@@ -10125,13 +10481,13 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     try{
       if(!room){localStorage.removeItem(storage);return}
       const {x,z,a}=player;
-      localStorage.setItem(storage,JSON.stringify({room,x,z,a}));
+      localStorage.setItem(storage,JSON.stringify({room,x,z,a,surface:player.supportY}));
     }catch{}
   }
   async function resume(place){
     const prev=remembered();
     if(!prev||room||busy||![prev.x,prev.z,prev.a].every(Number.isFinite))return;
-    room=prev.room;place(prev.x,prev.z,prev.a);clearTimeout(timer);await sync();
+    room=prev.room;place(prev.x,prev.z,prev.a,prev.surface);clearTimeout(timer);await sync();
   }
   let room,state,busy=false,timer,offset=0,errors=0,event={},serial=0,kick=false;
   const view=new Map();
@@ -10143,6 +10499,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       // Relative height is independent of origin changes between map sectors.
       packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];
     }
+    if(car<0&&!inside&&!ride&&player.footY!=null)
+      packet.walk=[player.footY,player.lift||0];
     return packet;
   }
   function accept(r,t){
@@ -10160,6 +10518,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
         u.lift=prev.lift??prev.flight?.[0]??0;
         u.flightPitch=prev.flightPitch??p.flight?.[1]??0;
         u.flightRoll=prev.flightRoll??p.flight?.[2]??0;
+      }
+      if(p.walk){
+        u.footY=from.footY??p.walk[0];u.lift=from.walk?from.lift??p.walk[1]:p.walk[1];
+        u.supportY=u.footY-u.lift;
       }
       view.set(p.pid,u);
       if(p.ride===r.me&&old?.ride!==r.me)toast(p.name+' теперь пассажир');
@@ -10197,7 +10559,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(run===serial){
         busy=false;
         const motion=player.speed||player.ride||player.action||state?.peers.some(p=>p.run||p.action);
-        const inAir=player.car>=0&&player.lift>.02||state?.peers.some(p=>p.flight);
+        const inAir=player.lift>.02||player.action==='jump'||state?.peers.some(p=>p.flight||p.walk?.[1]>.02);
         schedule(errors?Math.min(9000,1200*errors):kick?0:state?.peers.length?Math.max(60,(inAir?165:motion?325:920)-(Date.now()-t)):1800);kick=false;
       }
     }
@@ -10226,7 +10588,14 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       const k=Math.min(1,dt*2.6/u.dt);
       u.x+=(u.to.x-u.x)*k;u.z+=(u.to.z-u.z)*k;
       u.a+=Math.atan2(Math.sin(u.to.a-u.a),Math.cos(u.to.a-u.a))*k;
-      if(u.lift!=null){
+      if(u.to.walk){
+        const [height,lift]=u.to.walk;
+        const falling=height<u.footY;
+        u.footY+=(height-u.footY)*k;u.lift+=(lift-u.lift)*k;
+        u.supportY=u.footY-u.lift;
+        const weight=Math.min(1,u.lift*4);
+        u.jumpPose=u.action==='jump'||weight>.03?{crouch:0,land:0,up:falling?0:weight,fall:falling?weight:0}:null;
+      }else if(u.lift!=null){
         const flight=u.to.flight;
         u.lift+=((flight?.[0]||0)-u.lift)*k;
         if(flight){
@@ -10841,7 +11210,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
   const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look),V:{}};
-  let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,jumped=0,keys=new Set(),driveKeys=new Set(),lastHUD='',lastMove=0;
+  let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),lastHUD='',lastMove=0;
   const icons={
     people:'M9 12a4 4 0 1 0-.01 0M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6',
     house:'M2 11L12 3l10 8M5 9v12h5v-7h4v7h5V9',
@@ -10867,7 +11236,8 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   function sheet(title,content,id='sheet',over='Кубачи  /  '+wallet()){
     panel(id,'<section class="sheet"><div class="bar"><span class="over">'+over+'</span>'+b('close','×')+'</div>'+(title?'<h2>'+title+'</h2>':'')+content+'</section>');
   }
-  function stopAction(){p.action='';music.pause();p.lift=jumped=0}
+  const walk=KubachiWalk(world,p);
+  function stopAction(){p.action='';music.pause()}
   const engine={driving:true,onGround:true};
   const motion=KubachiDriveMotion(world,p,(kind,severity)=>{
     window.EngineSound?.impact?.(kind,severity);
@@ -10877,10 +11247,10 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   });
   const music=new Audio('audio/lezgi.011.mp3');music.loop=true;music.preload='none';music.volume=.46;
   let checkParking=false;
-  function place(x,z,a){
+  function place(x,z,a,surface){
     checkParking=p.car>=0;
-    motion.reset();
-    stopAction();reset();p.inside=0;p.ride='';p.x=clamp(x,-2099,1299);p.z=clamp(z,-2099,1099);p.a=cam.yaw=a;cam.pitch=.015;cam.driver=false;
+    motion.reset();walk.reset(surface);cam.walkY=null;
+    stopAction();reset();p.inside=0;p.ride='';p.x=clamp(x,-2199,1399);p.z=clamp(z,-2199,1199);p.a=cam.yaw=a;cam.pitch=.015;cam.driver=false;
     world.request(p.x,p.z);trip.send();lastHUD='';
   }
   function travel(i,driving=false){
@@ -10898,7 +11268,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(i===2&&!data.tower||i===5&&!data.hotel){data[i===2?'tower':'hotel']=true;credit(120,'Первый визит')}
   }
   function inCar(on){
-    motion.reset();
+    motion.reset();walk.reset();
     cam.driver=false;
     if(distance(16)<5||p.inside){travel(13);return}
     stopAction();reset();p.ride='';
@@ -10993,7 +11363,8 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(!u)return friends();
     if(hypot(u.x+62,u.z-34)<6){travel(16);return}
     close();run=null;p.car=-1;
-    place(u.x-sin(u.a)*.92,u.z+cos(u.a)*.92,u.a);
+    const off=u.supportY!=null?.38:.92;
+    place(u.x-sin(u.a)*off,u.z+cos(u.a)*off,u.a,u.supportY);
     if(u.inside){p.inside=u.inside;p.ix=-1.1;p.iz=0}
     if(u.car>=0)toast('Нажми «Пассажир», чтобы ехать вместе.');
   }
@@ -11001,14 +11372,15 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(distance(16)>6)travel(16);
     if(!world.party){world.loadWedding().then(()=>{if(distance(16)<5&&!p.action&&!opened)dance()}).catch(()=>toast('Не удалось загрузить двор'));return}
     if(p.action==='dance'){stopAction();trip.send();return}
-    reset();p.car=-1;p.ride='';p.action='dance';cam.yaw=atan2(34-p.z,-62-p.x);p.a=cam.yaw;
+    reset();walk.reset();p.car=-1;p.ride='';p.action='dance';cam.yaw=atan2(34-p.z,-62-p.x);p.a=cam.yaw;
     music.currentTime=trip.clock();music.play().catch(()=>{});
     world.loadWedding().catch(()=>{stopAction();toast('Проверь соединение и повтори танец')});
     trip.send(trip.state?.stage===6?{stage:7}:{});
     if(trip.state?.stage===6)toast('Для общего танца второй игрок тоже должен нажать «Танцевать».');
   }
   let puzzle='',cargoTime=0;
-  const nearGoal=i=>distance(stages[i])<(i===1?6:i===2?10:i>4?6:19);
+  const onBridge=()=>!p.inside&&p.car<0&&distance(17)<11&&p.supportY!=null&&p.supportY>(world.ground(p.x,p.z)??0)+.58;
+  const nearGoal=i=>!(i===1&&onBridge())&&distance(stages[i])<(i===1?6:i===2?10:i>4?6:19);
   function team(){
     const r=trip.state,k=r?.stage;
     if(!r)return circle.click('next');
@@ -11071,10 +11443,11 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   const interiors=[4,10,11,1,5,8,6,9,16,0,0,3,14,0,7];
   function station(i){
     const room=interiors[i];
-    sheet(names[i],list(i===13||i===16?b('party','В свадебный круг','main'):'',
+    sheet(names[i],list(i===17&&onBridge()?para('Ты на мосту. Спустись по ступеням на площадь. Вход под арку между фонарями.'):'',
+      i===13||i===16?b('party','В свадебный круг','main'):'',
       b('travel'+i,'Перейти · '+Math.round(distance(i))+' м','main'),b('mark'+i,'Идти по указателю'),i<15?b('drive'+i,'Подъехать на машине'):'',
       room?b('enter'+i,'Зайти внутрь'):'',
-      i===0?b('circle-doors','Три магазина')+b('cargo','Ящик абрикосов'):i===3?b('home','Обустройство'):i===2?b('circle-tower','Ворота башни'):i===17?b('circle-arch','Под арку'):[1,5,6,11].includes(i)?b('business','Дело и серебро'):'',
+      i===0?b('circle-doors','Три магазина')+b('cargo','Ящик абрикосов'):i===3?b('home','Обустройство'):i===2?b('circle-tower','Ворота башни'):i===17&&!onBridge()?b('circle-arch','Под арку'):[1,5,6,11].includes(i)?b('business','Дело и серебро'):'',
       b('map','Карта')));
   }
   // The map point is the start of the approach, 33 m from the actual doorway.
@@ -11083,7 +11456,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(i===7&&atUpperDoor()){
       marker=null;close();delete h.guest;stopAction();reset();lastHUD='';
     }else travel(i);
-    p.inside=i===3&&farm.flooring?2:interiors[i];
+    walk.reset();p.inside=i===3&&farm.flooring?2:interiors[i];
     const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,.05,0],8:[-.88,.05,0],11:[-.93,1.48,.38],12:[-.9,-1,.38]};
     [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
   }
@@ -11336,6 +11709,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(distance(3)<16)return ['home',distance(3)<1.5?'Обустройство':'У дома'];
     if(atUpperDoor())return ['enter7','В мечеть'];
     if(marker!=null&&distance(marker)<12)return ['stop'+marker,names[marker]];
+    if(onBridge())return ['stop17','Мост'];
     if(nearby!=null&&!trip.state&&distance(0)>3)return ['town-person'+nearby,residents[nearby].name];
     if(distance(13)<11)return ['party','На свадьбу'];
     if(trip.state&&nearGoal(k)&&k!==2&&k<8)return ['team',phases[k]];
@@ -11457,18 +11831,10 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       p.speed=m>.09?(p.inside||distance(16)<5?2.15:keys.has('ShiftLeft')||m<.62?2.05:6.1)*Math.min(1,m):0;
       if(p.speed){if(p.action==='dance'){stopAction();trip.send()}p.a=cam.yaw+atan2(u,f)}
     }
-    if(jumped>0){jumped=Math.max(0,jumped-dt);p.lift=1.19*sin(PI*jumped/.75);if(!jumped)p.action=''}
-    if(!drive&&p.speed){
-      const n=Math.max(1,Math.ceil(abs(dt*p.speed)/.18)),dx=cos(p.a)*p.speed*dt/n,dz=sin(p.a)*p.speed*dt/n;
-      for(let i=0;i<n;i++){
-        if(p.inside){p.ix=clamp(p.ix+dx,-1.6,1.8);p.iz=clamp(p.iz+dz,-1.7,1.7);continue}
-        if(world.pass(p,p.x+dx,p.z+dz)){p.x+=dx;p.z+=dz}
-        else if(abs(dx)>.0001&&world.pass(p,p.x+dx,p.z))p.x+=dx;
-        else if(abs(dz)>.0001&&world.pass(p,p.x,p.z+dz))p.z+=dz;
-        else{
-          p.speed=0;break;
-        }
-      }
+    if(!drive){
+      const before=p.action;
+      walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
+      if(before!==p.action&&trip.state?.peers.length)trip.send();
     }
     if(!p.inside&&distance(16)<5&&p.action==='dance'&&trip.state&&world.party&&abs(music.currentTime-trip.clock())>1.2&&music.readyState>=3)music.currentTime=trip.clock()%music.duration;
     if(drive){
@@ -11540,14 +11906,14 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       case 'travel':marker=null;return travel(n);
       case 'drive':marker=null;return travel(n,true);
       case 'enter':return enterHouse(n);
-      case 'outside':p.inside=0;lastHUD='';trip.send();return;
+      case 'outside':walk.reset();p.inside=0;lastHUD='';trip.send();return;
       case 'roomAction':return p.inside<=2||p.inside===15?home():business();
       case 'party':return party();
       case 'dance':close();return dance();
       case 'auto':return inCar(true);
       case 'exit':return inCar(false);
-      case 'passenger':if(nearCar()){p.ride=nearCar().pid;p.car=-1;$('notify').hidden=true;trip.send()}return;
-      case 'jump':if(!jumped&&p.car<0&&!p.ride){stopAction();jumped=.75;p.action='jump';trip.send()}return;
+      case 'passenger':if(nearCar()){walk.reset();p.ride=nearCar().pid;p.car=-1;$('notify').hidden=true;trip.send()}return;
+      case 'jump':if(walk.jump()){music.pause();trip.send()}return;
       case 'face':if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
       case 'rescue':return rescue();
       case 'cancel':run=null;return;

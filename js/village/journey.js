@@ -36,7 +36,7 @@
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
   const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look),V:{}};
-  let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,jumped=0,keys=new Set(),driveKeys=new Set(),lastHUD='',lastMove=0;
+  let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),lastHUD='',lastMove=0;
   const icons={
     people:'M9 12a4 4 0 1 0-.01 0M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6',
     house:'M2 11L12 3l10 8M5 9v12h5v-7h4v7h5V9',
@@ -62,7 +62,8 @@
   function sheet(title,content,id='sheet',over='Кубачи  /  '+wallet()){
     panel(id,'<section class="sheet"><div class="bar"><span class="over">'+over+'</span>'+b('close','×')+'</div>'+(title?'<h2>'+title+'</h2>':'')+content+'</section>');
   }
-  function stopAction(){p.action='';music.pause();p.lift=jumped=0}
+  const walk=KubachiWalk(world,p);
+  function stopAction(){p.action='';music.pause()}
   const engine={driving:true,onGround:true};
   const motion=KubachiDriveMotion(world,p,(kind,severity)=>{
     window.EngineSound?.impact?.(kind,severity);
@@ -72,10 +73,10 @@
   });
   const music=new Audio('audio/lezgi.011.mp3');music.loop=true;music.preload='none';music.volume=.46;
   let checkParking=false;
-  function place(x,z,a){
+  function place(x,z,a,surface){
     checkParking=p.car>=0;
-    motion.reset();
-    stopAction();reset();p.inside=0;p.ride='';p.x=clamp(x,-2099,1299);p.z=clamp(z,-2099,1099);p.a=cam.yaw=a;cam.pitch=.015;cam.driver=false;
+    motion.reset();walk.reset(surface);cam.walkY=null;
+    stopAction();reset();p.inside=0;p.ride='';p.x=clamp(x,-2199,1399);p.z=clamp(z,-2199,1199);p.a=cam.yaw=a;cam.pitch=.015;cam.driver=false;
     world.request(p.x,p.z);trip.send();lastHUD='';
   }
   function travel(i,driving=false){
@@ -93,7 +94,7 @@
     if(i===2&&!data.tower||i===5&&!data.hotel){data[i===2?'tower':'hotel']=true;credit(120,'Первый визит')}
   }
   function inCar(on){
-    motion.reset();
+    motion.reset();walk.reset();
     cam.driver=false;
     if(distance(16)<5||p.inside){travel(13);return}
     stopAction();reset();p.ride='';
@@ -188,7 +189,8 @@
     if(!u)return friends();
     if(hypot(u.x+62,u.z-34)<6){travel(16);return}
     close();run=null;p.car=-1;
-    place(u.x-sin(u.a)*.92,u.z+cos(u.a)*.92,u.a);
+    const off=u.supportY!=null?.38:.92;
+    place(u.x-sin(u.a)*off,u.z+cos(u.a)*off,u.a,u.supportY);
     if(u.inside){p.inside=u.inside;p.ix=-1.1;p.iz=0}
     if(u.car>=0)toast('Нажми «Пассажир», чтобы ехать вместе.');
   }
@@ -196,14 +198,15 @@
     if(distance(16)>6)travel(16);
     if(!world.party){world.loadWedding().then(()=>{if(distance(16)<5&&!p.action&&!opened)dance()}).catch(()=>toast('Не удалось загрузить двор'));return}
     if(p.action==='dance'){stopAction();trip.send();return}
-    reset();p.car=-1;p.ride='';p.action='dance';cam.yaw=atan2(34-p.z,-62-p.x);p.a=cam.yaw;
+    reset();walk.reset();p.car=-1;p.ride='';p.action='dance';cam.yaw=atan2(34-p.z,-62-p.x);p.a=cam.yaw;
     music.currentTime=trip.clock();music.play().catch(()=>{});
     world.loadWedding().catch(()=>{stopAction();toast('Проверь соединение и повтори танец')});
     trip.send(trip.state?.stage===6?{stage:7}:{});
     if(trip.state?.stage===6)toast('Для общего танца второй игрок тоже должен нажать «Танцевать».');
   }
   let puzzle='',cargoTime=0;
-  const nearGoal=i=>distance(stages[i])<(i===1?6:i===2?10:i>4?6:19);
+  const onBridge=()=>!p.inside&&p.car<0&&distance(17)<11&&p.supportY!=null&&p.supportY>(world.ground(p.x,p.z)??0)+.58;
+  const nearGoal=i=>!(i===1&&onBridge())&&distance(stages[i])<(i===1?6:i===2?10:i>4?6:19);
   function team(){
     const r=trip.state,k=r?.stage;
     if(!r)return circle.click('next');
@@ -266,10 +269,11 @@
   const interiors=[4,10,11,1,5,8,6,9,16,0,0,3,14,0,7];
   function station(i){
     const room=interiors[i];
-    sheet(names[i],list(i===13||i===16?b('party','В свадебный круг','main'):'',
+    sheet(names[i],list(i===17&&onBridge()?para('Ты на мосту. Спустись по ступеням на площадь. Вход под арку между фонарями.'):'',
+      i===13||i===16?b('party','В свадебный круг','main'):'',
       b('travel'+i,'Перейти · '+Math.round(distance(i))+' м','main'),b('mark'+i,'Идти по указателю'),i<15?b('drive'+i,'Подъехать на машине'):'',
       room?b('enter'+i,'Зайти внутрь'):'',
-      i===0?b('circle-doors','Три магазина')+b('cargo','Ящик абрикосов'):i===3?b('home','Обустройство'):i===2?b('circle-tower','Ворота башни'):i===17?b('circle-arch','Под арку'):[1,5,6,11].includes(i)?b('business','Дело и серебро'):'',
+      i===0?b('circle-doors','Три магазина')+b('cargo','Ящик абрикосов'):i===3?b('home','Обустройство'):i===2?b('circle-tower','Ворота башни'):i===17&&!onBridge()?b('circle-arch','Под арку'):[1,5,6,11].includes(i)?b('business','Дело и серебро'):'',
       b('map','Карта')));
   }
   // The map point is the start of the approach, 33 m from the actual doorway.
@@ -278,7 +282,7 @@
     if(i===7&&atUpperDoor()){
       marker=null;close();delete h.guest;stopAction();reset();lastHUD='';
     }else travel(i);
-    p.inside=i===3&&farm.flooring?2:interiors[i];
+    walk.reset();p.inside=i===3&&farm.flooring?2:interiors[i];
     const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,.05,0],8:[-.88,.05,0],11:[-.93,1.48,.38],12:[-.9,-1,.38]};
     [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
   }
@@ -531,6 +535,7 @@
     if(distance(3)<16)return ['home',distance(3)<1.5?'Обустройство':'У дома'];
     if(atUpperDoor())return ['enter7','В мечеть'];
     if(marker!=null&&distance(marker)<12)return ['stop'+marker,names[marker]];
+    if(onBridge())return ['stop17','Мост'];
     if(nearby!=null&&!trip.state&&distance(0)>3)return ['town-person'+nearby,residents[nearby].name];
     if(distance(13)<11)return ['party','На свадьбу'];
     if(trip.state&&nearGoal(k)&&k!==2&&k<8)return ['team',phases[k]];
@@ -652,18 +657,10 @@
       p.speed=m>.09?(p.inside||distance(16)<5?2.15:keys.has('ShiftLeft')||m<.62?2.05:6.1)*Math.min(1,m):0;
       if(p.speed){if(p.action==='dance'){stopAction();trip.send()}p.a=cam.yaw+atan2(u,f)}
     }
-    if(jumped>0){jumped=Math.max(0,jumped-dt);p.lift=1.19*sin(PI*jumped/.75);if(!jumped)p.action=''}
-    if(!drive&&p.speed){
-      const n=Math.max(1,Math.ceil(abs(dt*p.speed)/.18)),dx=cos(p.a)*p.speed*dt/n,dz=sin(p.a)*p.speed*dt/n;
-      for(let i=0;i<n;i++){
-        if(p.inside){p.ix=clamp(p.ix+dx,-1.6,1.8);p.iz=clamp(p.iz+dz,-1.7,1.7);continue}
-        if(world.pass(p,p.x+dx,p.z+dz)){p.x+=dx;p.z+=dz}
-        else if(abs(dx)>.0001&&world.pass(p,p.x+dx,p.z))p.x+=dx;
-        else if(abs(dz)>.0001&&world.pass(p,p.x,p.z+dz))p.z+=dz;
-        else{
-          p.speed=0;break;
-        }
-      }
+    if(!drive){
+      const before=p.action;
+      walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
+      if(before!==p.action&&trip.state?.peers.length)trip.send();
     }
     if(!p.inside&&distance(16)<5&&p.action==='dance'&&trip.state&&world.party&&abs(music.currentTime-trip.clock())>1.2&&music.readyState>=3)music.currentTime=trip.clock()%music.duration;
     if(drive){
@@ -735,14 +732,14 @@
       case 'travel':marker=null;return travel(n);
       case 'drive':marker=null;return travel(n,true);
       case 'enter':return enterHouse(n);
-      case 'outside':p.inside=0;lastHUD='';trip.send();return;
+      case 'outside':walk.reset();p.inside=0;lastHUD='';trip.send();return;
       case 'roomAction':return p.inside<=2||p.inside===15?home():business();
       case 'party':return party();
       case 'dance':close();return dance();
       case 'auto':return inCar(true);
       case 'exit':return inCar(false);
-      case 'passenger':if(nearCar()){p.ride=nearCar().pid;p.car=-1;$('notify').hidden=true;trip.send()}return;
-      case 'jump':if(!jumped&&p.car<0&&!p.ride){stopAction();jumped=.75;p.action='jump';trip.send()}return;
+      case 'passenger':if(nearCar()){walk.reset();p.ride=nearCar().pid;p.car=-1;$('notify').hidden=true;trip.send()}return;
+      case 'jump':if(walk.jump()){music.pause();trip.send()}return;
       case 'face':if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
       case 'rescue':return rescue();
       case 'cancel':run=null;return;

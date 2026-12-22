@@ -16,7 +16,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     await sql`UPDATE kb_trips SET players=players-${id}::text WHERE room=${room} AND players ? ${id}`;
     return {};
   }
-  check([p?.x,p?.z,p?.a].every(Number.isFinite)&&p.x>=-2100&&p.x<=1300&&p.z>=-2100&&p.z<=1100);
+  check([p?.x,p?.z,p?.a].every(Number.isFinite)&&p.x>=-2200&&p.x<=1400&&p.z>=-2200&&p.z<=1200);
   const round=n=>Math.round(n*100)/100;
   const now=Date.now();
   const state={name,x:round(p.x),z:round(p.z),a:round(p.a%6.283185307),
@@ -30,6 +30,12 @@ export async function trip(sql,{id,name},q,check,nonce){
     const [lift,pitch,roll]=p.flight;
     check(p.flight.every(Number.isFinite)&&lift>0&&lift<=150&&Math.abs(pitch)<=.85&&Math.abs(roll)<=.65);
     state.flight=[round(lift),round(pitch),round(roll)];
+  }
+  if(p.walk!=null){
+    check(state.car<0&&!state.ride&&!state.inside&&Array.isArray(p.walk)&&p.walk.length===2);
+    const [height,lift]=p.walk;
+    check(p.walk.every(Number.isFinite)&&Math.abs(height)<=3000&&lift>=0&&lift<=250);
+    state.walk=[round(height),round(lift)];
   }
   const raw=JSON.stringify(state);
   let row;
@@ -61,7 +67,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const cargo=([1,2].includes(q.cargo)&&near(-18,8,25))||q.cargo===3&&near(-175,8,21)||q.cargo===4&&near(-1567,127,25)?q.cargo:0;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'flight') || ${raw}::jsonb),
+      players=jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'flight' - 'walk') || ${raw}::jsonb),
       step=CASE WHEN step+1=${advance} AND (step<>6 OR EXISTS (
         SELECT 1 FROM jsonb_each(t.players) f WHERE f.key<>${id}
         AND f.value->>'action'='dance' AND (f.value->>'at')::bigint>${now-4200}

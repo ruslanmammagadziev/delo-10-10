@@ -64,8 +64,14 @@ const final=await hop(b,-62,34,{stage:8,ending:'cover'});
 assert.equal(final.stage,8);
 assert.equal((await hop(a,-62,34,{stage:8,ending:'joke'})).ending,'cover');
 if(!live){
+  const walker={x:-13.5,z:23.3,a:0,car:-1,walk:[3.347,.497]};
+  await hop(a,-62,34,{pose:walker});
+  assert.deepEqual((await hop(b,-62,34)).peers[0].walk,[3.35,.5]);
+  for(const invalid of [{car:1},{inside:1},{walk:[NaN,0]},{walk:[5,-1]},{walk:[5]},{walk:[2,320]}])
+    await assert.rejects(hop(a,-62,34,{pose:{...walker,...invalid}}),/invalid/);
   const airborne={x:-62,z:34,a:0,car:2,flight:[1.116,.216,-.173]};
   await hop(a,-62,34,{pose:airborne});
+  assert.equal((await hop(b,-62,34)).peers[0].walk,undefined);
   assert.deepEqual((await hop(b,-62,34)).peers[0].flight,[1.12,.22,-.17]);
   for(const invalid of [{car:-1},{inside:7},{flight:[2,3,0]},{flight:[-1,0,0]},{flight:[2,0,NaN]},{flight:[2,0]},{flight:'bad'}])
     await assert.rejects(hop(a,-62,34,{pose:{...airborne,...invalid}}),/invalid/);

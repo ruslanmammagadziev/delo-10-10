@@ -9,13 +9,13 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     try{
       if(!room){localStorage.removeItem(storage);return}
       const {x,z,a}=player;
-      localStorage.setItem(storage,JSON.stringify({room,x,z,a}));
+      localStorage.setItem(storage,JSON.stringify({room,x,z,a,surface:player.supportY}));
     }catch{}
   }
   async function resume(place){
     const prev=remembered();
     if(!prev||room||busy||![prev.x,prev.z,prev.a].every(Number.isFinite))return;
-    room=prev.room;place(prev.x,prev.z,prev.a);clearTimeout(timer);await sync();
+    room=prev.room;place(prev.x,prev.z,prev.a,prev.surface);clearTimeout(timer);await sync();
   }
   let room,state,busy=false,timer,offset=0,errors=0,event={},serial=0,kick=false;
   const view=new Map();
@@ -27,6 +27,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       // Relative height is independent of origin changes between map sectors.
       packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];
     }
+    if(car<0&&!inside&&!ride&&player.footY!=null)
+      packet.walk=[player.footY,player.lift||0];
     return packet;
   }
   function accept(r,t){
@@ -44,6 +46,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
         u.lift=prev.lift??prev.flight?.[0]??0;
         u.flightPitch=prev.flightPitch??p.flight?.[1]??0;
         u.flightRoll=prev.flightRoll??p.flight?.[2]??0;
+      }
+      if(p.walk){
+        u.footY=from.footY??p.walk[0];u.lift=from.walk?from.lift??p.walk[1]:p.walk[1];
+        u.supportY=u.footY-u.lift;
       }
       view.set(p.pid,u);
       if(p.ride===r.me&&old?.ride!==r.me)toast(p.name+' теперь пассажир');
@@ -81,7 +87,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(run===serial){
         busy=false;
         const motion=player.speed||player.ride||player.action||state?.peers.some(p=>p.run||p.action);
-        const inAir=player.car>=0&&player.lift>.02||state?.peers.some(p=>p.flight);
+        const inAir=player.lift>.02||player.action==='jump'||state?.peers.some(p=>p.flight||p.walk?.[1]>.02);
         schedule(errors?Math.min(9000,1200*errors):kick?0:state?.peers.length?Math.max(60,(inAir?165:motion?325:920)-(Date.now()-t)):1800);kick=false;
       }
     }
@@ -110,7 +116,14 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       const k=Math.min(1,dt*2.6/u.dt);
       u.x+=(u.to.x-u.x)*k;u.z+=(u.to.z-u.z)*k;
       u.a+=Math.atan2(Math.sin(u.to.a-u.a),Math.cos(u.to.a-u.a))*k;
-      if(u.lift!=null){
+      if(u.to.walk){
+        const [height,lift]=u.to.walk;
+        const falling=height<u.footY;
+        u.footY+=(height-u.footY)*k;u.lift+=(lift-u.lift)*k;
+        u.supportY=u.footY-u.lift;
+        const weight=Math.min(1,u.lift*4);
+        u.jumpPose=u.action==='jump'||weight>.03?{crouch:0,land:0,up:falling?0:weight,fall:falling?weight:0}:null;
+      }else if(u.lift!=null){
         const flight=u.to.flight;
         u.lift+=((flight?.[0]||0)-u.lift)*k;
         if(flight){

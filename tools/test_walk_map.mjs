@@ -1,0 +1,397 @@
+// Run from game/ with node tools/test_walk_map.mjs. This reuses the shipped
+// triangle index and collision functions. No renderer, network or test data.
+import assert from 'node:assert/strict';
+import {readFileSync as read} from 'node:fs';
+import {gunzipSync,deflateRawSync,inflateRawSync} from 'node:zlib';
+import {compileFunction} from 'node:vm';
+import T from '../js/vendor/three.min.js';
+const source=id=>read('js/village/'+id+'.js','utf8').replaceAll('\r\n','\n');
+const meta=JSON.parse(read('art/kubachi/square.json'));
+const hooks={};
+const document={createElement(){
+  const ctx=new Proxy({measureText:()=>({width:1})},{get:(o,k)=>o[k]??(()=>ctx)});
+  return {getContext:()=>ctx};
+}};
+for(const id of ['circle_scene','family_estate','estate_site','landscape','solids','footing']){
+  const env={window:hooks,document,KUBACHI_SQUARE_META:meta,KUBACHI_SQUARE_INLINE:null,...hooks};
+  compileFunction(source(id),Object.keys(env),{filename:id+'.js'})(...Object.values(env));
+}
+const C=hooks.KubachiCircleScene,plot=hooks.KubachiPlot;
+const data=(key,folder='highland')=>gunzipSync(read('site/'+folder+'/'+key+'.kz'));
+const atlas=JSON.parse(data('atlas'));
+function geometry(key,folder){
+  const b=data(key,folder);
+  return C.parse(T,C.unpack(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))).geometries;
+}
+const scene=new T.Scene(),matte=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
+const loader={load(_,accept){const t=new T.Texture();accept?.(t);return t}};
+const scenery=hooks.KubachiLandscape(T,scene,matte,loader);
+const tiles=new Map(),focus=[],highland=source('highland'),journey=source('journey');
+function section(src,first,end){
+  const a=src.indexOf(first),b=src.indexOf(end,a);
+  assert(a>=0&&b>a,'Missing region '+first+' .. '+end);
+  return src.slice(a,b);
+}
+const env={T,scene,matte,tiles,focus,atlas,scenery,mats:scenery.mats,window:hooks,...hooks};
+const helpers=compileFunction(
+  'const {abs,sin,cos,hypot,PI,floor}=Math,clamp=(x,a,b)=>Math.max(a,Math.min(x,b));\n'+
+  section(highland,'  function index(','  const focus=')+
+  section(highland,'  function floorY(','  function actor(')+
+  section(highland,'  const weddingNear=','  let lastCheck=')+
+  '\nreturn {index,ground,terrain,pass,cell,keyAt,walkFloor,walkCeiling,footPass,squareSteps,estate:o=>estate=o}',
+  Object.keys(env),{filename:'highland_walk.js'})(...Object.values(env));
+const {index,ground,terrain,pass}=helpers;
+const {names,spots}=compileFunction('const {PI}=Math;\n'+
+  section(journey,'  const names=','  const cars=')+'\nreturn {names,spots}', ['world','KubachiPlot'])({atlas},plot);
+function group(x,y,z){
+  const g=new T.Group();g.position.set(x,y,z);scene.add(g);return g;
+}
+// The browser streams sectors. Retain the CPU test's faraway grids in
+// compressed form, with no rounding of the actual face coefficients.
+const live=new Map();
+let used=0;
+function pack(rows){
+  let count=0;
+  for(const row of rows.values())count+=row.length;
+  let data=new Float64Array(rows.size+count*11);
+  const ranges=new Map(),recent=new Map();
+  let at=0;
+  for(const [key,row] of rows){
+    ranges.set(key,at);
+    data[at++]=row.length;
+    for(const face of row){data.set(face,at);at+=11}
+  }
+  const bytes=data.byteLength,packed=deflateRawSync(data,{level:1});
+  data=null;
+  function drop(){used-=bytes;recent.clear();data=null;live.delete(drop)}
+  return {get(key){
+    let i=ranges.get(key);if(i==null)return;
+    if(recent.has(key))return recent.get(key);
+    if(!data){
+      while(used+bytes>96*1024*1024&&live.size)live.keys().next().value();
+      const b=inflateRawSync(packed);
+      data=new Float64Array(b.buffer,b.byteOffset,b.length/8);
+      live.set(drop,true);used+=bytes;
+    }
+    if(recent.size>=48)recent.clear();
+    const row=new Array(data[i++]);
+    for(let j=0;j<row.length;j++,i+=11)row[j]=data.subarray(i,i+11);
+    recent.set(key,row);return row;
+  }};
+}
+function sector(g){
+  const mesh=index(g,true,true),grid=pack(mesh);
+  grid.tops=pack(mesh.tops);
+  g.clear();
+  return {g,grid};
+}
+const bounds=[];
+for(let i=0;i<12;i++)for(let j=0;j<12;j++){
+  const key=i+'_'+j,g=group(i*300-2050,0,j*300-2050);
+  const shapes=geometry('d'+key);
+  const soil=shapes.get(4);soil.computeBoundingBox();
+  const {min,max}=soil.boundingBox;
+  const x=g.position.x,z=g.position.z;
+  bounds.push({key,i,j,x0:x+min.x,x1:x+max.x,z0:z+min.z,z1:z+max.z});
+  for(const [id,geo] of shapes)g.add(new T.Mesh(geo,scenery.mats[id]));
+  plot.prepare(T,g,scenery.mats);
+  scenery.prepareTile(g,x,z);
+  scenery.decorate(g,x,z);
+  tiles.set(key,sector(g));
+}
+helpers.estate(hooks.KubachiEstate(T,scene,{...plot,terrain,rooms:geometry('rooms'),loader}));
+for(const key of ['square','road','tower']){
+  const [x,z,y]=meta.frames[key],g=group(x,y,z);
+  g.add(new T.Mesh(geometry(key,'circle').get(100),scenery.mats[6]));
+  scenery.landmark(key,g,ground);
+  if(key==='square')helpers.squareSteps(g);
+  focus.push({g,key,x,z,grid:index(g,false,true,key)});
+}
+const corners=[Math.min(...bounds.map(b=>b.x0)),Math.min(...bounds.map(b=>b.z0)),
+  Math.max(...bounds.map(b=>b.x1)),Math.max(...bounds.map(b=>b.z1))];
+console.log('Terrain',corners.join(' '),tiles.size,'tiles,',focus.length,'landmarks');
+
+// Exact failing values from a 30 Hz run on segments 1265 and 1458.
+// Rounding x+2200 used to choose the next tile while the four-metre face
+// bucket was still on this side of the boundary, producing null ground.
+for(const [x,z,key] of [[-242.37916666666655,199.99999999999994,'6_7'],
+                       [-100.00000000000011,-1446.1431372548977,'6_2']]){
+  assert.equal(helpers.keyAt(x,z),key);
+  assert(Number.isFinite(ground(x,z)),'Missing support at '+x+','+z);
+}
+for(let i=1;i<12;i++){
+  const edge=i*300-2200,delta=Math.abs(edge)*Number.EPSILON;
+  assert.equal(helpers.cell(edge-delta),i-1);
+  assert.equal(helpers.cell(edge),i);
+  assert.equal(helpers.cell(edge+delta),i);
+}
+// Simulate a streaming neighbourhood. All tile data remains loaded so that
+// a sector boundary is checked against both grids before and after crossing.
+const groups=new Map();
+for(const {key,i,j} of bounds){
+  const records=[];
+  for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){
+    const record=tiles.get((i+di)+'_'+(j+dj));
+    if(record)records.push(record);
+  }
+  groups.set(key,records);
+}
+let active=[];
+tiles.values=()=>active.values();
+let checks=0;
+const {hypot,ceil,cos,sin}=Math;
+const person=(x,z)=>({x,z,a:0,car:-1,inside:0,lift:0});
+const point=(x,z)=>{
+  active=groups.get(helpers.keyAt(x,z));
+  const p=person(x,z);
+  const base=ground(x,z),y=helpers.walkFloor(x,z,base+.293);
+  if(y==null||!helpers.footPass(p,x,z,y))return null;
+  return {x,z,y};
+};
+function step(p,x,z){
+  checks++;
+  active=groups.get(helpers.keyAt(x,z));
+  const y=helpers.walkFloor(x,z,p.y+.29);
+  if(y==null||y-p.y>.29||y-p.y<-.55)return false;
+  if(!helpers.footPass(p,x,z,y))return false;
+  p.x=x;p.z=z;p.y=y;
+  return true;
+}
+function line(a,b){
+  const p={...person(a.x,a.z),y:a.y},dx=b.x-a.x,dz=b.z-a.z;
+  const n=Math.max(1,ceil(hypot(dx,dz)/.171));
+  for(let i=1;i<=n;i++)if(!step(p,a.x+dx*i/n,a.z+dz*i/n))return null;
+  return {x:p.x,z:p.z,y:p.y};
+}
+function clear(a,b){
+  if(!a||!b)return false;
+  const forward=line(a,b);
+  if(!forward)return false;
+  const back=line(forward,a);
+  return back&&Math.abs(back.y-a.y)<.15;
+}
+function checkSeams(){
+  const links=new Map(bounds.map(({key})=>[key,new Set()]));
+  const missing=[];
+  let edges=0;
+  for(const b of bounds)for(const axis of [0,1]){
+    if((axis?b.j:b.i)===11)continue;
+    const next=axis?b.i+'_'+(b.j+1):(b.i+1)+'_'+b.j;
+    // Try another crossing along the *same* shared edge when a house or
+    // cliff occupies the midpoint. Prove a 12 m continuous walk both ways.
+    let found=false;
+    for(let k=0;k<21&&!found;k++){
+      const f=.5+(k%2?1:-1)*ceil(k/2)*.044;
+      const x=axis?b.x0+(b.x1-b.x0)*f:b.x1,z=axis?b.z1:b.z0+(b.z1-b.z0)*f;
+      const approach=point(x-(axis?0:6),z-(axis?6:0));
+      const exit=point(x+(axis?0:6),z+(axis?6:0));
+      if(clear(approach,exit)){
+        crossings.push([b.key,next,approach,exit]);
+        links.get(b.key).add(next);links.get(next).add(b.key);found=true;
+      }
+    }
+    if(found)edges++;
+    else missing.push([b.key,next]);
+  }
+  const seen=new Set(['7_7']);
+  for(const k of seen)for(const neighbor of links.get(k))seen.add(neighbor);
+  console.log('Walkable seams',edges+'/264','sectors with linked crossings',seen.size+'/144',
+    missing.length?'missing '+JSON.stringify(missing):'');
+  return {missing,sectors:seen.size};
+}
+const crossings=[];
+const seams=checkSeams();
+const lanes=[],unresolved=[];
+let direct=0,meters=0;
+for(const [id,[x,z,X,Z]] of atlas.roads.entries()){
+  const dx=X-x,dz=Z-z,d=hypot(dx,dz);meters+=d;
+  if(d<.05){unresolved.push(id);continue}
+  for(const offset of [0,-.85,.85,-1.7,1.7,-2.55,2.55,-3.4,3.4,-4.25,4.25]){
+    const sx=-offset*dz/d,sz=offset*dx/d;
+    const a=point(x+sx,z+sz),b=point(X+sx,Z+sz);
+    if(clear(a,b)){
+      if(!offset)direct++;
+      lanes.push({a,b,d,id,offset});break;
+    }
+  }
+  if(lanes.at(-1)?.id!==id)unresolved.push(id);
+}
+console.log('Roads',atlas.roads.length,Math.round(meters)+' m,',direct,'centre lines,',
+  lanes.length-direct,'parallel paths,',unresolved.length,'requiring a detour');
+
+// Verify that a chosen shoulder reconnects with the next stretch of road.
+// A faraway copy of a village building is not evidence of an accessible path.
+const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+const attach=(p,lane)=>{
+  const {a,b,d}=lane,dx=b.x-a.x,dz=b.z-a.z;
+  const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(d*d)));
+  const x=a.x+t*dx,z=a.z+t*dz;
+  return {x,z,dist:hypot(p.x-x,p.z-z),lane};
+};
+function path(start,end,size,cap){
+  if(!start||!end)return null;
+  if(clear(start,end))return [start,end];
+  const queue=[],best=new Map(),stride=8192;
+  function push(v){
+    let i=queue.length;
+    while(i&&v.f<queue[(i-1)>>1].f){
+      queue[i]=queue[(i-1)>>1];i=(i-1)>>1;
+    }
+    queue[i]=v;
+  }
+  function pop(){
+    const result=queue[0],tail=queue.pop();
+    if(!queue.length)return result;
+    let i=0;
+    while(2*i+1<queue.length){
+      let j=2*i+1;
+      if(j+1<queue.length&&queue[j+1].f<queue[j].f)j++;
+      if(tail.f<=queue[j].f)break;
+      queue[i]=queue[j];i=j;
+    }
+    queue[i]=tail;return result;
+  }
+  const todo={...start,g:0,f:distance(start,end),i:0,j:0};
+  best.set(0,0);push(todo);
+  for(let n=0;n<cap&&queue.length;n++){
+    const at=pop();
+    if(at.g!==best.get(at.i*stride+at.j))continue;
+    if(distance(at,end)<size*2&&clear(at,end)){
+      const result=[end];
+      for(let p=at;p;p=p.parent)result.push({x:p.x,z:p.z,y:p.y});
+      return result.reverse();
+    }
+    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+      if(!dx&&!dz)continue;
+      const i=at.i+dx,j=at.j+dz,key=i*stride+j,g=at.g+size*(dx&&dz?Math.SQRT2:1);
+      if(g>=(best.get(key)??Infinity)-1e-6)continue;
+      const next=point(start.x+i*size,start.z+j*size);
+      if(!next||!clear(at,next))continue;
+      best.set(key,g);
+      push({...next,g,f:g+1.17*distance(next,end),i,j,parent:at});
+    }
+  }
+  return null;
+}
+function connected(){
+  const parents=lanes.map((_,i)=>i),counts=lanes.map(()=>1),buckets=new Map();
+  const root=i=>parents[i]===i?i:parents[i]=root(parents[i]);
+  const join=(i,j)=>{
+    i=root(i);j=root(j);if(i===j)return;
+    if(counts[i]<counts[j])[i,j]=[j,i];
+    counts[i]+=counts[j];parents[j]=i;
+  };
+  for(const [i,lane] of lanes.entries()){
+    for(const p of [lane.a,lane.b]){
+      const xi=Math.floor(p.x/10),zi=Math.floor(p.z/10);
+      for(let x=xi-1;x<=xi+1;x++)for(let z=zi-1;z<=zi+1;z++){
+        for(const [q,j] of buckets.get(x*4096+z)||[]){
+          if(root(i)===root(j)||distance(p,q)>9.9)continue;
+          if(clear(p,q))join(i,j);
+        }
+      }
+      const bucket=xi*4096+zi;
+      if(!buckets.has(bucket))buckets.set(bucket,[]);
+      buckets.get(bucket).push([p,i]);
+    }
+  }
+  const major=counts.indexOf(Math.max(...counts));
+  return lanes.filter((l,i)=>root(i)===major);
+}
+const main=connected();
+console.log('Largest continuous road network',main.length,'segments');
+const missed=[],approaches=[];
+for(const [i,[x,z]] of spots.entries()){
+  const start=point(x,z);
+  if(!start){missed.push(i);continue}
+  if(i===16){
+    // The dance ring is deliberately partitioned from cars and the street.
+    if(!clear(start,point(-62,34)))missed.push(i);
+    else console.log(names[i],'dance floor');
+    continue;
+  }
+  const options=main.map(l=>attach(start,l)).filter(v=>v.dist>6).sort((a,b)=>a.dist-b.dist);
+  let route;
+  for(const o of options.slice(0,12)){
+    const goal=point(o.x,o.z);
+    if(goal&&clear(start,goal)){route=[start,goal];break}
+  }
+  if(!route)for(const o of options.slice(0,5)){
+    route=path(start,point(o.x,o.z),.48,4800);
+    if(route)break;
+  }
+  if(!route){missed.push(i);continue}
+  approaches.push([i,route]);
+  const length=route.slice(1).reduce((d,v,j)=>d+distance(v,route[j]),0);
+  console.log(names[i],Math.round(length)+' m',route.length-1,'legs');
+}
+console.log('Missed',missed,'checks',checks,'time',process.uptime());
+// Reconnect the sampled crossings through real ground to the largest
+// verified road network. A sector with an open edge alone could still be
+// cut off from every other exit by a steep drop or an enclosed courtyard.
+const byTile=new Map(),extensions=[];
+function addAnchor(id,p){
+  if(!byTile.has(id))byTile.set(id,[]);
+  byTile.get(id).push(p);
+}
+for(const lane of main)for(const p of [lane.a,lane.b])addAnchor(helpers.keyAt(p.x,p.z),p);
+let changed=true;
+while(changed){
+  changed=false;
+  for(const [a,b,p,q] of crossings){
+    if(byTile.has(a)===byTile.has(b))continue;
+    const [source,goal,near,far]=byTile.has(a)?[a,b,p,q]:[b,a,q,p];
+    const options=byTile.get(source).slice().sort((u,v)=>distance(near,u)-distance(near,v));
+    let route;
+    for(const option of options.slice(0,12)){
+      if(clear(option,near)){route=[option,near];break}
+    }
+    if(!route)route=path(options[0],near,2.5,850);
+    if(route){extensions.push([...route,far]);addAnchor(goal,far);changed=true}
+  }
+}
+console.log('Sectors reachable from the road network',byTile.size+'/'+bounds.length,
+  bounds.filter(b=>!byTile.has(b.key)).map(b=>b.key).join(', '));
+// Replay routes with the live controller. Set only speed and heading, never
+// a future height, teleport or other hint about the obstacle in front.
+let metres=0,legs=0;
+const errors=[];
+function replay(tag,route,speed=6.1){
+  const p=person(route[0].x,route[0].z);
+  const walk=hooks.KubachiWalk(helpers,p);
+  walk.reset();
+  for(const goal of [...route.slice(1),...route.slice(0,-1).reverse()]){
+    const dx=goal.x-p.x,dz=goal.z-p.z,d=hypot(dx,dz);
+    if(d<.0001)continue;
+    const ticks=ceil(30*d/speed),dt=d/(ticks*speed);
+    p.a=Math.atan2(dz,dx);
+    for(let j=0;j<ticks;j++){
+      active=groups.get(helpers.keyAt(p.x,p.z));
+      p.speed=speed;
+      walk.step(dt,speed*dx/d,speed*dz/d);
+      if(!Number.isFinite(p.footY))break;
+    }
+    const offset=distance(goal,p);
+    if(!Number.isFinite(p.footY)||offset>.24){
+      errors.push([tag,+p.x.toFixed(2),+p.z.toFixed(2),+offset.toFixed(2)]);
+      return;
+    }
+    metres+=d;legs++;
+  }
+}
+for(const [i,route] of approaches){
+  replay(names[i],route,2.05);replay(names[i],route);
+}
+for(const [a,b,p,q] of crossings)replay(a+'→'+b,[p,q]);
+for(const [i,route] of extensions.entries())replay('link '+i,route);
+console.log('Before road tests',errors.length,'failures',errors.slice(0,16));
+for(const l of lanes)replay('road '+l.id,[l.a,l.b]);
+console.log('Replayed',legs,'legs,',Math.round(metres),'m.',errors.length,'failed',errors.slice(0,30));
+
+assert.equal(tiles.size,144);
+assert.equal(seams.sectors,144);
+assert.deepEqual(seams.missing,[],'Broken sector boundary');
+assert.equal(byTile.size,144,'Isolated sector');
+assert.deepEqual(missed,[],'Unreachable point on the village map');
+assert.deepEqual(unresolved,[],'Unreachable section of road');
+assert.deepEqual(errors,[],'Movement controller could not replay a planned path');
