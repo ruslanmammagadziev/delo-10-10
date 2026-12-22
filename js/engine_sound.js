@@ -301,9 +301,48 @@
   // тишина дольше 1,2 с (вышла из машины, кадры не идут, звук выключен) — узлы долой
   function checkSleep() { if (awake && performance.now() - lastLive > 1200) sleep(); }
   // сразу тихо (выключили звук, свернули игру)
+  let lastImpact;
   function hush(tc) {
+    if (lastImpact) {
+      try { lastImpact.disconnect(); } catch (e) { /* контекст закрыт */ }
+      lastImpact = null;
+    }
     const n = awake; if (!n) return;
     try { const t = n.ac.currentTime; n.out.gain.cancelScheduledValues(t); n.out.gain.setTargetAtTime(0, t, tc || 0.03); } catch (e) { /* ignore */ }
+  }
+
+  // Короткий удар в подвеску и скрежет при контакте с металлом.
+  // Работает на открытой шине двигателя. Не запускает звук сама.
+  function impact(which, severity) {
+    const n = awake;
+    if (!n || soundOff() || n.ac.state !== 'running' || !(severity > 0)) return;
+    try {
+      const ac = n.ac, t = ac.currentTime, metal = which !== 'landing';
+      const v = MASTER * clamp(severity / 9, .25, 1.25);
+      const out = ac.createGain(), chassis = ac.createOscillator();
+      const grit = ac.createBufferSource(), f = ac.createBiquadFilter();
+      if (lastImpact) lastImpact.disconnect();
+      lastImpact = out;
+      out.connect(n.bus);
+      const burst = (s, vol, end) => {
+        const g = ac.createGain();
+        g.gain.setValueAtTime(.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + .003);
+        g.gain.exponentialRampToValueAtTime(.0001, t + end);
+        s.connect(g); g.connect(out);
+      };
+      chassis.frequency.setValueAtTime(metal ? 155 : 105, t);
+      chassis.frequency.exponentialRampToValueAtTime(45, t + .14);
+      burst(chassis, v, .26);
+      grit.buffer = noiseOf(ac);
+      f.type = 'lowpass'; f.frequency.setValueAtTime(metal ? 3700 : 720, t);
+      f.frequency.exponentialRampToValueAtTime(220, t + .13);
+      grit.connect(f); burst(f, v * (metal ? 1.2 : .8), metal ? .29 : .17);
+      grit.onended = () => { out.disconnect(); if (lastImpact === out) lastImpact = null; };
+      grit.start(t); grit.stop(t + .31);
+      chassis.start(t); chassis.stop(t + .28);
+      duck(.57, .13);
+    } catch (e) { /* недоступен узел аудио */ }
   }
 
   /* ---------- «пф-пф» на сбросе газа (только кабриолет): два-три коротких хлопка шума из труб ---------- */
@@ -568,5 +607,5 @@
     return { awake: !!awake, src: awake ? (awake.type === 'rec' ? 'rec' : 'synth') : null, rec: Lk ? Lk.st : (REC[kind] ? 'idle' : 'none'), rate: [+M.rl.toFixed(3), +M.rh.toFixed(3)], mix: +M.mix.toFixed(3), kind, rpm: Math.round(M.rpm), gear: M.gear, start: +Math.min(9, M.startT).toFixed(2), load: +M.load.toFixed(2), on: +M.on.toFixed(2), vol: +M.vol.toFixed(4), cut: Math.round(M.cut), freq: +M.freq.toFixed(2), noise: +M.nv.toFixed(4), dem: +M.dem.toFixed(2), wind: +M.wv.toFixed(4), duck: performance.now() < M.duckT ? M.duckK : 1, driving: M.driving, muted: soundOff(), ctx: awake ? awake.ac.state : ownAC ? ownAC.state : null, gain: awake ? +awake.out.gain.value.toFixed(4) : 0, dk: awake ? +awake.dk.gain.value.toFixed(3) : 1 };
   }
 
-  window.EngineSound = { setKind, update, park, preload, ready, duck, stop, setMuted, debug, meter, KINDS, REC, get kind() { return kind; } };
+  window.EngineSound = { setKind, update, park, preload, ready, duck, impact, stop, setMuted, debug, meter, KINDS, REC, get kind() { return kind; } };
 })();

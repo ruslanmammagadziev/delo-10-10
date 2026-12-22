@@ -51,17 +51,22 @@ window.KubachiHighland=async function(canvas){
     const buckets=new Map();
     parent.updateMatrixWorld(true);
     for(const child of parent.children){
-      if(!child.isMesh||child.isInstancedMesh)continue;
+      if(!child.isMesh||child.isInstancedMesh||!child.geometry.index)continue;
       const pos=child.geometry.attributes.position.array,I=child.geometry.index.array;
-      const soil=child.material===mats[4],ox=parent.position.x,oy=parent.position.y,oz=parent.position.z;
+      const soil=child.material===mats[4],ox=parent.position.x+child.position.x,
+        oy=parent.position.y+child.position.y,oz=parent.position.z+child.position.z;
       if(soil&&!terrain||!soil&&!wall)continue;
       for(let j=0;j<I.length;j+=3){
         const a=I[j]*3,b=I[j+1]*3,c=I[j+2]*3;
         const x=pos[a]+ox,z=pos[a+2]+oz,y=pos[a+1]+oy;
         const u=pos[b]-pos[a],w=pos[b+2]-pos[a+2],r=pos[c]-pos[a],s=pos[c+2]-pos[a+2];
         const h=pos[b+1]-pos[a+1],k=pos[c+1]-pos[a+1],det=u*s-r*w;
-        if(soil?abs(det)<.00001:abs(det)>.04||Math.max(abs(h),abs(k))<.66||Math.max(abs(u),abs(w),abs(r),abs(s))<.23)continue;
-        const face=[x,z,y,u,w,r,s,h,k,det];
+        const rise=Math.max(0,h,k)-Math.min(0,h,k);
+        // Slanted walls, rails, bollards and thin gateposts also have volume.
+        // Only steep faces block travel. The surface sampler must see terrain alone.
+        if(soil?abs(det)<.00001:rise<.145||Math.max(abs(u),abs(w),abs(r),abs(s))<.026||
+           det*det>.69*((h*s-k*w)**2+(u*k-r*h)**2))continue;
+        const face=[x,z,y,u,w,r,s,h,k,det,!soil];
         for(let i=floor((x+Math.min(0,u,r))/4);i<=floor((x+Math.max(0,u,r))/4);i++)
         for(let j=floor((z+Math.min(0,w,s))/4);j<=floor((z+Math.max(0,w,s))/4);j++){
           const key=i*4096+j;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(face);
@@ -72,10 +77,18 @@ window.KubachiHighland=async function(canvas){
   }
   const cell=x=>clamp(floor((x+2200)/300),0,11);
   const keyAt=(x,z)=>cell(x)+'_'+cell(z),bucket=(x,z)=>floor(x/4)*4096+floor(z/4);
+  const plot=KubachiPlot;
+  let estate;
   function ground(x,z){
+    if(estate&&Math.abs(x-plot.x)<20&&Math.abs(z-plot.z)<20){
+      const floor=estate.surface(x,z);if(floor!=null)return floor;
+    }
+    return terrain(x,z);
+  }
+  function terrain(x,z){
     const list=tiles.get(keyAt(x,z))?.grid.get(bucket(x,z));
     if(list)for(const f of list){
-      if(!f[9])continue;
+      if(f[10]||!f[9])continue;
       const u=((x-f[0])*f[6]-(z-f[1])*f[5])/f[9],v=((z-f[1])*f[3]-(x-f[0])*f[4])/f[9];
       if(u>=-.0001&&v>=-.0001&&u+v<1.0001)return f[2]+f[7]*u+f[8]*v;
     }
@@ -90,8 +103,10 @@ window.KubachiHighland=async function(canvas){
       const shapes=await fetchData('d'+key);
       g.position.set(x*300-2050,0,z*300-2050);
       for(const [i,geo] of shapes)mesh(geo,mats[i],g);
+      plot.prepare(T,g,mats);
       scenery.prepareTile?.(g,g.position.x,g.position.z);
-      const entry={g,grid:index(g,true,true)};scenery.decorate(g,g.position.x,g.position.z);
+      scenery.decorate(g,g.position.x,g.position.z);
+      const entry={g,grid:index(g,true,true)};
       tiles.set(key,entry);lastDecorX=1e5;
       if(atlas?.props.some(([a,b])=>a===x&&b===z))loadDecor(key,entry);
     }catch(e){errors.set(key,Date.now()+3000);console.warn(e.message)}
@@ -117,6 +132,7 @@ window.KubachiHighland=async function(canvas){
       batches.get(id).count=0;
     }
     for(const entries of decor.values())for(const [i,X,Y,Z,a,s=1,t=1,h=1] of entries){
+      if(plot.clear(X,Z))continue;
       const m=batches.get(i);
       if(!m||m.count>=(i===1?37:160)||hypot(x-X,z-Z)>(i===1?82:i<5?25:58))continue;
       o.position.set(X,Y,Z);o.rotation.y=-a*PI/180;o.scale.set(s,h,t);o.updateMatrix();m.setMatrixAt(m.count++,o.matrix);
@@ -254,8 +270,11 @@ window.KubachiHighland=async function(canvas){
   }
   const cars=new Map(),loading=new Set();
   function orderCar(n){
-    if(loading.has(n)||cars.has(n))return;
-    loading.add(n);fetchData('auto'+n).then(g=>cars.set(n,g)).catch(()=>setTimeout(()=>loading.delete(n),3500));
+    if(cars.has(n))return true;
+    if(!loading.has(n)){
+      loading.add(n);fetchData('auto'+n).then(g=>cars.set(n,g)).catch(()=>setTimeout(()=>loading.delete(n),3500));
+    }
+    return false;
   }
   const contact=document.createElement('canvas');contact.width=contact.height=96;
   const painter=contact.getContext('2d'),fade=painter.createRadialGradient(48,48,0,48,48,48);
@@ -286,15 +305,34 @@ window.KubachiHighland=async function(canvas){
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};actors.set(id,item);
     }
     const {model,o}=item;
-    const {x,z,a}=p,y=inside?-500:floorY(x,z);
+    const {x,z,a}=p,y=inside?-500:car?floorY(x,z):scenery.rockSurface(x,z,floorY(x,z));
     o.position.set(inside?p.ix||0:x,y,inside?p.iz||0:z);o.rotation.set(0,-a,0,'YXZ');
     if(ready){
       const U=cos(a),V=sin(a),h=(u,w)=>ground(x+u*U-w*V,z+u*V+w*U)??y;
-      const front=h(1.21,0),back=h(-1.21,0);
-      o.rotation.z=Math.atan2(front-back,2.42);o.rotation.x=Math.atan2(h(0,-.7)-h(0,.7),1.4);
-      o.position.y=(front+back)*.5+.009;
+      const flying=p.lift>0;
+      if(p.roadY!=null){
+        o.rotation.z=p.roadPitch;o.rotation.x=p.roadRoll;
+        o.position.y=p.roadY+.009;
+      }else{
+        const front=h(1.21,0),back=h(-1.21,0);
+        o.rotation.z=Math.atan2(front-back,2.42);o.rotation.x=Math.atan2(h(0,-.7)-h(0,.7),1.4);
+        o.position.y=(front+back)*.5+.009;
+      }
+      if(flying){
+        o.position.y+=p.lift;
+        o.rotation.z=p.flightPitch??o.rotation.z;o.rotation.x=p.flightRoll??o.rotation.x;
+      }
+      // The soft contact patch must not hang under a flying chassis.
+      // The sun still casts the real silhouette on the terrain.
+      o.children[0].visible=!(p.lift>.025);
     }
-    model.root.position.y=p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p);
+    model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p);
+    if(!car){
+      KubachiImpactPose(model,p.hit);
+      const down=p.hit?.fall&&p.hit.age>.31&&p.hit.age<2.64;
+      o.children[0].scale.x=down?2.36:1.16;
+      o.children[0].visible=!(p.lift>.1);
+    }
     const partner=partners.get(id);
     let arcX=0,arcZ=0;
     if(partner&&!car&&model.body&&p.action==='dance'){
@@ -321,27 +359,16 @@ window.KubachiHighland=async function(canvas){
       else o.position.add(shift);
     }
   }
-  // Same garden anchor points and upgrade flags as AHighlandLife::UpdateHome.
-  let room,roomKey='',garden,clearInterior;
+  let room,roomKey='',clearInterior;
   const indoorGlow=new T.PointLight(0xffd99a,1.45,9);indoorGlow.position.set(1.45,-497.5,.55);scene.add(indoorGlow);
   function home(p){
-    if(!garden&&decorMeshes&&tiles.has('7_7')){
-      garden=group();
-      for(const [flag,geo,x,z,y,a] of [
-        ['upper',rooms.get(20),-32.25,24.85,5.31,26.5],['balcony',decorMeshes.get(5),-29.02,18.41,5.4,-63.5],
-        ['garden',rooms.get(13),-35.3,14.54,null,-64],['cow',rooms.get(12),-38.2,12.95,null,27],
-        ['well',rooms.get(21),-26.2,15.9,null,32],['flooring',decorMeshes.get(7),-29.29,19.02,2.94,-63.5]
-      ]){
-        const o=mesh(geo,matte,garden);o.position.set(x,y??floorY(x,z),z);o.rotation.y=-a*PI/180;
-        if(flag==='balcony')o.scale.z=1.58;
-        o.name=flag;
-      }
+    const near=hypot(p.x-plot.x,p.z-plot.z)<198;
+    if(!estate&&near&&rooms&&tiles.has('6_7')){
+      estate=KubachiEstate(T,scene,{...plot,rooms,terrain,loader});
     }
-    if(!garden)return;
-    garden.visible=!p.inside&&hypot(p.x+32,p.z-21)<160;
-    for(const o of garden.children)if(o.name){
-      o.visible=!!p.farm[o.name]||o.name==='balcony'&&!!p.farm.upper;
-      if(o.name==='balcony')o.position.y=p.farm.upper?5.4:2.95;
+    if(estate){
+      estate.root.visible=near&&!p.inside;
+      if(estate.root.visible)estate.update(p);
     }
   }
   function insideScene(p){
@@ -355,32 +382,37 @@ window.KubachiHighland=async function(canvas){
   }
   const weddingNear=(x,z)=>hypot(x+62,z-34)<5;
   function barrier(x,z,r,y){
-    for(const g of [...tiles.values(),...focus]){
-      if(!g.grid||!g.g.visible)continue;
-      for(let i=floor((x-r)/4);i<=floor((x+r)/4);i++)
-      for(let j=floor((z-r)/4);j<=floor((z+r)/4);j++){
-        const faces=g.grid.get(i*4096+j);if(!faces)continue;
-        for(const f of faces){
-          if(abs(f[9])>.04||f[2]+Math.max(f[7],f[8],0)<y+.46||f[2]+Math.min(f[7],f[8],0)>y+1.65)continue;
-          let dx=f[3],dz=f[4];if(dx*dx+dz*dz<f[5]*f[5]+f[6]*f[6]){dx=f[5];dz=f[6]}
-          const u=x-f[0],v=z-f[1],w=clamp((u*dx+v*dz)/(dx*dx+dz*dz||1),0,1);
-          if((u-dx*w)**2+(v-dz*w)**2<r*r)return true;
-        }
-      }
-    }
-    return false;
+    return (estate&&Math.abs(x-plot.x)<21&&Math.abs(z-plot.z)<21&&estate.barrier(x,z,r,y))||
+      KubachiSolids.check(tiles.values(),x,z,y+.05,y+.42,0,r,r)||
+      KubachiSolids.check(focus,x,z,y+.05,y+.42,0,r,r);
   }
   function pass(p,x,z){
-    if(x< -2099||x>1299||z< -2099||z>1099)return false;
-    if(p.inside)return false;
+    if(x< -2099||x>1299||z< -2099||z>1099||p.inside)return false;
     if(weddingNear(p.x,p.z))return hypot(x+62,z-34)<3.79;
-    const h=ground(x,z);if(h==null)return false;
-    if(hypot(x+62,z-34)<9)return false;
-    if(scenery.blocksTree?.(x,z,p.car<0?.22:.78))return false;
-    if(p.car<0)return !barrier(x,z,.22,h);
-    const dx=cos(p.a)*1.12,dz=sin(p.a)*1.12;
-    if(scenery.blocksTree?.(x+dx,z+dz,.72)||scenery.blocksTree?.(x-dx,z-dz,.72))return false;
-    return !barrier(x,z,.78,h)&&!barrier(x+dx,z+dz,.72,h)&&!barrier(x-dx,z-dz,.72,h);
+    const base=ground(x,z);if(base==null)return false;
+    if(estate&&abs(x-plot.x)<20&&abs(z-plot.z)<20&&hypot(x-p.x,z-p.z)<1.5){
+      const origin=ground(p.x,p.z);
+      if(origin!=null&&p.airY==null&&(base-origin>.49||p.car<0&&base-origin<-.71))return false;
+    }
+    if(p.car<0&&!p.lift&&hypot(p.x-x,p.z-z)<.45&&
+        scenery.rockSurface(x,z,base)-scenery.rockSurface(p.x,p.z,ground(p.x,p.z)??base)>.49)return false;
+    const car=p.car>=0,dim=car?atlas.garage[p.car]:null;
+    const l=dim?dim[1]/2000:.233,w=dim?dim[2]/2000:.233;
+    const h=car?p.airY??base:base+(p.lift||0);
+    const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
+    if(hypot(x+62,z-34)<9+(car?l:0))return false;
+    const c=cos(p.a),s=sin(p.a);
+    // Sample along the car for trunks and the hand-modelled house. Triangle
+    // tests below cover the actual bumper corners, including long vans.
+    const n=car?Math.ceil(l/w)*2:0;
+    for(let j=0;j<=n;j++){
+      const d=n?(l-w*.54)*(2*j/n-1):0,X=x+c*d,Z=z+s*d;
+      if(scenery.blocksTree?.(X,Z,w)&&h<base+4.3)return false;
+      if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground))return false;
+      if(estate&&abs(X-plot.x)<21&&abs(Z-plot.z)<21&&estate.barrier(X,Z,w,h))return false;
+    }
+    return !KubachiSolids.check(tiles.values(),x,z,low,high,p.a,l,w)&&
+           !KubachiSolids.check(focus,x,z,low,high,p.a,l,w);
   }
   let lastCheck=0;
   function stream(x,z){
@@ -405,13 +437,13 @@ window.KubachiHighland=async function(canvas){
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
     if(!interior&&(performance.now()-lastCheck>320||!tiles.has(keyAt(x,z)))){lastCheck=performance.now();stream(x,z)}
-    scenery.update(p,dt,clock);insideScene(p);home(p);indoorGlow.visible=!!p.inside;
+    scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p);indoorGlow.visible=!!p.inside;
     for(const {g} of tiles.values())g.visible=!interior;
     for(const g of batches.values())g.visible=!interior;
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
     if(!interior&&hypot(x+62,z-34)<39&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
     if(!interior&&hypot(x+62,z-34)<48)showDance?.(clock,p,peers);
-    const y=interior?-500:floorY(x,z);
+    const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):floorY(x,z);
     if(wedding&&!interior&&stage)pairDancers(p,peers);else partners.clear();
     actor(p,dt,clock,interior);
     for(const u of peers)actor(u,dt,clock,interior);
@@ -459,6 +491,26 @@ window.KubachiHighland=async function(canvas){
     const pan=tower*.77-plaza*.36;
     camera.lookAt(x+dx*1.42-dz*pan,y+(car?1.02:1.16)+tower*2.72+plaza*.6+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
     camera.fov=(camera.aspect<1?(stage?76:69):58)+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
+    if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
+      const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
+      const deck=proximity(plot.points.terrace);
+      if(deck>0){
+        // Shoulder camera would be outside the screen at the end of the deck.
+        // Walk out onto the terrace in first person, then ease back behind.
+        const blend=deck*deck*(3-2*deck);
+        camera.position.lerp(v(x,y+1.58,z),blend);
+        camera.lookAt(x+dx*3.4,y+1.06-cam.pitch*3.4,z+dz*3.4);
+        actors.get('me').o.visible=blend<.81&&arm>.82;
+      }
+      const well=proximity(plot.points.well);
+      if(well>0){
+        const offset=well*1.02;
+        camera.position.x-=dz*offset;camera.position.z+=dx*offset;
+        camera.lookAt(x+dx*1.42-dz*offset*.53,y+.97-cam.pitch*1.42,z+dz*1.42+dx*offset*.53);
+      }
+      camera.fov+=deck*16+well*9+proximity(plot.points.home)*10+proximity(plot.points.gate)*12;
+      camera.updateProjectionMatrix();
+    }
     if(car&&cam.driver&&!p.ride)actors.get('me')?.model.cockpit?.(camera,p);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+62,z-34)<48)watchGuests?.(clock);
@@ -482,6 +534,6 @@ window.KubachiHighland=async function(canvas){
   loadDecor('7_7',tiles.get('7_7'));orderCar(0);
   fetchData('detail').then(g=>{decorMeshes=g;lastDecorX=1e5}).catch(()=>{});
   for(const k of ['road','tower'])landmark(k).catch(()=>setTimeout(()=>landmark(k),5000));
-  return {scene,renderer,draw,atlas,scenery,studio,pass,ground,person,orderCar,loadWedding,label,
+  return {scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,ground,person,orderCar,loadWedding,label,
     get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

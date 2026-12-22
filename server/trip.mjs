@@ -25,6 +25,12 @@ export async function trip(sql,{id,name},q,check,nonce){
     look:Number.isInteger(p.look)&&p.look>=0&&p.look<6?p.look:0,
     ride:token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
     inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};
+  if(p.flight!=null){
+    check(state.car>=0&&!state.ride&&!state.inside&&Array.isArray(p.flight)&&p.flight.length===3);
+    const [lift,pitch,roll]=p.flight;
+    check(p.flight.every(Number.isFinite)&&lift>0&&lift<=150&&Math.abs(pitch)<=.85&&Math.abs(roll)<=.65);
+    state.flight=[round(lift),round(pitch),round(roll)];
+  }
   const raw=JSON.stringify(state);
   let row;
   if(op==='tripOpen'){
@@ -55,7 +61,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const cargo=([1,2].includes(q.cargo)&&near(-18,8,25))||q.cargo===3&&near(-175,8,21)||q.cargo===4&&near(-1567,127,25)?q.cargo:0;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(players,ARRAY[${id}::text],players->${id}::text || ${raw}::jsonb),
+      players=jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'flight') || ${raw}::jsonb),
       step=CASE WHEN step+1=${advance} AND (step<>6 OR EXISTS (
         SELECT 1 FROM jsonb_each(t.players) f WHERE f.key<>${id}
         AND f.value->>'action'='dance' AND (f.value->>'at')::bigint>${now-4200}

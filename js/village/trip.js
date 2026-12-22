@@ -22,7 +22,12 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   const clock=()=>((Date.now()+offset-(state?.started||0))%30000+30000)%30000/1000;
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
-    return {x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
+    const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
+    if(car>=0&&!inside&&!ride&&player.lift>.015){
+      // Relative height is independent of origin changes between map sectors.
+      packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];
+    }
+    return packet;
   }
   function accept(r,t){
     offset=r.now-(Date.now()+t)/2;
@@ -34,6 +39,12 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       const jump=!old||p.inside!==old.inside||Math.hypot(old.x-p.x,old.z-p.z)>19;
       const from=jump?p:old;
       const u={...p,time:now,dt,x:from.x,z:from.z,a:from.a,to:p,ix:1.1,iz:0};
+      if(p.car>=0&&(p.flight||old?.lift>.002)){
+        const prev=jump||old.car!==p.car?p:old;
+        u.lift=prev.lift??prev.flight?.[0]??0;
+        u.flightPitch=prev.flightPitch??p.flight?.[1]??0;
+        u.flightRoll=prev.flightRoll??p.flight?.[2]??0;
+      }
       view.set(p.pid,u);
       if(p.ride===r.me&&old?.ride!==r.me)toast(p.name+' теперь пассажир');
       if(!old&&previous)toast(p.name+' теперь с нами');
@@ -70,7 +81,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(run===serial){
         busy=false;
         const motion=player.speed||player.ride||player.action||state?.peers.some(p=>p.run||p.action);
-        schedule(errors?Math.min(9000,1200*errors):kick?0:state?.peers.length?Math.max(60,(motion?325:920)-(Date.now()-t)):1800);kick=false;
+        const inAir=player.car>=0&&player.lift>.02||state?.peers.some(p=>p.flight);
+        schedule(errors?Math.min(9000,1200*errors):kick?0:state?.peers.length?Math.max(60,(inAir?165:motion?325:920)-(Date.now()-t)):1800);kick=false;
       }
     }
   }
@@ -98,6 +110,14 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       const k=Math.min(1,dt*2.6/u.dt);
       u.x+=(u.to.x-u.x)*k;u.z+=(u.to.z-u.z)*k;
       u.a+=Math.atan2(Math.sin(u.to.a-u.a),Math.cos(u.to.a-u.a))*k;
+      if(u.lift!=null){
+        const flight=u.to.flight;
+        u.lift+=((flight?.[0]||0)-u.lift)*k;
+        if(flight){
+          u.flightPitch+=(flight[1]-u.flightPitch)*k;
+          u.flightRoll+=(flight[2]-u.flightRoll)*k;
+        }else if(u.lift<.009)u.lift=0;
+      }
     }
     return list;
   }

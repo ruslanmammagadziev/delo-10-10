@@ -1,0 +1,71 @@
+// Site registration of the hillside house. X runs along the façade, +Z into the yard.
+// The original parcel spans two wall batches and one 2 m terrain grid.
+window.KubachiPlot=(()=>{
+  const x=-386,y=31.65,z=58.7,a=.246,c=Math.cos(a),s=Math.sin(a);
+  const world=(u,v,angle)=>[x+c*u-s*v,z+s*u+c*v,a+angle];
+  const local=(X,Z)=>[(X-x)*c+(Z-z)*s,(Z-z)*c-(X-x)*s];
+  function clear(X,Z){
+    if(Math.abs(X-x)>19||Math.abs(Z-z)>19)return false;
+    const [u,v]=local(X,Z);return u>-9.8&&u<11&&v>-9.6&&v<10.8;
+  }
+  function grade(T,g,ox,oz){
+    const source=g.attributes.position.array,colors=g.attributes.color.array,I=g.index.array;
+    const p=Array.from(source),tint=Array.from(colors),idx=[],mid=new Map();
+    function half(i,j){
+      const code=Math.min(i,j)*65536+Math.max(i,j);
+      if(mid.has(code))return mid.get(code);
+      const id=p.length/3;
+      for(let k=0;k<3;k++){
+        p.push((p[i*3+k]+p[j*3+k])*.5);
+        tint.push(Math.round((tint[i*3+k]+tint[j*3+k])*.5));
+      }
+      mid.set(code,id);return id;
+    }
+    function refine(i,j,k,n){
+      if(!n){idx.push(i,j,k);return}
+      const a=half(i,j),b=half(j,k),d=half(k,i);
+      refine(i,a,d,n-1);refine(j,b,a,n-1);refine(k,d,b,n-1);refine(a,b,d,n-1);
+    }
+    for(let j=0;j<I.length;j+=3){
+      const i=3*I[j];
+      const close=Math.abs(p[i]+ox-x)<22&&Math.abs(p[i+2]+oz-z)<22;
+      refine(I[j],I[j+1],I[j+2],close?3:0);
+    }
+    for(let j=0;j<p.length;j+=3){
+      const X=p[j]+ox,Z=p[j+2]+oz;
+      if(Math.abs(X-x)>19||Math.abs(Z-z)>19)continue;
+      const [u,v]=local(X,Z);
+      p[j+1]=y+KubachiEstate.grade(u,v,p[j+1]-y);
+    }
+    g.setIndex(idx);g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+    g.setAttribute('color',new T.Uint8BufferAttribute(tint,3,true));g.deleteAttribute('normal');g.computeVertexNormals();
+    g.computeBoundingBox();g.computeBoundingSphere();
+  }
+  function prepare(T,g,mats){
+    const ox=g.position.x,oz=g.position.z;
+    if(oz!==50||ox!==-250&&ox!==-550)return;
+    for(const o of g.children){
+      const geometry=o.geometry;
+      if(o.material===mats[4]){
+        // The boundary at X=-400 runs through the public road, outside the new yard.
+        if(ox===-250)grade(T,geometry,ox,oz);
+        continue;
+      }
+      const p=geometry.attributes.position.array,I=geometry.index.array;
+      const keep=[];
+      for(let j=0;j<I.length;j+=3){
+        const i=3*I[j],k=3*I[j+1],l=3*I[j+2];
+        const X=ox+(p[i]+p[k]+p[l])/3,Z=oz+(p[i+2]+p[k+2]+p[l+2])/3;
+        if(X>-396.1&&X<-371.4&&Z>44.7&&Z<64.4)continue;
+        keep.push(I[j],I[j+1],I[j+2]);
+      }
+      if(keep.length!==I.length)geometry.setIndex(keep);
+    }
+  }
+  const points={
+    home:world(-3.8,7.1,-1.155),parking:world(-9.65,5.45,Math.PI/2),
+    porch:world(-4.25,.87,-Math.PI/2),terrace:world(8.42,-.85,-1.775),
+    well:world(5.5,4.45,0),gate:world(5.95,13.4,-1.64)
+  };
+  return {x,y,z,a,points,local,world,clear,prepare};
+})();

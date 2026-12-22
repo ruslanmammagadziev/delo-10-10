@@ -1058,8 +1058,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       roll=(roll-speed*dt/r)%(PI*2);
       speedBefore=speed;
       lean+=k*(clamp(accel,-10,7)*.0023-lean);
-      shell.rotation.z=lean;
-      shell.rotation.x+=k*(clamp(turn*speed*.0041,-.055,.055)-shell.rotation.x);
+      shell.position.y=p.dip||0;
+      shell.rotation.z=lean+(p.pitchKick||0);
+      shell.rotation.x+=k*((p.lift?0:clamp(turn*speed*.0041,-.055,.055))+(p.bank||0)-shell.rotation.x);
       // Compress steering travel to the range achievable without crossing
       // the forearms on the compact mobile rig.
       steeringWheel.rotation.x=turn*.91;
@@ -1083,6 +1084,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         inv.copy(root.matrixWorld).invert();
         root.getWorldQuaternion(inverseQ).invert();
       }
+      let bumpStop=0;
       for(const wh of wheels){
         const {x,z,j,axle,tyre,shadow}=wh;
         axle.rotation.y=j?0:-turn*.475;
@@ -1093,16 +1095,28 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           const X=point.x,Z=point.z,h=ground(X,Z);
           if(h!=null){
             const at=(u,v)=>ground(X+u,Z+v)??h;
-            normal.set(at(-.13,0)-at(.13,0),.26,at(0,-.13)-at(0,.13)).normalize().applyQuaternion(inverseQ);
+            normal.set(at(-.13,0)-at(.13,0),.26,at(0,-.13)-at(0,.13)).normalize();
+            // Solve suspension travel along the axle's local up vector.
+            // Terrain height is vertical, so a banked axle cannot simply
+            // add the difference in world Y to its local displacement.
+            const gap=(h-point.y)*normal.y;
+            normal.applyQuaternion(inverseQ);
+            const alignment=Math.max(.48,normal.y);
+            const crown=.35*width*abs(normal.z);
+            const travel=(gap+r*(1-alignment)+crown)/alignment;
+            offset=Math.max(p.lift?-.058:-.122,travel);
+            // Compression beyond the bump stop supports the sprung mass.
+            // Clipping a tyre's travel here buries it below the surface.
+            bumpStop=Math.max(bumpStop,offset-.071);
             point.y=h;point.applyMatrix4(inv);
-            offset=clamp(point.y,-.175,.086);
             shadow.position.copy(point).addScaledVector(normal,.012);
             shadow.quaternion.setFromUnitVectors(up,normal);
-            shadow.rotateY(axle.rotation.y);shadow.visible=true;
+            shadow.rotateY(axle.rotation.y);shadow.visible=travel>offset-.017;
           }else shadow.visible=false;
         }else shadow.visible=false;
-        axle.position.y=r*.958+offset;
+        axle.position.y=r*.987+offset;
       }
+      shell.position.y+=bumpStop;
     }
     const eyePoint=V(),target=V();
     function cockpit(cam,p){

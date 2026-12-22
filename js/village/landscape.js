@@ -798,14 +798,23 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     if(sprout.x<.0)variation=vec3(.626+.251*openSky,.632+.216*openSky,.611+.191*openSky);
   `;
+  // Soft stems yield under a passing vehicle. Keep rigid trunks solid.
+  const axle={value:new T.Vector4()},clearance={value:new T.Vector3()};
+  const flatten=`
+    vec3 shootPos=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+    vec2 rel=shootPos.xz-axle.xy;
+    vec2 span=abs(vec2(dot(rel,axle.zw),dot(rel,vec2(-axle.w,axle.z))))-clearance.xy;
+    float press=1.-smoothstep(-.04,.47,max(span.x,span.y));
+    transformed.y*=1.-.95*press*clearance.z;
+  `;
   function botanicalMaterial(id){
     if(plantShaders.has(id))return plantShaders.get(id);
     const mat=new T.MeshLambertMaterial({side:T.DoubleSide,alphaToCoverage:true});
     mat.customProgramCacheKey=()=>'leaves40-'+id;
     const vary='varying vec2 sproutUV;varying vec3 fieldPoint,variation;\n';
     mat.onBeforeCompile=s=>{
-      Object.assign(s.uniforms,{windTime:clock,atlasLeaf:herbarium,trunkMap:bark});
-      s.vertexShader=vary+'attribute vec3 sprout; uniform float windTime; const int treeKind='+id+';\n'+s.vertexShader.replace('#include <begin_vertex>',treeMotion);
+      Object.assign(s.uniforms,{windTime:clock,atlasLeaf:herbarium,trunkMap:bark,axle,clearance});
+      s.vertexShader=vary+'uniform vec4 axle; uniform vec3 clearance; attribute vec3 sprout; uniform float windTime; const int treeKind='+id+';\n'+s.vertexShader.replace('#include <begin_vertex>',treeMotion+(id===1?'':flatten));
       s.fragmentShader=vary+'uniform sampler2D atlasLeaf,trunkMap;\n'+s.fragmentShader
         .replace('#include <color_fragment>',`
           if(sproutUV.x<-.1){
@@ -1117,6 +1126,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   let nextX=1e5,nextZ=1e5,wasDark=false;
   // Keep the authored square, school and hotel forecourts clear of procedural cover.
   function paved(x,z){
+    if(window.KubachiPlot?.clear(x,z))return true;
     if(x<-1500){
       const u=x+1572,v=z-146.5;
       return Math.abs(u)<27&&Math.abs(v)<20&&(u*u+v*v<33||Math.abs(v+17.7)<.45||
@@ -1655,7 +1665,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       o.scale.set(w,h,w);o.updateMatrix();m.setMatrixAt(i,o.matrix);
       if(id<=2){
         if(!permanentRoots.has(g))permanentRoots.set(g,[]);
-        permanentRoots.get(g).push([g.position.x+x,g.position.z+z,w*(id===1?2.36:.856)]);
+        permanentRoots.get(g).push([g.position.x+x,g.position.z+z,w*(id===1?2.36:.856),id===1?w*.139:0]);
       }
     });
     g.add(m);
@@ -1801,11 +1811,51 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     const d=i*i+j*j;if(d<=144)ringCells.push([i,j,d]);
   }
   ringCells.sort((a,b)=>a[2]-b[2]);
+  // Keep the upper skin of the larger outcrops under feet and tyres.
+  // The render mesh is instanced and otherwise absent from the tile grid.
+  const outcrops=new Map();
+  function rockSurface(x,z,soil){
+    const rows=outcrops.get(Math.floor(x)*4096+Math.floor(z));
+    if(rows)for(const [a,b,c,u,v,w,d,h,k,inv] of rows){
+      const s=((x-a)*d-(z-b)*w)*inv,t=((z-b)*u-(x-a)*v)*inv;
+      if(s>=0&&t>=0&&s+t<=1)soil=Math.max(soil,c+h*s+k*t);
+    }
+    return soil;
+  }
+  function blocksRock(x,z,c,s,w,air,ground){
+    if(!outcrops.size)return false;
+    for(let j=-1;j<=1;j++){
+      const X=x-s*j*w*.84,Z=z+c*j*w*.84;
+      const top=rockSurface(X,Z,-Infinity);
+      if(top!==-Infinity&&top>(air??ground(X,Z))+.27)return true;
+    }
+    return false;
+  }
+  const source=new T.Vector3(),vertices=[];
+  function outcrop(matrix){
+    const p=scree.geometry.attributes.position,I=scree.geometry.index.array;
+    for(let i=0;i<p.count;i++){
+      const v=vertices[i]??=source.clone();
+      v.fromBufferAttribute(p,i).applyMatrix4(matrix);
+    }
+    for(let i=0;i<I.length;i+=3){
+      const a=vertices[I[i]],b=vertices[I[i+1]],c=vertices[I[i+2]];
+      const u=b.x-a.x,v=b.z-a.z,w=c.x-a.x,d=c.z-a.z;
+      const det=u*d-v*w;if(Math.abs(det)<.000025)continue;
+      const f=[a.x,a.z,a.y,u,v,w,d,b.y-a.y,c.y-a.y,1/det];
+      for(let x=Math.floor(Math.min(a.x,b.x,c.x));x<=Math.floor(Math.max(a.x,b.x,c.x));x++)
+      for(let z=Math.floor(Math.min(a.z,b.z,c.z));z<=Math.floor(Math.max(a.z,b.z,c.z));z++){
+        const id=x*4096+z;
+        if(!outcrops.has(id))outcrops.set(id,[]);
+        outcrops.get(id).push(f);
+      }
+    }
+  }
   function escarpment(batches,x,z){
     const trees=batches.get(1),shrubs=batches.get(2);
     if(!trees||!shrubs)return;
     if(!scree)scree=stonePool();
-    scree.count=0;
+    scree.count=0;outcrops.clear();
     const bx=Math.floor(x*.125),bz=Math.floor(z*.125);
     const candidates=[];
     for(const [g,tile] of beds){
@@ -1839,6 +1889,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             marker.rotation.set(0,Math.atan2(gz,-gx)+.193-f*.362,-Math.atan(grade)*.931,'YXZ');
             marker.scale.set(scale,scale*(.871+.458*r),scale*(.61+.747*f));marker.updateMatrix();
             scree.setMatrixAt(scree.count++,marker.matrix);
+            if(d2<12&&scale>.46)outcrop(marker.matrix);
             rootPoints.push([u,v,scale*1.267]);
           }else if(grade>.076&&grade<.82&&col[a+1]-col[a]>7&&
                    Math.min(col[b+1]-col[b],col[c+1]-col[c])>7){
@@ -2087,6 +2138,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     if(ox===-250&&oz===-850)upperLane(g,ox,oz);
   }
   function underRoof(x,z,gap){
+    if(window.KubachiPlot?.clear(x,z))return true;
     const key=Math.floor(x/8)*1024+Math.floor(z/8);
     for(const plots of parcels.values()){
       const homes=plots.get(key);if(!homes)continue;
@@ -2191,6 +2243,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   function dressed(batches,x,z){
     for(const g of parcels.keys())if(!g.parent)parcels.delete(g);
     visibleTrees.length=0;rootPoints.length=0;
+    for(const [g,rows] of permanentRoots)if(g.parent){
+      for(const [u,v,,r] of rows)if(r>0)visibleTrees.push([u,v,r]);
+    }
     const tree=batches.get(1);
     if(tree)tree.customDepthMaterial=canopyDepth();
     for(const id of [1,2,3,4]){
@@ -2219,7 +2274,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     if(z===50&&(x===-250||x===-1450))garden(g,x,z,x===-250);
     nextX=1e5;
   }
-  function update(p,dt,t){
+  function update(p,dt,t,dimensions){
+    if(dimensions){
+      axle.value.set(p.x,p.z,Math.cos(p.a),Math.sin(p.a));
+      clearance.value.set(dimensions[1]/2000,dimensions[2]/2000,1-Math.min(1,(p.lift||0)*.74));
+    }else clearance.value.z=0;
     clock.value=(clock.value+dt)%8192;
     hourOfDay.value=Number.isFinite(p.hour)?p.hour:10;
     dusk.value=1-Math.max(0,Math.min(1,1.6*Math.sin((hourOfDay.value-6)*Math.PI/13)));
@@ -2805,5 +2864,5 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       });
     }
   }
-  return {mats,decorate,update,plantMaterial,party,ridge,interior,landmark,dressed,blocksTree,prepareRidge,prepareTile,relief};
+  return {mats,decorate,update,plantMaterial,party,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,prepareRidge,prepareTile,relief};
 };

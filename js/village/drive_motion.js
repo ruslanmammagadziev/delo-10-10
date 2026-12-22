@@ -1,0 +1,335 @@
+// SI units. X points east, Z points south, positive heading turns right.
+// The hull follows two axles until contact is lost. Controls act through
+// the tyres, so changing input mid-jump cannot change the path of the car.
+window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
+  const {abs,hypot,sin,cos,atan2,min,max,exp,PI}=Math;
+  const clamp=(v,lo,hi)=>max(lo,min(v,hi)),angle=v=>atan2(sin(v),cos(v));
+  const G=9.81, masses=[1075,1005,1110,1285,1570,2585,2110,1920,2200,1450];
+  const models=world.atlas.garage.map((spec,i)=>{
+    const [L,W,H,B,F,R,O]=spec.slice(1,8).map(x=>x*.001),m=masses[i]||1300;
+    return {length:L*.5,width:W*.5,height:H,wheelbase:B,front:L*.5-O,rear:L*.5-O-B,
+      trackF:F*.5,trackR:R*.5,invm:1/m,invi:12/(m*(L*L+W*W))};
+  });
+  function surface(c){
+    const {x,z,a}=c,m=models[c.car],u=cos(a),v=sin(a),mid=world.ground(x,z);
+    if(mid==null)return null;
+    const at=(along,side)=>world.ground(x+u*along-v*side,z+v*along+u*side)??mid;
+    const fl=at(m.front,-m.trackF),fr=at(m.front,m.trackF);
+    const rl=at(m.rear,-m.trackR),rr=at(m.rear,m.trackR);
+    const front=(fl+fr)*.5,rear=(rl+rr)*.5,slope=(front-rear)/m.wheelbase;
+    const height=clamp(rear-slope*m.rear,mid-.082,mid+.59);
+    return {height,pitch:clamp(Math.atan(slope),-.77,.77),
+      roll:clamp(atan2(fl+rl-fr-rr,2*(m.trackF+m.trackR)),-.58,.58)};
+  }
+  function groundCar(c){
+    c.sway=c.spin=c.vy=c.shock=c.dip=c.bank=c.pitchKick=c.pitchRate=0;c.airY=undefined;
+    c.roadY=c.roadPitch=c.roadRoll=undefined;
+    c.flightPitch=c.flightRoll=c.rollRate=c.lift=c.airTime=c.hitDelay=0;
+    c.turn=0;
+  }
+  function setRoad(c,r){
+    c.roadY=r.height;c.roadPitch=r.pitch;c.roadRoll=r.roll;
+  }
+  function strike(c,amount,kind){
+    if(c.hitDelay>0||amount<2.3)return;
+    c.hitDelay=.42;
+    if(c===p)onDamage(kind,amount);
+    else if(c.lane)c.wait=clamp(.19*amount,.65,2.6);
+  }
+  function suspension(c,h){
+    // Damped compression belongs to the sprung mass only.
+    c.shock+=h*(-255*c.dip-16*c.shock);
+    c.dip=clamp(c.dip+h*c.shock,-.104,.055);
+    c.bank*=exp(-h*5.4);
+    c.pitchRate+=h*(-155*c.pitchKick-14*c.pitchRate);
+    c.pitchKick=clamp(c.pitchKick+h*c.pitchRate,-.063,.063);
+    if(abs(c.dip)+abs(c.shock)+abs(c.pitchKick)+abs(c.pitchRate)<.0001)
+      c.shock=c.dip=c.pitchKick=c.pitchRate=0;
+    c.hitDelay=max(0,c.hitDelay-h);
+  }
+  function integrateHeight(c,h){
+    const r=surface(c);if(!r)return;
+    if(c.roadY==null)setRoad(c,r);
+    const y=c.airY??c.roadY,supportVelocity=(r.height-c.roadY)/h;
+    const nextY=y+c.vy*h-.5*G*h*h, nextV=c.vy-G*h;
+    // Release when the surface recedes faster than free fall. Tiny changes in
+    // slope and paving seams are taken up by suspension travel.
+    const airborne=c.airY!=null;
+    const release=abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height;
+    if((airborne||release)&&nextY>r.height){
+      if(!airborne){
+        c.flightPitch=c.roadPitch;
+        c.flightRoll=c.roadRoll;
+        // Carry the changing bank of the last loaded axle off the edge.
+        c.rollRate=clamp((r.roll-c.roadRoll)/h,-.65,.65);
+        c.airTime=0;
+      }
+      c.airTime+=h;
+      c.airY=nextY;c.vy=nextV;
+      c.lift=nextY-r.height;
+      c.flightPitch=clamp(c.flightPitch-clamp(c.speed*.009,-.12,.2)*min(1,c.airTime*4)*h,-.8,.8);
+      c.flightRoll=clamp(c.flightRoll+c.rollRate*h,-.62,.62);
+      c.rollRate*=exp(-.7*h);
+      // A low corner contacts the road before the centre reaches it. Limit
+      // rotation at the loaded wheels while the high wheels still fall.
+      // The centre keeps its ballistic trajectory up to full touchdown.
+      if(nextV<supportVelocity&&c.lift<1.8){
+        const model=models[c.car],dp=c.flightPitch-r.pitch,dr=c.flightRoll-r.roll;
+        const drop=max(-model.front*dp,-model.rear*dp)+max(model.trackF,model.trackR)*abs(dr);
+        if(drop>c.lift+.014){
+          const k=(c.lift+.014)/drop;
+          c.flightPitch=r.pitch+dp*k;
+          c.flightRoll=r.roll+dr*k;
+          c.rollRate*=k;
+        }
+      }
+      c.turn*=exp(-h*3);
+    }else{
+      if(airborne){
+        const landing=max(0,supportVelocity-nextV)*cos(r.pitch);
+        c.shock=-min(2.56,.285*landing);
+        c.bank=clamp(c.flightRoll-r.roll,-.072,.072);
+        // Front/rear contact biases the first compression. Recover over a
+        // damped half cycle instead of snapping the shell to the road.
+        c.pitchKick=clamp((c.flightPitch-r.pitch)*.7,-.059,.059);
+        c.pitchRate=-clamp((c.flightPitch-r.pitch)*landing,-1.4,1.4);
+        c.speed*=clamp(1-.015*max(0,landing-2.5),.72,1);
+        if(landing>6.3)strike(c,landing-3.8,'landing');
+      }
+      c.airY=undefined;c.lift=0;c.airTime=0;
+      // Reject one-frame terrain discontinuities as launch ramps.
+      c.vy=clamp(supportVelocity,-abs(c.speed)*.87,abs(c.speed)*.87);
+    }
+    setRoad(c,r);
+  }
+  const velocity=c=>[cos(c.a)*c.speed-sin(c.a)*(c.sway||0),sin(c.a)*c.speed+cos(c.a)*(c.sway||0)];
+  function setVelocity(c,x,z){
+    c.speed=cos(c.a)*x+sin(c.a)*z;
+    c.sway=-sin(c.a)*x+cos(c.a)*z;
+  }
+  function displace(c,x,z){
+    if(!world.pass(c,x,z))return false;
+    c.x=x;c.z=z;return true;
+  }
+  function rotate(c,a){
+    const old=c.a;
+    c.a=a;
+    if(!world.pass(c,c.x,c.z)){c.a=old;return false}
+    return true;
+  }
+  function move(c,h,steer){
+    if(c.roadY==null){const r=surface(c);if(r){setRoad(c,r);c.vy=c.speed*Math.tan(r.pitch)}}
+    suspension(c,h);
+    const flying=c.airY!=null;
+    if(!flying){
+      c.turn+=(steer-c.turn)*(1-exp(-h*10));
+      const steerRate=c.turn*clamp(c.speed*.72,-1.58,1.58)/(1+abs(c.speed)*.052);
+      if(abs(steerRate)>.0001)rotate(c,c.a+h*steerRate);
+      c.sway-=clamp(c.sway,-h*7.7,h*7.7);
+      c.sway*=exp(-1.16*h);
+    }
+    let [vx,vz]=velocity(c);
+    if(abs(c.spin)>.0001){
+      if(rotate(c,c.a+c.spin*h))setVelocity(c,vx,vz);
+      else c.spin=0;
+      c.spin*=exp(-h*(flying?.06:2.8));
+    }
+    const x=c.x+vx*h,z=c.z+vz*h;
+    if((vx||vz)&&!displace(c,x,z)){
+      // Keep the free tangent on a glancing hit. Never carry a chassis
+      // through a wall during rotation or overlap correction.
+      const slideX=()=>abs(vx)>.015&&displace(c,x,c.z);
+      const slideZ=()=>abs(vz)>.015&&displace(c,c.x,z);
+      const free=abs(vx)>abs(vz)?(slideX()?1:slideZ()?2:0):(slideZ()?2:slideX()?1:0);
+      const hit=hypot(free===1?0:vx,free===2?0:vz);
+      const bounce=hit>3?-.106:0;
+      setVelocity(c,vx*(free===1?.986:bounce),vz*(free===2?.986:bounce));
+      if(hit>3.8)strike(c,hit,'wall');
+      if(c.lane)c.stalled=(c.stalled||0)+h;
+    }else if(c.lane&&abs(c.speed)>.3)c.stalled=0;
+    integrateHeight(c,h);
+  }
+  // Oriented rectangles in the ground plane, with vertical overlap checked
+  // separately so a jump above another car does not hit its invisible roof.
+  function impact(a,b){
+    const A=models[a.car],B=models[b.car];
+    const x=b.x-a.x,z=b.z-a.z;
+    if(!A||!B||x*x+z*z>(A.length+B.length+.74)**2)return 0;
+    const ya=a.airY??a.roadY??world.ground(a.x,a.z);
+    const yb=b.airY??b.roadY??world.ground(b.x,b.z);
+    if(ya==null||yb==null||ya>yb+B.height||yb>ya+A.height)return 0;
+    const ax=cos(a.a),az=sin(a.a),bx=cos(b.a),bz=sin(b.a);
+    const span=(m,u,v,h,k)=>m.length*abs(u*h+v*k)+m.width*abs(u*k-v*h);
+    let depth=Infinity,nx=0,nz=0,ra=0;
+    for(const [u,v] of [[ax,az],[-az,ax],[bx,bz],[-bz,bx]]){
+      const gap=x*u+z*v;
+      const ea=span(A,ax,az,u,v),eb=span(B,bx,bz,u,v),push=ea+eb-abs(gap);
+      if(push<=0)return 0;
+      if(push<depth){
+        depth=push;const sign=gap<0?-1:1;
+        nx=u*sign;nz=v*sign;ra=ea;
+      }
+    }
+    const inv=A.invm+B.invm,tx=-nz,tz=nx,along=x*nx+z*nz,across=x*tx+z*tz;
+    const ah=span(A,ax,az,tx,tz),bh=span(B,bx,bz,tx,tz);
+    // Clip the incident face against the reference box to find the lever arm.
+    // A centred impact has zero torque. A corner hit sends the tail around.
+    const lo=max(-ah,across-bh),hi=min(ah,across+bh);
+    function incident(m,u,v){
+      const d=u*nx+v*nz,e=u*tx+v*tz;
+      return Math.sign(d)*m.length*e-Math.sign(e)*m.width*d;
+    }
+    let touch=(lo+hi)*.5;
+    if(abs(ax*bz-az*bx)>.028&&abs(ax*bx+az*bz)>.028){
+      const fromA=min(abs(ax*nx+az*nz),abs(ax*tx+az*tz))<.001;
+      const contact=fromA?across-incident(B,bx,bz):incident(A,ax,az);
+      touch+=.78*(clamp(contact,lo,hi)-touch);
+    }
+    const la=ra-depth*.5,lb=la-along,ta=-touch,tb=across-touch;
+    let [xa,za]=velocity(a),[xb,zb]=velocity(b),sa=a.spin||0,sb=b.spin||0;
+    const closing=(xa-xb)*nx+(za-zb)*nz+ta*sa-tb*sb;
+    if(closing>0){
+      const elasticity=.08+.13*clamp(closing/6,0,1);
+      const impulse=(1+elasticity)*closing/(inv+ta*ta*A.invi+tb*tb*B.invi);
+      sa-=ta*impulse*A.invi;sb+=tb*impulse*B.invi;
+      const slide=(xa-xb)*tx+(za-zb)*tz+la*sa-lb*sb;
+      const friction=clamp(slide/(inv+la*la*A.invi+lb*lb*B.invi),-.42*impulse,.42*impulse);
+      const jx=impulse*nx+friction*tx,jz=impulse*nz+friction*tz;
+      setVelocity(a,xa-jx*A.invm,za-jz*A.invm);
+      setVelocity(b,xb+jx*B.invm,zb+jz*B.invm);
+      a.pitchRate=clamp((a.pitchRate||0)-(ax*jx+az*jz)*A.invm*.135,-1.4,1.4);
+      b.pitchRate=clamp((b.pitchRate||0)+(bx*jx+bz*jz)*B.invm*.135,-1.4,1.4);
+      a.spin=clamp(sa-la*friction*A.invi,-2.91,2.91);
+      b.spin=clamp(sb+lb*friction*B.invi,-2.91,2.91);
+      a.bank=clamp((az*jx-ax*jz)*A.invm*.014,-.103,.103);
+      b.bank=clamp((bx*jz-bz*jx)*B.invm*.014,-.103,.103);
+      if(impulse*A.invm>.41&&a.lane)a.wait=max(a.wait,.28);
+      if(impulse*B.invm>.41&&b.lane)b.wait=max(b.wait,.28);
+      strike(a,impulse*A.invm,'car');strike(b,impulse*B.invm,'car');
+    }
+    const fix=min(.14,max(0,depth-.001));
+    if(fix){
+      let ma=fix*A.invm/inv;
+      if(!displace(a,a.x-ma*nx,a.z-ma*nz))ma=0;
+      const mb=fix-ma;
+      if(!displace(b,b.x+mb*nx,b.z+mb*nz)&&ma)displace(a,a.x-mb*nx,a.z-mb*nz);
+    }
+    return max(0,closing);
+  }
+  // Keep local traffic as actual vehicles between ticks. Time determines
+  // where a distant vehicle joins the simulation, never where an impacted
+  // vehicle should teleport back to.
+  const lanes=world.atlas.routes.map((points,id)=>{
+    const xs=points.map(a=>a[0]),zs=points.map(a=>a[1]);
+    return {id,points,speed:3.8+id%5*.57,x0:min(...xs),z0:min(...zs),x1:max(...xs),z1:max(...zs)};
+  });
+  const active=[],lastSeen=new Map();
+  let scanIn=0,clock=0;
+  function spawn(id,x,z,a,car,speed=0){
+    const c={pid:'lane'+id,id,x,z,a,car,paint:id%7,inside:0,speed,wait:0,stalled:0};
+    groundCar(c);
+    active.push(c);
+    return c;
+  }
+  function scan(){
+    const t=Date.now()/1000;
+    for(let i=active.length-1;i>=0;i--){
+      const c=active[i],d=hypot(c.x-p.x,c.z-p.z);
+      if(d>87||d>35&&(c.stalled>2||c.finished)||!world.ready(c.x,c.z)){
+        active.splice(i,1);lastSeen.set(c.id,clock+9);
+      }
+    }
+    if(active.length>=3)return;
+    const candidates=[];
+    for(const lane of lanes){
+      const {id,x0,z0,x1,z1,speed,points}=lane;
+      if(p.x<x0-76||p.x>x1+76||p.z<z0-76||p.z>z1+76)continue;
+      if(lastSeen.get(id)>clock||active.some(c=>c.id===id))continue;
+      const at=(t*speed/4.5+id*52.75)%(points.length+31);
+      if(at>=points.length-2)continue;
+      const i=Math.floor(at),[x,z]=points[i],[X,Z]=points[i+1];
+      const u=x+(X-x)*(at-i),v=z+(Z-z)*(at-i),a=atan2(Z-z,X-x);
+      const d=hypot(u-p.x,v-p.z);
+      if(d<16||d>76||!world.ready(u,v)||hypot(u+62,v-34)<14)continue;
+      candidates.push({x:u,z:v,a,car:[0,3,1][id%3],lane,i,d});
+    }
+    candidates.sort((a,b)=>a.d-b.d);
+    for(const c of candidates){
+      if(active.some(u=>hypot(c.x-u.x,c.z-u.z)<9)||!world.pass(c,c.x,c.z))continue;
+      // An unstreamed model must never become an invisible roadblock.
+      if(world.orderCar?.(c.car)===false)continue;
+      const {lane}=c,m=spawn(lane.id,c.x,c.z,c.a,c.car,lane.speed);
+      m.lane=lane;m.waypoint=c.i+1;
+      if(active.length>=3)break;
+    }
+  }
+  function follow(c,h){
+    const lane=c.lane,drivers=active;
+    if(c.airY!=null)return 0;
+    if(!lane){
+      c.speed-=clamp(c.speed,-h*2.1,h*2.1);
+      return 0;
+    }
+    if(c.wait>0||c.finished){
+      c.wait=max(0,c.wait-h);
+      c.speed-=clamp(c.speed,-h*4.9,h*4.9);
+      return 0;
+    }
+    let target=lane.points[c.waypoint];
+    while(target&&hypot(target[0]-c.x,target[1]-c.z)<2.72)target=lane.points[++c.waypoint];
+    if(!target){c.finished=true;return 0}
+    const yaw=angle(atan2(target[1]-c.z,target[0]-c.x)-c.a);
+    let speed=lane.speed*clamp(1-.52*abs(yaw),.42,1);
+    // A driver may brake for a slow vehicle in its own lane, never move
+    // either object sideways or override the human player's throttle.
+    for(let i=-1;i<drivers.length;i++){
+      const b=i<0?p:drivers[i];
+      if(b===c||b.car<0||b.ride||b.lift>1.3)continue;
+      const x=b.x-c.x,z=b.z-c.z,d=x*cos(c.a)+z*sin(c.a),side=abs(z*cos(c.a)-x*sin(c.a));
+      if(d<=0||d>12||side>1.47||cos(c.a-b.a)<.34)continue;
+      const room=d-models[c.car].length-models[b.car].length-.89;
+      speed=min(speed,max(0,room*.86+max(0,b.speed)*.72));
+    }
+    c.speed+=clamp(speed-c.speed,-5.2*h,2.69*h);
+    return clamp(yaw*2.24,-1,1);
+  }
+  function step(dt,gas=0,steering=0,motor=0,wear=0){
+    if(!dt||p.inside)return;
+    clock+=dt;scanIn-=dt;
+    if(scanIn<=0){scanIn=.42;scan()}
+    const driver=p.car>=0&&!p.ride;
+    if(driver&&p.vy==null)groundCar(p);
+    const top=(19+motor*2)*(1-min(.34,wear*.006));
+    let peak=driver?hypot(p.speed,p.sway):0;
+    for(const c of active)peak=max(peak,hypot(c.speed,c.sway));
+    // Bound both the ballistic time step and the distance travelled through
+    // static obstacles. A dropped frame must not skip a corner or a bumper.
+    const n=max(1,Math.ceil(dt*max(90,(peak+1)/.145))),h=dt/n;
+    for(let i=0;i<n;i++){
+      if(driver){
+        if(p.airY==null){
+          const thrust=gas*(gas*p.speed<0?14:6.8+motor);
+          const slope=sin(p.roadPitch||0)*3.2;
+          p.speed+=h*(thrust-p.speed*.12-slope);
+          if(!gas)p.speed-=clamp(p.speed,-4*h,4*h);
+          // Impacts can carry the vehicle above the power-limited speed.
+          if(p.speed>top)p.speed=max(top,p.speed-h*9);
+          if(p.speed< -6)p.speed=min(-6,p.speed+h*13);
+        }
+        move(p,h,steering);
+      }
+      for(const c of active){
+        if(c.lane||c.speed||c.sway||c.spin||c.airY!=null||c.dip||c.shock||c.pitchKick||c.pitchRate)move(c,h,follow(c,h));
+        else if(c.hitDelay>0)c.hitDelay=max(0,c.hitDelay-h);
+      }
+      for(let j=0;j<active.length;j++){
+        if(driver)impact(p,active[j]);
+        for(let k=0;k<j;k++)impact(active[j],active[k]);
+      }
+    }
+  }
+  function reset(){
+    groundCar(p);scanIn=0;
+  }
+  return {step,reset,traffic:()=>active,spawn,impact,surface};
+};

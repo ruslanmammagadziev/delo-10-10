@@ -64,6 +64,13 @@ const final=await hop(b,-62,34,{stage:8,ending:'cover'});
 assert.equal(final.stage,8);
 assert.equal((await hop(a,-62,34,{stage:8,ending:'joke'})).ending,'cover');
 if(!live){
+  const airborne={x:-62,z:34,a:0,car:2,flight:[1.116,.216,-.173]};
+  await hop(a,-62,34,{pose:airborne});
+  assert.deepEqual((await hop(b,-62,34)).peers[0].flight,[1.12,.22,-.17]);
+  for(const invalid of [{car:-1},{inside:7},{flight:[2,3,0]},{flight:[-1,0,0]},{flight:[2,0,NaN]},{flight:[2,0]},{flight:'bad'}])
+    await assert.rejects(hop(a,-62,34,{pose:{...airborne,...invalid}}),/invalid/);
+  await hop(a,-62,34);
+  assert.equal((await hop(b,-62,34)).peers[0].flight,undefined);
   const guest=n=>({id:'extra-'+n,name:'Игрок '+n});
   await call(c,'tripJoin',{invite:open.invite});
   const fourth=await call(guest(4),'tripJoin',{invite:open.invite});
