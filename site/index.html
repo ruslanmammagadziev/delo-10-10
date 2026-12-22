@@ -114,6 +114,16 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 #quick{position:absolute;display:flex;gap:6px;left:14px;top:calc(var(--top) + 114px)}
 #quick button{min-height:40px;border-radius:23px;padding:8px 12px;font-size:13px;gap:6px}
 #quick svg{color:var(--sun)}
+#duets{position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);width:min(385px,94%);border:1px solid #fff5;border-radius:24px;padding:8px 12px 12px;backdrop-filter:blur(18px);background:#111b27da;box-shadow:0 8px 32px #0004;pointer-events:auto;z-index:3}
+#duets .bar{padding:0 0 6px 6px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+#duets .bar button{min-height:40px;width:40px;font-size:22px;border-radius:50%;padding:0}
+#duets .row{display:flex;gap:6px;margin:7px 0}
+#duets .row button{flex:1;overflow:hidden}
+#duets.reply{padding:14px 14px 6px;text-align:center}
+#duets .names{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#duets .names button{font-size:clamp(12px,3.55vw,14px);padding:5px 2px;gap:5px;border-radius:15px}
+#duets i{width:10px;height:10px;border-radius:50%;border:1px solid #fff8}
+#duets~#hudbot{visibility:hidden}
 #day .sheet:has(.fleet) .bar{position:sticky;top:-14px;z-index:1;margin:-14px -18px 0;padding:14px 18px 8px;background:linear-gradient(180deg,#283234 85%,#28323400)}
 #shopTitle{scroll-margin-top:60px}
 #day .fleet{display:grid;gap:6px;margin-bottom:18px;margin-top:8px}
@@ -3876,7 +3886,7 @@ window.KubachiHands=function(T,library,exposed){
       s.uniforms.celebration=clock;
       s.vertexShader=`
         attribute vec3 cut;
-        attribute vec2 beat;
+        attribute vec4 beat;
         uniform float celebration;
         varying vec3 stitch;
         varying vec3 panel;
@@ -3896,8 +3906,13 @@ window.KubachiHands=function(T,library,exposed){
         transformed.y+=.0039*lift*ribs;
         if(abs(cut.z)>.0){
           float moment=.5-.5*cos(celebration+beat.x);
-          transformed.z+=cut.z*(.031+.064*moment-.063);
-        }`);
+          transformed.z+=cut.z*(.031+(.064+.042*beat.w)*moment-.063);
+          transformed.y+=.165*beat.w*abs(cut.z);
+          transformed.x-=.077*beat.w*abs(cut.z);
+        }
+        // Bend from the hips, leaving the soles planted.
+        float lean=beat.z*smoothstep(-1.05,-.35,position.y);
+        transformed.xy+=vec2(lean,-.44*lean);`);
       s.fragmentShader='varying vec3 stitch; varying vec3 panel; varying float mill;\n'+s.fragmentShader
         .replace('#include <color_fragment>',`
         #include <color_fragment>
@@ -3975,7 +3990,7 @@ window.KubachiHands=function(T,library,exposed){
       const {female,clap,seated}=set[0],wardrobe=female?ladies:men;
       const pair=[true,false].map(near=>{
         const shape=costume(female,clap,seated,near,set[0].plan);
-        const pulse=new T.InstancedBufferAttribute(new Float32Array(set.length*2),2);
+        const pulse=new T.InstancedBufferAttribute(new Float32Array(set.length*4),4);
         pulse.setUsage(T.DynamicDrawUsage);shape.setAttribute('beat',pulse);
         const mesh=new T.InstancedMesh(shape,finish,set.length);
         mesh.name='Wedding tailoring';mesh.visible=false;mesh.frustumCulled=false;
@@ -3995,7 +4010,7 @@ window.KubachiHands=function(T,library,exposed){
         for(const mesh of pair)mesh.count=0;
         for(const g of set)if(g.visible){
           const mesh=pair[g.distance<5.1*5.1?0:1],idx=mesh.count++;
-          mesh.geometry.attributes.beat.setXY(idx,g.phase,.5+.5*sin(g.phase*19.114));
+          mesh.geometry.attributes.beat.setXYZW(idx,g.phase,.5+.5*sin(g.phase*19.114),g.lean,g.cheer);
           mesh.setMatrixAt(idx,g.worldMatrix);mesh.setColorAt(idx,g.dye);
         }
         for(const mesh of pair){
@@ -4057,6 +4072,7 @@ window.KubachiHands=function(T,library,exposed){
       const shift=group.userData.aisle[i];
       if(shift){guest.x+=shift[0];guest.z+=shift[1]}
     });
+    group.userData.audience=people;
     const clock={value:0},outfits=outfitRows(group,people,clock);
     group.userData.tableHands=[];
     for(const guest of people)if(guest.seated){
@@ -4129,7 +4145,7 @@ window.KubachiHands=function(T,library,exposed){
       }
     }
     const tint=new T.Color();
-    return (t,camera)=>{
+    return (t,camera,cheer=0)=>{
       const theta=clock.value=t*2*PI*128/60;
       if(camera.isPerspectiveCamera){
         camera.updateMatrixWorld(true);
@@ -4139,6 +4155,9 @@ window.KubachiHands=function(T,library,exposed){
         center.set(g.x+ox,g.y+oy-.619*g.s,g.z+oz);
         const dx=center.x-camera.position.x,dz=center.z-camera.position.z;
         g.distance=dx*dx+dz*dz;
+        const wave=.5+.5*cos(theta*.5-g.phase*2.9);
+        g.cheer=g.seated?0:cheer*(.26+.74*wave);
+        g.lean=g.seated?0:.011*(1+sin(theta*.25+g.phase*3))+.138*g.cheer;
         g.visible=g.distance<900&&(!camera.isPerspectiveCamera||frustum.planes.every(p=>p.distanceToPoint(center)>-.993*g.s));
       }
       outfits();
@@ -4149,10 +4168,10 @@ window.KubachiHands=function(T,library,exposed){
           const r=g.distance;
           const mesh=meshes[r<3.3*3.3?0:r<7.2*7.2?1:2];
           const moment=.5-.5*cos(theta+g.phase);
-          const gap=g.clap?.031+.064*moment:g.gap;
+          const gap=g.clap?.031+(.064+.042*g.cheer)*moment:g.gap;
           const support=g.seated&&places[g.plan][side>0?1:0];
-          const f=g.seated?support.x:g.f+(g.clap?.017*side:0);
-          const h=g.seated?support.y:g.h+(g.clap?-.014+.013*side:.016);
+          const f=g.seated?support.x:g.f+g.lean*(g.clap?1:.5)+(g.clap?.017*side-.077*g.cheer:0);
+          const h=g.seated?support.y:g.h-g.lean*(g.clap?.44:.22)+(g.clap?-.014+.013*side+.165*g.cheer:.016);
           const q=g.seated?support.z:side*gap;
           dummy.position.set(g.x+(f*g.u-q*g.v)*g.s,g.y+h*g.s,g.z+(f*g.v+q*g.u)*g.s);
           dummy.quaternion.setFromAxisAngle(up,-g.a);
@@ -10071,12 +10090,33 @@ window.KubachiYardMusic=function(roomSeconds){
   // The original recording has an edit at 97 s. These two measured grids
   // match wedding_song.js. A full dance loop contains 64 animation beats.
   const grid=t=>t<97?[.696,.62486]:[.58,.62505];
-  function choreography(fallback){
-    const seconds=roomSeconds()??(audio&&!audio.paused&&audio.readyState>=2?audio.currentTime:null);
-    if(seconds==null)return fallback;
-    const t=seconds%(audio?.duration||439.89),[origin,period]=grid(t);
-    const beat=(t-origin)/period;
-    return ((beat%64+64)%64)*30/64;
+  // Keep the procession running across all eleven 64-beat phrases in
+  // the recording. Only the joint sampler needs a wrapped clock.
+  let laps=0,previous=null,anchor=0,stamp=performance.now(),silent=false;
+  function beat(){
+    const now=performance.now(),room=roomSeconds(),length=audio?.duration||439.89;
+    let seconds=room;
+    if(seconds==null&&audio&&!audio.paused&&audio.readyState>=2){
+      const pos=audio.currentTime;
+      if(previous>length-3&&pos<3)laps++;
+      previous=pos;seconds=laps*length+pos;
+    }
+    if(seconds==null){
+      silent=true;
+      return anchor+(now-stamp)/625;
+    }
+    const t=seconds%length,[origin,period]=grid(t);
+    const raw=704*Math.floor(seconds/length)+(t-origin)/period;
+    // A local mute freezes the player. Rejoin the beat on unmute without
+    // changing who is on the floor. Friends always share the room's clock.
+    if(room!=null)offset=0;
+    else if(silent)offset=Math.round(anchor+(now-stamp)/625-raw);
+    silent=false;stamp=now;anchor=raw+offset;
+    return anchor;
+  }
+  let offset=0;
+  function choreography(fallback,pulse=beat()){
+    return ((pulse%64+64)%64)*30/64;
   }
   function targets(){
     let t=(audio?.currentTime||0)+1.55;
@@ -10091,8 +10131,151 @@ window.KubachiYardMusic=function(roomSeconds){
   }
   for(const event of ['pointerdown','touchend','keydown','click'])
     window.addEventListener(event,unlock,{capture:true,passive:true});
-  return {update,unlock,choreography,targets};
+  return {update,unlock,beat,choreography,targets};
 };
+</script>
+<script>
+// Distances in metres along the short side of the yard (u) and the
+// entrance axis (v). No positions, clocks or appearance come from the DOM.
+window.KubachiWeddingFloor=function(guests){
+  const {sin,cos,atan2,hypot,PI,floor}=Math,angle=116*PI/180,U=cos(angle),V=sin(angle);
+  const ease=x=>(x=Math.max(0,Math.min(1,x)),x*x*(3-2*x));
+  const phase=(x,n)=>(x%n+n)%n;
+  const coords=(u,v)=>({x:-62-V*u+U*v,z:34+U*u+V*v});
+  const local=p=>[-V*(p.x+62)+U*(p.z-34),U*(p.x+62)+V*(p.z-34)];
+  const face=(u,v)=>angle+atan2(u,v);
+  const wrap=a=>atan2(sin(a),cos(a));
+  const cast=guests.map(({name,look,profile},i)=>({
+    name,look,profile,pid:'guest'+i,inside:0,car:-1,supportY:6.454
+  }));
+  const steps=new Map();
+  let lastBeat,occupied=false,resume=-Infinity;
+  function walkTo(who,id,u,v,facing,dance,dt,snap){
+    const old=steps.get(id);
+    let speed=0;
+    if(old&&!snap){
+      const du=u-old.u,dv=v-old.v,dist=hypot(du,dv);
+      const limit=dt*(dist>.4?2.35:1.96);
+      if(dist>limit+.001){
+        u=old.u+du*limit/dist;v=old.v+dv*limit/dist;
+        if(dist>.28)dance=false;
+      }
+      speed=dt?Math.min(dist,limit)/dt:0;
+      if(!dance&&dist>.005&&speed>.22)facing=face(du,dv);
+      facing=old.a+wrap(facing-old.a)*(1-Math.exp(-dt*9));
+    }
+    const step={...who,...coords(u,v),u,v,a:facing,speed:dance?0:speed,action:dance?'dance':''};
+    steps.set(id,step);
+    return step;
+  }
+  // When a new partner steps out early, two people may be travelling
+  // in opposite directions on the same radius. Steer towards the tangent
+  // of their predicted crossing, leaving the stationary guest in place.
+  function passBy(poses,old,dt,id,idle){
+    const moving=[...poses].map(([q,to])=>{
+      const from=old.get(id(q))||to;
+      return {to,from,x:to.u-from.u,y:to.v-from.v};
+    });
+    const others=moving.concat(idle.map(([u,v])=>({from:{u,v},x:0,y:0})));
+    for(const a of moving){
+      const speed=hypot(a.x,a.y);
+      if(speed<.0001)continue;
+      let turn=0;
+      for(const b of others){
+        if(a===b)continue;
+        const u=b.from.u-a.from.u,v=b.from.v-a.from.v,d=hypot(u,v);
+        if(d>1.85||d<.001)continue;
+        const x=a.x-b.x,y=a.y-b.y;
+        if(x*u+y*v<=0)continue;
+        const tangent=Math.asin(Math.min(1,.78/d));
+        const angle=atan2(x*v-y*u,x*u+y*v);
+        if(Math.abs(angle)>=tangent)continue;
+        const dodge=(angle<0?1:-1)*(tangent-Math.abs(angle))*1.13;
+        if(Math.abs(dodge)>Math.abs(turn))turn=dodge;
+      }
+      if(!turn)continue;
+      const dx=a.x*cos(turn)-a.y*sin(turn),dy=a.x*sin(turn)+a.y*cos(turn);
+      const q=a.to;q.u=a.from.u+dx;q.v=a.from.v+dy;
+      Object.assign(q,coords(q.u,q.v));
+      if(q.action!=='dance')q.a=a.from.a+wrap(face(dx,dy)-a.from.a)*(1-Math.exp(-dt*9));
+    }
+  }
+  function frame(beat,p,peers,dt){
+    const snap=lastBeat==null||Math.abs(lastBeat-beat)>2||!dt;
+    if(lastBeat>beat+2)resume=-Infinity;
+    lastBeat=beat;
+    const users=[p,...peers].filter(q=>!q.inside&&q.car<0&&hypot(q.x+62,q.z-34)<4.6);
+    const id=q=>q.pid||p.me||'me';
+    const dancers=users.filter(q=>q.action==='dance').sort((a,b)=>id(a)<id(b)?-1:id(a)>id(b)?1:0);
+    const live=new Set(dancers.map(id)),pairs=[],used=new Set();
+    for(const key of steps.keys())if(!key.startsWith('guest')&&!live.has(key))steps.delete(key);
+    for(const a of dancers){
+      if(used.has(a))continue;
+      const mate=cast.find(q=>q.pid===a.duet&&!used.has(q))||
+        dancers.find(q=>q!==a&&!used.has(q)&&(a.duet?q.duet===id(a)&&a.duet===id(q):!q.duet));
+      pairs.push([a,mate]);used.add(a);if(mate)used.add(mate);
+    }
+    if(occupied&&!pairs.length)resume=Math.ceil(beat);
+    occupied=!!pairs.length;
+    const bar=phase(beat+1,24),round=floor((beat+1)/24),next=phase(round,3);
+    // A stopped dance hands the circle back on the next beat. A late
+    // handover goes straight to the short comedy break before the next pair.
+    const since=beat-resume,entrance=Math.min(bar,since);
+    const running=!occupied&&since>=0&&(since>=bar||bar-since<=11);
+    const phaseIn=ease(entrance/4),phaseOut=ease((bar-16)/4);
+    const dance=running&&entrance>=3.7&&bar<=16.3;
+    const active=running&&bar<20;
+    // Leave room for people who have stopped in the middle of the circle.
+    const idle=users.filter(q=>!dancers.includes(q)).map(local);
+    const viewer=idle.find(([u,v])=>hypot(u,v)<1.93);
+    const lane=viewer?(viewer[1]>0?-1.46:1.46):0;
+    const poses=new Map(),old=new Map(steps);
+    const put=(q,...args)=>{
+      const key=id(q);
+      if(!steps.has(key)&&!snap){
+        const [u,v]=local(q);
+        old.set(key,{u,v,a:q.a});steps.set(key,old.get(key));
+      }
+      poses.set(q,walkTo(q,key,...args,dt,snap));
+    };
+    // Pairs follow different curves and trade the lead every four counts.
+    // The feet and hands still play the original two 14-joint Lezginka takes.
+    function duet(a,b,t,style,midU=0,midV=0,compact=false){
+      const turn=(style%2?-1:1)*(.69*sin(t*PI/6)+.127*sin(t*PI/2));
+      const radius=(compact?.91:1.12)+.127*sin(t*PI/2);
+      const u=radius*cos(turn),v=radius*sin(turn);
+      const side=cast.indexOf(b);
+      const left=side>=0?(side%2?-1:1):(local(a)[0]<=0?-1:1);
+      if(!b){put(a,midU+.52*sin(t*PI/6),midV+.23*cos(t*PI/3),face(.66*sin(t*PI/3),-1),true);return}
+      for(const [q,s] of [[a,left],[b,-left]]){
+        put(q,midU+s*u,midV+s*v,face(-s*u,-s*v),true);
+      }
+    }
+    pairs.forEach(([a,b],i)=>{
+      const n=pairs.length,side=i%2?1:-1;
+      duet(a,b,phase(beat,12),i,n===1?0:side*1.66,n<3?0:i<2?-1.38:1.38,n>1);
+    });
+    const first=next*2;
+    if(dance)duet(cast[first],cast[first+1],bar-4,next,0,lane);
+    cast.forEach((q,i)=>{
+      if(poses.has(q))return;
+      const s=i%2?1:-1,j=floor(i/2),line=j===0?0:j===1?-1.54:1.54;
+      const k=active&&j===next?phaseIn*(1-phaseOut):0;
+      const u=s*((3.99-.25*Math.abs(line))*(1-k)+1.12*k);
+      const v=line*(1-k)+lane*k+.43*sin(k*PI)*(j===2?1:-1);
+      put(q,u,v,face(-u,-v),false);
+    });
+    if(!snap)passBy(poses,old,dt,id,idle);
+    const gag=phase(round,2);
+    const reaction=.27+.73*ease((bar-15)/2)*(1-ease((bar-22)/2));
+    const eyes=occupied?pairs.flat().filter(Boolean).map(q=>poses.get(q)):
+      bar>=16?[coords(0,bar<18?2:0)]:[poses.get(cast[first]),poses.get(cast[first+1])];
+    return {poses,cast:cast.map(q=>poses.get(q)),bar,entrance,eyes,gag,round,active,running,first,
+      reaction,occupied,viewer,partner:pairs.find(pair=>pair.includes(p))?.find(q=>q!==p)};
+  }
+  return {frame,coords,face,cast};
+};
+
 </script>
 <script>
 // GPU buffers baked from the KubachiSquare build. East = +x, south = +z, yaw points east.
@@ -10247,22 +10430,73 @@ window.KubachiHighland=async function(canvas){
     for(const m of batches.values())m.instanceMatrix.needsUpdate=true;
     scenery.dressed?.(batches,x,z);
   }
-  let wedding,showDance,watchGuests;
-  const partners=new Map();
-  function pairDancers(p,peers){
-    partners.clear();
-    const dancers=[p,...peers].filter(a=>a.action==='dance'&&weddingNear(a.x,a.z));
-    for(const a of dancers){
-      let closest=5.75;
-      for(const b of dancers){
-        if(a===b)continue;
-        const distance=hypot(a.x-b.x,a.z-b.z);
-        if(distance<.45||distance>=closest)continue;
-        closest=distance;
-        partners.set(a.pid||'me',b);
-      }
+  let wedding,showDance,watchGuests,performanceFrame;
+  function paltars(parent){
+    // The masked costumes are rigid pieces baked in yard coordinates.
+    // Pivot the entire suit about the waist, keeping the mask on the head.
+    const masks=[0,1].map(i=>{
+      const root=group(parent),waist=group(root),parts=group(waist),legs=group(root);
+      const shadow=mesh(plane,blob,parent);shadow.scale.set(1.19,1,.91);
+      shadow.castShadow=shadow.receiveShadow=false;
+      const play=dancer(parts,i);
+      for(const leg of parts.children.slice(8))legs.add(leg);
+      return {root,waist,parts,legs,shadow,play};
+    });
+    const hat=group(parent),wool=new T.MeshStandardMaterial({color:0x392c26,roughness:1,flatShading:true});
+    const fur=new T.CylinderGeometry(.198,.167,.212,32,8);
+    const pos=fur.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const k=1+.077*sin(i*46.22);
+      pos.setXYZ(i,pos.getX(i)*k,pos.getY(i)+.01*cos(i),pos.getZ(i)*k);
     }
+    fur.computeVertexNormals();mesh(fur,wool,hat);
+    mesh(new T.CylinderGeometry(.15,.184,.065,32),new T.MeshStandardMaterial({color:0x823926}),hat).position.y=.105;
+    const smooth=x=>(x=clamp(x,0,1),x*x*(3-2*x));
+    return (t,f,floor)=>{
+      const {gag,bar,occupied}=f;
+      const stage=smooth((bar-15.5)/3.65)*(1-smooth((bar-21.5)/2.5));
+      // Never run across a player's duet. Play to them from the back row.
+      const depth=stage*(occupied||f.viewer?.[1]>-.57?.37:1),impact=bar-19.7;
+      const toss=clamp((bar-19)/1.55,0,1);
+      const bonk=smooth((impact+.7)/.65)*(1-smooth(impact/1.18));
+      const hop=Math.max(0,1-((impact-.33)/.67)**2);
+      const heads=[];
+      masks.forEach(({root,waist,parts,legs,play,shadow},i)=>{
+        const sign=i?1:-1;
+        const u=sign*((1.49-.56*stage)-(gag?.58*bonk-.23*hop:0));
+        const v=3.81-3.61*depth+(gag?sign*.14*stage:0);
+        const loc=floor.coords(u,v);
+        // Sample the upright, high-stepping passage (the seated passage is
+        // for the separate rhythm challenge).
+        const joints=play(3.75-abs(t%7.5-3.75));
+        const pelvis=joints[0],dir=new T.Vector3(1,0,0).applyQuaternion(pelvis.quaternion);
+        const yaw=floor.face(-sign*(.25+stage),-1+.65*stage);
+        root.rotation.y=-yaw;
+        const duck=gag?-.61*bonk+.39*hop:
+          -.81*smooth((bar-18.36-i*1.64)/.57)*(1-smooth((bar-19-i*1.64)/.71));
+        waist.rotation.z=duck;
+        const bounce=gag?.26*hop:0;
+        root.position.set(loc.x+62,pelvis.position.y+bounce,loc.z-34);
+        parts.rotation.y=atanFront(dir);
+        parts.position.copy(pelvis.position).multiplyScalar(-1).applyQuaternion(parts.quaternion);
+        legs.position.copy(parts.position);legs.quaternion.copy(parts.quaternion);
+        shadow.position.set(root.position.x,.027,root.position.z);
+        if(!gag&&stage>0){
+          const head=joints[1].position.clone().applyQuaternion(parts.quaternion).add(parts.position);
+          head.add(new T.Vector3(0,.245,0)).applyQuaternion(waist.quaternion).applyQuaternion(root.quaternion);
+          heads.push(head.add(root.position));
+        }
+      });
+      hat.visible=!gag&&stage>.01;
+      if(hat.visible){
+        hat.scale.setScalar(smooth(stage*2.3));
+        hat.position.copy(heads[0]).lerp(heads[1],toss);
+        hat.position.y+=4.2*toss*(1-toss);
+        hat.rotation.z=toss*PI*2;
+      }
+    };
   }
+  const atanFront=dir=>Math.atan2(dir.z,dir.x);
   // Select cast members from the camera frustum. The nearest audience and
   // the player now share facial geometry, lids, gaze and expressions.
   function crowd(g){
@@ -10284,7 +10518,7 @@ window.KubachiHighland=async function(canvas){
       batch.frustumCulled=false;batch.instanceMatrix.setUsage(T.DynamicDrawUsage);items.batch=batch;g.add(batch);
     }
     const cap=matchMedia('(pointer:coarse)').matches?5:9,used=new Uint8Array(6);
-    return t=>{
+    return (t,f)=>{
       camera.updateMatrixWorld(true);
       view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       near.length=0;used.fill(0);
@@ -10297,6 +10531,20 @@ window.KubachiHighland=async function(canvas){
       near.sort((a,b)=>a.range-b.range);
       for(let j=0;j<near.length;j++){
         const a=near[j],{num,o,index}=a;
+        if(f){
+          const {x,z}=a.world;
+          const gaze=f.eyes[num%f.eyes.length],guest=g.userData.audience?.[num];
+          if(guest){
+            const d=guest.lean*guest.s;
+            o.position.set(guest.x+guest.u*d,guest.y-.44*d,guest.z+guest.v*d);
+          }
+          const target=-Math.atan2((gaze?.z??34)-z,(gaze?.x??-62)-x);
+          const base=a.base??=o.rotation.y;
+          const turn=clamp(Math.atan2(sin(target-base),cos(target-base)),-.39,.39);
+          const laugh=f.reaction*(.6+.38*cos(num*9))*sin(2*PI*t*128/60+num*.14);
+          a.turn=(a.turn||0)+.26*(turn-(a.turn||0));
+          o.rotation.set(0,base+.87*a.turn,.134*laugh-(guest?.lean||0),'YXZ');o.updateMatrix();
+        }
         a.detailed=j<cap&&a.range<45;
         if(!a.detailed){
           const batch=rows.get(index).batch;
@@ -10307,10 +10555,10 @@ window.KubachiHighland=async function(canvas){
         const {root,expression,iris}=head;head.identify((num*5+index)%6);
         const beat=num*2.48+t*(1.09+.026*(num%7)),blink=(t+num*1.68)%4.12;
         root.visible=true;root.position.copy(o.position);root.scale.copy(o.scale);
-        root.rotation.set(.02*sin(beat*.93),o.rotation.y+.094*sin(beat),.026*cos(beat*2.32),'YXZ');
+        root.rotation.set(.02*sin(beat*.93),o.rotation.y+.094*sin(beat),.026*cos(beat*2.32)+o.rotation.z,'YXZ');
         expression.blink=clamp(1-Math.abs(blink-.117)*10,0,1);
         iris.visible=expression.blink<.85;
-        expression.gx=.061*sin(beat*.85);expression.gy=-.035;expression.smile=.65+.3*cos(beat);
+        expression.gx=.061*sin(beat*.85);expression.gy=-.035;expression.smile=clamp(.65+.3*cos(beat)+.34*(f?.reaction||0),0,1);
       }
       for(let i=0;i<pool.length;i++)for(let j=used[i];j<pool[i].length;j++)pool[i][j].root.visible=false;
       for(const row of rows.values()){
@@ -10329,14 +10577,16 @@ window.KubachiHighland=async function(canvas){
       wedding={geometries,animation};
       const clap=studio.hands.audience?.(g,geometries.get(100),C.meta);
       window.KubachiFeast?.(T,g,geometries.get(100),C.meta);
-      watchGuests=crowd(g);
-      const actors=[0,1,2,3].map(i=>dancer(g,i));
-      showDance=(t,p,peers)=>{
-        studio.musicTime.value=t;clap?.(t,camera);
-        const joined=p.action==='dance';
-        const duo=joined&&peers.some(u=>u.action==='dance'&&weddingNear(u.x,u.z));
-        const lead=[0,1,3].includes(p.look)?3:2;
-        actors.forEach((fn,i)=>fn(t,i>=2&&(duo||joined&&i===lead)));
+      const heads=crowd(g);
+      watchGuests=(t,f)=>{
+        // Both passes must cull against the FINAL camera, including zoom.
+        clap?.(t,camera,f?.reaction||0);
+        heads(t,f);
+      };
+      const prank=paltars(g);
+      showDance=(t,f,floor)=>{
+        studio.musicTime.value=t;
+        prank(t,f,floor);
       };
     }
     focus.push({g,key,x,z,grid:index(g,false,true,key)});
@@ -10345,24 +10595,20 @@ window.KubachiHighland=async function(canvas){
   // head and the translation of their avatar instead of the performer's route.
   function dancer(parent,i,model=null){
     const {geometries:G,animation:A}=wedding,off=i*14,tmp=new T.Quaternion();
-    const dancer=model||(i>=2?studio.person(i===2?2:1):null);
-    if(dancer&&!model)parent.add(dancer.root);
-    const parts=Array.from({length:14},(_,k)=>dancer?new T.Object3D():G.has(k+off)?mesh(G.get(k+off),matte,parent):group(parent));
+    const parts=Array.from({length:14},(_,k)=>model?new T.Object3D():G.has(k+off)?mesh(G.get(k+off),matte,parent):group(parent));
     function read(o,j,h,a){
       o.position.set(A[j],A[j+1],A[j+2]).lerp(tmpPos.set(A[h],A[h+1],A[h+2]),a).multiplyScalar(.0005);
       const quat=(q,r)=>q.set(A[r+3],A[r+4],A[r+5],A[r+6]).normalize();
       quat(o.quaternion,j).slerp(quat(tmp,h),a);
     }
     const tmpPos=v();
-    return (t,hide=false)=>{
-      if(dancer)dancer.root.visible=!hide;
-      else for(const part of parts)part.visible=!hide;
-      if(hide)return;
+    return t=>{
       const f=(t%30)*12,l=floor(f);
       parts.forEach((o,k)=>{
         read(o,(l*56+off+k)*7,(((l+1)%360)*56+off+k)*7,f-l);
       });
-      if(dancer)dancer.dance(parts,0,!!model,t);
+      if(model)model.dance(parts,0,true,t);
+      return parts;
     };
   }
   function person(look=0,family=0){
@@ -10443,30 +10689,10 @@ window.KubachiHighland=async function(canvas){
       o.children[0].scale.x=down?2.36:1.16;
       o.children[0].visible=!(p.lift>.1);
     }
-    const partner=partners.get(id);
-    let arcX=0,arcZ=0;
-    if(partner&&!car&&model.body&&p.action==='dance'){
-      const beat=t*2*PI*128/60,lead=sin(beat/4),pose=model.body.quaternion;
-      const dx=.5*(partner.x-x),dz=.5*(partner.z-z),radius=hypot(dx,dz);
-      const room=4.28-hypot(x+dx+62,z+dz-34);
-      const travel=clamp((room-radius+.08)/.54,0,1);
-      const turn=travel*(.518*sin(beat/8)+.131*sin(beat/4));
-      const r=radius+travel*clamp(-.17*lead+.113*cos(beat/8),Math.min(.72-radius,0),Math.max(0,room-radius));
-      const target=Math.atan2(dz,dx)+turn;
-      // Both clients derive the same centre from the two standing positions.
-      // Keep those anchors intact for mission triggers and for leaving the dance.
-      arcX=dx-r*cos(target);arcZ=dz-r*sin(target);
-      const dir=v(1,0,0).applyQuaternion(pose);
-      const front=Math.atan2(dir.z,dir.x);
-      const release=(.5-.5*cos(beat/8))**6;
-      const free=sin(a+front-target);
-      o.rotation.y=-target+front-.12*lead-.62*release*free;
-    }
-    if(partner||item.arc){
-      const shift=item.arc??=v(),blend=1-Math.exp(-dt*13);
-      shift.x+=(arcX-shift.x)*blend;shift.z+=(arcZ-shift.z)*blend;
-      if(!partner&&hypot(shift.x,shift.z)<.002)item.arc=null;
-      else o.position.add(shift);
+    if(p.action==='dance'&&model.body){
+      // Strip only the world-space orbit baked into the motion capture.
+      const dir=v(1,0,0).applyQuaternion(model.body.quaternion);
+      o.rotation.y=atanFront(dir)-a-.138*sin(t*PI*128/60);
     }
   }
   let room,roomKey='',clearInterior;
@@ -10629,7 +10855,7 @@ window.KubachiHighland=async function(canvas){
   function loadWedding(){
     return danceRequest??=landmark('circle').catch(e=>{danceRequest=null;retryAfter=Date.now()+3200;throw e});
   }
-  function draw(p,peers,dt,clock,cam,danceClock=clock){
+  function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
     const interior=p.inside,stage=weddingNear(p.x,p.z),parked=!!p.ride,car=p.car>=0||parked;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
@@ -10639,16 +10865,23 @@ window.KubachiHighland=async function(canvas){
     for(const g of batches.values())g.visible=!interior;
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
     if(!interior&&hypot(x+62,z-34)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
-    if(!interior&&hypot(x+62,z-34)<48)showDance?.(danceClock,p,peers);
+    const closeYard=!interior&&wedding&&hypot(x+62,z-34)<18;
+    performanceFrame=closeYard&&p.floor?p.floor.frame(beat,p,peers,dt):null;
+    const f=performanceFrame;
+    if(f)showDance(danceClock,f,p.floor);
     const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
     if(!car&&!interior){
       const aim=y-Math.min(.43,(p.lift||0)*.55);
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
     }else cam.walkY=null;
-    if(wedding&&!interior&&stage)pairDancers(p,peers);else partners.clear();
-    actor(p,dt,p.action==='dance'?danceClock:clock,interior);
-    for(const u of peers)actor(u,dt,u.action==='dance'?danceClock:clock,interior);
-    for(const id of actors.keys())if(id!=='me'&&!peers.some(u=>u.pid===id))remove(id);
+    const renderActor=q=>{
+      const shown=f?.poses.get(q)||q;
+      actor(shown,dt,shown.action==='dance'?danceClock:clock,interior);
+    };
+    renderActor(p);
+    for(const u of peers)renderActor(u);
+    if(f)for(const guest of f.cast)renderActor(guest);
+    for(const id of actors.keys())if(id!=='me'&&!peers.some(u=>u.pid===id)&&!f?.cast.some(u=>u.pid===id))remove(id);
     const sx=Math.round(x*.5)*2,sz=Math.round(z*.5)*2;
     warm.target.position.set(sx,y,sz);warm.position.set(sx-42,y+48,sz-32);
     const day=clamp(1.6*sin((p.hour-6)*PI/13),0,1),amber=1-day;
@@ -10726,14 +10959,34 @@ window.KubachiHighland=async function(canvas){
       camera.fov+=deck*16+well*9+proximity(plot.points.home)*10+proximity(plot.points.gate)*12;
       camera.updateProjectionMatrix();
     }
+    // From the aisle the whole circle fits between the two rows of
+    // spectators, even on a narrow phone. Dragging or walking releases it.
+    if(stage&&f&&!car&&cam.show){
+      const inDuo=p.action==='dance',me=f.poses.get(p);
+      const mate=f.poses.get(f.partner),both=me&&mate;
+      const mix=inDuo&&me?clamp(1-hypot(me.u,me.v)/3.4,0,1):0;
+      const h=both?(me.u+mate.u)*.5:0,k=both?(me.v+mate.v)*.5:0;
+      const wide=!f.occupied&&f.running?clamp(Math.max((3.25-f.entrance)/2.38,1-abs(f.bar-17.7)/2.6),0,1):0;
+      const focus=p.floor.coords(h*mix,k*mix);
+      const back=p.floor.coords(0,-4.91);
+      camera.position.set(back.x,6.454+2.47+cam.pitch*2,back.z);
+      camera.lookAt(focus.x,6.454+.87,focus.z);
+      const width=2.18+.47*(1-mix)+1.36*wide;
+      const aim=Math.max(48,Math.min(107,360/PI*Math.atan(width/(4.91*camera.aspect))));
+      cam.fov=cam.fov==null||!dt?aim:cam.fov+(aim-cam.fov)*(1-Math.exp(-dt*4));
+      camera.fov=cam.fov;camera.updateProjectionMatrix();
+      if(actors.get('me'))actors.get('me').o.visible=true;
+    }else cam.fov=null;
     if(car&&cam.driver&&!p.ride)actors.get('me')?.model.cockpit?.(camera,p);
     dome.position.copy(camera.position);
-    if(!interior&&hypot(x+62,z-34)<48)watchGuests?.(danceClock);
+    if(!interior&&hypot(x+62,z-34)<48)watchGuests?.(danceClock,f);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
   }
   function label(p){
     const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+2.03,p.inside?p.iz:p.z);
-    const delta=actors.get(p.pid||'me')?.arc;if(delta)a.add(delta);a.project(camera);
+    const pose=performanceFrame?.poses.get(p);
+    if(pose){a.x=pose.x;a.z=pose.z}
+    a.project(camera);
     return a.z>1||a.z<0?null:[(a.x+1)*innerWidth*.5,(1-a.y)*innerHeight*.5];
   }
   // Distant terrain retains its own aerial perspective beyond the street fog.
@@ -10750,7 +11003,7 @@ window.KubachiHighland=async function(canvas){
   fetchData('detail').then(g=>{decorMeshes=g;lastDecorX=1e5}).catch(()=>{});
   for(const k of ['road','tower'])landmark(k).catch(()=>setTimeout(()=>landmark(k),5000));
   return {scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
-    get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
+    get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };
 
 </script>
@@ -10783,6 +11036,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
+    for(const key of ['duet','offer','pass'])if(player[key])packet[key]=player[key];
     if(car>=0&&!inside&&!ride&&player.lift>.015){
       // Relative height is independent of origin changes between map sectors.
       packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];
@@ -11515,7 +11769,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   const wallet=()=>'<b>'+data.silver+' ✦</b>',para=x=>'<p>'+x+'</p>';
   function reset(){EngineSound.stop();keys.clear();driveKeys.clear();touchX=touchY=0;drag=null;p.speed=p.turn=0;if($('stick'))$('stick').firstChild.style.transform=''}
   function close(){
-    cleanup?.();cleanup=null;S.circle?.cleanup();opened='';el.innerHTML='';el.hidden=true;play.hidden=false;
+    inviteMenu=false;cleanup?.();cleanup=null;S.circle?.cleanup();opened='';el.innerHTML='';el.hidden=true;play.hidden=false;
     $('tags').hidden=false;reset();lastHUD='';tg.back(null);
   }
   function panel(id,content){
@@ -11526,7 +11780,13 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     panel(id,'<section class="sheet"><div class="bar"><span class="over">'+over+'</span>'+b('close','×')+'</div>'+(title?'<h2>'+title+'</h2>':'')+content+'</section>');
   }
   const walk=KubachiWalk(world,p);
-  function stopAction(){p.action=''}
+  function stopAction(){
+    // Leave the player where the last step landed. A teleport will
+    // immediately replace this pose with the destination.
+    const pose=world.floorFrame?.poses.get(p);
+    if(p.action==='dance'&&pose){p.x=pose.x;p.z=pose.z;p.a=pose.a}
+    p.action=p.duet=p.offer=p.pass='';inviteMenu=false;
+  }
   const engine={driving:true,onGround:true};
   const motion=KubachiDriveMotion(world,p,(kind,severity)=>{
     window.EngineSound?.impact?.(kind,severity);
@@ -11543,7 +11803,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   function place(x,z,a,surface){
     checkParking=p.car>=0;
     motion.reset();walk.reset(surface);cam.walkY=null;
-    stopAction();reset();p.inside=0;p.ride='';p.x=clamp(x,-2199,1399);p.z=clamp(z,-2199,1199);p.a=cam.yaw=a;cam.pitch=.015;cam.driver=false;
+    stopAction();reset();p.inside=0;p.ride='';p.x=clamp(x,-2199,1399);p.z=clamp(z,-2199,1199);p.a=cam.yaw=a;cam.pitch=.015;cam.driver=false;cam.show=dist(-62,34)<4.25;
     world.request(p.x,p.z);trip.send();lastHUD='';
   }
   function travel(i,driving=false){
@@ -11606,6 +11866,8 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     const key=i<3?'square'+i:'dancer'+(i-3);
     return {key,name,i,p:memory.bind(key,i),look:[2,4,5,1,2,0,4,3,2][i],profile:[2,3,1,5,4,2,1,4,5][i]};
   });
+  const cast=[4,3,6,5,2,7].map(i=>residents[i]);
+  p.floor=KubachiWeddingFloor(cast);
   const family=KubachiFamily({data,town:{memory,visits:{all:residents}},btn:b,row,panel:(id,body)=>sheet('',body,id),wallet,save,ping,craft,
     dance:r=>{partner=r;travel(16);circle.show('yard')},walk:close,toast});
   const circle=KubachiCircle({ctx,people:{neighbor:i=>{const r=residents[i%residents.length],a=world.person(r.look,r.profile);return {root:a.root,anim:a.rig.anim,dispose:a.dispose}}},story,data,el,save,ping,panel,
@@ -11661,15 +11923,83 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(u.inside){p.inside=u.inside;p.ix=-1.1;p.iz=0}
     if(u.car>=0)toast('Нажми «Пассажир», чтобы ехать вместе.');
   }
-  function dance(){
+  let until=0,passUntil=0,joinedAt=0,duetSince=0,inviteMenu=false;
+  const nearCircle=u=>!u.inside&&!u.ride&&u.car<0&&hypot(u.x+62,u.z-34)<4.25;
+  const dancersHere=()=>peers.filter(nearCircle);
+  const incoming=()=>!p.action&&!p.offer&&dancersHere().find(u=>u.offer===p.me&&p.pass!==u.pid);
+  function invitationPanel(){
+    const asking=incoming();
+    if(asking)return '<div id="duets" class="reply"><strong>'+html(asking.name)+' зовёт танцевать</strong>'+
+      row(b('declineDance','Позже'),b('acceptDance','Выйти в круг','main'))+'</div>';
+    if(!inviteMenu)return '';
+    const available=dancersHere().filter(u=>!u.action&&!u.offer&&u.pass!==p.me);
+    const buttons=cast.map(({look,name},i)=>{
+      const busy=peers.some(u=>u.duet==='guest'+i);
+      const color=world.studio.colors[look].toString(16).padStart(6,'0');
+      return b('inviteGuest'+i,'<i style="background:#'+color+'"></i>'+name,'',busy);
+    });
+    return '<div id="duets"><div class="bar">Кого пригласить?'+b('inviteDance','×')+'</div>'+
+      (available.length?row(...available.map(u=>b('call-'+u.pid,html(u.name),'main'))):'')+
+      '<div class="names">'+buttons.join('')+'</div></div>';
+  }
+  function callPeer(pid){
+    if(!nearCircle(p)||!dancersHere().some(u=>u.pid===pid&&!u.action&&!u.offer))return;
+    inviteMenu=false;p.offer=pid;until=performance.now()+18000;trip.send();
+  }
+  function answerDance(ok){
+    const u=incoming();if(!u)return;
+    inviteMenu=false;
+    if(ok)return dance(u.pid);
+    p.pass=u.pid;passUntil=performance.now()+3000;trip.send();
+  }
+  function socialDance(t){
+    p.me=trip.state?.me;
+    if(!nearCircle(p)){
+      inviteMenu=false;p.pass='';
+      if(p.offer||p.duet){stopAction();trip.send()}
+      return;
+    }
+    if(p.pass&&t>passUntil){p.pass='';trip.send()}
+    if(p.offer){
+      const u=dancersHere().find(u=>u.pid===p.offer);
+      if(!u||t>until||u.pass===p.me||u.action&&u.duet!==p.me){
+        toast(u?.pass===p.me?u.name+' пока смотрит':'Приглашение истекло');
+        p.offer='';trip.send();
+      }else if(u.offer===p.me||u.duet===p.me&&u.action==='dance')dance(u.pid);
+    }
+    if(p.action!=='dance'||!p.duet)return;
+    const i=p.floor.cast.findIndex(u=>u.pid===p.duet);
+    if(i<0){
+      const u=dancersHere().find(u=>u.pid===p.duet);
+      if(u?.duet===p.me)joinedAt=-Infinity;
+      else if(!u||t-joinedAt>3500){stopAction();trip.send()}
+      return;
+    }
+    const guest=cast[i],f=world.floorFrame;
+    if(peers.some(u=>u.duet===p.duet&&u.pid<p.me)){
+      stopAction();trip.send();toast(guest.name+' уже в паре');return;
+    }
+    if(f?.partner!==p.floor.cast[i]||f.cast[i].action!=='dance'||f.poses.get(p)?.action!=='dance'){
+      duetSince=0;return;
+    }
+    if(!duetSince)duetSince=t;
+    if(t-duetSince>10000&&guest.p.lastDance!==h.day){
+      const before=guest.p.score;
+      guest.p.lastDance=h.day;friend(guest.i,1,'Станцевали вместе на свадьбе.');save();
+      toast(guest.name+' · Лезгинка на двоих'+(guest.p.score>before?'  +1':''));
+    }
+  }
+  function dance(duet=''){
     if(dist(-62,34)>4.3)travel(16);
-    if(!world.party){world.loadWedding().then(()=>{if(dist(-62,34)<4.3&&!p.action&&!opened)dance()}).catch(()=>toast('Не удалось загрузить двор'));return}
+    if(!world.party){world.loadWedding().then(()=>{if(dist(-62,34)<4.3&&!p.action&&!opened)dance(duet)}).catch(()=>toast('Не удалось загрузить двор'));return}
     if(p.action==='dance'){stopAction();trip.send();return}
+    if(p.action==='jump')return;
+    inviteMenu=false;p.duet=duet;p.offer=p.pass='';joinedAt=performance.now();duetSince=0;cam.show=true;
     reset();walk.reset();p.car=-1;p.ride='';p.action='dance';cam.yaw=atan2(34-p.z,-62-p.x);p.a=cam.yaw;
     hearYard();music.unlock();
     world.loadWedding().catch(()=>{stopAction();toast('Проверь соединение и повтори танец')});
     trip.send(trip.state?.stage===6?{stage:7}:{});
-    if(trip.state?.stage===6)toast('Для общего танца второй игрок тоже должен нажать «Танцевать».');
+    if(trip.state?.stage===6&&!duet)toast('Для общего танца второй игрок тоже должен нажать «Танцевать».');
   }
   let puzzle='',cargoTime=0;
   const onBridge=()=>!p.inside&&p.car<0&&distance(17)<11&&p.supportY!=null&&p.supportY>(world.ground(p.x,p.z)??0)+.58;
@@ -11755,7 +12085,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   }
   function party(){
     sheet('Свадебный двор',para('В кругу можно танцевать с друзьями под музыку. У пальтаров свой вызов.')+
-      list(b('travel16','Войти в круг','main'),b('dance','Танцевать'),b('circle-yard','Лезгинка на счёт и пальтары'),b('circle-guests','Угостить гостей')));
+      list(b('travel16','Войти в круг','main'),b('inviteDance','Пригласить на танец'),b('dance',p.action==='dance'?'Остановиться':'Танцевать'),b('circle-yard','Лезгинка на счёт и пальтары'),b('circle-guests','Угостить гостей')));
   }
   function delivery(k,late){
     h.rep+=late?-1:k===1?3:-1;friend(0,k===1&&!late?2:-1,k===1?'Ящик в школе.':'Говорят, в отеле теперь абрикосовый десерт.');
@@ -12030,12 +12360,15 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     const r=trip.state,drive=p.car>=0||p.ride,act=nextAction(),k=path(),cargo=cargoId();
     const target=run?.finish??marker??(cargo===1||cargo===2?cargo+3:stages[k]??16);
     const title=run||marker!=null?names[target]:cargo===1||cargo===2?'Ящик · '+names[target]:k>=0?(k===6&&!r?'Лезгинка':phases[k]):'Свадьба продолжается';
-    const id=[...act,p.car,p.ride,p.inside,r?.peers.length,title].join('|');
+    const yard=nearCircle(p),partner=world.floorFrame?.partner;
+    const inviteBar=yard?invitationPanel():'';
+    const id=[...act,p.car,p.ride,p.inside,r?.peers.length,title,yard,p.offer,inviteBar,partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.innerHTML='<header>'+b('board',icon('book')+'Дневник')+round('map','Карта','map')+b('friends',icon('people')+(r?' <b>'+(r.peers.length+1)+'</b>':'Вместе'),'friends')+'</header>'+
         '<button id="task" data-go="'+(run?'cancel':marker!=null?'stop'+marker:cargo===1||cargo===2?'cargo':r?'team':'campaign')+'"><span id="bearing">↑</span><span><strong id="distance"></strong>'+title+'</span></button>'+
-        '<div id="quick">'+b('home',icon('house',18)+'Мой дом')+b('garage',icon('auto',19)+'Гараж')+'</div>'+
+        (yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+'</div>'+inviteBar:
+        '<div id="quick">'+b('home',icon('house',18)+'Мой дом')+b('garage',icon('auto',19)+'Гараж')+'</div>')+
         '<div id="look">'+round('face','Повернуть камеру','look')+'</div>'+
         (drive?'<div id="wheel">'+b('rescue','На дорогу')+b('exit','Выйти','main')+'</div>':'')+
         '<div id="hudbot">'+(p.ride?b('friends','Вместе в машине'):drive?
@@ -12043,6 +12376,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
         '<div id="stick"><i></i></div><div id="pad">'+b(...act,'main')+'<div class="rack">'+(p.inside?b('roomAction','Дела'):dist(-62,34)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
+    $('task').hidden=!!partner&&!r;
     const [x,z]=yardGuide(target)??spots[target];
     $('bearing').style.transform='rotate('+diff(atan2(z-p.z,x-p.x),cam.yaw)+'rad)';
     $('distance').textContent=(drive?Math.round(abs(p.speed)*3.6)+' км/ч':run?run.elapsed.toFixed(1)+' с':r?'Вместе · '+r.stage+'/8':'Кубачи')+'  ·  '+Math.round(distance(target))+' м';
@@ -12052,7 +12386,12 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       let tag=$(id);
       if(!tag){tag=document.createElement('span');tag.id=id;$('tags').append(tag)}
       const xy=world.label(u);tag.hidden=!xy||p.inside!==u.inside||p.ride===u.pid||dist(u.x,u.z)>62||!!u.ride;
-      if(!tag.hidden){tag.style.left=xy[0]+'px';tag.style.top=xy[1]+'px';tag.textContent=u.name+(u.action==='dance'?' · ♫':'')}
+      if(!tag.hidden){
+        const label=u.name+(u.action==='dance'?' · ♫':'');
+        if(tag.textContent!==label){tag.textContent=label;tag.margin=tag.offsetWidth/2+4}
+        tag.hidden=yard&&(xy[0]<tag.margin||xy[0]>innerWidth-tag.margin);
+        tag.style.left=xy[0]+'px';tag.style.top=xy[1]+'px';
+      }
     });
   }
   const touches=new Map();
@@ -12084,7 +12423,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=e};
   canvas.onpointermove=e=>{
     if(!drag||e.pointerId!==drag.pointerId)return;
-    cam.yaw-=(e.clientX-drag.clientX)*.006;cam.pitch=clamp(cam.pitch+(e.clientY-drag.clientY)*.003,-.3,.61);drag=e;
+    cam.show=false;cam.yaw-=(e.clientX-drag.clientX)*.006;cam.pitch=clamp(cam.pitch+(e.clientY-drag.clientY)*.003,-.3,.61);drag=e;
   };
   canvas.onlostpointercapture=()=>drag=null;
   addEventListener('blur',reset);
@@ -12146,7 +12485,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     }else{
       const m=hypot(u,f);
       p.speed=m>.09?(p.inside||dist(-62,34)<7?2.15:keys.has('ShiftLeft')||m<.62?2.05:6.1)*Math.min(1,m):0;
-      if(p.speed){if(p.action==='dance'){stopAction();trip.send()}p.a=cam.yaw+atan2(u,f)}
+      if(p.speed){cam.show=false;inviteMenu=false;if(p.action==='dance'){stopAction();trip.send()}p.a=cam.yaw+atan2(u,f)}
     }
     if(!drive){
       const before=p.action;
@@ -12197,6 +12536,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   function act(id){
     if(id?.startsWith('circle-'))return circle.click(id.slice(7));
     if(id?.startsWith('family-'))return family.act(id.slice(7));
+    if(id?.startsWith('call-'))return callPeer(id.slice(5));
     if(id?.startsWith('meet'))return meet(peers.find(u=>u.pid===id.slice(4)));
     const n=Number(id.match(/\d+$/)?.[0]);
     switch(id.replace(/\d+$/,'')){
@@ -12225,12 +12565,23 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       case 'outside':walk.reset();p.inside=0;lastHUD='';trip.send();return;
       case 'roomAction':return p.inside<=2||p.inside===15?home():business();
       case 'party':return party();
+      case 'watch':cam.show=!cam.show;return;
+      case 'inviteDance':
+        if(!nearCircle(p))travel(16);else if(opened)close();
+        if(p.action==='dance')stopAction();
+        inviteMenu=!inviteMenu;return;
+      case 'inviteGuest':
+        if(nearCircle(p)&&cast[n]&&!peers.some(u=>u.duet==='guest'+n))dance('guest'+n);
+        return;
+      case 'withdraw':p.offer='';trip.send();return;
+      case 'declineDance':return answerDance(false);
+      case 'acceptDance':return answerDance(true);
       case 'dance':close();return dance();
       case 'auto':return inCar(true);
       case 'exit':return inCar(false);
       case 'passenger':if(nearCar()){walk.reset();p.ride=nearCar().pid;p.car=-1;$('notify').hidden=true;trip.send()}return;
-      case 'jump':if(walk.jump())trip.send();return;
-      case 'face':if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
+      case 'jump':if(p.action==='dance')stopAction();cam.show=false;if(walk.jump())trip.send();return;
+      case 'face':cam.show=false;if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
       case 'rescue':return rescue();
       case 'cancel':run=null;return;
       case 'campaign':return q.end?journal():circle.click('next');
@@ -12281,7 +12632,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       if(h.hour>=24)morning();
       if(t-savedAt>35000){savedAt=t;save()}
     }
-    p.hour=h.hour;hearYard();
+    p.hour=h.hour;hearYard();socialDance(t);
     if(p.inside&&h.guest!=null){
       peers.push({pid:'resident',name:residents[h.guest].name,inside:p.inside,ix:1.19,iz:.55,x:p.x,z:p.z,look:residents[h.guest].look,profile:residents[h.guest].profile,car:-1,a:PI});
     }else if(!p.inside)delete h.guest;
@@ -12290,8 +12641,8 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     else{
       const cargo=cargoId();
       p.navigationGoal=spots[run?.finish??marker??(cargo===1||cargo===2?cargo+3:stages[path()]??16)];
-      const clock=trip.clock();
-      world.draw(p,peers.concat(village(opened?0:dt)),dt,clock,cam,music.choreography(clock));
+      const clock=trip.clock(),pulse=music.beat();
+      world.draw(p,peers.concat(village(opened?0:dt)),dt,clock,cam,music.choreography(clock,pulse),pulse);
       if(!opened)hud();
     }
     if(!loaded){loaded=true;$('boot').remove()}

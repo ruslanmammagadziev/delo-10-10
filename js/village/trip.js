@@ -26,6 +26,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
+    for(const key of ['duet','offer','pass'])if(player[key])packet[key]=player[key];
     if(car>=0&&!inside&&!ride&&player.lift>.015){
       // Relative height is independent of origin changes between map sectors.
       packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];

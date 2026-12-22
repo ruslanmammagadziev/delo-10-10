@@ -41,6 +41,16 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 #quick{position:absolute;display:flex;gap:6px;left:14px;top:calc(var(--top) + 114px)}
 #quick button{min-height:40px;border-radius:23px;padding:8px 12px;font-size:13px;gap:6px}
 #quick svg{color:var(--sun)}
+#duets{position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);width:min(385px,94%);border:1px solid #fff5;border-radius:24px;padding:8px 12px 12px;backdrop-filter:blur(18px);background:#111b27da;box-shadow:0 8px 32px #0004;pointer-events:auto;z-index:3}
+#duets .bar{padding:0 0 6px 6px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+#duets .bar button{min-height:40px;width:40px;font-size:22px;border-radius:50%;padding:0}
+#duets .row{display:flex;gap:6px;margin:7px 0}
+#duets .row button{flex:1;overflow:hidden}
+#duets.reply{padding:14px 14px 6px;text-align:center}
+#duets .names{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#duets .names button{font-size:clamp(12px,3.55vw,14px);padding:5px 2px;gap:5px;border-radius:15px}
+#duets i{width:10px;height:10px;border-radius:50%;border:1px solid #fff8}
+#duets~#hudbot{visibility:hidden}
 #day .sheet:has(.fleet) .bar{position:sticky;top:-14px;z-index:1;margin:-14px -18px 0;padding:14px 18px 8px;background:linear-gradient(180deg,#283234 85%,#28323400)}
 #shopTitle{scroll-margin-top:60px}
 #day .fleet{display:grid;gap:6px;margin-bottom:18px;margin-top:8px}

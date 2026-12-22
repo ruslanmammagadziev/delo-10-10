@@ -9,7 +9,7 @@ try{
     const body=(await response.text())
       .replace('  let last=0,savedAt=0,loaded=false;','  window.qa={world,p,cam,h,act,place,travel,update,music,keys};let last=0,savedAt=0,loaded=false;')
       .replace('const dt=Math.min(.077,(t-last)*.001);','const dt=0;')
-      .replace('return {update,unlock,choreography,targets};','return {update,unlock,choreography,targets,probe:()=>[ctx?.state,level?.gain.value,!!audio&&!audio.paused&&audio.readyState>=2,audio?.currentTime,filter?.frequency.value,audio?.duration,audio?.currentSrc]};');
+      .replace('return {update,unlock,beat,choreography,targets};','return {update,unlock,beat,choreography,targets,probe:()=>[ctx?.state,level?.gain.value,!!audio&&!audio.paused&&audio.readyState>=2,audio?.currentTime,filter?.frequency.value,audio?.duration,audio?.currentSrc]};');
     await route.fulfill({response,body});
   });
   await q.goto(url,{waitUntil:'domcontentloaded'});

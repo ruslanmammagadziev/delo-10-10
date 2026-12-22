@@ -38,6 +38,19 @@ for(const t of [29.9,30,30.5,96.9,97.2,298,439.7]){
 assert.equal(plays,1);
 assert.equal(seeks.length,0);
 assert.equal(audio.volume,.46);
+// A cut within the recording and its repeat should not restart the show.
+const at=t=>{room=t;return music.beat()};
+for(const [a,b] of [[96.999,97.001],[439.889,439.891],[879.779,879.781]]){
+  const delta=at(b)-at(a);assert(delta>=0&&delta<.25);
+}
+for(const [lap,pulse] of [[0,0],[0,124],[1,286],[2,653]]){
+  const t=lap*439.89+(pulse<154?.696+pulse*.62486:.58+pulse*.62505);
+  const beat=at(t);assert(Math.abs(beat-(lap*704+pulse))<.00001);
+  const jointBeat=music.choreography(0,beat)*64/30;
+  assert(Math.abs(Math.cos(2*Math.PI*jointBeat)-1)<1e-6,'clap closes on the beat');
+}
+room=null;audio.position=439.87;const before=music.beat();
+audio.position=.03;assert(Math.abs(music.beat()-before)<.2);
 room=502;now+=2000;music.update(0,false,false);
 assert.equal(seeks.length,0,'unseekable audio must never be sent back to zero');
 audio.seekable.end=()=>audio.duration;

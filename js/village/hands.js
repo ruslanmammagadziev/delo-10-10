@@ -338,7 +338,7 @@ window.KubachiHands=function(T,library,exposed){
       s.uniforms.celebration=clock;
       s.vertexShader=`
         attribute vec3 cut;
-        attribute vec2 beat;
+        attribute vec4 beat;
         uniform float celebration;
         varying vec3 stitch;
         varying vec3 panel;
@@ -358,8 +358,13 @@ window.KubachiHands=function(T,library,exposed){
         transformed.y+=.0039*lift*ribs;
         if(abs(cut.z)>.0){
           float moment=.5-.5*cos(celebration+beat.x);
-          transformed.z+=cut.z*(.031+.064*moment-.063);
-        }`);
+          transformed.z+=cut.z*(.031+(.064+.042*beat.w)*moment-.063);
+          transformed.y+=.165*beat.w*abs(cut.z);
+          transformed.x-=.077*beat.w*abs(cut.z);
+        }
+        // Bend from the hips, leaving the soles planted.
+        float lean=beat.z*smoothstep(-1.05,-.35,position.y);
+        transformed.xy+=vec2(lean,-.44*lean);`);
       s.fragmentShader='varying vec3 stitch; varying vec3 panel; varying float mill;\n'+s.fragmentShader
         .replace('#include <color_fragment>',`
         #include <color_fragment>
@@ -437,7 +442,7 @@ window.KubachiHands=function(T,library,exposed){
       const {female,clap,seated}=set[0],wardrobe=female?ladies:men;
       const pair=[true,false].map(near=>{
         const shape=costume(female,clap,seated,near,set[0].plan);
-        const pulse=new T.InstancedBufferAttribute(new Float32Array(set.length*2),2);
+        const pulse=new T.InstancedBufferAttribute(new Float32Array(set.length*4),4);
         pulse.setUsage(T.DynamicDrawUsage);shape.setAttribute('beat',pulse);
         const mesh=new T.InstancedMesh(shape,finish,set.length);
         mesh.name='Wedding tailoring';mesh.visible=false;mesh.frustumCulled=false;
@@ -457,7 +462,7 @@ window.KubachiHands=function(T,library,exposed){
         for(const mesh of pair)mesh.count=0;
         for(const g of set)if(g.visible){
           const mesh=pair[g.distance<5.1*5.1?0:1],idx=mesh.count++;
-          mesh.geometry.attributes.beat.setXY(idx,g.phase,.5+.5*sin(g.phase*19.114));
+          mesh.geometry.attributes.beat.setXYZW(idx,g.phase,.5+.5*sin(g.phase*19.114),g.lean,g.cheer);
           mesh.setMatrixAt(idx,g.worldMatrix);mesh.setColorAt(idx,g.dye);
         }
         for(const mesh of pair){
@@ -519,6 +524,7 @@ window.KubachiHands=function(T,library,exposed){
       const shift=group.userData.aisle[i];
       if(shift){guest.x+=shift[0];guest.z+=shift[1]}
     });
+    group.userData.audience=people;
     const clock={value:0},outfits=outfitRows(group,people,clock);
     group.userData.tableHands=[];
     for(const guest of people)if(guest.seated){
@@ -591,7 +597,7 @@ window.KubachiHands=function(T,library,exposed){
       }
     }
     const tint=new T.Color();
-    return (t,camera)=>{
+    return (t,camera,cheer=0)=>{
       const theta=clock.value=t*2*PI*128/60;
       if(camera.isPerspectiveCamera){
         camera.updateMatrixWorld(true);
@@ -601,6 +607,9 @@ window.KubachiHands=function(T,library,exposed){
         center.set(g.x+ox,g.y+oy-.619*g.s,g.z+oz);
         const dx=center.x-camera.position.x,dz=center.z-camera.position.z;
         g.distance=dx*dx+dz*dz;
+        const wave=.5+.5*cos(theta*.5-g.phase*2.9);
+        g.cheer=g.seated?0:cheer*(.26+.74*wave);
+        g.lean=g.seated?0:.011*(1+sin(theta*.25+g.phase*3))+.138*g.cheer;
         g.visible=g.distance<900&&(!camera.isPerspectiveCamera||frustum.planes.every(p=>p.distanceToPoint(center)>-.993*g.s));
       }
       outfits();
@@ -611,10 +620,10 @@ window.KubachiHands=function(T,library,exposed){
           const r=g.distance;
           const mesh=meshes[r<3.3*3.3?0:r<7.2*7.2?1:2];
           const moment=.5-.5*cos(theta+g.phase);
-          const gap=g.clap?.031+.064*moment:g.gap;
+          const gap=g.clap?.031+(.064+.042*g.cheer)*moment:g.gap;
           const support=g.seated&&places[g.plan][side>0?1:0];
-          const f=g.seated?support.x:g.f+(g.clap?.017*side:0);
-          const h=g.seated?support.y:g.h+(g.clap?-.014+.013*side:.016);
+          const f=g.seated?support.x:g.f+g.lean*(g.clap?1:.5)+(g.clap?.017*side-.077*g.cheer:0);
+          const h=g.seated?support.y:g.h-g.lean*(g.clap?.44:.22)+(g.clap?-.014+.013*side+.165*g.cheer:.016);
           const q=g.seated?support.z:side*gap;
           dummy.position.set(g.x+(f*g.u-q*g.v)*g.s,g.y+h*g.s,g.z+(f*g.v+q*g.u)*g.s);
           dummy.quaternion.setFromAxisAngle(up,-g.a);

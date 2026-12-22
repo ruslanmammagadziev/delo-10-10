@@ -64,6 +64,20 @@ const final=await hop(b,-62,34,{stage:8,ending:'cover'});
 assert.equal(final.stage,8);
 assert.equal((await hop(a,-62,34,{stage:8,ending:'joke'})).ending,'cover');
 if(!live){
+  const poseAtYard={x:-62,z:34,a:0};
+  const readPose=async fields=>{
+    await hop(a,-62,34,{pose:{...poseAtYard,...fields}});
+    return (await hop(b,-62,34)).peers[0];
+  };
+  assert.equal((await readPose({offer:join.me})).offer,join.me);
+  assert.equal((await readPose({pass:join.me})).pass,join.me);
+  const accepted=await readPose({action:'dance',duet:join.me});
+  assert.equal(accepted.duet,join.me);assert(!accepted.offer&&!accepted.pass);
+  assert.equal((await readPose({action:'dance',duet:'guest5'})).duet,'guest5');
+  for(const bad of [{},{offer:'bad'},{action:'dance',duet:'guest7'},
+    {duet:join.me},{offer:join.me,x:0},{offer:join.me,inside:4},{offer:join.me,car:3}]){
+    const other=await readPose(bad);assert(!other.duet&&!other.offer&&!other.pass);
+  }
   const walker={x:-13.5,z:23.3,a:0,car:-1,walk:[3.347,.497]};
   await hop(a,-62,34,{pose:walker});
   assert.deepEqual((await hop(b,-62,34)).peers[0].walk,[3.35,.5]);

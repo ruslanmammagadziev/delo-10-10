@@ -78,12 +78,33 @@ window.KubachiYardMusic=function(roomSeconds){
   // The original recording has an edit at 97 s. These two measured grids
   // match wedding_song.js. A full dance loop contains 64 animation beats.
   const grid=t=>t<97?[.696,.62486]:[.58,.62505];
-  function choreography(fallback){
-    const seconds=roomSeconds()??(audio&&!audio.paused&&audio.readyState>=2?audio.currentTime:null);
-    if(seconds==null)return fallback;
-    const t=seconds%(audio?.duration||439.89),[origin,period]=grid(t);
-    const beat=(t-origin)/period;
-    return ((beat%64+64)%64)*30/64;
+  // Keep the procession running across all eleven 64-beat phrases in
+  // the recording. Only the joint sampler needs a wrapped clock.
+  let laps=0,previous=null,anchor=0,stamp=performance.now(),silent=false;
+  function beat(){
+    const now=performance.now(),room=roomSeconds(),length=audio?.duration||439.89;
+    let seconds=room;
+    if(seconds==null&&audio&&!audio.paused&&audio.readyState>=2){
+      const pos=audio.currentTime;
+      if(previous>length-3&&pos<3)laps++;
+      previous=pos;seconds=laps*length+pos;
+    }
+    if(seconds==null){
+      silent=true;
+      return anchor+(now-stamp)/625;
+    }
+    const t=seconds%length,[origin,period]=grid(t);
+    const raw=704*Math.floor(seconds/length)+(t-origin)/period;
+    // A local mute freezes the player. Rejoin the beat on unmute without
+    // changing who is on the floor. Friends always share the room's clock.
+    if(room!=null)offset=0;
+    else if(silent)offset=Math.round(anchor+(now-stamp)/625-raw);
+    silent=false;stamp=now;anchor=raw+offset;
+    return anchor;
+  }
+  let offset=0;
+  function choreography(fallback,pulse=beat()){
+    return ((pulse%64+64)%64)*30/64;
   }
   function targets(){
     let t=(audio?.currentTime||0)+1.55;
@@ -98,5 +119,5 @@ window.KubachiYardMusic=function(roomSeconds){
   }
   for(const event of ['pointerdown','touchend','keydown','click'])
     window.addEventListener(event,unlock,{capture:true,passive:true});
-  return {update,unlock,choreography,targets};
+  return {update,unlock,beat,choreography,targets};
 };

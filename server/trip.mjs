@@ -37,6 +37,13 @@ export async function trip(sql,{id,name},q,check,nonce){
     check(p.walk.every(Number.isFinite)&&Math.abs(height)<=3000&&lift>=0&&lift<=250);
     state.walk=[round(height),round(lift)];
   }
+  // Invitations are transient poses, scoped to the outdoor wedding.
+  // A client can only set its own half of a duet, never another player's.
+  if(!state.inside&&!state.ride&&state.car<0&&Math.hypot(p.x+62,p.z-34)<4.3){
+    if(state.action==='dance'&&(token(p.duet)||typeof p.duet==='string'&&/^guest[0-5]$/.test(p.duet)))state.duet=p.duet;
+    if(!state.action&&token(p.offer))state.offer=p.offer;
+    if(token(p.pass))state.pass=p.pass;
+  }
   const raw=JSON.stringify(state);
   let row;
   if(op==='tripOpen'){
@@ -67,7 +74,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const cargo=([1,2].includes(q.cargo)&&near(-18,8,25))||q.cargo===3&&near(-175,8,21)||q.cargo===4&&near(-1567,127,25)?q.cargo:0;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'flight' - 'walk') || ${raw}::jsonb),
+      players=jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'flight' - 'walk' - 'offer' - 'duet' - 'pass') || ${raw}::jsonb),
       step=CASE WHEN step+1=${advance} AND (step<>6 OR EXISTS (
         SELECT 1 FROM jsonb_each(t.players) f WHERE f.key<>${id}
         AND f.value->>'action'='dance' AND (f.value->>'at')::bigint>${now-4200}
