@@ -16,6 +16,12 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 #play header,.rack,#ride,#hudbot{display:flex;align-items:center;gap:8px}#play header{position:absolute;left:14px;right:14px;top:var(--top)}
 #play header>button{height:46px;border-radius:25px;padding:0 14px}
 #play header .friends{margin-left:auto}#play header b{color:var(--sun)}
+#play header .round{width:46px;height:46px;padding:0}
+#play header [data-go=home] svg,#play header [data-go=garage] svg{color:var(--sun)}
+#play [data-go=sprint]{position:relative}
+#play [data-go=sprint] span{position:absolute;right:-2px;bottom:-1px;padding:1px 4px;font:900 11px/1.25 Nunito,sans-serif;color:var(--ink);background:#283039;border:1px solid #fff6;border-radius:11px}
+#play [data-go=sprint][aria-pressed=true]{background:linear-gradient(145deg,#fff1ce,#f3c276);color:#222b31;border-color:#ffefca;box-shadow:inset 0 1px 3px #fff8,0 2px 14px #1b1a174d}
+#play [data-go=sprint][aria-pressed=true] span{color:var(--sun);border-color:var(--sun)}
 #task{position:absolute;top:calc(var(--top) + 55px);left:14px;text-align:left;justify-content:flex-start;max-width:calc(100% - 85px);padding:9px 14px 9px 10px;font-size:13px;line-height:1.15;min-height:51px}
 #task strong{font-size:11px;color:var(--sun);display:block;margin-bottom:3px;letter-spacing:.04em}#bearing{font-size:23px;margin:0 5px;color:var(--sun)}
 #look{position:absolute;top:calc(var(--top) + 55px);right:14px}
@@ -75,10 +81,39 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 .property img{max-height:22vh}
 .property span{position:absolute;bottom:10px;left:10px;background:#18222ba6;border-radius:20px;padding:6px 11px;font-size:12px}
 #day .sheet:has(.property) .row button{flex:1;padding:9px 5px;white-space:nowrap;font-size:13px}
-@media(max-height:520px){#quick{top:var(--top);left:50%;transform:translateX(-50%)}#quick button{min-height:44px}}
-@media(max-height:520px) and (max-width:660px){#quick{top:calc(var(--top) + 53px);left:auto;right:74px;transform:none}#task{max-width:calc(100% - 301px)}}
-@media(max-height:520px) and (max-width:480px){#quick{left:14px;right:auto;top:calc(var(--top) + 103px)}#task{max-width:calc(100% - 85px)}}
-@media(max-width:365px){#play header{gap:5px}#play header>button{padding:0 10px;font-size:13px}#stick{width:98px;height:98px;margin-left:0}#pad button{font-size:13px}}
+@media(max-height:520px) and (min-width:620px){
+  #quick{top:calc(var(--top) + 51px);left:auto;right:74px}
+  #play:has(#quick) #task{max-width:calc(100% - 415px)}
+}
+@media(max-height:520px) and (max-width:619px){#quick{top:calc(var(--top) + 103px)}}
+@media(max-width:445px){
+  #play header{gap:6px}
+  #play header>button{height:44px;min-height:44px;padding:0 9px;font-size:14px;gap:5px}
+  #play header .round{width:44px;height:44px;min-height:44px}
+}
+@media(max-width:389px){
+  #play header{gap:5px}
+  #play header>button{padding:0 8px;font-size:13px}
+  #stick{width:98px;height:98px;margin-left:0}
+  #pad button{font-size:13px}
+  #pad .rack{gap:6px}
+  #pad .rack .round{width:50px;height:50px}
+  #pad .rack button:not(.round){padding:8px}
+}
+@media(max-width:374px){
+  #play header{left:10px;right:10px;gap:4px}
+  #play header>button{padding:0 6px;gap:4px}
+  #play header>button:not(.round) svg{width:20px;height:20px}
+}
+@media(max-width:355px){
+  #play header .friends span{display:none}
+  #play header .friends:not(:has(b)){width:44px;border-radius:50%;padding:0}
+}
+@media(max-width:330px){
+  #play header [data-go=board] span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #play header [data-go=board]{width:44px;border-radius:50%;padding:0}
+  #stick{width:90px;height:90px}
+}
 @media(max-height:520px){#stick{height:90px;width:90px}#task{min-height:40px;font-size:12px;top:calc(var(--top) + 51px)}#ride button{height:57px}#wheel{bottom:calc(var(--bottom) + 63px)}#pad button{min-height:41px}#notify{top:var(--top)}}
 #arrival{position:fixed;z-index:70;inset:0;display:grid;place-items:center;text-align:center;background:linear-gradient(165deg,#2e3839d9,#111722eb);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 #arrival h2{font:500 32px/1.16 Georgia,serif;margin:10px 0 20px}

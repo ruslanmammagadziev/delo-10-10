@@ -944,7 +944,7 @@ window.KubachiPortraits=function(T,library,loader){
       pace+=(ease(1.96,5.95,speed)-pace)*Math.min(1,dt*9);
       // Sample retargeted FK tracks by distance. Blend joint directions, then
       // solve the ankles in this costume's proportions at the ground plane.
-      const cadence=clamp(speed/1.32,.54,1.53)*(1-pace)+clamp(speed/3.66,1.18,1.86)*pace;
+      const cadence=clamp(speed/1.32,.54,1.53)*(1-pace)+(clamp(speed/3.66,1.18,1.86)+.43*ease(6.1,12.2,speed))*pace;
       phase=(phase+dt*tau*(speed>0?cadence:.69)*(1-.88*jump))%tau;
       const [walk,run]=window.KubachiGait,u=phase*walk.length/tau;
       const a=Math.floor(u),b=(a+1)%walk.length,f=u-a;

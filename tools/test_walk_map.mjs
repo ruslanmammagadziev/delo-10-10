@@ -382,10 +382,10 @@ function replay(tag,route,speed=6.1){
 for(const [i,points] of scenery.yardRoutes.entries()){
   // Initialise at the left end so that the deck is climbed without a height hint.
   const route=[[-5.41,27.245],...points].map(([x,z])=>({x,z}));
-  for(const speed of [2.05,6.1])replay('Wedding '+i,route,speed);
+  for(const speed of [2.05,6.1,12.2])replay('Wedding '+i,route,speed);
 }
 for(const [i,route] of approaches){
-  replay(names[i],route,2.05);replay(names[i],route);
+  for(const speed of [2.05,6.1,12.2])replay(names[i],route,speed);
 }
 for(const [a,b,p,q] of crossings)replay(a+'→'+b,[p,q]);
 for(const [i,route] of extensions.entries())replay('link '+i,route);

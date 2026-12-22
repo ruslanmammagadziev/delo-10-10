@@ -52,7 +52,8 @@ window.KubachiWalk=function(world,p){
   }
   function step(dt,inputX,inputZ){
     if(!init())return;
-    const parts=max(1,Math.ceil(dt*110)),h=dt/parts;
+    // Keep the same spatial resolution on steps and narrow walls at double speed.
+    const parts=max(1,Math.ceil(dt*110),Math.ceil(dt*max(hypot(inputX,inputZ),hypot(vx,vz))/.06)),h=dt/parts;
     const startX=p.x,startZ=p.z;
     for(let i=0;i<parts;i++){
       if(recover>0)recover=max(0,recover-h);

@@ -38,7 +38,10 @@
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
   const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look),V:{}};
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),lastHUD='',lastMove=0;
+  let sprint=false;
   const icons={
+    sprint:'M17 4a1.8 1.8 0 1 1-3.6 0A1.8 1.8 0 0 1 17 4ZM4.8 10l3.3-3 4.6.8 3.5 4.2 4.2-.9M12.7 7.8l-3.3 5.1 5 2.5.9 5.8M8.1 15.4l-1.7 2.9-4.5-.5',
+    garage:'M2 20V7l10-5 10 5v13M5.5 18v-4l1.4-1.2 1.4-3.6h7.4l1.4 3.6 1.4 1.2v4zM7 12.8h10M8.3 15.5H9m6 0h.7M7 18v2m10-2v2',
     people:'M9 12a4 4 0 1 0-.01 0M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6',
     house:'M2 11L12 3l10 8M5 9v12h5v-7h4v7h5V9',
     map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',
@@ -677,6 +680,7 @@
   const invite=/^trip_[a-zA-Z0-9_-]{24}$/.test(tg.param)?tg.param.slice(5):'';
   const hold=(id,text,ico)=>'<button aria-label="'+text+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+icon(ico,31)+('ws'.includes(id)?text:'')+'</button>';
   const round=(id,label,ico)=>'<button aria-label="'+label+'" data-go="'+id+'" class="round">'+icon(ico,24)+'</button>';
+  const sprintButton=()=>'<button data-go="sprint" class="round" aria-label="Ускоренный бег ×2" aria-pressed="'+sprint+'">'+icon('sprint',26)+'<span aria-hidden="true">×2</span></button>';
   const nearCar=()=>peers.find(u=>u.car>=0&&dist(u.x,u.z)<7);
   function nextAction(){
     const k=path(),i=closest();
@@ -729,16 +733,17 @@
     const id=[...act,spare,cam.zoom,p.car,p.ride,p.inside,r?.peers.length,title,yard,p.offer,inviteBar,partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
-      play.innerHTML='<header>'+b('board',icon('book')+'Дневник')+round('map','Карта','map')+b('friends',icon('people')+(r?' <b>'+(r.peers.length+1)+'</b>':'Вместе'),'friends')+'</header>'+
+      play.innerHTML='<header>'+b('board',icon('book')+'<span>Дневник</span>')+round('map','Карта','map')+
+        round('home','Мой дом','house')+round('garage','Гараж','garage')+
+        '<button data-go="friends" class="friends" aria-label="Вместе">'+icon('people')+(r?'<b>'+(r.peers.length+1)+'</b>':'<span>Вместе</span>')+'</button>'+'</header>'+
         '<button id="task" data-go="'+(run?'cancel':marker!=null?'stop'+marker:cargo===1||cargo===2?'cargo':r?'team':'campaign')+'"><span id="bearing">↑</span><span><strong id="distance"></strong>'+title+'</span></button>'+
-        (panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):b('stop2','На башню')+b('garage','Гараж'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:
-        '<div id="quick">'+b('home',icon('house',18)+'Мой дом')+b('garage',icon('auto',19)+'Гараж')+'</div>')+
+        (panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):b('stop2','На башню'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:'')+
         '<div id="look">'+round('face','Повернуть камеру','look')+'</div>'+
         (drive?'<div id="wheel">'+b('rescue','На дорогу')+b('exit','Выйти','main')+'</div>':'')+
         '<div id="hudbot">'+(p.ride?b('friends','Вместе в машине'):drive?
         '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
-        '<div id="stick"><i></i></div><div id="pad">'+b(...act,'main')+'<div class="rack">'+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-62,34)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
+        '<div id="stick"><i></i></div><div id="pad">'+b(...act,'main')+'<div class="rack">'+(p.inside?'':sprintButton())+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-62,34)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
     $('task').hidden=!!panoramic||!!partner&&!r||!!$('jest');
@@ -773,10 +778,10 @@
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
     // it separately so releasing it cannot cancel the joystick's pointer.
-    const hop=e.target.closest('[data-go="jump"]');
-    if(hop&&e.button===0){
+    const instant=e.target.closest('[data-go="jump"],[data-go="sprint"]');
+    if(instant&&e.button===0){
       e.preventDefault();play.setPointerCapture(e.pointerId);
-      touches.set(e.pointerId,'jump');act('jump');return;
+      touches.set(e.pointerId,'instant');act(instant.dataset.go);return;
     }
     const btn=e.target.closest('[data-hold],#stick');if(!btn)return;
     e.preventDefault();play.setPointerCapture(e.pointerId);
@@ -787,7 +792,7 @@
   play.onlostpointercapture=e=>{
     const code=touches.get(e.pointerId);touches.delete(e.pointerId);
     if(code==='stick'){touchX=touchY=0;if($('stick'))$('stick').firstChild.style.transform=''}
-    else if(code!=='jump')driveKeys.delete(code);
+    else if(code&&code!=='instant')driveKeys.delete(code);
   };
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=e};
   canvas.onpointermove=e=>{
@@ -856,7 +861,10 @@
       if(!drag)cam.yaw+=diff(p.a,cam.yaw)*Math.min(1,dt*5);
     }else{
       const m=hypot(u,f);
-      p.speed=m>.09?(p.inside||dist(-62,34)<7?2.15:keys.has('ShiftLeft')||m<.62?2.05:6.1)*Math.min(1,m):0;
+      const walking=keys.has('ShiftLeft')||m<.62;
+      const speed=p.inside||dist(-62,34)<7?2.15:walking?2.05:6.1;
+      const boost=sprint&&!walking&&!p.inside?2:1;
+      p.speed=m>.09?speed*boost*Math.min(1,m):0;
       if(p.speed){cam.show=false;tricks=inviteMenu=false;if(p.action==='dance'){stopAction();trip.send()}p.a=cam.yaw+atan2(u,f)}
     }
     if(!drive){
@@ -966,6 +974,10 @@
       case 'auto':return inCar(true);
       case 'exit':return inCar(false);
       case 'passenger':if(nearCar()){walk.reset();p.ride=nearCar().pid;p.car=-1;$('notify').hidden=true;trip.send()}return;
+      case 'sprint':
+        sprint=!sprint;
+        play.querySelector('[data-go="sprint"]')?.setAttribute('aria-pressed',String(sprint));
+        return;
       case 'jump':if(p.climb||cam.survey)return;if(p.action==='dance')stopAction();cam.show=false;if(walk.jump())trip.send();return;
       case 'face':cam.show=false;if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
       case 'rescue':return rescue();
@@ -991,7 +1003,7 @@
       default:return activity(id,n);
     }
   }
-  for(const container of [play,el])container.onclick=e=>{const a=e.target.closest('[data-go]');if(a&&!a.disabled&&(a.dataset.go!=='jump'||e.detail===0))act(a.dataset.go)};
+  for(const container of [play,el])container.onclick=e=>{const a=e.target.closest('[data-go]');if(a&&!a.disabled&&(e.detail===0||!['jump','sprint'].includes(a.dataset.go)))act(a.dataset.go)};
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=Math.min(.077,(t-last)*.001);last=t;peers=trip.frame(dt);
