@@ -504,9 +504,10 @@ window.KubachiHighland=async function(canvas){
       }
       const well=proximity(plot.points.well);
       if(well>0){
-        const offset=well*1.02;
-        camera.position.x-=dz*offset;camera.position.z+=dx*offset;
-        camera.lookAt(x+dx*1.42-dz*offset*.53,y+.97-cam.pitch*1.42,z+dz*1.42+dx*offset*.53);
+        // Keep the lens in front of the tree along the lower stair.
+        const offset=well*.94,back=Math.min(arm,2.16);
+        camera.position.lerp(v(x-dx*back-dz*offset,y+1.91+cam.pitch*back,z-dz*back+dx*offset),well);
+        camera.lookAt(x+dx*1.42-dz*offset*.32,y+1.14-cam.pitch*1.42,z+dz*1.42+dx*offset*.32);
       }
       camera.fov+=deck*16+well*9+proximity(plot.points.home)*10+proximity(plot.points.gate)*12;
       camera.updateProjectionMatrix();

@@ -63,7 +63,7 @@ window.KubachiPlot=(()=>{
     }
   }
   const points={
-    home:world(-3.8,7.1,-1.155),parking:world(-9.65,5.45,Math.PI/2),
+    home:world(-3.8,7.1,-1.155),parking:world(-11.25,5,Math.PI/2-.3),
     porch:world(-4.25,.87,-Math.PI/2),terrace:world(8.42,-.85,-1.775),
     well:world(5.5,4.45,0),gate:world(5.95,13.4,-1.64)
   };
