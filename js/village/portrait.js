@@ -1166,7 +1166,7 @@ window.KubachiPortraits=function(T,library,loader){
     // -Y pointing down its length. Preserve this avatar's limbs and costume.
     const inv=new T.Quaternion(),shift=new T.Vector3();
     let lastDance=-1;
-    function dance(joints,first=0,stay=false,time=0){
+    function dance(joints,first=0,stay=false,time=0,pose){
       const rootBone=joints[first];
       const place=(node,index,parent=0)=>node.quaternion.copy(inv.copy(joints[first+parent].quaternion).invert()).multiply(joints[first+index].quaternion);
       const s=root.scale.x;
@@ -1186,17 +1186,20 @@ window.KubachiPortraits=function(T,library,loader){
       const reach=lift-open;
       const eyesLead=sin(.25*beat+1.21),chinLead=sin(.25*beat+.72);
       body.position.y=.871+(w?.016:.029)*abs(stamp)+.21*(rootBone.position.y-.847);
+      const accent=(.5+.5*cos(beat/4))**4;
+      const flourish=pose?.accent||0;
+      const plant=pose?.plant;
+      body.position.y-=(w?.011:.04)*accent+.016*flourish;
       body.quaternion.copy(rootBone.quaternion);
       // The lead offers a turn every second phrase. The other dancer
       // answers on the following accent, eyes arriving before the shoulders.
       const answer=.5-.5*cos(beat/8+(w?PI:0));
-      const accent=(.5+.5*cos(beat/4))**4;
       body.rotateY((w?.24:.172)*turn*flow+.28*answer*sin(beat/8)+.164*steer*reach);
       body.rotateX(.032*step+.024*turn*(1-answer));
       body.rotateZ(-.039*accent*(w?.4:1)-bow*(w?.05:.092));
       body.position.addScaledVector(shift.set((w?.017:.041)*stamp,0,(w?.079:.061)*step).applyQuaternion(body.quaternion),1);
       place(skull,1);
-      skull.rotateY(-.208*chinLead*flow-.14*answer*sin(beat/8)-.116*steer*reach);
+      skull.rotateY(.31*flourish*(w?1:-1)-.208*chinLead*flow-.14*answer*sin(beat/8)-.116*steer*reach);
       skull.rotateZ(.046*accent-.016*answer-.081*bow+.047*lift);
       const blink=clamp(1-12*abs((time+i*.68)%3.47-1.486));
       face.expression.blink=blink;
@@ -1218,18 +1221,20 @@ window.KubachiPortraits=function(T,library,loader){
         hand.rotateY(.128*outer*(bow-wait));
         wrist.rotateZ(.218*reach*outer-.122*wait);
         wrist.rotateY(.14*bow*mirror);
-        arm.rotateZ(offer*(.094+.174*answer));
+        arm.rotateZ(offer*(.094+.174*answer)+(side?-.19:.26)*flourish);
+        hand.rotateY(mirror*.17*flourish);
+        wrist.rotateZ(.14*flourish);
         hand.rotateZ(.112*accent-.063*offer);
         wrist.rotateX((side?1:-1)*(.12*answer+.091*offer));
         limbs[side].tailor();
         thigh.scale.setScalar(1);foot.scale.setScalar(1);
         const sign=side?1:-1,up=clamp(-step*sign),planted=1-up;
         const toe=cos(.5*beat+(w?PI:0))*sign;
-        const kick=(w?.105:.166)*toe*flow+(.046+.042*accent)*up+.023*answer*turn+(w?.046*turn:0);
-        const height=.09+flow*((w?.059:.121)*up**1.5+.031*up*accent);
+        const kick=(plant?plant[0]*planted+(w?.11:.23)*toe*up:(w?.105:.166)*toe)*flow+(.046+.042*accent)*up+.023*answer*turn+(w?.046*turn:0);
+        const height=.09+flow*((w?.054:.154)*up**1.5+.031*up*accent);
         const depth=body.position.y-height;
         const knee=Math.acos(clamp((kick*kick+depth*depth-.406*.406-.409*.409)/(.812*.409),-1,1));
-        const balance=(w?.099:.057)*step-.022*sign*up+.059*turn;
+        const balance=(w?.099:.057)*step-.022*sign*up+.059*turn-(plant?.[1]||0)*planted/.82;
         thigh.rotation.set(balance,-.08*turn,Math.atan2(kick,depth)+.503*knee);
         shin.rotation.set(0,0,-knee);
         foot.rotation.set(-balance-.042*step,-.094*sign-.073*turn*planted,-thigh.rotation.z+knee-.46*up);

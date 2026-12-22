@@ -2,14 +2,33 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const window={};
+runInNewContext(readFileSync('js/village/paltars.js','utf8'),{window});
 runInNewContext(readFileSync('js/village/wedding_floor.js','utf8'),{window});
 const make=()=>window.KubachiWeddingFloor([2,1,4,0,5,3].map((look,i)=>({name:'n'+i,look,profile:i})));
 const player=(floor,u,v)=>({car:-1,action:'',...floor.coords(u,v)});
+// The two views must agree even when their peer arrays arrive in
+// different orders. An unanswered cue never moves the second player.
+for(const kind of [0,1,2]){
+  const stage=make(),a={...player(stage,-1,0),me:'a',action:'dance',prank:{kind,at:92,pass:true}};
+  const b={...player(stage,1,0),me:'b',action:'dance',reply:{at:92,choice:2}};
+  for(const [local,peer] of [[a,b],[b,a]]){
+    const view=stage.frame(100,local,[{...peer,pid:peer.me}],1/60);
+    assert.equal(view.joke.kind,kind);assert.equal(view.joke.age,8);
+    assert(view.joke.bounce&&view.joke.pass);assert.equal(view.joke.recipient,0);
+    assert.equal(view.joke.host.me,'a');assert.equal(view.joke.friend.me,'b');
+  }
+  assert(!window.KubachiJoke(112,a,[b]));
+  b.reply.choice=1;assert.equal(window.KubachiJoke(100,a,[b]).recipient,1);
+  assert.equal(window.KubachiJoke(100,a,[]).recipient,0);
+  a.prank.pass=false;assert.equal(window.KubachiJoke(100,a,[]).recipient,1);
+  b.reply.at=91;assert(!window.KubachiJoke(100,a,[b]).friend);
+  a.inside=11;assert(!window.KubachiJoke(100,a,[b]));
+}
 const floor=make(),me=player(floor,-1.32,-2.04),dt=1/60;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const turns=new Set(),sketches=new Set();
 let previous;
-for(let i=0;i<2700;i++){
+for(let i=0;i<3600;i++){
   const f=floor.frame(i*dt/.625-1,me,[],dt);
   assert.equal(f.cast.length,6);
   const pair=f.cast.filter(q=>q.action==='dance');
@@ -26,7 +45,7 @@ for(let i=0;i<2700;i++){
   previous=f.cast;
 }
 assert.deepEqual([...turns],['n0/n1','n2/n3','n4/n5']);
-assert.equal(sketches.size,2);
+assert.equal(sketches.size,4);
 for(const stop of [24,27,48,68,90,102]){
   const floor=make(),p=player(floor,-1,-2);
   const pick=stop%6;p.duet='guest'+pick;p.action='dance';
@@ -54,7 +73,7 @@ const first=make().frame(20,me,[q],dt);
 const second=make().frame(20,{...q,me:'b',pid:''},[{...me,pid:'a'}],dt);
 assert.equal(first.partner,q);
 assert(distance(first.poses.get(me),second.poses.get(second.partner))<1e-6);
-console.log('Wedding floor OK: 3 turns, 2 sketches, invitations, return and shared positions');
+console.log('Wedding floor OK: 3 turns, 4 sketches, invitations, return and shared positions');
 // Invite a guest on the same side as the departing partner, mid-phrase.
 for(const [start,i] of [[56,0],[61,1],[58,0],[32,5],[14,2]]){
   const floor=make(),p=player(floor,-1.4,-1.8);

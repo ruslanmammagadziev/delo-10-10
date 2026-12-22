@@ -78,6 +78,12 @@ if(!live){
     {duet:join.me},{offer:join.me,x:0},{offer:join.me,inside:4},{offer:join.me,car:3}]){
     const other=await readPose(bad);assert(!other.duet&&!other.offer&&!other.pass);
   }
+  const prank={kind:2,at:36,pass:true},reply={at:36,choice:2};
+  assert.deepEqual((await readPose({action:'dance',prank})).prank,prank);
+  assert.deepEqual((await readPose({action:'dance',reply})).reply,reply);
+  for(const fields of [{},{action:'dance',x:0,prank,reply},{action:'dance',prank:{kind:9,at:2},reply:{at:-9,choice:1}},{prank,reply}]){
+    const idle=await readPose(fields);assert(!idle.prank&&!idle.reply);
+  }
   const walker={x:-13.5,z:23.3,a:0,car:-1,walk:[3.347,.497]};
   await hop(a,-62,34,{pose:walker});
   assert.deepEqual((await hop(b,-62,34)).peers[0].walk,[3.35,.5]);

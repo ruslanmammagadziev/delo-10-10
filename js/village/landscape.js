@@ -357,6 +357,20 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     vec3 oxidation=texture2D(finishA,uv*.19).rgb-.5;
     vec3 zinc=srcTone*(.904+patchA.r*.12+patchA.g*.09+oxidation*.16+patchB.g*.083-.25*seam+.07*ribs);
     zinc+=vec3(.032,.05,.069)*clamp(1.1-abs(dot(N,eyeRay)),0.,1.);
+    // The exposed tin on the old ridge has staggered joins and weathered
+    // replacement sheets. Keep painted roofs around the new village.
+    float oldSlope=smoothstep(45.,138.,P.z)*(1.-smoothstep(119.,284.,abs(P.x-146.)));
+    if(oldSlope>.0 && roof>.0){
+      vec2 cell=vec2(floor(uv.x*1.47),floor(uv.y*.48+floor(uv.x*1.47)*.37));
+      float sheetTone=fract(52.982*fract(dot(cell,vec2(.06711,.00583))));
+      vec2 edge=fract(vec2(uv.x*1.47,uv.y*.48+cell.x*.37));
+      float joins=1.-smoothstep(.002,.024,min(edge.x,edge.y));
+      float rust=smoothstep(.791,.927,sheetTone)*smoothstep(-.082,.195,patchA.g+.48*oxidation.r+.13*edge.y+.155*sin(uv.y*5.1+patchA.g*32.));
+      vec3 metal=mix(zinc,vec3(.625,.666,.693),.48)*(.97+.11*sheetTone+oxidation*.21);
+      metal=mix(metal,vec3(.452,.216,.126)*(.94+patchA.r),.84*rust);
+      metal*=1.-.27*joins*(1.-smoothstep(18.,61.,level));
+      zinc=mix(zinc,metal,oldSlope*.89);
+    }
     vec3 plaster=srcTone*clamp(.655+.53*texture2D(stoneA,uv*.294).rgb,.68,1.095);
     plaster*=1.+.088*patchA.x+.072*patchB.g;
     tone=mix(plaster,zinc,roof);
@@ -413,7 +427,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       bumpXY=gap*(fract(brick)-.5)*.37;
     }
   `;
+  const stairOpen={value:0};
   const plaza=`
+    // Open the stairwell only from below. A flush hatch covers the landing.
+    if(abs(P.y-3.04)<.01&&length(P.xz-vec2(108.,111.6))<3.38&&stairOpen>.5)discard;
+
     vec2 co=uv*.36;
     bool keepWall=length(P.xz-vec2(108.,111.6))<6.77&&absN.y<.81;
     if(keepWall){
@@ -562,6 +580,10 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         shader.vertexShader='attribute vec4 casing; varying vec4 baySpan;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n baySpan=casing*.08;');
         shader.fragmentShader='varying vec4 baySpan;\n'+shader.fragmentShader;
       }
+      if(label==='plaza'){
+        shader.uniforms.stairOpen=stairOpen;
+        shader.fragmentShader='uniform float stairOpen;\n'+shader.fragmentShader;
+      }
       if(label!=='reception')shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`
         #ifdef USE_FOG
           // Match distant terrain shading instead of bleaching loaded districts to pure fog.
@@ -682,6 +704,10 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       float density=clamp(.076+.865*scattered+floorMist,.099,.944);
       vec3 air=haze*mix(vec3(.624,.798,.973),vec3(.942,.971,.994),scattered);
       gl_FragColor.rgb=mix(gl_FragColor.rgb*vec3(.859,.936,.977),air,density);
+      float shade=smoothstep(445.,1460.,rangeM)*(1.-smoothstep(2800.,6000.,rangeM));
+      float gully=1.-smoothstep(-410.,95.,peak.y);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.147,.242,.322)*(.67+.34*haze.b),shade*(.15+.57*gully));
+
     `);
   };
   // The mobile geometry pack keeps position, normal, and tint but strips glTF UVs.
@@ -3002,5 +3028,5 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       });
     }
   }
-  return {mats,decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,prepareRidge,prepareTile,relief};
+  return {stairOpen,mats,decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,prepareRidge,prepareTile,relief};
 };

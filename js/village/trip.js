@@ -9,7 +9,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     try{
       if(!room){localStorage.removeItem(storage);return}
       const {x,z,a}=player;
-      localStorage.setItem(storage,JSON.stringify({room,x,z,a,surface:player.supportY}));
+      localStorage.setItem(storage,JSON.stringify(player.climb?{room,x:101.25,z:92.3,a:1.25}:{room,x,z,a,surface:player.supportY}));
     }catch{}
   }
   async function resume(place){
@@ -26,7 +26,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
-    for(const key of ['duet','offer','pass'])if(player[key])packet[key]=player[key];
+    for(const key of ['duet','offer','pass','prank','reply'])if(player[key])packet[key]=player[key];
     if(car>=0&&!inside&&!ride&&player.lift>.015){
       // Relative height is independent of origin changes between map sectors.
       packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];

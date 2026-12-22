@@ -11,7 +11,7 @@ export function buildHighland(out,fonts){
   const css=[...new Set(fonts.split('\n').filter(l=>l.includes('Nunito')&&l.includes('weight: 800')))].join('\n')+
     [read('css/circle.css'),read('css/highland.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
       (match,side)=>'max('+match+',var(--kubachi-'+side+',0px))');
-  const modules=['telegram','cloud','circle_scene','circle','memory','family','mystery','engraving','courier','coachwork','gait','hands','feast','portrait','landscape','sky','light','solids','family_estate','estate_site','footing','yard_music','wedding_floor','highland','trip','drive_motion','pedestrian_impact','journey'];
+  const modules=['telegram','cloud','circle_scene','circle','memory','family','mystery','engraving','courier','coachwork','gait','hands','feast','portrait','landscape','sky','light','solids','family_estate','estate_site','footing','yard_music','paltars','wedding_floor','skyline','tower','highland','trip','drive_motion','pedestrian_impact','journey'];
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:,"><meta name="theme-color" content="#22231f"><title>Кубачи · Вместе в горах</title>

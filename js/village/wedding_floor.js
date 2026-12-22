@@ -112,6 +112,17 @@ window.KubachiWeddingFloor=function(guests){
       if(!b){put(a,midU+.52*sin(t*PI/6),midV+.23*cos(t*PI/3),face(.66*sin(t*PI/3),-1),true);return}
       for(const [q,s] of [[a,left],[b,-left]]){
         put(q,midU+s*u,midV+s*v,face(-s*u,-s*v),true);
+        const pose=poses.get(q),woman=[0,1,3].includes(q.look);
+        // Anchor each supporting foot around the middle of the beat.
+        // In the last phrase one partner turns, then the other answers.
+        const count=t%1,contact=(.5-count)*Math.sin(count*PI);
+        const radial=.127*PI/2*cos(t*PI/2);
+        const angular=(style%2?-1:1)*PI*(.69/6*cos(t*PI/6)+.127/2*cos(t*PI/2));
+        pose.plant=[-radial*contact,radius*angular*contact];
+        const release=ease((t-(woman?6:8.6))/(woman?2.45:2.15));
+        pose.spin=(woman?1:-1)*PI*2*release;
+        pose.accent=sin(PI*release);
+
       }
     }
     pairs.forEach(([a,b],i)=>{
@@ -129,11 +140,12 @@ window.KubachiWeddingFloor=function(guests){
       put(q,u,v,face(-u,-v),false);
     });
     if(!snap)passBy(poses,old,dt,id,idle);
-    const gag=phase(round,2);
-    const reaction=.27+.73*ease((bar-15)/2)*(1-ease((bar-22)/2));
+    const joke=window.KubachiJoke?.(beat,p,peers);
+    const gag=phase(round,4);
+    const reaction=joke?.63+.37*ease((joke.age-12)/2):.27+.73*ease((bar-15)/2)*(1-ease((bar-22)/2));
     const eyes=occupied?pairs.flat().filter(Boolean).map(q=>poses.get(q)):
       bar>=16?[coords(0,bar<18?2:0)]:[poses.get(cast[first]),poses.get(cast[first+1])];
-    return {poses,cast:cast.map(q=>poses.get(q)),bar,entrance,eyes,gag,round,active,running,first,
+    return {poses,cast:cast.map(q=>poses.get(q)),joke,bar,entrance,eyes,gag,round,active,running,first,
       reaction,occupied,viewer,partner:pairs.find(pair=>pair.includes(p))?.find(q=>q!==p)};
   }
   return {frame,coords,face,cast};

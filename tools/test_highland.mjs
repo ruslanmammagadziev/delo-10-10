@@ -14,6 +14,12 @@ const files=new Map();
 for(const f of readdirSync(out)){
   if(!f.endsWith('.kz'))continue;
   const raw=gunzipSync(read(out+f));
+  if(f==='skyline.kz'){
+    // Quantized terrain and distant sectors have their own decoder.
+    assert.equal(raw.toString('ascii',0,4),'KSL2');
+    assert(raw.length>4+241*241*2);
+    files.set(f,raw.length);continue;
+  }
   if(/^p\d+_\d+\.kz$/.test(f)||f==='atlas.kz'){files.set(f,JSON.parse(raw));continue}
   const data=Buffer.from(decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.length)));
   const ids=new Set();
@@ -29,6 +35,7 @@ for(const f of readdirSync(out)){
   assert.equal(p,data.length,f);
   files.set(f,ids);
 }
+assert(files.has('skyline.kz'));
 for(let i=0;i<12;i++)for(let j=0;j<12;j++)assert(files.get('d'+i+'_'+j+'.kz').has(4));
 for(let i=0;i<10;i++)assert.deepEqual([...files.get('auto'+i+'.kz')].sort(),[1,2]);
 const actors=files.get('people.kz');
