@@ -61,8 +61,13 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
     window.removeEventListener('keydown',key,true);document.removeEventListener('visibilitychange',visibility);
   }
   function music(on){
+    // In the village, keep the player already audible on the approach.
+    if(ctx.yardMusic){
+      if(S.circle)S.circle.song=on&&!muted;
+      return;
+    }
     if(!sound&&on){
-      sound=new Audio('audio/lezgi.011.mp3');sound.loop=true;sound.volume=.46;
+      sound=new Audio('audio/wedding.af6f4bc4.mp3');sound.loop=true;sound.volume=.46;
     }
     if(!sound)return;
     sound.muted=muted;
@@ -210,7 +215,8 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
   function play(type){
     if(!ready){pending=type;return}
     const dance=type==='rhythm';
-    const start=dance?0:10.1,targets=dance?Array.from({length:12},(_,i)=>1.875+i*.9375):[.94,2.26,3.66];
+    const start=dance?0:10.1;
+    const targets=dance?(ctx.yardMusic?.targets()??Array.from({length:12},(_,i)=>1.875+i*.9375)):[.94,2.26,3.66];
     game={start,targets,dance,elapsed:0,hits:0,i:0,until:0,window:dance?.235:.32};
     music(true);if(sound)try{sound.currentTime=start}catch{}
     view.show(dance?11:14,start,true);

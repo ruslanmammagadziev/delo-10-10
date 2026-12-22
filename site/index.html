@@ -1211,7 +1211,9 @@ window.KubachiCircleScene=(()=>{
       camera.aspect=aspect;camera.fov=clamp(s[6]*(aspect<.95?([3,23,4,10].includes(i)?1.32:1.14):.74)*zoom,34,101);camera.updateProjectionMatrix();
       if(ctx.studio)ctx.studio.daylight.value=night?0:1;
       if(world.backdrop)world.backdrop.material.uniforms.daylight.value=night?0:1;
-      world.pose(time);
+      // The gesture challenge uses its authored cues. Free dancing and
+      // the rhythm game follow the music without changing camera shot times.
+      world.pose(ctx.yardMusic&&(shot==='live'||shot===11)?ctx.yardMusic.choreography(time):time);
       if(walk)walk.frame(dt);
       world.vendor?.anim.update(dt,{speed:0,idle:true});
       world.warm.color.setHex(night?0xffb266:0xffe3c0);world.warm.intensity=night?.76:key.startsWith('shop')?.34:.54;
@@ -1413,8 +1415,13 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
     window.removeEventListener('keydown',key,true);document.removeEventListener('visibilitychange',visibility);
   }
   function music(on){
+    // In the village, keep the player already audible on the approach.
+    if(ctx.yardMusic){
+      if(S.circle)S.circle.song=on&&!muted;
+      return;
+    }
     if(!sound&&on){
-      sound=new Audio('audio/lezgi.011.mp3');sound.loop=true;sound.volume=.46;
+      sound=new Audio('audio/wedding.af6f4bc4.mp3');sound.loop=true;sound.volume=.46;
     }
     if(!sound)return;
     sound.muted=muted;
@@ -1562,7 +1569,8 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
   function play(type){
     if(!ready){pending=type;return}
     const dance=type==='rhythm';
-    const start=dance?0:10.1,targets=dance?Array.from({length:12},(_,i)=>1.875+i*.9375):[.94,2.26,3.66];
+    const start=dance?0:10.1;
+    const targets=dance?(ctx.yardMusic?.targets()??Array.from({length:12},(_,i)=>1.875+i*.9375)):[.94,2.26,3.66];
     game={start,targets,dance,elapsed:0,hits:0,i:0,until:0,window:dance?.235:.32};
     music(true);if(sound)try{sound.currentTime=start}catch{}
     view.show(dance?11:14,start,true);
@@ -9983,71 +9991,107 @@ window.KubachiWalk=function(world,p){
 
 </script>
 <script>
-// The band plays continuously in the yard. A gain node is needed on mobile
-// browsers where assigning HTMLMediaElement.volume has no effect.
-window.KubachiYardMusic=function(clock){
-  let ctx,level,filter,clip,source,pending,nextTry=0,lastSync=0,origin=0,lastGain=-1;
-  let distance=Infinity,quiet=false,covered=false;
-  function unlock(){
-    if(quiet||document.hidden)return;
+// Stream the complete recording. Decoding it into a stereo AudioBuffer would
+// keep over 160 MiB resident on a phone. One player serves the street and yard.
+window.KubachiYardMusic=function(roomSeconds){
+  const file='audio/wedding.af6f4bc4.mp3';
+  let ctx,level,filter,audio,unlocked=false,pending=false,blocked=false;
+  let distance=Infinity,quiet=false,covered=false,lastGain=-1,nextSync=0,retryAt=0;
+  function prepare(){
+    audio=new Audio();audio.preload='none';audio.loop=true;
     const AudioCtx=window.AudioContext||window.webkitAudioContext;
-    if(!AudioCtx)return;
-    if(!ctx){
-      try{ctx=new AudioCtx()}catch{return}
+    if(AudioCtx)try{
+      ctx=new AudioCtx();
       level=ctx.createGain();level.gain.value=0;
       filter=ctx.createBiquadFilter();filter.type='lowpass';filter.Q.value=-.6;
       filter.connect(level);level.connect(ctx.destination);
-    }
-    if(ctx.state!=='running')ctx.resume().catch(()=>{});
+      ctx.createMediaElementSource(audio).connect(filter);
+    }catch{ctx=null}
+    audio.addEventListener('error',()=>{retryAt=performance.now()+5000});
+    audio.addEventListener('loadedmetadata',sync);
+    audio.src=file;
+  }
+  function unlock(){
+    if(quiet||document.hidden)return;
+    unlocked=true;blocked=false;
     update(distance,quiet,covered);
+    if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
   }
-  function load(){
-    if(clip||pending||performance.now()<nextTry)return;
-    pending=fetch('audio/lezgi.011.mp3').then(r=>{
-      if(!r.ok)throw Error('Music unavailable');
-      return r.arrayBuffer();
-    }).then(b=>ctx.decodeAudioData(b)).then(b=>{
-      clip=b;update(distance,quiet,covered);
-    }).catch(()=>{nextTry=performance.now()+5000}).finally(()=>{pending=null});
+  function sync(){
+    const seconds=roomSeconds(),length=audio.duration;
+    if(seconds==null||!Number.isFinite(length)||length<=0||audio.seeking)return;
+    const at=seconds%length,drift=Math.abs(at-audio.currentTime);
+    if(Math.min(drift,length-drift)<=.45)return;
+    // Seeking an unbuffered, non-range response can restart a WebView's
+    // player at zero. Continue locally until the server permits this seek.
+    const ranges=audio.seekable;
+    for(let i=0;i<ranges.length;i++){
+      if(at>=ranges.start(i)&&at<ranges.end(i)){audio.currentTime=at;break}
+    }
   }
-  function start(){
-    if(source){source.stop();source.disconnect()}
-    source=ctx.createBufferSource();source.buffer=clip;source.loop=true;
-    source.connect(filter);lastSync=ctx.currentTime;
-    const offset=clock()%clip.duration;
-    origin=lastSync-offset;source.start(0,offset);
+  function play(){
+    if(pending||blocked||performance.now()<retryAt)return;
+    if(audio.error)audio.load();
+    pending=true;sync();
+    audio.play().catch(e=>{
+      if(e.name==='NotAllowedError')blocked=true;
+      else if(e.name!=='AbortError')retryAt=performance.now()+5000;
+    }).finally(()=>{pending=false});
   }
   function update(d,muted,hidden){
     distance=d;quiet=muted;covered=hidden;
-    if(!ctx)return;
-    const active=!hidden&&!quiet&&!document.hidden;
-    if(active&&d<61)load();
+    const active=unlocked&&!hidden&&!quiet&&!document.hidden;
+    if(!audio){
+      if(!active||d>=61)return;
+      prepare();
+    }
     const near=Math.max(0,Math.min(1,(53-d)/47));
     const gain=active ? .46*near*near*(3-2*near) : 0;
-    const now=ctx.currentTime;
-    if(!active&&lastGain!==0){
-      level.gain.cancelScheduledValues(now);level.gain.setValueAtTime(0,now);
-      lastGain=0;
-    }else if(Math.abs(lastGain-gain)>.0005||!gain&&lastGain){
-      level.gain.setTargetAtTime(gain,now,.115);
-      filter.frequency.setTargetAtTime(950+15400*near*near,now,.18);
-      lastGain=gain;
-    }
-    if(active&&d<53&&clip){
-      if(!source)start();
-      // Rejoin the common beat after a background pause or a change of room.
-      if(now-lastSync>1){
-        lastSync=now;
-        const phase=(clock()-now+origin)%clip.duration;
-        if(Math.min(Math.abs(phase),clip.duration-Math.abs(phase))>.35)start();
+    if(ctx){
+      const now=ctx.currentTime;
+      if(!active&&lastGain!==0){
+        level.gain.cancelScheduledValues(now);level.gain.setValueAtTime(0,now);
+        lastGain=0;
+      }else if(Math.abs(lastGain-gain)>.0005||!gain&&lastGain){
+        level.gain.setTargetAtTime(gain,now,.115);
+        filter.frequency.setTargetAtTime(950+15400*near*near,now,.18);
+        lastGain=gain;
       }
-    }else if(source&&(!active||d>56)){
-      source.stop();source.disconnect();source=null;
+    }else audio.volume=gain;
+    if(!active||d>56){
+      if(!audio.paused)audio.pause();
+      nextSync=0;
+    }else if(d<53){
+      if(audio.paused)play();
+      else if(performance.now()>=nextSync){
+        nextSync=performance.now()+1500;sync();
+      }
     }
+  }
+  // The original recording has an edit at 97 s. These two measured grids
+  // match wedding_song.js. A full dance loop contains 64 animation beats.
+  const grid=t=>t<97?[.696,.62486]:[.58,.62505];
+  function choreography(fallback){
+    const seconds=roomSeconds()??(audio&&!audio.paused&&audio.readyState>=2?audio.currentTime:null);
+    if(seconds==null)return fallback;
+    const t=seconds%(audio?.duration||439.89),[origin,period]=grid(t);
+    const beat=(t-origin)/period;
+    return ((beat%64+64)%64)*30/64;
+  }
+  function targets(){
+    let t=(audio?.currentTime||0)+1.55;
+    const start=t-1.55,length=audio?.duration||439.89;
+    // Find each next downbeat separately so a round can span the edit or loop.
+    return Array.from({length:12},()=>{
+      const pos=t%length,[origin,period]=grid(pos);
+      t+=origin+Math.ceil((pos-origin)/period)*period-pos;
+      const hit=t-start;t+=period*1.5;
+      return hit;
+    });
   }
   for(const event of ['pointerdown','touchend','keydown','click'])
     window.addEventListener(event,unlock,{capture:true,passive:true});
-  return {update,unlock};
+  return {update,unlock,choreography,targets};
 };
 </script>
 <script>
@@ -10585,7 +10629,7 @@ window.KubachiHighland=async function(canvas){
   function loadWedding(){
     return danceRequest??=landmark('circle').catch(e=>{danceRequest=null;retryAfter=Date.now()+3200;throw e});
   }
-  function draw(p,peers,dt,clock,cam){
+  function draw(p,peers,dt,clock,cam,danceClock=clock){
     const interior=p.inside,stage=weddingNear(p.x,p.z),parked=!!p.ride,car=p.car>=0||parked;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
@@ -10595,15 +10639,15 @@ window.KubachiHighland=async function(canvas){
     for(const g of batches.values())g.visible=!interior;
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
     if(!interior&&hypot(x+62,z-34)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
-    if(!interior&&hypot(x+62,z-34)<48)showDance?.(clock,p,peers);
+    if(!interior&&hypot(x+62,z-34)<48)showDance?.(danceClock,p,peers);
     const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
     if(!car&&!interior){
       const aim=y-Math.min(.43,(p.lift||0)*.55);
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
     }else cam.walkY=null;
     if(wedding&&!interior&&stage)pairDancers(p,peers);else partners.clear();
-    actor(p,dt,clock,interior);
-    for(const u of peers)actor(u,dt,clock,interior);
+    actor(p,dt,p.action==='dance'?danceClock:clock,interior);
+    for(const u of peers)actor(u,dt,u.action==='dance'?danceClock:clock,interior);
     for(const id of actors.keys())if(id!=='me'&&!peers.some(u=>u.pid===id))remove(id);
     const sx=Math.round(x*.5)*2,sz=Math.round(z*.5)*2;
     warm.target.position.set(sx,y,sz);warm.position.set(sx-42,y+48,sz-32);
@@ -10684,7 +10728,7 @@ window.KubachiHighland=async function(canvas){
     }
     if(car&&cam.driver&&!p.ride)actors.get('me')?.model.cockpit?.(camera,p);
     dome.position.copy(camera.position);
-    if(!interior&&hypot(x+62,z-34)<48)watchGuests?.(clock);
+    if(!interior&&hypot(x+62,z-34)<48)watchGuests?.(danceClock);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
   }
   function label(p){
@@ -10733,6 +10777,9 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   let room,state,busy=false,timer,offset=0,errors=0,event={},serial=0,kick=false;
   const view=new Map();
   const clock=()=>((Date.now()+offset-(state?.started||0))%30000+30000)%30000/1000;
+  // The joint animation loops every 30 seconds. Keep the full room time
+  // for music, including when a friend joins a performance in progress.
+  const songTime=()=>state?.started?Math.max(0,(Date.now()+offset-state.started)/1000):null;
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
@@ -10857,7 +10904,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   window.addEventListener('pagehide',()=>{if(room)remember()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);if(room)remember()}else send()});
   window.addEventListener('online',()=>send());
-  return {enter,leave,frame,send,clock,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
+  return {enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
 };
 
 </script>
@@ -11487,9 +11534,10 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(run)run.bumps++;
     ping();
   });
-  const music=KubachiYardMusic(()=>trip.clock());
+  const music=ctx.yardMusic=KubachiYardMusic(()=>trip.songTime());
   function hearYard(){
-    music.update(dist(-62,34),!!h.quiet,!!(p.inside||S.circle||document.hidden));
+    const chapter=S.circle;
+    music.update(chapter?.song?0:dist(-62,34),!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden));
   }
   let checkParking=false;
   function place(x,z,a,surface){
@@ -12242,7 +12290,8 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     else{
       const cargo=cargoId();
       p.navigationGoal=spots[run?.finish??marker??(cargo===1||cargo===2?cargo+3:stages[path()]??16)];
-      world.draw(p,peers.concat(village(opened?0:dt)),dt,trip.clock(),cam);
+      const clock=trip.clock();
+      world.draw(p,peers.concat(village(opened?0:dt)),dt,clock,cam,music.choreography(clock));
       if(!opened)hud();
     }
     if(!loaded){loaded=true;$('boot').remove()}

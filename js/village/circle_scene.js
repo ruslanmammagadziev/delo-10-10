@@ -237,7 +237,9 @@ window.KubachiCircleScene=(()=>{
       camera.aspect=aspect;camera.fov=clamp(s[6]*(aspect<.95?([3,23,4,10].includes(i)?1.32:1.14):.74)*zoom,34,101);camera.updateProjectionMatrix();
       if(ctx.studio)ctx.studio.daylight.value=night?0:1;
       if(world.backdrop)world.backdrop.material.uniforms.daylight.value=night?0:1;
-      world.pose(time);
+      // The gesture challenge uses its authored cues. Free dancing and
+      // the rhythm game follow the music without changing camera shot times.
+      world.pose(ctx.yardMusic&&(shot==='live'||shot===11)?ctx.yardMusic.choreography(time):time);
       if(walk)walk.frame(dt);
       world.vendor?.anim.update(dt,{speed:0,idle:true});
       world.warm.color.setHex(night?0xffb266:0xffe3c0);world.warm.intensity=night?.76:key.startsWith('shop')?.34:.54;

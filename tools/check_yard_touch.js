@@ -9,7 +9,7 @@ try{
     const body=(await response.text())
       .replace('  let last=0,savedAt=0,loaded=false;','  window.qa={world,p,cam,h,act,place,travel,update,music,keys};let last=0,savedAt=0,loaded=false;')
       .replace('const dt=Math.min(.077,(t-last)*.001);','const dt=0;')
-      .replace('return {update,unlock};','return {update,unlock,probe:()=>[ctx?.state,level?.gain.value,!!source,origin,filter?.frequency.value]};');
+      .replace('return {update,unlock,choreography,targets};','return {update,unlock,choreography,targets,probe:()=>[ctx?.state,level?.gain.value,!!audio&&!audio.paused&&audio.readyState>=2,audio?.currentTime,filter?.frequency.value,audio?.duration,audio?.currentSrc]};');
     await route.fulfill({response,body});
   });
   await q.goto(url,{waitUntil:'domcontentloaded'});
@@ -51,7 +51,7 @@ try{
   const mute=await q.evaluate(()=>qa.music.probe());
   await q.evaluate(()=>qa.h.quiet=false);const far=await listen([0,0]);
   if(!(byBridge[1]>.001&&byBridge[1]<street[1]&&street[1]<stairs[1]&&stairs[1]<ring[1]&&
-    Math.abs(dance[1]-.46)<.01&&Math.abs(ring[3]-dance[3])<.01&&back[1]<stairs[1]&&!mute[1]&&!far[2]))
+    Math.abs(dance[1]-.46)<.01&&dance[3]>ring[3]&&dance[3]-ring[3]<1.5&&ring[5]>439&&ring[6].endsWith('/wedding.af6f4bc4.mp3')&&back[1]<stairs[1]&&!mute[1]&&!far[2]))
     throw Error('sound '+JSON.stringify({byBridge,street,stairs,ring,dance,back,mute,far}));
   // Walk in from the other end of the bridge, cross the court threshold,
   // turn around and descend. No reset or height input at intermediate turns.

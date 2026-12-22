@@ -19,6 +19,18 @@ createServer(async(req,res)=>{
     if(!/^\/(?:index\.html|(?:circle|highland|audio)\/(?:(?:scape|fleet|studio)\/)?[a-zA-Z0-9_.-]+)?$/.test(path))throw {status:404};
     const bytes=await readFile('site'+(path==='/'?'/index.html':path));
     res.setHeader('Content-Type',/\.(?:kz|bin)$/.test(path)?'application/octet-stream':path.endsWith('.webp')?'image/webp':path.endsWith('mp3')?'audio/mpeg':'text/html; charset=UTF-8');
+    if(path.endsWith('.mp3')){
+      res.setHeader('Accept-Ranges','bytes');
+      const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
+      if(range){
+        const start=Number(range[1]),end=range[2]?Math.min(Number(range[2]),bytes.length-1):bytes.length-1;
+        if(start>end){
+          res.writeHead(416,{'Content-Range':'bytes */'+bytes.length});res.end();return;
+        }
+        res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+bytes.length,'Content-Length':end-start+1});
+        res.end(bytes.subarray(start,end+1));return;
+      }
+    }
     res.end(bytes);
   }catch(e){res.statusCode=e.status||500;res.end(JSON.stringify({error:e.message}))}
-}).listen(8794,'127.0.0.1');
+}).listen(Number(process.env.KUBACHI_PREVIEW_PORT||8794),'127.0.0.1');

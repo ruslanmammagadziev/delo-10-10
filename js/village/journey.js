@@ -72,9 +72,10 @@
     if(run)run.bumps++;
     ping();
   });
-  const music=KubachiYardMusic(()=>trip.clock());
+  const music=ctx.yardMusic=KubachiYardMusic(()=>trip.songTime());
   function hearYard(){
-    music.update(dist(-62,34),!!h.quiet,!!(p.inside||S.circle||document.hidden));
+    const chapter=S.circle;
+    music.update(chapter?.song?0:dist(-62,34),!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden));
   }
   let checkParking=false;
   function place(x,z,a,surface){
@@ -827,7 +828,8 @@
     else{
       const cargo=cargoId();
       p.navigationGoal=spots[run?.finish??marker??(cargo===1||cargo===2?cargo+3:stages[path()]??16)];
-      world.draw(p,peers.concat(village(opened?0:dt)),dt,trip.clock(),cam);
+      const clock=trip.clock();
+      world.draw(p,peers.concat(village(opened?0:dt)),dt,clock,cam,music.choreography(clock));
       if(!opened)hud();
     }
     if(!loaded){loaded=true;$('boot').remove()}

@@ -20,6 +20,9 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   let room,state,busy=false,timer,offset=0,errors=0,event={},serial=0,kick=false;
   const view=new Map();
   const clock=()=>((Date.now()+offset-(state?.started||0))%30000+30000)%30000/1000;
+  // The joint animation loops every 30 seconds. Keep the full room time
+  // for music, including when a friend joins a performance in progress.
+  const songTime=()=>state?.started?Math.max(0,(Date.now()+offset-state.started)/1000):null;
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
@@ -144,5 +147,5 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   window.addEventListener('pagehide',()=>{if(room)remember()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);if(room)remember()}else send()});
   window.addEventListener('online',()=>send());
-  return {enter,leave,frame,send,clock,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
+  return {enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
 };

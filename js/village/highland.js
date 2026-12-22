@@ -532,7 +532,7 @@ window.KubachiHighland=async function(canvas){
   function loadWedding(){
     return danceRequest??=landmark('circle').catch(e=>{danceRequest=null;retryAfter=Date.now()+3200;throw e});
   }
-  function draw(p,peers,dt,clock,cam){
+  function draw(p,peers,dt,clock,cam,danceClock=clock){
     const interior=p.inside,stage=weddingNear(p.x,p.z),parked=!!p.ride,car=p.car>=0||parked;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
@@ -542,15 +542,15 @@ window.KubachiHighland=async function(canvas){
     for(const g of batches.values())g.visible=!interior;
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
     if(!interior&&hypot(x+62,z-34)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
-    if(!interior&&hypot(x+62,z-34)<48)showDance?.(clock,p,peers);
+    if(!interior&&hypot(x+62,z-34)<48)showDance?.(danceClock,p,peers);
     const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
     if(!car&&!interior){
       const aim=y-Math.min(.43,(p.lift||0)*.55);
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
     }else cam.walkY=null;
     if(wedding&&!interior&&stage)pairDancers(p,peers);else partners.clear();
-    actor(p,dt,clock,interior);
-    for(const u of peers)actor(u,dt,clock,interior);
+    actor(p,dt,p.action==='dance'?danceClock:clock,interior);
+    for(const u of peers)actor(u,dt,u.action==='dance'?danceClock:clock,interior);
     for(const id of actors.keys())if(id!=='me'&&!peers.some(u=>u.pid===id))remove(id);
     const sx=Math.round(x*.5)*2,sz=Math.round(z*.5)*2;
     warm.target.position.set(sx,y,sz);warm.position.set(sx-42,y+48,sz-32);
@@ -631,7 +631,7 @@ window.KubachiHighland=async function(canvas){
     }
     if(car&&cam.driver&&!p.ride)actors.get('me')?.model.cockpit?.(camera,p);
     dome.position.copy(camera.position);
-    if(!interior&&hypot(x+62,z-34)<48)watchGuests?.(clock);
+    if(!interior&&hypot(x+62,z-34)<48)watchGuests?.(danceClock);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
   }
   function label(p){
