@@ -100,7 +100,7 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
   tiles.set(key,sector(g));
 }
 helpers.estate(hooks.KubachiEstate(T,scene,{...plot,terrain,rooms:geometry('rooms'),loader}));
-for(const key of ['square','road','tower']){
+for(const key of ['square','road','tower','circle']){
   const [x,z,y]=meta.frames[key],g=group(x,y,z);
   g.add(new T.Mesh(geometry(key,'circle').get(100),scenery.mats[6]));
   scenery.landmark(key,g,ground);
@@ -305,7 +305,7 @@ for(const [i,[x,z]] of spots.entries()){
   const start=point(x,z);
   if(!start){missed.push(i);continue}
   if(i===16){
-    // The dance ring is deliberately partitioned from cars and the street.
+    // Check the centre first. The routes from the bridge are replayed below.
     if(!clear(start,point(-62,34)))missed.push(i);
     else console.log(names[i],'dance floor');
     continue;
@@ -378,6 +378,11 @@ function replay(tag,route,speed=6.1){
     }
     metres+=d;legs++;
   }
+}
+for(const [i,points] of scenery.yardRoutes.entries()){
+  // Initialise at the left end so that the deck is climbed without a height hint.
+  const route=[[-5.41,27.245],...points].map(([x,z])=>({x,z}));
+  for(const speed of [2.05,6.1])replay('Wedding '+i,route,speed);
 }
 for(const [i,route] of approaches){
   replay(names[i],route,2.05);replay(names[i],route);

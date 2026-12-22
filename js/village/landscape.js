@@ -24,12 +24,43 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   cover.magFilter=cover.minFilter=T.LinearFilter;cover.needsUpdate=true;
   const wheelOrigin={value:new T.Vector2(5000,5000)};
   const road=pair('grit'),rock=pair('slate'),blocks=pair('limestone'),earth=pair('bank'),wood=pair('timber');
+  // Both walks start at the bridge landing and end in the open aisle.
+  // The path mask, vegetation exclusion and HUD follow these same bends.
+  const yardRoutes=[
+    [[-20.63,19.82],[-18.66,15.78],[-22.4,14.5],[-30.5,12.35],[-37,11],[-45,9],
+      [-48.3,9.45],[-50.75,12],[-53.02,15.58],[-55.8,21.35],[-57.52,24.79],[-59.37,28.6],[-62,34]],
+    [[-20.98,19.64],[-26.56,31.04],[-28.52,31.72],[-29.38,33.14],[-30.25,34.65],
+      [-33,33.47],[-39.7,30.12],[-42.5,30.4],[-44.7,30.95],[-47.9,29.48],
+      [-54.86,26.1],[-57.52,24.79],[-59.37,28.6],[-62,34]]
+  ];
+  // Sample once per 10 cm. Blend the outer handspan into the existing
+  // gravel shader, directly on the terrain triangles (no hovering ribbon).
+  const laneBytes=new Uint8Array(480*400);
+  for(const [route,points] of yardRoutes.entries()){
+    for(let i=1;i<points.length-2;i++){
+      const [a,b]=points[i-1],[x,z]=points[i],u=x-a,v=z-b;
+      const r=route?(i<5?.78:1.02):(i>=8?1.98:1.48);
+      for(let row=Math.max(0,Math.floor((Math.min(b,z)-5)*10));row<Math.min(400,(Math.max(b,z)+1)*10);row++)
+      for(let col=Math.max(0,Math.floor((Math.min(a,x)+61)*10));col<Math.min(480,(Math.max(a,x)+67)*10);col++){
+        const dx=(col+.5)*.1-64-a,dz=(row+.5)*.1+2-b;
+        const t=Math.max(0,Math.min(1,(dx*u+dz*v)/(u*u+v*v)));
+        const w=128+168*(r-Math.hypot(dx-u*t,dz-v*t));
+        const k=row*480+col;laneBytes[k]=Math.max(laneBytes[k],Math.min(255,w));
+      }
+    }
+  }
+  const laneMask=new T.DataTexture(laneBytes,480,400,T.RedFormat);
+  laneMask.minFilter=laneMask.magFilter=T.LinearFilter;laneMask.needsUpdate=true;
+  function onYardPath(x,z){
+    if(x<=-64||x>=-16||z<=2||z>=42)return false;
+    return laneBytes[Math.floor((z-2)*10)*480+Math.floor((x+64)*10)]>110;
+  }
   const project=`
     varying vec3 scapeV,scapeN,scapeLocal;
     uniform sampler2D grainA,quarterA,stoneA,stoneN,finishA,finishN;
     uniform sampler2D ledgeA;
     uniform sampler2D talusA,talusN,lichenA,swardA;
-    uniform sampler2D coverMap;
+    uniform sampler2D coverMap,weddingLane;
     uniform vec2 coverBase,wheelBase;
     float rut(vec2 pt){
       vec2 q=(pt-wheelBase)/16.;
@@ -147,6 +178,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     float green=srcTone.g-srcTone.r;
     float grassy=smoothstep(-.057,.051,green+.115*patchA.g+.082*patchB.y+.038*patchB.z);
     grassy*=1.-.956*surveyMask.b;
+    float track=texture2D(weddingLane,(P.xz-vec2(-64.,2.))/vec2(48.,40.)).r;
+    float footpath=smoothstep(.24,.76,track+.27*patchB.b+.19*patchA.g);
+    grassy*=1.-footpath;
     float oldSlope=smoothstep(.049,.306,1.-absN.y+.164*patchA.g+.089*patchB.r);
     float gmask=grassy;
     vec2 laneUV=P.xz;
@@ -160,6 +194,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     float sandy=smoothstep(.08,.6,patchA.x*1.19+patchA.g*.63+.13*oldSlope);
     float greenTint=grassy*(1.-.75*sandy);
     vec3 chalk=mix(srcTone,vec3(.68,.583,.458),.55);
+    chalk=mix(chalk,vec3(.643,.546,.421)+.105*patchA.r,footpath*.87);
     vec3 pathTint=chalk*vec3(.985,.993,1.034)*(1.-.235*wear);
     vec3 grassTint=mix(vec3(.498,.431,.276),vec3(.331,.393,.214),greenTint);
     grassTint=mix(grassTint,vec3(.269,.336,.167),smoothstep(.078,.37,patchA.b*.49-patchB.r+.22*patchA.g));
@@ -480,6 +515,10 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     dust*=edge+.22*patchA.r+.106*patchA.g+.109*patchB.g;
     tone=mix(tone,dust,floorMask);
     bumpXY=(gritN.xy-.5)*.84*floorMask;
+    if(along< -9.26&&abs(lateral)<2.74&&scapeLocal.y<0.&&absN.y>.8){
+      // The old, bright solid treads are now the dark joints between slabs.
+      tone*=.54+.27*grit.r;
+    }
     if(abs(abs(lateral)-5.046)<.522&&abs(along)<3.336&&scapeLocal.y>.564&&scapeLocal.y<.825){
       vec2 st=vec2(along,absN.y>.5?lateral:scapeLocal.y)*6.8;
       vec2 o=abs(fract(st)-.5);
@@ -505,6 +544,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       Object.assign(shader.uniforms,{talusA:talus[0],talusN:talus[1],lichenA:lichen,swardA:sward});
       shader.uniforms.coverMap={value:cover};shader.uniforms.coverBase=coverOrigin;
       shader.uniforms.wheelBase=wheelOrigin;
+      shader.uniforms.weddingLane={value:laneMask};
       shader.vertexShader='varying vec3 scapeV,scapeN,scapeLocal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
           #include <begin_vertex>
           scapeV=(modelMatrix*vec4(position,1.)).xyz;scapeN=normal;scapeLocal=position;
@@ -957,7 +997,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             let u=seed(k,j*389),v=seed(k,29-j*431);
             if(u+v>1){u=1-u;v=1-v}
             const px=X+ux*u+vx*v,pz=Z+uz*u+vz*v;
-            if((px+62)**2+(pz-34)**2<130||Math.abs(px+1571)<30&&Math.abs(pz-146)<22)continue;
+            if(onYardPath(px,pz)||(px+62)**2+(pz-34)**2<130||Math.abs(px+1571)<30&&Math.abs(pz-146)<22)continue;
             const t=seed(4239-k,j*173);
             const w=(.014+t*t*t*(verge?.083:.049))*(d>92?1.26:1.);
             const rot=seed(k,179+j*201)*6.28,cs=w*Math.cos(rot),sn=w*Math.sin(rot);
@@ -1135,7 +1175,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     if(x<-140)return Math.abs(x+190)<35&&Math.abs(z-30)<47;
     if(x>90)return Math.abs(x-105)<5.8&&Math.abs(z-99)<12;
-    if((x+62)**2+(z-34)**2<110)return true;
+    if(onYardPath(x,z)||(x+62)**2+(z-34)**2<110)return true;
     const d=x+13.5,e=z-23.3;
     return Math.abs(-.438371*d+.898794*e+8.3)<11.32&&Math.abs(-.898794*d-.438371*e-.55)<11.12;
   }
@@ -1704,8 +1744,103 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     localGrove(g,1,trees);localGrove(g,2,bushes);
   }
+  // The wedding court is in a survey frame rotated 116 degrees. The steps
+  // at its south edge meet the upper lane on the left and the square below.
+  function yardAccess(g){
+    const c=-.4383711468,s=.8987940463;
+    // A few guests in the original stage model stand in the only doorway.
+    // Shift whole outfits, hands and heads together; preserve existing poses.
+    const places={5:4.22,6:3.68,7:3.1,8:2.49,9:1.87,10:-1.91,11:-2.54,12:-3.16,13:-3.73,14:-4.24,
+      31:2.61,32:1.86,33:-1.85,34:-2.48,67:2.58,68:1.9,69:-1.86,
+      114:-3.16,115:3.17,116:2.34,117:-2.39};
+    const aisle=g.userData.aisle={};
+    const heads=window.KubachiCircleScene?.meta?.heads;
+    if(heads?.length===133)for(const j of Object.keys(places).map(Number)){
+      const [X,Z]=heads[j],x=X+62,z=Z-34;
+      const u=places[j]-(-s*x+c*z);
+      const v=(j===114||j===115?-7.59:j===116||j===117?-8.01:c*x+s*z)-(c*x+s*z);
+      aisle[j]=[-s*u+c*v,c*u+s*v];
+    }
+    const points=[],normals=[],colors=[],indices=[];
+    function block(u,v,top,w,d,h,tint){
+      const off=points.length/3,box=new T.BoxGeometry(w,h,d);
+      box.rotateY(-206*Math.PI/180).translate(-s*u+c*v,top-6.44-h*.5,c*u+s*v);
+      points.push(...box.attributes.position.array);normals.push(...box.attributes.normal.array);
+      for(let i=0;i<24;i++)colors.push(tint>>16,(tint>>8)&255,tint&255);
+      for(const i of box.index.array)indices.push(i+off);
+      box.dispose();
+    }
+    const stone=[0xb3a18a,0xb9a995,0xafa08f,0xb1a38c,0xb8ac97];
+    // Seventeen 15.6 cm risers end in a level turning space. The caps are
+    // also part of the collision mesh, including the last joint to the stair.
+    for(let j=0;j<18;j++){
+      const w=j===17?1.2:.4,u=j===17?-3.3:-10.5+.4*j,y=3.35+Math.min(17,j+1)*.1567;
+      block(u,-10.25,y-.076,w+.002,1.57,y-2.91,0x8f806b);
+      const cut=.774+.129*Math.sin(j*1.75);
+      block(u,-11.05+cut/2,y,w+.009,cut-.008,.079,stone[j%5]);
+      block(u,-10.25+cut/2,y,w+.009,1.6-cut-.008,.079,stone[(j+2)%5]);
+      if(j>2&&j<17){
+        block(u,-11.134,y+.244,w+.001,.175,y-2.68,0x928572);
+        block(u,-11.134,y+.301,w-.004,.209,.059,stone[(j+1)%5]);
+      }
+    }
+    // Worn, staggered limestone nosings over the original risers.
+    for(let j=0;j<15;j++){
+      const v=-9.465-.338*j,y=6.44-(j+1)*.142+.013;
+      let u=-2.706;
+      for(let i=0;i<5;i++){
+        const end=i===4?2.706:-2.706+(i+1)*1.082+.222*Math.sin(1.46*j+i);
+        block((u+end)/2,v,y,end-u-.011,.331,.048,stone[(j*3+i)%5]);u=end;
+      }
+    }
+    // Face the high retaining wall with the same broken courses as the lane.
+    for(let row=0;row<22;row++){
+      const top=3.03+.198*row;
+      for(let side=-1;side<=1;side+=2){
+        let u=2.79,i=0;
+        while(u<9.36){
+          const end=Math.min(9.395,u+.52+.145*Math.sin(5*row+2*i));
+          if(top>4.32||side<0)block(side*(u+end)/2,-9.31,top,end-u-.009,.074,.189,stone[(i+row)%5]);
+          u=end;i++;
+        }
+      }
+      let v=-9.32,i=0;
+      while(v< -5.01){
+        const end=Math.min(-5,v+.53+.112*Math.cos(3*row+1.5*i));
+        block(-9.41,(v+end)/2,top,.082,end-v-.009,.189,stone[(i+row+1)%5]);
+        v=end;i++;
+      }
+    }
+    for(const side of [-1,1])for(let i=0;i<9;i++)
+      block(side*(3.14+i*.74),-9.13,7.435,.734,.53,.084,stone[(i+2)%5]);
+
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    geo.setAttribute('color',new T.Uint8BufferAttribute(colors,3,true));
+    geo.setIndex(indices);
+    const steps=new T.Mesh(geo,mats[6]);steps.userData.steps=true;
+    steps.castShadow=steps.receiveShadow=true;g.add(steps);
+  }
+  function clearYardEntry(g,ox,oz){
+    // The red-roofed parcel extended over half the public staircase.
+    // Set its near gable back along the same lot and preserve the far alley.
+    for(const o of g.children){
+      if(o.material===mats[4]||!o.geometry?.attributes.position)continue;
+      const pos=o.geometry.attributes.position,a=pos.array;
+      for(let i=0;i<a.length;i+=3){
+        const x=a[i]+ox+62,z=a[i+2]+oz-34;
+        const u=-.898794*x-.438371*z,v=-.438371*x+.898794*z;
+        if(u< -1.91||u>7.11||v< -22.49||v> -10.97)continue;
+        const delta=3.71-.414*u;
+        a[i]-=.898794*delta;a[i+2]-=.438371*delta;
+      }
+      pos.needsUpdate=true;o.geometry.computeBoundingSphere();
+    }
+  }
   function landmark(key,g,ground){
     if(key==='circle'){
+      yardAccess(g);
       // The ceremony set has a deep, uninhabitable backing behind its north
       // elevation. Fold that backing behind its own façade, clear of the actual
       // home at z=52. All dancers and the dressed front are outside this volume.
@@ -2096,6 +2231,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     g.children.unshift(g.children.pop());
   }
   function prepareTile(g,ox,oz){
+    if(ox===50&&oz===50)clearYardEntry(g,ox,oz);
     if(ox===-250&&oz===-850)mosqueDetails(g,ox,oz,false);
     if(ox===50&&oz===350)mosqueDetails(g,ox,oz,true);
     const mesh=g.children.find(o=>o.material===mats[1]);
@@ -2140,7 +2276,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     if(ox===-250&&oz===-850)upperLane(g,ox,oz);
   }
   function underRoof(x,z,gap){
-    if(window.KubachiPlot?.clear(x,z))return true;
+    if(onYardPath(x,z)||window.KubachiPlot?.clear(x,z))return true;
     const key=Math.floor(x/8)*1024+Math.floor(z/8);
     for(const plots of parcels.values()){
       const homes=plots.get(key);if(!homes)continue;
@@ -2866,5 +3002,5 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       });
     }
   }
-  return {mats,decorate,update,plantMaterial,party,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,prepareRidge,prepareTile,relief};
+  return {mats,decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,prepareRidge,prepareTile,relief};
 };

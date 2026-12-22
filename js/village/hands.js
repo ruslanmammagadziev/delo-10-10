@@ -514,6 +514,11 @@ window.KubachiHands=function(T,library,exposed){
       people.push(guest);
     }
     if(people.length!==meta.heads.length||!removeMannequins(geo))return;
+    // Apply the aisle offsets only after matching the baked hand positions.
+    if(group.userData.aisle)people.forEach((guest,i)=>{
+      const shift=group.userData.aisle[i];
+      if(shift){guest.x+=shift[0];guest.z+=shift[1]}
+    });
     const clock={value:0},outfits=outfitRows(group,people,clock);
     group.userData.tableHands=[];
     for(const guest of people)if(guest.seated){

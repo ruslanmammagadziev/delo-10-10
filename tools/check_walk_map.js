@@ -56,7 +56,7 @@ const load=async(x,z)=>{
 const report=[],failures=[];
 for(const landmark of points){
   const {x,z,i,name}=landmark;
-  if(i===16)continue; // the dance ring is an isolated activity
+  if(i===16)continue; // walked end to end from the bridge in check_yard_touch.js
   await load(x,z);
   const r=await page.evaluate(({x,z,i})=>{
     const speed=i%2?6.1:2.05;

@@ -4044,6 +4044,11 @@ window.KubachiHands=function(T,library,exposed){
       people.push(guest);
     }
     if(people.length!==meta.heads.length||!removeMannequins(geo))return;
+    // Apply the aisle offsets only after matching the baked hand positions.
+    if(group.userData.aisle)people.forEach((guest,i)=>{
+      const shift=group.userData.aisle[i];
+      if(shift){guest.x+=shift[0];guest.z+=shift[1]}
+    });
     const clock={value:0},outfits=outfitRows(group,people,clock);
     group.userData.tableHands=[];
     for(const guest of people)if(guest.seated){
@@ -5878,12 +5883,43 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   cover.magFilter=cover.minFilter=T.LinearFilter;cover.needsUpdate=true;
   const wheelOrigin={value:new T.Vector2(5000,5000)};
   const road=pair('grit'),rock=pair('slate'),blocks=pair('limestone'),earth=pair('bank'),wood=pair('timber');
+  // Both walks start at the bridge landing and end in the open aisle.
+  // The path mask, vegetation exclusion and HUD follow these same bends.
+  const yardRoutes=[
+    [[-20.63,19.82],[-18.66,15.78],[-22.4,14.5],[-30.5,12.35],[-37,11],[-45,9],
+      [-48.3,9.45],[-50.75,12],[-53.02,15.58],[-55.8,21.35],[-57.52,24.79],[-59.37,28.6],[-62,34]],
+    [[-20.98,19.64],[-26.56,31.04],[-28.52,31.72],[-29.38,33.14],[-30.25,34.65],
+      [-33,33.47],[-39.7,30.12],[-42.5,30.4],[-44.7,30.95],[-47.9,29.48],
+      [-54.86,26.1],[-57.52,24.79],[-59.37,28.6],[-62,34]]
+  ];
+  // Sample once per 10 cm. Blend the outer handspan into the existing
+  // gravel shader, directly on the terrain triangles (no hovering ribbon).
+  const laneBytes=new Uint8Array(480*400);
+  for(const [route,points] of yardRoutes.entries()){
+    for(let i=1;i<points.length-2;i++){
+      const [a,b]=points[i-1],[x,z]=points[i],u=x-a,v=z-b;
+      const r=route?(i<5?.78:1.02):(i>=8?1.98:1.48);
+      for(let row=Math.max(0,Math.floor((Math.min(b,z)-5)*10));row<Math.min(400,(Math.max(b,z)+1)*10);row++)
+      for(let col=Math.max(0,Math.floor((Math.min(a,x)+61)*10));col<Math.min(480,(Math.max(a,x)+67)*10);col++){
+        const dx=(col+.5)*.1-64-a,dz=(row+.5)*.1+2-b;
+        const t=Math.max(0,Math.min(1,(dx*u+dz*v)/(u*u+v*v)));
+        const w=128+168*(r-Math.hypot(dx-u*t,dz-v*t));
+        const k=row*480+col;laneBytes[k]=Math.max(laneBytes[k],Math.min(255,w));
+      }
+    }
+  }
+  const laneMask=new T.DataTexture(laneBytes,480,400,T.RedFormat);
+  laneMask.minFilter=laneMask.magFilter=T.LinearFilter;laneMask.needsUpdate=true;
+  function onYardPath(x,z){
+    if(x<=-64||x>=-16||z<=2||z>=42)return false;
+    return laneBytes[Math.floor((z-2)*10)*480+Math.floor((x+64)*10)]>110;
+  }
   const project=`
     varying vec3 scapeV,scapeN,scapeLocal;
     uniform sampler2D grainA,quarterA,stoneA,stoneN,finishA,finishN;
     uniform sampler2D ledgeA;
     uniform sampler2D talusA,talusN,lichenA,swardA;
-    uniform sampler2D coverMap;
+    uniform sampler2D coverMap,weddingLane;
     uniform vec2 coverBase,wheelBase;
     float rut(vec2 pt){
       vec2 q=(pt-wheelBase)/16.;
@@ -6001,6 +6037,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     float green=srcTone.g-srcTone.r;
     float grassy=smoothstep(-.057,.051,green+.115*patchA.g+.082*patchB.y+.038*patchB.z);
     grassy*=1.-.956*surveyMask.b;
+    float track=texture2D(weddingLane,(P.xz-vec2(-64.,2.))/vec2(48.,40.)).r;
+    float footpath=smoothstep(.24,.76,track+.27*patchB.b+.19*patchA.g);
+    grassy*=1.-footpath;
     float oldSlope=smoothstep(.049,.306,1.-absN.y+.164*patchA.g+.089*patchB.r);
     float gmask=grassy;
     vec2 laneUV=P.xz;
@@ -6014,6 +6053,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     float sandy=smoothstep(.08,.6,patchA.x*1.19+patchA.g*.63+.13*oldSlope);
     float greenTint=grassy*(1.-.75*sandy);
     vec3 chalk=mix(srcTone,vec3(.68,.583,.458),.55);
+    chalk=mix(chalk,vec3(.643,.546,.421)+.105*patchA.r,footpath*.87);
     vec3 pathTint=chalk*vec3(.985,.993,1.034)*(1.-.235*wear);
     vec3 grassTint=mix(vec3(.498,.431,.276),vec3(.331,.393,.214),greenTint);
     grassTint=mix(grassTint,vec3(.269,.336,.167),smoothstep(.078,.37,patchA.b*.49-patchB.r+.22*patchA.g));
@@ -6334,6 +6374,10 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     dust*=edge+.22*patchA.r+.106*patchA.g+.109*patchB.g;
     tone=mix(tone,dust,floorMask);
     bumpXY=(gritN.xy-.5)*.84*floorMask;
+    if(along< -9.26&&abs(lateral)<2.74&&scapeLocal.y<0.&&absN.y>.8){
+      // The old, bright solid treads are now the dark joints between slabs.
+      tone*=.54+.27*grit.r;
+    }
     if(abs(abs(lateral)-5.046)<.522&&abs(along)<3.336&&scapeLocal.y>.564&&scapeLocal.y<.825){
       vec2 st=vec2(along,absN.y>.5?lateral:scapeLocal.y)*6.8;
       vec2 o=abs(fract(st)-.5);
@@ -6359,6 +6403,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       Object.assign(shader.uniforms,{talusA:talus[0],talusN:talus[1],lichenA:lichen,swardA:sward});
       shader.uniforms.coverMap={value:cover};shader.uniforms.coverBase=coverOrigin;
       shader.uniforms.wheelBase=wheelOrigin;
+      shader.uniforms.weddingLane={value:laneMask};
       shader.vertexShader='varying vec3 scapeV,scapeN,scapeLocal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
           #include <begin_vertex>
           scapeV=(modelMatrix*vec4(position,1.)).xyz;scapeN=normal;scapeLocal=position;
@@ -6811,7 +6856,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             let u=seed(k,j*389),v=seed(k,29-j*431);
             if(u+v>1){u=1-u;v=1-v}
             const px=X+ux*u+vx*v,pz=Z+uz*u+vz*v;
-            if((px+62)**2+(pz-34)**2<130||Math.abs(px+1571)<30&&Math.abs(pz-146)<22)continue;
+            if(onYardPath(px,pz)||(px+62)**2+(pz-34)**2<130||Math.abs(px+1571)<30&&Math.abs(pz-146)<22)continue;
             const t=seed(4239-k,j*173);
             const w=(.014+t*t*t*(verge?.083:.049))*(d>92?1.26:1.);
             const rot=seed(k,179+j*201)*6.28,cs=w*Math.cos(rot),sn=w*Math.sin(rot);
@@ -6989,7 +7034,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     if(x<-140)return Math.abs(x+190)<35&&Math.abs(z-30)<47;
     if(x>90)return Math.abs(x-105)<5.8&&Math.abs(z-99)<12;
-    if((x+62)**2+(z-34)**2<110)return true;
+    if(onYardPath(x,z)||(x+62)**2+(z-34)**2<110)return true;
     const d=x+13.5,e=z-23.3;
     return Math.abs(-.438371*d+.898794*e+8.3)<11.32&&Math.abs(-.898794*d-.438371*e-.55)<11.12;
   }
@@ -7558,8 +7603,103 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     localGrove(g,1,trees);localGrove(g,2,bushes);
   }
+  // The wedding court is in a survey frame rotated 116 degrees. The steps
+  // at its south edge meet the upper lane on the left and the square below.
+  function yardAccess(g){
+    const c=-.4383711468,s=.8987940463;
+    // A few guests in the original stage model stand in the only doorway.
+    // Shift whole outfits, hands and heads together; preserve existing poses.
+    const places={5:4.22,6:3.68,7:3.1,8:2.49,9:1.87,10:-1.91,11:-2.54,12:-3.16,13:-3.73,14:-4.24,
+      31:2.61,32:1.86,33:-1.85,34:-2.48,67:2.58,68:1.9,69:-1.86,
+      114:-3.16,115:3.17,116:2.34,117:-2.39};
+    const aisle=g.userData.aisle={};
+    const heads=window.KubachiCircleScene?.meta?.heads;
+    if(heads?.length===133)for(const j of Object.keys(places).map(Number)){
+      const [X,Z]=heads[j],x=X+62,z=Z-34;
+      const u=places[j]-(-s*x+c*z);
+      const v=(j===114||j===115?-7.59:j===116||j===117?-8.01:c*x+s*z)-(c*x+s*z);
+      aisle[j]=[-s*u+c*v,c*u+s*v];
+    }
+    const points=[],normals=[],colors=[],indices=[];
+    function block(u,v,top,w,d,h,tint){
+      const off=points.length/3,box=new T.BoxGeometry(w,h,d);
+      box.rotateY(-206*Math.PI/180).translate(-s*u+c*v,top-6.44-h*.5,c*u+s*v);
+      points.push(...box.attributes.position.array);normals.push(...box.attributes.normal.array);
+      for(let i=0;i<24;i++)colors.push(tint>>16,(tint>>8)&255,tint&255);
+      for(const i of box.index.array)indices.push(i+off);
+      box.dispose();
+    }
+    const stone=[0xb3a18a,0xb9a995,0xafa08f,0xb1a38c,0xb8ac97];
+    // Seventeen 15.6 cm risers end in a level turning space. The caps are
+    // also part of the collision mesh, including the last joint to the stair.
+    for(let j=0;j<18;j++){
+      const w=j===17?1.2:.4,u=j===17?-3.3:-10.5+.4*j,y=3.35+Math.min(17,j+1)*.1567;
+      block(u,-10.25,y-.076,w+.002,1.57,y-2.91,0x8f806b);
+      const cut=.774+.129*Math.sin(j*1.75);
+      block(u,-11.05+cut/2,y,w+.009,cut-.008,.079,stone[j%5]);
+      block(u,-10.25+cut/2,y,w+.009,1.6-cut-.008,.079,stone[(j+2)%5]);
+      if(j>2&&j<17){
+        block(u,-11.134,y+.244,w+.001,.175,y-2.68,0x928572);
+        block(u,-11.134,y+.301,w-.004,.209,.059,stone[(j+1)%5]);
+      }
+    }
+    // Worn, staggered limestone nosings over the original risers.
+    for(let j=0;j<15;j++){
+      const v=-9.465-.338*j,y=6.44-(j+1)*.142+.013;
+      let u=-2.706;
+      for(let i=0;i<5;i++){
+        const end=i===4?2.706:-2.706+(i+1)*1.082+.222*Math.sin(1.46*j+i);
+        block((u+end)/2,v,y,end-u-.011,.331,.048,stone[(j*3+i)%5]);u=end;
+      }
+    }
+    // Face the high retaining wall with the same broken courses as the lane.
+    for(let row=0;row<22;row++){
+      const top=3.03+.198*row;
+      for(let side=-1;side<=1;side+=2){
+        let u=2.79,i=0;
+        while(u<9.36){
+          const end=Math.min(9.395,u+.52+.145*Math.sin(5*row+2*i));
+          if(top>4.32||side<0)block(side*(u+end)/2,-9.31,top,end-u-.009,.074,.189,stone[(i+row)%5]);
+          u=end;i++;
+        }
+      }
+      let v=-9.32,i=0;
+      while(v< -5.01){
+        const end=Math.min(-5,v+.53+.112*Math.cos(3*row+1.5*i));
+        block(-9.41,(v+end)/2,top,.082,end-v-.009,.189,stone[(i+row+1)%5]);
+        v=end;i++;
+      }
+    }
+    for(const side of [-1,1])for(let i=0;i<9;i++)
+      block(side*(3.14+i*.74),-9.13,7.435,.734,.53,.084,stone[(i+2)%5]);
+
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    geo.setAttribute('color',new T.Uint8BufferAttribute(colors,3,true));
+    geo.setIndex(indices);
+    const steps=new T.Mesh(geo,mats[6]);steps.userData.steps=true;
+    steps.castShadow=steps.receiveShadow=true;g.add(steps);
+  }
+  function clearYardEntry(g,ox,oz){
+    // The red-roofed parcel extended over half the public staircase.
+    // Set its near gable back along the same lot and preserve the far alley.
+    for(const o of g.children){
+      if(o.material===mats[4]||!o.geometry?.attributes.position)continue;
+      const pos=o.geometry.attributes.position,a=pos.array;
+      for(let i=0;i<a.length;i+=3){
+        const x=a[i]+ox+62,z=a[i+2]+oz-34;
+        const u=-.898794*x-.438371*z,v=-.438371*x+.898794*z;
+        if(u< -1.91||u>7.11||v< -22.49||v> -10.97)continue;
+        const delta=3.71-.414*u;
+        a[i]-=.898794*delta;a[i+2]-=.438371*delta;
+      }
+      pos.needsUpdate=true;o.geometry.computeBoundingSphere();
+    }
+  }
   function landmark(key,g,ground){
     if(key==='circle'){
+      yardAccess(g);
       // The ceremony set has a deep, uninhabitable backing behind its north
       // elevation. Fold that backing behind its own façade, clear of the actual
       // home at z=52. All dancers and the dressed front are outside this volume.
@@ -7950,6 +8090,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     g.children.unshift(g.children.pop());
   }
   function prepareTile(g,ox,oz){
+    if(ox===50&&oz===50)clearYardEntry(g,ox,oz);
     if(ox===-250&&oz===-850)mosqueDetails(g,ox,oz,false);
     if(ox===50&&oz===350)mosqueDetails(g,ox,oz,true);
     const mesh=g.children.find(o=>o.material===mats[1]);
@@ -7994,7 +8135,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     if(ox===-250&&oz===-850)upperLane(g,ox,oz);
   }
   function underRoof(x,z,gap){
-    if(window.KubachiPlot?.clear(x,z))return true;
+    if(onYardPath(x,z)||window.KubachiPlot?.clear(x,z))return true;
     const key=Math.floor(x/8)*1024+Math.floor(z/8);
     for(const plots of parcels.values()){
       const homes=plots.get(key);if(!homes)continue;
@@ -8720,7 +8861,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       });
     }
   }
-  return {mats,decorate,update,plantMaterial,party,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,prepareRidge,prepareTile,relief};
+  return {mats,decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,prepareRidge,prepareTile,relief};
 };
 
 </script>
@@ -9842,6 +9983,74 @@ window.KubachiWalk=function(world,p){
 
 </script>
 <script>
+// The band plays continuously in the yard. A gain node is needed on mobile
+// browsers where assigning HTMLMediaElement.volume has no effect.
+window.KubachiYardMusic=function(clock){
+  let ctx,level,filter,clip,source,pending,nextTry=0,lastSync=0,origin=0,lastGain=-1;
+  let distance=Infinity,quiet=false,covered=false;
+  function unlock(){
+    if(quiet||document.hidden)return;
+    const AudioCtx=window.AudioContext||window.webkitAudioContext;
+    if(!AudioCtx)return;
+    if(!ctx){
+      try{ctx=new AudioCtx()}catch{return}
+      level=ctx.createGain();level.gain.value=0;
+      filter=ctx.createBiquadFilter();filter.type='lowpass';filter.Q.value=-.6;
+      filter.connect(level);level.connect(ctx.destination);
+    }
+    if(ctx.state!=='running')ctx.resume().catch(()=>{});
+    update(distance,quiet,covered);
+  }
+  function load(){
+    if(clip||pending||performance.now()<nextTry)return;
+    pending=fetch('audio/lezgi.011.mp3').then(r=>{
+      if(!r.ok)throw Error('Music unavailable');
+      return r.arrayBuffer();
+    }).then(b=>ctx.decodeAudioData(b)).then(b=>{
+      clip=b;update(distance,quiet,covered);
+    }).catch(()=>{nextTry=performance.now()+5000}).finally(()=>{pending=null});
+  }
+  function start(){
+    if(source){source.stop();source.disconnect()}
+    source=ctx.createBufferSource();source.buffer=clip;source.loop=true;
+    source.connect(filter);lastSync=ctx.currentTime;
+    const offset=clock()%clip.duration;
+    origin=lastSync-offset;source.start(0,offset);
+  }
+  function update(d,muted,hidden){
+    distance=d;quiet=muted;covered=hidden;
+    if(!ctx)return;
+    const active=!hidden&&!quiet&&!document.hidden;
+    if(active&&d<61)load();
+    const near=Math.max(0,Math.min(1,(53-d)/47));
+    const gain=active ? .46*near*near*(3-2*near) : 0;
+    const now=ctx.currentTime;
+    if(!active&&lastGain!==0){
+      level.gain.cancelScheduledValues(now);level.gain.setValueAtTime(0,now);
+      lastGain=0;
+    }else if(Math.abs(lastGain-gain)>.0005||!gain&&lastGain){
+      level.gain.setTargetAtTime(gain,now,.115);
+      filter.frequency.setTargetAtTime(950+15400*near*near,now,.18);
+      lastGain=gain;
+    }
+    if(active&&d<53&&clip){
+      if(!source)start();
+      // Rejoin the common beat after a background pause or a change of room.
+      if(now-lastSync>1){
+        lastSync=now;
+        const phase=(clock()-now+origin)%clip.duration;
+        if(Math.min(Math.abs(phase),clip.duration-Math.abs(phase))>.35)start();
+      }
+    }else if(source&&(!active||d>56)){
+      source.stop();source.disconnect();source=null;
+    }
+  }
+  for(const event of ['pointerdown','touchend','keydown','click'])
+    window.addEventListener(event,unlock,{capture:true,passive:true});
+  return {update,unlock};
+};
+</script>
+<script>
 // GPU buffers baked from the KubachiSquare build. East = +x, south = +z, yaw points east.
 window.KubachiHighland=async function(canvas){
   const T=THREE,C=KubachiCircleScene, {sin,cos,abs,hypot,floor,PI}=Math;
@@ -9891,11 +10100,12 @@ window.KubachiHighland=async function(canvas){
   const tiles=new Map(),waiting=new Set(),errors=new Map();
   // Sparse four-metre buckets hold exact projected faces. Terrain interpolation
   // uses the triangle actually rendered beneath each wheel, including irregular LOD cells.
-  function index(parent,terrain,wall){
+  function index(parent,terrain,wall,site){
     const buckets=new Map();buckets.tops=new Map();
     parent.updateMatrixWorld(true);
     for(const child of parent.children){
       if(!child.isMesh||child.isInstancedMesh||!child.geometry.index)continue;
+      if(site==='circle'&&child!==parent.children[0]&&!child.userData.steps)continue;
       const pos=child.geometry.attributes.position.array,I=child.geometry.index.array;
       const soil=child.material===mats[4],ox=parent.position.x+child.position.x,
         oy=parent.position.y+child.position.y,oz=parent.position.z+child.position.z;
@@ -9905,6 +10115,11 @@ window.KubachiHighland=async function(canvas){
         const x=pos[a]+ox,z=pos[a+2]+oz,y=pos[a+1]+oy;
         const u=pos[b]-pos[a],w=pos[b+2]-pos[a+2],r=pos[c]-pos[a],s=pos[c+2]-pos[a+2];
         const h=pos[b+1]-pos[a+1],k=pos[c+1]-pos[a+1],det=u*s-r*w;
+        // The authored dance ring, tables and audience share one draw call.
+        // Keep the outer buildings, platform and every step. Walking among
+        // the guests is handled by the aisle below, not by tiny costume faces.
+        if(site==='circle'&&y+Math.min(0,h,k)>6.425&&y+Math.max(0,h,k)>6.46&&
+          abs((x+62)*.438371-(z-34)*.898794)<8.72&&abs((x+62)*.898794+(z-34)*.438371)<8.9)continue;
         const rise=Math.max(0,h,k)-Math.min(0,h,k);
         // Slanted walls, rails, bollards and thin gateposts also have volume.
         // Only steep faces block travel. The surface sampler must see terrain alone.
@@ -10012,6 +10227,8 @@ window.KubachiHighland=async function(canvas){
     for(const [X,Z,Y,a,s,i] of C.meta.heads){
       const female=i%2===1,index=(female?[0,1,3]:[2,4,5])[(Math.floor(i*.5)+people.length)%3];
       const o=new T.Object3D(),world=v(X,Y,Z);
+      const offset=g.userData.aisle?.[people.length];
+      if(offset){world.x+=offset[0];world.z+=offset[1]}
       o.position.copy(world).sub(g.position);o.rotation.y=-a*PI/180;o.scale.setScalar(s);o.updateMatrix();
       if(!rows.has(index))rows.set(index,[]);
       const item={world,o,index,num:people.length,range:0,detailed:false};
@@ -10078,7 +10295,7 @@ window.KubachiHighland=async function(canvas){
         actors.forEach((fn,i)=>fn(t,i>=2&&(duo||joined&&i===lead)));
       };
     }
-    focus.push({g,key,x,z,grid:key==='circle'?null:index(g,false,true)});
+    focus.push({g,key,x,z,grid:index(g,false,true,key)});
   }
   // Play the 56 baked joints. A player borrows the dance, keeping their own
   // head and the translation of their avatar instead of the performer's route.
@@ -10279,7 +10496,16 @@ window.KubachiHighland=async function(canvas){
   function surfaceAt(x,z,limit,overhead){
     const base=ground(x,z);
     if(base==null)return overhead?Infinity:null;
-    if(weddingNear(x,z))return overhead?Infinity:6.454;
+    if(abs(x+62)<15&&abs(z-34)<15){
+      const along=-.438371*(x+62)+.898794*(z-34),side=-.898794*(x+62)-.438371*(z-34);
+      // No passage underneath either solid stair. A return from a saved
+      // position must find its actual tread even if it is above step height.
+      if(!overhead&&((abs(side)<2.708&&along< -9.29&&along> -14.37)||
+                     (side< -2.7&&side> -10.7&&abs(along+10.25)<.8)))
+        limit=Math.max(limit,6.455);
+      if(along>=-9.30&&along<8.55&&abs(.898794*(x+62)+.438371*(z-34))<9.4)
+        return overhead?Infinity:6.454;
+    }
     let y=overhead?Infinity:scenery.rockSurface(x,z,base);
     const key=bucket(x,z);
     function scan(rows){
@@ -10304,7 +10530,7 @@ window.KubachiHighland=async function(canvas){
   }
   function pass(p,x,z,feet){
     if(x< -2199||x>1399||z< -2199||z>1199||p.inside)return false;
-    if(weddingNear(p.x,p.z))return hypot(x+62,z-34)<3.79;
+
     const base=ground(x,z);if(base==null)return false;
     if(feet==null&&estate&&abs(x-plot.x)<20&&abs(z-plot.z)<20&&hypot(x-p.x,z-p.z)<1.5){
       const origin=ground(p.x,p.z);
@@ -10317,7 +10543,17 @@ window.KubachiHighland=async function(canvas){
     const l=dim?dim[1]/2000:radius,w=dim?dim[2]/2000:radius;
     const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
-    if(hypot(x+62,z-34)<9+(car?l:0))return false;
+    if(abs(x+62)<19&&abs(z-34)<19){
+      const u=abs(.898794*(x+62)+.438371*(z-34)),v=-.438371*(x+62)+.898794*(z-34);
+      if(car){
+        if(u<9.4+l&&abs(v)<9.3+l||u<2.71+w&&v<0&&v> -14.43-l)return false;
+      }else if(u<9.4&&v>=-9.3&&v<8.55){
+        // The apron opens out across the upper stair. Between the guests
+        // only the central aisle is clear. The same gap works on the way out.
+        const aisle=1.34+clamp((-v-7.68)*1.17,0,1.36);
+        if(hypot(u,v)>4.26&&(v> -3.76||u>aisle))return false;
+      }
+    }
     const c=cos(p.a),s=sin(p.a);
     // Sample along the car for trunks and the hand-modelled house. Triangle
     // tests below cover the actual bumper corners, including long vans.
@@ -10358,7 +10594,7 @@ window.KubachiHighland=async function(canvas){
     for(const {g} of tiles.values())g.visible=!interior;
     for(const g of batches.values())g.visible=!interior;
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
-    if(!interior&&hypot(x+62,z-34)<39&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
+    if(!interior&&hypot(x+62,z-34)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
     if(!interior&&hypot(x+62,z-34)<48)showDance?.(clock,p,peers);
     const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
     if(!car&&!interior){
@@ -10409,8 +10645,13 @@ window.KubachiHighland=async function(canvas){
         }
       }
     }
-    if(stage){
-      for(let q=.3;q<=dist;q+=.15)if(hypot(x-q*dx+62,z-q*dz-34)>5.18){arm=q;break}
+    if(wedding&&!interior&&!car&&hypot(x+62,z-34)<13){
+      // Do not pull the camera through the player on crossing the ring.
+      // Behind the hero the entrance remains open for a normal chase view.
+      for(let q=.96;q<=arm;q+=.15){
+        const X=x-q*dx+62,Z=z-q*dz-34,side=abs(.898794*X+.438371*Z),fwd=-.438371*X+.898794*Z;
+        if(hypot(X,Z)>4.88&&hypot(X,Z)<8.38&&(fwd> -4.1||side>1.32)){arm=q;break}
+      }
     }
     if(actors.get('me'))actors.get('me').o.visible=arm>.82;
     const backX=x-dx*arm,backZ=z-dz*arm;
@@ -11198,6 +11439,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   const names=['Базарная площадь','Мархарай','Акайла-кала','Семейный дом','Школа','Отель «Кубачи»','Комбинат','Верхняя мечеть','Джума','Смотровая','Родник','Мастерская','Лавка','Свадебный двор','Соседи','Подъём к башне','В кругу','Каменный мост'];
   const spots=world.atlas.spots.map(a=>[a[0],a[1],a[3]*PI/180]);
   spots[3]=KubachiPlot.points.home;
+  spots[13]=[-52.9,15.36,116*PI/180];
   spots[7][2]=-.335;spots[8][2]=-1.044;
   spots[5][2]=1.67;spots[4][2]=2.19;spots[2]=[101.25,92.3,1.25];spots[0]=[-8.72,13.44,2.13];
   // Start on the shoulder with a clear run past the corner on the tower road.
@@ -11237,7 +11479,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     panel(id,'<section class="sheet"><div class="bar"><span class="over">'+over+'</span>'+b('close','×')+'</div>'+(title?'<h2>'+title+'</h2>':'')+content+'</section>');
   }
   const walk=KubachiWalk(world,p);
-  function stopAction(){p.action='';music.pause()}
+  function stopAction(){p.action=''}
   const engine={driving:true,onGround:true};
   const motion=KubachiDriveMotion(world,p,(kind,severity)=>{
     window.EngineSound?.impact?.(kind,severity);
@@ -11245,7 +11487,10 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(run)run.bumps++;
     ping();
   });
-  const music=new Audio('audio/lezgi.011.mp3');music.loop=true;music.preload='none';music.volume=.46;
+  const music=KubachiYardMusic(()=>trip.clock());
+  function hearYard(){
+    music.update(dist(-62,34),!!h.quiet,!!(p.inside||S.circle||document.hidden));
+  }
   let checkParking=false;
   function place(x,z,a,surface){
     checkParking=p.car>=0;
@@ -11369,11 +11614,11 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(u.car>=0)toast('Нажми «Пассажир», чтобы ехать вместе.');
   }
   function dance(){
-    if(distance(16)>6)travel(16);
-    if(!world.party){world.loadWedding().then(()=>{if(distance(16)<5&&!p.action&&!opened)dance()}).catch(()=>toast('Не удалось загрузить двор'));return}
+    if(dist(-62,34)>4.3)travel(16);
+    if(!world.party){world.loadWedding().then(()=>{if(dist(-62,34)<4.3&&!p.action&&!opened)dance()}).catch(()=>toast('Не удалось загрузить двор'));return}
     if(p.action==='dance'){stopAction();trip.send();return}
     reset();walk.reset();p.car=-1;p.ride='';p.action='dance';cam.yaw=atan2(34-p.z,-62-p.x);p.a=cam.yaw;
-    music.currentTime=trip.clock();music.play().catch(()=>{});
+    hearYard();music.unlock();
     world.loadWedding().catch(()=>{stopAction();toast('Проверь соединение и повтори танец')});
     trip.send(trip.state?.stage===6?{stage:7}:{});
     if(trip.state?.stage===6)toast('Для общего танца второй игрок тоже должен нажать «Танцевать».');
@@ -11602,7 +11847,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   function activity(id,n){
     const i=h.auto;
     switch(id.replace(/\d+$/,'')){
-      case 'audio':h.quiet=!h.quiet;EngineSound.setMuted(h.quiet);music.muted=h.quiet;save();return settings();
+      case 'audio':h.quiet=!h.quiet;EngineSound.setMuted(h.quiet);hearYard();if(!h.quiet)music.unlock();save();return settings();
       case 'quality':world.renderer.shadowMap.enabled=!world.renderer.shadowMap.enabled;return settings();
       case 'rescueNow':close();return rescue();
       case 'local':case 'server':return cloud.resolve(id==='local');
@@ -11703,7 +11948,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     const k=path(),i=closest();
     if(p.inside)return ['outside','На улицу'];
     if(run)return ['cancel','Остановить'];
-    if(distance(16)<5)return ['dance',p.action==='dance'?'Остановиться':'Танцевать'];
+    if(dist(-62,34)<4.25)return ['dance',p.action==='dance'?'Остановиться':'Танцевать'];
     if(nearCar())return ['passenger','Пассажир'];
     if(cargoId()>=1&&cargoId()<=2&&distance(cargoId()+3)<18)return ['deliver','Передать ящик'];
     if(distance(3)<16)return ['home',distance(3)<1.5?'Обустройство':'У дома'];
@@ -11711,11 +11956,27 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(marker!=null&&distance(marker)<12)return ['stop'+marker,names[marker]];
     if(onBridge())return ['stop17','Мост'];
     if(nearby!=null&&!trip.state&&distance(0)>3)return ['town-person'+nearby,residents[nearby].name];
-    if(distance(13)<11)return ['party','На свадьбу'];
+    if(distance(13)<11||dist(-62,34)<12)return ['party','На свадьбу'];
     if(trip.state&&nearGoal(k)&&k!==2&&k<8)return ['team',phases[k]];
     if(distance(i)<12)return [i===0?'circle-doors':i===17?'circle-arch':i===2?'circle-tower':'stop'+i,
       i===0?'В магазины':i===17?'Под арку':i===2?'У башни':names[i]];
     return ['map','Куда идём?'];
+  }
+  function yardGuide(target){
+    if((target!==13&&target!==16)||p.inside||p.ride||p.car>=0||dist(-62,34)>58)return;
+    if(onBridge()&&p.x> -20.4)return [-20.63,19.82];
+    let best=8,guide;
+    for(const route of world.scenery.yardRoutes){
+      for(let i=1;i<route.length;i++){
+        const [a,b]=route[i-1],[x,z]=route[i],dx=x-a,dz=z-b;
+        const t=clamp(((p.x-a)*dx+(p.z-b)*dz)/(dx*dx+dz*dz),0,1);
+        const gap=dist(a+dx*t,b+dz*t);
+        if(gap>=best)continue;
+        best=gap;
+        guide=gap>3?[a+dx*t,b+dz*t]:dist(x,z)<1.13&&route[i+1]?route[i+1]:route[i];
+      }
+    }
+    return guide;
   }
   function hud(){
     const r=trip.state,drive=p.car>=0||p.ride,act=nextAction(),k=path(),cargo=cargoId();
@@ -11731,9 +11992,10 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
         (drive?'<div id="wheel">'+b('rescue','На дорогу')+b('exit','Выйти','main')+'</div>':'')+
         '<div id="hudbot">'+(p.ride?b('friends','Вместе в машине'):drive?
         '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
-        '<div id="stick"><i></i></div><div id="pad">'+b(...act,'main')+'<div class="rack">'+(p.inside?b('roomAction','Дела'):distance(16)<5?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
+        '<div id="stick"><i></i></div><div id="pad">'+b(...act,'main')+'<div class="rack">'+(p.inside?b('roomAction','Дела'):dist(-62,34)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
+      if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
-    const [x,z]=spots[target];
+    const [x,z]=yardGuide(target)??spots[target];
     $('bearing').style.transform='rotate('+diff(atan2(z-p.z,x-p.x),cam.yaw)+'rad)';
     $('distance').textContent=(drive?Math.round(abs(p.speed)*3.6)+' км/ч':run?run.elapsed.toFixed(1)+' с':r?'Вместе · '+r.stage+'/8':'Кубачи')+'  ·  '+Math.round(distance(target))+' м';
     for(const node of [...$('tags').children])if(!peers.some(u=>u.pid===node.id.slice(4)))node.remove();
@@ -11753,6 +12015,13 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     pad.firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
   }
   play.onpointerdown=e=>{
+    // A second finger doesn't generate a compatibility click on iOS. Capture
+    // it separately so releasing it cannot cancel the joystick's pointer.
+    const hop=e.target.closest('[data-go="jump"]');
+    if(hop&&e.button===0){
+      e.preventDefault();play.setPointerCapture(e.pointerId);
+      touches.set(e.pointerId,'jump');act('jump');return;
+    }
     const btn=e.target.closest('[data-hold],#stick');if(!btn)return;
     e.preventDefault();play.setPointerCapture(e.pointerId);
     const code=btn.dataset.hold||'stick';touches.set(e.pointerId,code);
@@ -11762,7 +12031,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   play.onlostpointercapture=e=>{
     const code=touches.get(e.pointerId);touches.delete(e.pointerId);
     if(code==='stick'){touchX=touchY=0;if($('stick'))$('stick').firstChild.style.transform=''}
-    else driveKeys.delete(code);
+    else if(code!=='jump')driveKeys.delete(code);
   };
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=e};
   canvas.onpointermove=e=>{
@@ -11794,7 +12063,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   });
   function village(dt=0){
     nearby=null;
-    if(p.inside||distance(16)<5||S.circle)return [];
+    if(p.inside||dist(-62,34)<7||S.circle)return [];
     const t=Date.now()/1000,list=[],cars=[p,...motion.traffic()];
     for(const [i,x,z,X,Z] of locals){
       if(dist(x,z)>36){pedestrians.forget('v'+i);continue}
@@ -11828,7 +12097,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       if(!drag)cam.yaw+=diff(p.a,cam.yaw)*Math.min(1,dt*5);
     }else{
       const m=hypot(u,f);
-      p.speed=m>.09?(p.inside||distance(16)<5?2.15:keys.has('ShiftLeft')||m<.62?2.05:6.1)*Math.min(1,m):0;
+      p.speed=m>.09?(p.inside||dist(-62,34)<7?2.15:keys.has('ShiftLeft')||m<.62?2.05:6.1)*Math.min(1,m):0;
       if(p.speed){if(p.action==='dance'){stopAction();trip.send()}p.a=cam.yaw+atan2(u,f)}
     }
     if(!drive){
@@ -11836,7 +12105,6 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
       if(before!==p.action&&trip.state?.peers.length)trip.send();
     }
-    if(!p.inside&&distance(16)<5&&p.action==='dance'&&trip.state&&world.party&&abs(music.currentTime-trip.clock())>1.2&&music.readyState>=3)music.currentTime=trip.clock()%music.duration;
     if(drive){
       engine.onGround=p.airY==null||p.supported;
       engine.speed=p.speed;engine.vmax=19;engine.throttle=Math.abs(f);engine.braking=f*p.speed<0;
@@ -11913,7 +12181,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       case 'auto':return inCar(true);
       case 'exit':return inCar(false);
       case 'passenger':if(nearCar()){walk.reset();p.ride=nearCar().pid;p.car=-1;$('notify').hidden=true;trip.send()}return;
-      case 'jump':if(walk.jump()){music.pause();trip.send()}return;
+      case 'jump':if(walk.jump())trip.send();return;
       case 'face':if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
       case 'rescue':return rescue();
       case 'cancel':run=null;return;
@@ -11938,19 +12206,20 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       default:return activity(id,n);
     }
   }
-  for(const container of [play,el])container.onclick=e=>{const a=e.target.closest('[data-go]');if(a&&!a.disabled)act(a.dataset.go)};
+  for(const container of [play,el])container.onclick=e=>{const a=e.target.closest('[data-go]');if(a&&!a.disabled&&(a.dataset.go!=='jump'||e.detail===0))act(a.dataset.go)};
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=Math.min(.077,(t-last)*.001);last=t;peers=trip.frame(dt);
     if(p.ride&&!world.ready(p.x,p.z))update(0);
-    const loading=!world.ready(p.x,p.z)||distance(16)<5&&!world.party;
+    const needsYard=!p.inside&&dist(-62,34)<19&&!world.party;
+    const loading=!world.ready(p.x,p.z)||needsYard;
     const cover=$('arrival');
     if(loading&&!opened){
       if(cover.hidden){
         cover.hidden=false;cover.dataset.since=t;
-        cover.querySelector('h2').textContent=distance(16)<5?'Свадебный двор':names[closest()];
+        cover.querySelector('h2').textContent=needsYard?'Свадебный двор':names[closest()];
       }
-      const bar=cover.querySelector('progress'),percent=distance(16)<5?world.progress:0;
+      const bar=cover.querySelector('progress'),percent=needsYard?world.progress:0;
       if(percent)bar.value=percent;else bar.removeAttribute('value');
       cover.querySelector('p').textContent=percent?'Собираются гости · '+percent+'%':'Загружаем квартал…';
       cover.querySelector('button').hidden=t-Number(cover.dataset.since)<5000;
@@ -11964,7 +12233,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
       if(h.hour>=24)morning();
       if(t-savedAt>35000){savedAt=t;save()}
     }
-    p.hour=h.hour;
+    p.hour=h.hour;hearYard();
     if(p.inside&&h.guest!=null){
       peers.push({pid:'resident',name:residents[h.guest].name,inside:p.inside,ix:1.19,iz:.55,x:p.x,z:p.z,look:residents[h.guest].look,profile:residents[h.guest].profile,car:-1,a:PI});
     }else if(!p.inside)delete h.guest;
@@ -11979,7 +12248,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     if(!loaded){loaded=true;$('boot').remove()}
     requestAnimationFrame(frame);
   }
-  EngineSound.setMuted(!!h.quiet);music.muted=!!h.quiet;
+  EngineSound.setMuted(!!h.quiet);hearYard();
   $('arrival').querySelector('button').onclick=()=>travel(0);
   play.hidden=false;
   if(invite)sheet('Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
@@ -11988,7 +12257,11 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
   else if(tg.chapter==='next')circle.click('next');
   else if(tg.openMap)map();
   else if(!tg.param&&trip.remembered())toast('Вместе → Вернуться к друзьям',5000);
-  addEventListener('visibilitychange',()=>{reset();if(document.hidden){music.pause();save();cloud.flush()}else if(p.action==='dance')music.play().catch(()=>{})});
+  addEventListener('visibilitychange',()=>{
+    reset();hearYard();
+    if(document.hidden){save();cloud.flush()}
+    else music.unlock();
+  });
   requestAnimationFrame(frame);
 })().catch(e=>{
   console.error(e);

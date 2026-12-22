@@ -47,11 +47,12 @@ window.KubachiHighland=async function(canvas){
   const tiles=new Map(),waiting=new Set(),errors=new Map();
   // Sparse four-metre buckets hold exact projected faces. Terrain interpolation
   // uses the triangle actually rendered beneath each wheel, including irregular LOD cells.
-  function index(parent,terrain,wall){
+  function index(parent,terrain,wall,site){
     const buckets=new Map();buckets.tops=new Map();
     parent.updateMatrixWorld(true);
     for(const child of parent.children){
       if(!child.isMesh||child.isInstancedMesh||!child.geometry.index)continue;
+      if(site==='circle'&&child!==parent.children[0]&&!child.userData.steps)continue;
       const pos=child.geometry.attributes.position.array,I=child.geometry.index.array;
       const soil=child.material===mats[4],ox=parent.position.x+child.position.x,
         oy=parent.position.y+child.position.y,oz=parent.position.z+child.position.z;
@@ -61,6 +62,11 @@ window.KubachiHighland=async function(canvas){
         const x=pos[a]+ox,z=pos[a+2]+oz,y=pos[a+1]+oy;
         const u=pos[b]-pos[a],w=pos[b+2]-pos[a+2],r=pos[c]-pos[a],s=pos[c+2]-pos[a+2];
         const h=pos[b+1]-pos[a+1],k=pos[c+1]-pos[a+1],det=u*s-r*w;
+        // The authored dance ring, tables and audience share one draw call.
+        // Keep the outer buildings, platform and every step. Walking among
+        // the guests is handled by the aisle below, not by tiny costume faces.
+        if(site==='circle'&&y+Math.min(0,h,k)>6.425&&y+Math.max(0,h,k)>6.46&&
+          abs((x+62)*.438371-(z-34)*.898794)<8.72&&abs((x+62)*.898794+(z-34)*.438371)<8.9)continue;
         const rise=Math.max(0,h,k)-Math.min(0,h,k);
         // Slanted walls, rails, bollards and thin gateposts also have volume.
         // Only steep faces block travel. The surface sampler must see terrain alone.
@@ -168,6 +174,8 @@ window.KubachiHighland=async function(canvas){
     for(const [X,Z,Y,a,s,i] of C.meta.heads){
       const female=i%2===1,index=(female?[0,1,3]:[2,4,5])[(Math.floor(i*.5)+people.length)%3];
       const o=new T.Object3D(),world=v(X,Y,Z);
+      const offset=g.userData.aisle?.[people.length];
+      if(offset){world.x+=offset[0];world.z+=offset[1]}
       o.position.copy(world).sub(g.position);o.rotation.y=-a*PI/180;o.scale.setScalar(s);o.updateMatrix();
       if(!rows.has(index))rows.set(index,[]);
       const item={world,o,index,num:people.length,range:0,detailed:false};
@@ -234,7 +242,7 @@ window.KubachiHighland=async function(canvas){
         actors.forEach((fn,i)=>fn(t,i>=2&&(duo||joined&&i===lead)));
       };
     }
-    focus.push({g,key,x,z,grid:key==='circle'?null:index(g,false,true)});
+    focus.push({g,key,x,z,grid:index(g,false,true,key)});
   }
   // Play the 56 baked joints. A player borrows the dance, keeping their own
   // head and the translation of their avatar instead of the performer's route.
@@ -435,7 +443,16 @@ window.KubachiHighland=async function(canvas){
   function surfaceAt(x,z,limit,overhead){
     const base=ground(x,z);
     if(base==null)return overhead?Infinity:null;
-    if(weddingNear(x,z))return overhead?Infinity:6.454;
+    if(abs(x+62)<15&&abs(z-34)<15){
+      const along=-.438371*(x+62)+.898794*(z-34),side=-.898794*(x+62)-.438371*(z-34);
+      // No passage underneath either solid stair. A return from a saved
+      // position must find its actual tread even if it is above step height.
+      if(!overhead&&((abs(side)<2.708&&along< -9.29&&along> -14.37)||
+                     (side< -2.7&&side> -10.7&&abs(along+10.25)<.8)))
+        limit=Math.max(limit,6.455);
+      if(along>=-9.30&&along<8.55&&abs(.898794*(x+62)+.438371*(z-34))<9.4)
+        return overhead?Infinity:6.454;
+    }
     let y=overhead?Infinity:scenery.rockSurface(x,z,base);
     const key=bucket(x,z);
     function scan(rows){
@@ -460,7 +477,7 @@ window.KubachiHighland=async function(canvas){
   }
   function pass(p,x,z,feet){
     if(x< -2199||x>1399||z< -2199||z>1199||p.inside)return false;
-    if(weddingNear(p.x,p.z))return hypot(x+62,z-34)<3.79;
+
     const base=ground(x,z);if(base==null)return false;
     if(feet==null&&estate&&abs(x-plot.x)<20&&abs(z-plot.z)<20&&hypot(x-p.x,z-p.z)<1.5){
       const origin=ground(p.x,p.z);
@@ -473,7 +490,17 @@ window.KubachiHighland=async function(canvas){
     const l=dim?dim[1]/2000:radius,w=dim?dim[2]/2000:radius;
     const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
-    if(hypot(x+62,z-34)<9+(car?l:0))return false;
+    if(abs(x+62)<19&&abs(z-34)<19){
+      const u=abs(.898794*(x+62)+.438371*(z-34)),v=-.438371*(x+62)+.898794*(z-34);
+      if(car){
+        if(u<9.4+l&&abs(v)<9.3+l||u<2.71+w&&v<0&&v> -14.43-l)return false;
+      }else if(u<9.4&&v>=-9.3&&v<8.55){
+        // The apron opens out across the upper stair. Between the guests
+        // only the central aisle is clear. The same gap works on the way out.
+        const aisle=1.34+clamp((-v-7.68)*1.17,0,1.36);
+        if(hypot(u,v)>4.26&&(v> -3.76||u>aisle))return false;
+      }
+    }
     const c=cos(p.a),s=sin(p.a);
     // Sample along the car for trunks and the hand-modelled house. Triangle
     // tests below cover the actual bumper corners, including long vans.
@@ -514,7 +541,7 @@ window.KubachiHighland=async function(canvas){
     for(const {g} of tiles.values())g.visible=!interior;
     for(const g of batches.values())g.visible=!interior;
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
-    if(!interior&&hypot(x+62,z-34)<39&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
+    if(!interior&&hypot(x+62,z-34)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
     if(!interior&&hypot(x+62,z-34)<48)showDance?.(clock,p,peers);
     const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
     if(!car&&!interior){
@@ -565,8 +592,13 @@ window.KubachiHighland=async function(canvas){
         }
       }
     }
-    if(stage){
-      for(let q=.3;q<=dist;q+=.15)if(hypot(x-q*dx+62,z-q*dz-34)>5.18){arm=q;break}
+    if(wedding&&!interior&&!car&&hypot(x+62,z-34)<13){
+      // Do not pull the camera through the player on crossing the ring.
+      // Behind the hero the entrance remains open for a normal chase view.
+      for(let q=.96;q<=arm;q+=.15){
+        const X=x-q*dx+62,Z=z-q*dz-34,side=abs(.898794*X+.438371*Z),fwd=-.438371*X+.898794*Z;
+        if(hypot(X,Z)>4.88&&hypot(X,Z)<8.38&&(fwd> -4.1||side>1.32)){arm=q;break}
+      }
     }
     if(actors.get('me'))actors.get('me').o.visible=arm>.82;
     const backX=x-dx*arm,backZ=z-dz*arm;
