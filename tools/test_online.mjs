@@ -74,7 +74,14 @@ if(!live){
   const illustrated=await readPose({look:5,hero:5,action:'dance',dancePick:2});
   assert.equal(illustrated.hero,5);assert.equal(illustrated.dancePick,2);
   assert.equal((await readPose({hero:91})).hero,0);
+  const named=await readPose({hero:2,heroName:'Магомед-Али',name:'Чужой аккаунт'});
+  assert.equal(named.name,a.name);assert.equal(named.heroName,'Магомед-Али');
+  for(const heroName of ['<b>Имя</b>','Я'.repeat(25),'',123,'Имя\u202E']){
+    assert.equal((await readPose({hero:2,heroName})).heroName,undefined);
+  }
+  assert.equal((await readPose({heroName:'Без героя'})).heroName,undefined);
   const accepted=await readPose({action:'dance',duet:join.me});
+  assert.equal(accepted.heroName,undefined);
   assert.equal(accepted.duet,join.me);assert(!accepted.offer&&!accepted.pass);
   assert.equal((await readPose({action:'dance',duet:'guest5'})).duet,'guest5');
   for(const bad of [{},{offer:'bad'},{action:'dance',duet:'guest7'},

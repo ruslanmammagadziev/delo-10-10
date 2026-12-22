@@ -27,6 +27,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
     if(player.hero)packet.hero=player.hero;
+    if(player.hero&&player.heroName)packet.heroName=player.heroName;
     if(player.action==='dance'&&!player.duet)packet.dancePick=player.dancePick;
     for(const key of ['duet','offer','pass','prank','reply'])if(player[key])packet[key]=player[key];
     if(car>=0&&!inside&&!ride&&player.lift>.015){

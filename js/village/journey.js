@@ -31,7 +31,12 @@
   spots[13]=[-10.3,7.81,-64*PI/180];
   const cars=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ','Газель','Mercedes W124','Alfa Romeo Giulia','Tesla Roadster'];
   const price=[0,2400,3800,3600,8400,12600,13900,2900,5200,6700,68000,250000];
-  const p={hero:h.hero||0,x:spots[0][0],z:spots[0][1],a:spots[0][2],speed:0,car:-1,look:h.look,action:'',ride:'',paint:0,inside:0};
+  const customName=value=>{
+    if(typeof value!=='string')return '';
+    const name=value.trim().replace(/\s+/g,' ').normalize('NFC');
+    return name.length<=24&&/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’‑-]*$/u.test(name)?name:'';
+  };
+  const p={hero:h.hero||0,heroName:h.hero?customName(h.heroNames?.[h.hero]):'',x:spots[0][0],z:spots[0][1],a:spots[0][2],speed:0,car:-1,look:h.look,action:'',ride:'',paint:0,inside:0};
   p.farm=farm;
   const cam={yaw:p.a,pitch:.015};
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
@@ -212,12 +217,12 @@
     if(!cloud.ready)return sheet('Вместе в Кубачи',para(cloud.active?'Не удалось подтвердить вход. Открой игру заново из Telegram.':'Открой мини-приложение со своего аккаунта. Тогда можно пригласить друзей и сохранять игру на сервере.')+
       b('telegram','Открыть в Telegram','main'),'friends');
     const r=trip.state;
-    if(!r)return sheet('Вместе в Кубачи',para('До четырёх человек по одной ссылке. Бегайте по селу, садитесь в одну машину и проходите историю вместе. Друзья увидят твоё имя из Telegram и место в игре.')+
+    if(!r)return sheet('Вместе в Кубачи',para('До четырёх человек по одной ссылке. Бегайте по селу, садитесь в одну машину и проходите историю вместе. Друзья увидят твоё имя из Telegram, имя героя и место в игре.')+
       list(trip.remembered()?b('resume','Вернуться к друзьям','main'):'',b('host','Собрать друзей','main'),b('address','Знакомые в Telegram')),'friends');
     sheet('Наша компания · '+(r.peers.length+1)+'/4',para('Общий маршрут · '+phases[r.stage]+' · '+r.stage+' / 8')+
       (r.mine?row(b('share','Пригласить','main'),b('copy','Скопировать ссылку')):'')+
       (!r.peers.length?para('Ждём друзей. Ссылка действует два часа. Можешь свободно гулять по селу.'):'')+
-      list(...r.peers.map(u=>b('meet'+u.pid,html(u.name)+' · '+(u.action==='dance'?'танцует':u.car>=0?cars[u.car]:u.ride?'пассажир':'пешком')+'<b>К другу ›</b>')),
+      list(...r.peers.map(u=>b('meet'+u.pid,html(u.name)+(u.heroName?' ('+html(u.heroName)+')':'')+' · '+(u.action==='dance'?'танцует':u.car>=0?cars[u.car]:u.ride?'пассажир':'пешком')+'<b>К другу ›</b>')),
         b('team','Общее задание'),b('leave',r.mine?'Закончить для всех':'Выйти из компании')),'friends');
   }
   async function enter(invite){
@@ -404,9 +409,10 @@
   }
   function journal(){
     sheet('Дневник',list(b(trip.state?'team':'campaign','Пропавшая застёжка <b>'+ (trip.state?.stage??story.count)+' / 8</b>','main'),
+      b('heroes','Сменить героя'+(p.hero?'<b>'+html(p.heroName||KubachiHeroes[p.hero].name)+'</b>':'')),
       b('cargo','Ящик абрикосов',''),b('jobs','Поручения и забеги'),b('case0','Три свёртка'),b('case1','Плёнка без номеров'),
       b('circle-doors','Магазины на площади'),b('party','Свадьба и пальтары'),b('home','Семейный дом'),b('business','Дело и серебро'),
-      b('family-book',family.title),b('people','Знакомые'),b('garage','Гараж · '+cars[h.auto]),b('heroes','Сменить героя'),b('faces','Другие образы'),b('settings','Настройки и сохранение'))+
+      b('family-book',family.title),b('people','Знакомые'),b('garage','Гараж · '+cars[h.auto]),b('faces','Другие образы'),b('settings','Настройки и сохранение'))+
       '<p data-cloud>'+cloud.label+'</p>','board','День '+h.day+'  /  '+timeText()+' · '+wallet());
   }
   const timeText=()=>String(Math.floor(h.hour)).padStart(2,'0')+':'+String(Math.floor(h.hour%1*60)).padStart(2,'0');
@@ -422,8 +428,8 @@
       if(name){c.font='800 21px Nunito';c.strokeStyle='#202b30';c.lineWidth=5;c.strokeText(name,x(X)+8,z(Z)-7);c.fillText(name,x(X)+8,z(Z)-7)}
     }
     spots.forEach(([a,b],i)=>dot(a,b,5,'#ffda98',[0,5,6,9,10].includes(i)?names[i]:''));
-    for(const u of peers)dot(u.x,u.z,8,'#95d8ff',u.name);
-    dot(p.x,p.z,10,'white','Я');
+    for(const u of peers)dot(u.x,u.z,8,'#95d8ff',u.heroName||u.name);
+    dot(p.x,p.z,10,'white',p.heroName||'Я');
     $('map').onclick=e=>{
       const rect=e.target.getBoundingClientRect(),X=(e.clientX-rect.left)/rect.width*820,Z=(e.clientY-rect.top)/rect.height*516;
       let best=52,id=-1;
@@ -607,7 +613,10 @@
       case 'heroes':return startChooser();
       case 'cast':turn=.16;return chooseHero(n,firstChoice);
       case 'heroZoom':fullFigure=!fullFigure;return chooseHero(selectedHero,firstChoice);
-      case 'heroGo':return chooseLook(KubachiHeroes[selectedHero].look,selectedHero);
+      case 'rename':return editHeroName();
+      case 'heroGo':
+        h.heroNames=draftNames;
+        return chooseLook(KubachiHeroes[selectedHero].look,selectedHero);
       case 'garage':return garage();
       case 'rideNow':close();if(p.inside||distance(16)<10)travel(0);return inCar(true);
       case 'showroom':return $('shopTitle')?.scrollIntoView({block:'start',behavior:'smooth'});
@@ -747,14 +756,14 @@
     const inviteBar=yard?(invitationPanel()||prankPanel()):'';
     const panoramic=p.climb||cam.survey;
     const spare=!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
-    const id=[...act,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,title,yard,p.offer,inviteBar,partner?.name,cam.show].join('|');
+    const id=[...act,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.innerHTML='<header>'+b('board',icon('book')+'<span>Дневник</span>')+round('map','Карта','map')+
         round('home','Мой дом','house')+round('garage','Гараж','garage')+
         '<button data-go="friends" class="friends" aria-label="Вместе">'+icon('people')+(r?'<b>'+(r.peers.length+1)+'</b>':'<span>Вместе</span>')+'</button>'+'</header>'+
         '<button id="task" data-go="'+(run?'cancel':marker!=null?'stop'+marker:cargo===1||cargo===2?'cargo':r?'team':'campaign')+'"><span id="bearing">↑</span><span><strong id="distance"></strong>'+title+'</span></button>'+
-        (panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):b('stop2','На башню')+b('travel13','К свадьбе'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:'')+
+        (panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):b('stop2','На башню')+b('travel13','К свадьбе'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.heroName||partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:'')+
         '<div id="look">'+round('face','Повернуть камеру','look')+'</div>'+
         (drive?'<div id="wheel">'+(p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+b('rescue','На дорогу')+(p.hover?'':b('exit','Выйти','main'))+'</div>':'')+
         '<div id="hudbot">'+(p.ride?b('friends','Вместе в машине'):drive?
@@ -778,7 +787,7 @@
       const xy=world.label(u);tag.hidden=!xy||p.inside!==u.inside||p.ride===u.pid||dist(u.x,u.z)>62||!!u.ride;
       if(yard&&world.floorFrame?.joke)tag.hidden=true;
       if(!tag.hidden){
-        const label=u.name+(u.action==='dance'?' · ♫':'');
+        const label=(u.heroName||u.name)+(u.action==='dance'?' · ♫':'');
         if(tag.textContent!==label){tag.textContent=label;tag.margin=tag.offsetWidth/2+4}
         tag.hidden=yard&&(xy[0]<tag.margin||xy[0]>innerWidth-tag.margin);
         tag.style.left=xy[0]+'px';tag.style.top=xy[1]+'px';
@@ -820,6 +829,7 @@
   addEventListener('blur',reset);
   addEventListener('keydown',e=>{
     if(opened==='heroes'){
+      if(el.querySelector('dialog[open]'))return;
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();act('cast'+(1+(selectedHero+(e.key==='ArrowRight'?0:3))%5));return}
       if(firstChoice&&e.key==='Escape')return;
     }
@@ -932,13 +942,58 @@
     if(!park)toast('Снова на дороге');
   }
   let gallery,previewIndex=0,fullFigure=false,turn=.18;
-  let selectedHero=1,firstChoice=false;
+  let selectedHero=1,firstChoice=false,draftNames;
+  const displayName=i=>draftNames[i]||KubachiHeroes[i].name;
+
+  function editHeroName(){
+    const dialog=document.createElement('dialog'),original=KubachiHeroes[selectedHero].name;
+    dialog.className='hero-editor';
+    dialog.setAttribute('aria-labelledby','hero-label');
+    dialog.innerHTML='<form><div><label id="hero-label" for="hero-name">Имя героя</label>'+
+      '<button type="button" aria-label="Отмена">×</button></div>'+
+      '<input id="hero-name" type="text" maxlength="24" enterkeyhint="done" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="name-hint" autofocus>'+
+      '<small id="name-hint" aria-live="polite"></small>'+
+      '<div><button type="button" class="restore">Вернуть «'+html(original)+'»</button>'+
+      '<button type="submit" class="main">Готово</button></div></form>';
+    el.append(dialog);
+    const form=dialog.querySelector('form'),input=form.querySelector('input'),hint=form.querySelector('small');
+    input.value=displayName(selectedHero);input.placeholder=original;
+    const check=()=>{
+      const invalid=!!input.value.trim()&&!customName(input.value);
+      hint.textContent=invalid?'Начни с буквы или цифры. Можно добавить пробел или дефис.':'До 24 символов. Это имя увидят друзья в игре.';
+      input.setAttribute('aria-invalid',String(invalid));
+      form.querySelector('.main').disabled=invalid;
+      return !invalid;
+    };
+    input.oninput=check;check();
+    form.querySelector('button').onclick=()=>dialog.close();
+    form.querySelector('.restore').onclick=()=>{
+      input.value=original;check();input.focus();input.select();
+    };
+    dialog.onclose=()=>{
+      dialog.remove();
+      if(opened==='heroes'&&!el.querySelector('dialog[open]'))tg.back(firstChoice?null:close);
+    };
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(!check())return;
+      const name=customName(input.value);
+      if(name&&name!==original)draftNames[selectedHero]=name;
+      else delete draftNames[selectedHero];
+      dialog.close();
+      el.querySelector('.cast-name span').textContent=displayName(selectedHero);
+      el.querySelector('.cast-strip [aria-pressed=true]').setAttribute('aria-label',displayName(selectedHero));
+    };
+    tg.back(()=>dialog.close());
+    dialog.showModal();input.select();
+  }
   function chooseLook(look,hero=0){
     const welcome=firstChoice;
     firstChoice=false;
     close();
     if(p.action==='dance')stopAction();
     p.hero=h.hero=hero;p.look=h.look=look;
+    p.heroName=hero?customName(h.heroNames?.[hero]):'';
     ctx.hero.dispose?.();ctx.hero=world.person(look,0,hero);
     if(!welcome&&p.car<0&&!p.ride)cam.yaw=p.a+PI;
     save();trip.send();
@@ -948,8 +1003,8 @@
     selectedHero=index;firstChoice=welcome;
     gallery??=world.studio.fittingRoom(world.renderer);
     const hero=KubachiHeroes[index];
-    const portraits=KubachiHeroes.slice(1).map(({name},j)=>
-      '<button data-go="cast'+(j+1)+'" aria-label="'+name+'" aria-pressed="'+(j+1===index)+'">'+
+    const portraits=KubachiHeroes.slice(1).map((_,j)=>
+      '<button data-go="cast'+(j+1)+'" aria-label="'+html(displayName(j+1))+'" aria-pressed="'+(j+1===index)+'">'+
       '<img src="highland/studio/hero'+(j+1)+'.webp" alt=""></button>').join('');
     const symbol='<svg width="28" height="18" viewBox="0 0 40 26" aria-hidden="true"><path d="M1 23 13 7l4 5 5-9 17 20M10 23l7-11 8 11M2 23h36" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/></svg>';
     panel('heroes',
@@ -959,7 +1014,9 @@
       '<button data-go="heroZoom" class="cast-size glass" aria-label="'+(fullFigure?'Портрет':'В полный рост')+'" aria-pressed="'+fullFigure+'">'+
         '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+
         (fullFigure?'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5':'M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5')+'"/></svg></button>'+
-      '<div class="cast-foot"><div aria-live="polite"><h2>'+hero.name+'</h2><p>'+hero.title+'</p></div>'+
+      '<div class="cast-foot"><div aria-live="polite"><h2><button class="cast-name" data-go="rename" aria-label="Изменить имя">'+
+        '<span>'+html(displayName(index))+'</span><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.8 5.4l3.8 3.8M3 21l4.7-1L20.4 7.3a2.7 2.7 0 0 0-3.8-3.8L3.9 16.2Z"/></svg>'+
+        '</button></h2><p>'+hero.title+'</p></div>'+
       '<div class="cast-strip" aria-label="Герои">'+portraits+'</div>'+
       b('heroGo',welcome?'Войти в село':'Выбрать героя','main')+'</div>');
     el.dataset.mode='heroes';
@@ -974,6 +1031,12 @@
     cleanup=()=>gallery.release();
   }
   function startChooser(welcome=false){
+    // Keep edits across previews, but discard them when the chooser is cancelled.
+    draftNames={};
+    for(let i=1;i<KubachiHeroes.length;i++){
+      const name=customName(h.heroNames?.[i]);
+      if(name)draftNames[i]=name;
+    }
     fullFigure=false;turn=.16;
     const preferred=KubachiHeroes.findIndex(role=>role?.look===h.look);
     chooseHero(KubachiHeroes[h.hero]?h.hero:preferred>0?preferred:1,welcome);
@@ -1143,7 +1206,7 @@
   $('arrival').querySelector('button').onclick=()=>travel(0);
   function startGame(){
   play.hidden=false;
-  if(invite)sheet('Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
+  if(invite)sheet('Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram и имена героев, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
   else if(tg.chapter==='yard'||tg.goal)travel(16);
   else if(tg.chapter==='tower')travel(2);
   else if(tg.chapter==='next')circle.click('next');
