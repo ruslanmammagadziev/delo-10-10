@@ -26,6 +26,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
+    if(player.car>=0&&!player.ride)packet.travelSpeed=Math.round(Math.abs(player.speed||0)*10)/10;
+    if(player.hit&&player.car<0&&!player.ride&&!player.inside){
+      const {age,side,fall,forward}=player.hit;
+      packet.reaction=[age,side,!!fall,!!forward];
+    }
     if(player.hero)packet.hero=player.hero;
     if(player.hero&&player.heroName)packet.heroName=player.heroName;
     if(player.action==='dance'&&!player.duet)packet.dancePick=player.dancePick;
@@ -49,6 +54,15 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       const from=jump?p:old;
       const u={...p,time:now,dt,x:from.x,z:from.z,a:from.a,to:p,ix:1.1,iz:0};
       if(!jump&&old.bump)u.bump=old.bump;
+      if(p.car>=0){
+        u.remote=true;
+        if(!old||old.car!==p.car||jump){
+          u.x=p.x;u.z=p.z;u.a=p.a;
+        }
+      }else if(p.reaction){
+        const [age,side,fall,forward]=p.reaction;
+        u.hit={age,side,fall,forward};
+      }
       if(p.car>=0&&(p.flight||old?.lift>.002)){
         const prev=jump||old.car!==p.car?p:old;
         u.lift=prev.lift??prev.flight?.[0]??0;
@@ -95,7 +109,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(run===serial){
         busy=false;
         const motion=player.speed||player.ride||player.action||state?.peers.some(p=>p.run||p.action);
-        const inAir=player.lift>.02||player.action==='jump'||state?.peers.some(p=>p.flight||p.walk?.[1]>.02);
+        const inAir=player.hit||player.lift>.02||player.action==='jump'||state?.peers.some(p=>p.flight||p.reaction||p.walk?.[1]>.02);
         schedule(errors?Math.min(9000,1200*errors):kick?0:state?.peers.length?Math.max(60,(inAir?165:motion?325:920)-(Date.now()-t)):1800);kick=false;
       }
     }
@@ -122,6 +136,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     const list=[...view.values()];
     for(const u of list){
       if(u.bump&&(u.bump.age+=dt)>1)delete u.bump;
+      if(u.car>=0)u.sweepFrom={x:u.x,z:u.z,a:u.a};
+      if(u.hit&&(u.hit.age+=dt)>(u.hit.fall?3.35:.84))delete u.hit;
       const k=Math.min(1,dt*2.6/u.dt);
       u.x+=(u.to.x-u.x)*k;u.z+=(u.to.z-u.z)*k;
       u.a+=Math.atan2(Math.sin(u.to.a-u.a),Math.cos(u.to.a-u.a))*k;

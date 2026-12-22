@@ -1,6 +1,6 @@
 // Two purpose-built silhouettes. Same metre / axle convention as the survey
 // cars, with separate rolling wheels and a tilting sprung shell.
-window.KubachiSport=function(T,n,paint=0,driver){
+window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
   const ev=n===11,{PI,sin,cos,sqrt,abs,max,min}=Math;
   const V=(...a)=>new T.Vector3(...a),root=new T.Group(),shell=new T.Group();root.add(shell);
   const [,L,W,H,B,F,R,O,D]=KubachiSport.specs[n-10].slice(0,9).map(k=>k/1000);
@@ -11,9 +11,9 @@ window.KubachiSport=function(T,n,paint=0,driver){
   const black=mat(0x0c1015),rubber=mat(0x16171a),trim=mat(0x31333a,89),silver=mat(0xbfc1c6,89);
   const glass=mat(0x182331,155),pearl=mat(0xcbdfee,73,0x6b87a6),led=mat(0xffedcf,90,0xe7f1ff);
   const lens=mat(0x9a050b,101,0x420000),stop=mat(0xd50b12,84,0xdd0509),gold=mat(0xc6933f,55);
-  glass.transparent=true;glass.opacity=.61;glass.depthWrite=false;
+  glass.transparent=true;glass.opacity=.38;glass.specular.setHex(0x505866);glass.depthWrite=false;
   // Clearcoat sky band and a softer reflection of the mountain horizon.
-  for(const [m,k] of [[body,.23],[glass,.52],[trim,.13],[silver,.41]]){
+  for(const [m,k] of [[body,.23],[glass,.144],[trim,.13],[silver,.41]]){
     m.customProgramCacheKey=()=> 'kubachi-finish-'+k;
     m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <output_fragment>',`
       vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
@@ -118,7 +118,9 @@ window.KubachiSport=function(T,n,paint=0,driver){
     if(!ev)ell(trim,-1.093,.996,.38*d,.091,.094,.128);
   }
   box(trim,.49,ev?.873:.963,0,.437,.067,1.302);
-  torus(black,.313,ev?.924:1.019,-.35,.163,.02,shell,true);
+  const column=new T.Object3D();
+  column.position.set(.267,ev?.904:1.019,-.35);
+  torus(black,...column.position.toArray(),.163,.02,shell,true);
   box(black,.365,H-.105,0,.045,.072,.239);
   box(trim,.357,H-.08,0,.017,.128,.035);
   const inside=mat(0x16191e);
@@ -297,6 +299,7 @@ window.KubachiSport=function(T,n,paint=0,driver){
   ctx.fillStyle='#1a5cbd';ctx.fillRect(348,62,29,6);ctx.fillStyle='#c91517';ctx.fillRect(348,68,29,6);
   const tag=new T.Mesh(new T.PlaneGeometry(.553,.124),new T.MeshBasicMaterial({map:new T.CanvasTexture(plate)}));
   tag.rotation.y=-PI/2;tag.position.set(-half-.036,ev?.552:.606,0);shell.add(tag);
+  let steerHands;
   if(driver){
     const {body,limbs}=driver;
     body.position.set(0,0,0);body.rotation.set(0,0,.075);
@@ -309,8 +312,10 @@ window.KubachiSport=function(T,n,paint=0,driver){
       thigh.visible=shin.visible=foot.visible=false;
       arm.rotation.set(-d*.04,0,.995);hand.rotation.set(0,0,.977);
     }
+    steerHands=fitDriver?.(driver,column,.163,.02);
   }
   function animate(dt,speed,act,t,p){
+    steerHands?.((p.turn||0)*.91,p.turn||0,t);
     if(driver?.head)driver.head.rotation.y=-(p.turn||0)*.21;
     for(const {hub,spin,front} of wheels){
       hub.rotation.y=front?-(p.turn||0)*.41:0;

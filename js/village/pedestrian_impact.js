@@ -6,23 +6,42 @@ window.KubachiPedestrians=function(world,onHit){
   function contact(c,u,dt,ox=u.x,oz=u.z){
     const [,L,W,H]=world.atlas.garage[c.car],l=L/2000,w=W/2000;
     const dx=u.x-c.x,dz=u.z-c.z;
-    if(dx*dx+dz*dz>49)return;
-    const y=u.footY??world.ground(u.x,u.z),bottom=c.airY??c.roadY??world.ground(c.x,c.z);
-    if(y==null||bottom==null||bottom>y+1.65||bottom+H*.001<y+.18)return;
-    const a=cos(c.a),b=sin(c.a),speed=c.speed||0,side=c.sway||0;
-    const X=dx*a+dz*b,Z=dz*a-dx*b;
-    const sweepX=speed*dt+(ox-u.x)*a+(oz-u.z)*b;
-    const sweepZ=side*dt+(oz-u.z)*a-(ox-u.x)*b;
-    const n=max(1,ceil(hypot(sweepX,sweepZ)/.11));
+    const start=dt>0?c.sweepFrom:null;
+    const speed=c.speed||0,side=c.sway||0;
+    const endA=cos(c.a),endB=sin(c.a);
+    const sx=start?c.x-start.x:dt*(speed*endA-side*endB);
+    const sz=start?c.z-start.z:dt*(speed*endB+side*endA);
+    const range=6+hypot(sx,sz);
+    if(dx*dx+dz*dz>range*range)return;
+    const y=u.footY??world.ground(u.x,u.z);
+    let bottom=c.airY??c.roadY??world.ground(c.x,c.z);
+    if(bottom!=null&&c.airY==null)bottom+=c.lift||0;
+    if(y==null||bottom==null)return;
+    // Sweep both moving bodies in world coordinates. The end-of-frame
+    // velocity can already be zero after braking or hitting a wall.
+    const yaw=start?atan2(sin(c.a-start.a),cos(c.a-start.a)):0;
+    const travelX=sx+ox-u.x,travelZ=sz+oz-u.z;
+    const n=max(1,min(80,ceil((hypot(travelX,travelZ)+abs(yaw)*l)/.09)));
+    // Network interpolation eases towards a target, so its instantaneous
+    // velocity can spike just after a packet. Bound the impulse separately.
+    const limit=c.remote?min(1,dt*(c.travelSpeed||0)/max(.0001,hypot(sx,sz))):1;
+    const vx=start?sx/dt*limit:speed*endA-side*endB,vz=start?sz/dt*limit:speed*endB+side*endA;
+    const spin=start?clamp(yaw/dt,-3,3):c.spin||0;
     for(let j=n;j>=0;j--){
-      const x=X+sweepX*j/n,z=Z+sweepZ*j/n;
+      const t=j/n,a=cos(c.a-t*yaw),b=sin(c.a-t*yaw);
+      const ux=dx+t*travelX,uz=dz+t*travelZ;
+      const x=ux*a+uz*b,z=uz*a-ux*b;
       const rx=x-clamp(x,-l,l),rz=z-clamp(z,-w,w),d=hypot(rx,rz);
       if(d>.215)continue;
+      const pitch=c.flightPitch??c.roadPitch??0,roll=c.flightRoll??c.roadRoll??0;
+      const floor=bottom+((start?.y??bottom)-bottom)*t+clamp(x,-l,l)*sin(pitch)-clamp(z,-w,w)*sin(roll);
+      if(floor>y+1.65||floor+H*.001<y+.18)continue;
       const front=l-abs(x)<w-abs(z);
       const nx=d?rx/d:front?Math.sign(x)||1:0,nz=d?rz/d:front?0:Math.sign(z)||1;
-      const power=speed*nx+side*nz+(c.spin||0)*(x*nz-z*nx);
-      return {power,depth:.215-d+(d?0:min(l-abs(x),w-abs(z))),side:z>=0?1:-1,nx:nx*a-nz*b,nz:nx*b+nz*a,
-        vx:speed*a-side*b,vz:speed*b+side*a,lateral:w-abs(z),a,b};
+      const wx=nx*a-nz*b,wz=nx*b+nz*a;
+      const power=vx*wx+vz*wz+spin*(x*nz-z*nx);
+      return {power,depth:.215-d+(d?0:min(l-abs(x),w-abs(z))),side:z>=0?1:-1,
+        nx:wx,nz:wz,vx,vz,lateral:w-abs(z),a,b};
     }
   }
   function move(u,dx,dz){
@@ -37,10 +56,16 @@ window.KubachiPedestrians=function(world,onHit){
   }
   function strike(u,c,k){
     const fall=k.power>=3.45,f=min(k.power,20);
+    const back=cos(u.a)*k.nx+sin(u.a)*k.nz>.45;
+    const upgrade=!!u.hit;
     const roll=k.side*min(f*.53,1.45+max(0,k.lateral)*2.8);
     const vx=k.nx*f*.47+k.vx*.34-k.b*roll,vz=k.nz*f*.47+k.vz*.34+k.a*roll;
-    u.hit={age:0,fall,side:k.side,vx,vz,up:fall?min(4,f*.32):0,from:u.a,to:atan2(-vz,-vx)};
-    u.speed=0;onHit?.(u,c,k.power);
+    // Don't pivot a walker through 180 degrees to face an unseen bumper.
+    const forward=back&&fall;
+    if(fall&&!c.remote)c.speed*=.94;
+    const to=forward?atan2(vz,vx)+k.side*.31:back?u.a:atan2(-vz,-vx);
+    u.hit={age:0,fall,forward,side:k.side,vx,vz,up:fall?min(4,f*(forward?.181:.32)):0,from:u.a,to};
+    u.speed=0;if(!upgrade)onHit?.(u,c,k.power);
   }
   // Player displacement uses the same tread and head clearance as walking.
   // Neither the impulse nor a recovering animation may push a player through
@@ -55,11 +80,31 @@ window.KubachiPedestrians=function(world,onHit){
     }
     return true;
   }
+  // As a walker pitches forward the shoes trail the pelvis by nearly a
+  // metre. Sweep a chain of overlapping discs under the legs so the wheel
+  // cannot catch up with the feet once the hips clear the corner.
+  function deflect(u,car,h,dt,translate){
+    const extent=h.forward?clamp((h.age-.055)/.38,0,1)*clamp((3.12-h.age)/.89,0,1):0;
+    const limit=extent?3:0,ux=cos(u.a)*extent*.30,uz=sin(u.a)*extent*.30;
+    let slideBudget=min(.15,dt*2.8),blocked=false;
+    for(let j=0;j<=limit;j++){
+      const point=j?{x:u.x-j*ux,z:u.z-j*uz,footY:u.footY}:u;
+      const k=contact(car,point,0);
+      if(!k||k.depth<.001)continue;
+      const slide=min(slideBudget,k.depth*(h.fall?.59:.44));
+      slideBudget-=slide;
+      const x=u.x,z=u.z;
+      translate(u,k.nx*k.depth-k.b*slide*h.side,k.nz*k.depth+k.a*slide*h.side);
+      if((u.x-x)*k.nx+(u.z-z)*k.nz<k.depth-.02)blocked=true;
+    }
+    if(blocked&&!car.remote)car.speed=0;
+  }
   function player(p,cars,dt,ox=p.x,oz=p.z){
     if(dt<=0||p.car>=0||p.inside||p.ride||p.climb||p.footY==null)return;
     for(const c of cars){
-      if(c.car<0||p.hit)continue;
+      if(c.car<0||p.hit?.fall)continue;
       const k=contact(c,p,dt,ox,oz);if(!k)continue;
+      if(p.hit&&k.power<3.45)continue;
       if(k.power<.68){
         // Do not let the player enter a stopped car. Always allow retreat.
         if((p.x-ox)*k.nx+(p.z-oz)*k.nz<0){
@@ -71,8 +116,10 @@ window.KubachiPedestrians=function(world,onHit){
       }
       strike(p,c,k);
       p.jumpPose=null;p.action='';
-      c.wait=max(c.wait||0,p.hit.fall?3.75:1.45);
-      c.speed*=.92;
+      if(!c.remote){
+        c.wait=max(c.wait||0,p.hit.fall?3.75:1.45);
+        if(!p.hit.fall)c.speed*=.92;
+      }
       break;
     }
     const h=p.hit;if(!h)return;
@@ -84,8 +131,7 @@ window.KubachiPedestrians=function(world,onHit){
     // of a bumper until the driver has stopped, even for a very late hit.
     for(const car of cars){
       if(car.car<0)continue;
-      const k=contact(car,p,0);if(!k||k.depth<=0)continue;
-      if(!carry(p,k.nx*k.depth,k.nz*k.depth))car.speed=0;
+      deflect(p,car,h,dt,carry);
     }
     const ceiling=world.walkCeiling(p.x,p.z,p.footY)-1.7;
     const y=p.footY+dt*(h.up-4.905*dt);
@@ -137,10 +183,12 @@ window.KubachiPedestrians=function(world,onHit){
     let occupied=false;
     for(const c of cars){
       if(c.car<0)continue;
-      const k=contact(c,u,dt);if(!k)continue;
-      occupied=true;
-      if(u.hit)break;
-      if(k.power<.68){u.x=ox;u.z=oz;u.speed=0;break}
+      const k=contact(c,u,dt,ox,oz);if(!k)continue;
+      occupied||=k.depth>.024||k.power>.15;
+      // A light first touch must not shield the walker from a harder
+      // follow-through. Only the original encounter charges reputation.
+      if(u.hit){if(!u.hit.fall&&k.power>=3.45)strike(u,c,k);continue}
+      if(k.power<.68){u.x=ox;u.z=oz;u.speed=0;continue}
       strike(u,c,k);break;
     }
     const h=u.hit;
@@ -149,11 +197,13 @@ window.KubachiPedestrians=function(world,onHit){
       const t=h.age,drag=h.fall?(t<.28?1.35:4.8):5.7;
       const scale=(1-exp(-drag*dt))/drag;
       move(u,h.vx*scale,h.vz*scale);
+      for(const car of cars)if(car.car>=0)deflect(u,car,h,dt,move);
       h.vx*=exp(-drag*dt);h.vz*=exp(-drag*dt);
       u.lift=max(0,t*(h.up-4.905*t));
       u.a=h.from+atan2(sin(h.to-h.from),cos(h.to-h.from))*min(1,t*6);
       // Wait until clear before getting to the feet.
       if(h.fall&&occupied&&t>1.55)h.age=1.55;
+      if(!h.fall&&occupied&&t>.7)h.age=.7;
       if(t>(h.fall?3.35:.84)&&!occupied){delete u.hit;u.lift=0}
     }
     return u;
@@ -203,12 +253,37 @@ window.KubachiImpactPose=function({body,head,limbs,gown},hit){
       lowest=Math.min(lowest,pt.y);
     }
   }
+  if(hit.forward){
+    // Brace with the forearms, fold the knees and push up from the front.
+    const prone=smooth(.02,.52)*(1-smooth(1.84,3.17));
+    const kneel=smooth(1.77,2.32)*(1-smooth(2.39,3.22));
+    body.rotation.set(-s*.17*prone,.11*s*brace,-1.52*prone-.34*brace-.19*kneel);
+    body.position.y=.90-.70*prone-.17*kneel;
+    head.rotation.z+=.52*prone+.23*brace;
+    lowest=Infinity;
+    for(const {d,arm,hand,thigh,shin,foot} of limbs){
+      thigh.rotation.z=(d*s*.14+.088)*prone+1.22*kneel+.24*brace;
+      shin.rotation.z=-(.33+d*s*.15)*prone-1.54*kneel-(.62+.21*d*s)*brace;
+      foot.rotation.z=-.44*prone+.3*kneel;
+      for(const x of [-.073,.189]){
+        const pt=foot.position.clone().set(x,-.086,0);
+        for(const node of [foot,shin,thigh,body])pt.applyQuaternion(node.quaternion).add(node.position);
+        lowest=Math.min(lowest,pt.y);
+      }
+    }
+  }
   if(lowest<0)body.position.y-=lowest;
   // Let an elbow bear weight before the feet take over. Derive the arm
   // angle from shoulder height; the forearm stays along the ground.
   const weight=fall?smooth(.27,.63)*(1-smooth(1.86,2.31)):0;
   for(const {d,arm,hand,tailor} of limbs){
-    if(weight){
+    if(hit.forward){
+      const reach=smooth(0,.32)*(1-smooth(1.85,3.22));
+      const settle=smooth(.4,.88)*(1-smooth(1.75,2.13));
+      arm.rotation.z=(2.81+d*s*.12)*reach-(d*s>0?.24:.08)*settle;
+      arm.rotation.x=-d*(.16+.22*reach+(d*s>0?.27:.16)*settle);
+      hand.rotation.z=.19+.55*reach+(d*s>0?.38:.02)*settle;
+    }else if(weight){
       const shoulder=arm.position.clone().applyQuaternion(body.quaternion).y+body.position.y;
       const bend=Math.acos(Math.max(0,Math.min(.97,(shoulder-.066)/.286)));
       const k=weight*(d*s>0?.89:1);

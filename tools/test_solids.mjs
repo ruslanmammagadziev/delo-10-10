@@ -50,4 +50,37 @@ for(const fps of [15,30,60,120]){
     const hit=run(v,.52,0,fps);assert(hit.fall&&hit.events===1&&hit.peak>.08);
   }
 }
+// Catch a walking resident from behind. Include a slow initial tap, then
+// accelerate while the same bumper is still touching. No second penalty.
+for(const fps of [15,30,60,120])for(const direction of [1,-1]){
+  const dt=1/fps,walker={pid:'resident',x:0,z:0,a:direction>0?0:Math.PI,car:-1,speed:.5};
+  const road={...world,pass:()=>true};
+  let events=0;
+  const people=hooks.KubachiPedestrians(road,()=>events++);
+  const c={car:0,x:-2.28*direction,z:0,a:0,speed:1.5*direction};
+  let light=false,down=false;
+  for(let frame=0;frame<fps*5;frame++){
+    if(frame*dt>.24)c.speed=6*direction;
+    c.sweepFrom={x:c.x,z:c.z,a:c.a};
+    c.x+=dt*c.speed;
+    walker.x+=dt*.5*direction;
+    const u=people.resident(walker,[c],dt);
+    if(u.hit?.fall){down=true;assert(u.hit.forward,'turned round on a rear impact')}
+    else if(u.hit)light=true;
+    if(u.hit)assert((people.contact(c,u,0)?.depth||0)<.03,'body inside moving car');
+  }
+  assert(light&&down&&events===1,'failed to escalate at '+fps+' FPS');
+}
+const people=hooks.KubachiPedestrians(world);
+const walker={x:0,z:0,a:0,car:-1};
+const bumper={car:0,x:-2.1,z:0,a:0,speed:0,sweepFrom:{x:-2.5,z:0,a:0}};
+assert(people.contact(bumper,walker,.05).power>7,'same-frame braking erased impact');
+assert(!people.contact({...bumper,lift:3},walker,.05),'flying car hit pedestrian');
+assert(people.contact({...bumper,remote:true,travelSpeed:2},walker,.05).power<=2,'smoothing boosted speed');
+assert(people.contact({...bumper,remote:true,travelSpeed:0},walker,.05).power===0);
+const grade={...bumper,sweepFrom:{...bumper.sweepFrom,y:0},roadPitch:.85};
+assert(people.contact(grade,{...walker,footY:1.55},.05),'nose of uphill car missed feet');
+assert(!people.contact(grade,{...walker,footY:-1},.05),'lower road hit through bridge');
+const turn={car:0,x:0,z:0,a:0,speed:0,sweepFrom:{x:0,z:0,a:-.14}};
+assert(people.contact(turn,{...walker,x:1.7,z:1.04},.05).power>3.45,'turning corner missed walker');
 console.log('5000 hulls, corner clearance, pedestrian miss, overhead, stagger, fall, recovery at 15–120 FPS');

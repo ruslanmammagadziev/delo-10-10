@@ -18,7 +18,7 @@ window.KubachiPortraits=function(T,library,loader){
   });
   const colors=[0x155052,0x77293b,0xd1d4d0,0x363c66,0x475667,0xb6c7cd];
   const tone=[0xf5c7ac,0xe4ae91,0xe7af90,0xf3c8b1,0xd69c78,0xe9b694];
-  const daylight={value:1};
+  const daylight={value:1},portraitLight={value:0};
   const colorTemp=[0xfffdf9,0xf8e7dc,0xf9f4f1,0xfff7f8,0xf2e8df,0xfff6ef];
   const soft=(color,specular=0x111013,shininess=17)=>new T.MeshPhongMaterial({color,side:T.DoubleSide,specular,shininess});
   const memo=new Map(),reuse=(id,fn)=>{if(!memo.has(id))memo.set(id,fn());return memo.get(id)};
@@ -27,6 +27,7 @@ window.KubachiPortraits=function(T,library,loader){
   // Warm light scattered at the edges of the hair and brows.
   const haircut=(kind,i)=>reuse('haircut'+kind+'-'+i,()=>{
     const hair=soft(0xffffff,0x100e0c,17);hair.vertexColors=true;
+    hair.customProgramCacheKey=()=>kind===5&&i===1?'silver-temples':'village-hair';
     hair.onBeforeCompile=s=>{
       s.uniforms.style={value:profiles[kind]};
       s.uniforms.cutStyle={value:[0,0,1,0,2,3][i]};
@@ -106,6 +107,10 @@ window.KubachiPortraits=function(T,library,loader){
         outgoingLight=mix(outgoingLight,vec3(.54,.354,.256),brow*(.21+ends*.28+wisps*.51+.053*comb+.063*atten));
         float silver=smoothstep(.42,.92,style.y)*(.39+.61*smoothstep(.027,.067,abs(hairP.z)));
         outgoingLight=mix(outgoingLight,vec3(.376,.351,.329)+wisps,silver*.73);
+        ${kind===5&&i===1?`
+          float gray=smoothstep(.027,.066,abs(hairP.z))*(.44+.25*cos(1240.*hairP.z-187.*hairP.y));
+          outgoingLight=mix(outgoingLight,vec3(.522,.479,.44),gray*(1.-.47*brow));
+        `:''}
         outgoingLight*=vec3(1.)+style.z*vec3(.34,.21,.143);
         #include <output_fragment>
       `);
@@ -133,8 +138,9 @@ window.KubachiPortraits=function(T,library,loader){
         float damping=.945-.37*smoothstep(.0,.385,plane.y)-.23*smoothstep(.43,.93,abs(plane.x));
         vec3 result=mix(iris,sclera,smoothstep(.995-aa,1.01+aa,r))*damping;
         result+=.185*pow(max(0.,dot(normalize(N),normalize(normalize(D)+vec3(-.48,.82,-.28)))),29.);
-        float spark=1.-smoothstep(.068,.124+aa,length(q-vec2(-.34,.319)));
-        result+=vec3(.698,.69,.671)*spark+.21*(1.-smoothstep(.034,.082+aa,length(q-vec2(.41,.259))));
+        // Keep the catchlight readable as the iris narrows to a few pixels.
+        float spark=1.-smoothstep(.098,.168+aa,length(q-vec2(-.31,.185)));
+        result+=vec3(.818,.805,.794)*spark+.21*(1.-smoothstep(.034,.082+aa,length(q-vec2(.41,.259))));
         result*=mix(vec3(.525,.571,.674),vec3(1.),daylight);
         gl_FragColor=vec4(result,1.);
       }`
@@ -279,8 +285,58 @@ window.KubachiPortraits=function(T,library,loader){
     g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true;
     g.userData.softJaw=true;
   }
-  function skin(i){
-    return reuse('skin'+i,()=>{
+  // A dedicated sculpt for each lead. Deform the bind mesh once, keeping the
+  // original surface coordinates for skin, wrinkles and lip colour. Transform
+  // the smooth normals with the same local Jacobian, including both UV seams.
+  function portraitSculpt(mesh,role){
+    return reuse('sculpt'+role,()=>{
+      const g=mesh.clone(),p=g.attributes.position,n=g.attributes.normal;
+      const src=mesh.attributes.position,man=role===2;
+      const bell=x=>Math.exp(-x*x);
+      function sculpt(x,y,z,out){
+        const u=abs(z),front=ease(.033,.079,x);
+        const mouth=front*bell(u/.034)*bell((y+(man?.069:.062))/.016);
+        const jaw=ease(.021,.087,-y)*ease(-.022,.053,x);
+        const chin=bell((y+(man?.104:.094))/.020)*front*bell(u/.038);
+        const bridge=front*bell(u/.017)*bell((y+(man?.039:.032))/.019);
+        const cheek=front*bell((u-.043)/.023)*bell((y+.03)/.021);
+        const corner=mouth*ease(.004,.026,u);
+        const under=ease(.046,.094,-y)*(1-ease(-.02,.048,x));
+        if(man){
+          // The crop follows the cranium from the temples to the nape. Add
+          // the crown above the brow, without expanding the ears or neck.
+          const top=ease(.023,.083,y),back=ease(.048,.121,-x);
+          const cap=top*(.021+.003*sin(36*z+18*x)-.01*back)+.003*ease(.039,.069,y)*ease(.036,.081,x);
+          const neck=back*ease(.012,-.085,y);
+          out.set(x+.004*back+.006*neck+.014*back*top-.016*ease(.027,.082,x)*top*top-.006*bridge+.003*chin+.0027*cheek-.002*mouth+.005*under,
+            y+cap-.004*neck+.0035*jaw+(.0005+.0016*sin(64*z))*corner+.0003*mouth+.005*under+.003*bridge,
+            z*(1-.011*jaw-.089*mouth+.092*chin+.012*bridge-.027*top));
+        }else{
+          const lid=front*bell((u-.034)/.019)*bell((y+.012)/.006);
+          const trough=front*bell((u-.031)/.021)*bell((y+.019-.18*(u-.03))/.006);
+          out.set(x-.0068*mouth+.0095*chin+.002*lid-.0015*trough-.0006*cheek,
+            y-.004*jaw-.001*mouth-.002*chin-.004*corner,
+            z*(1-.018*jaw+.03*chin-.056*bridge));
+        }
+        return out;
+      }
+      const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),d=new T.Vector3();
+      const surface=new T.Matrix3(),normals=new Float32Array(src.count*3),e=.00015;
+      for(let j=0;j<src.count;j++){
+        const x=src.getX(j),y=src.getY(j),z=src.getZ(j);
+        sculpt(x,y,z,d);p.setXYZ(j,d.x,d.y,d.z);
+        sculpt(x+e,y,z,a).sub(d);sculpt(x,y+e,z,b).sub(d);sculpt(x,y,z+e,c).sub(d);
+        surface.set(a.x,b.x,c.x,a.y,b.y,c.y,a.z,b.z,c.z).invert().transpose();
+        a.fromBufferAttribute(n,j).applyMatrix3(surface).normalize().toArray(normals,j*3);
+      }
+      g.setAttribute('bindPoint',src);
+      g.setAttribute('normal',new T.BufferAttribute(normals,3));
+      g.computeBoundingSphere();
+      return g;
+    });
+  }
+  function skin(i,role=0){
+    return reuse('skin'+i+':'+role,()=>{
       const female=[0,1,3].includes(i),face=library.get(100+i),attr=face.attributes.color.array;
       softenJaw(face);
       const uv=new Float32Array(attr.length/3*2);
@@ -290,10 +346,20 @@ window.KubachiPortraits=function(T,library,loader){
       }
       face.setAttribute('uv',new T.BufferAttribute(uv,2));
       const mat=new T.ShaderMaterial({
-        uniforms:{daylight,traits:{value:profiles[0]},blink:{value:0},smile:{value:0},albedo:{value:new T.Color(colorTemp[i])},photo:{value:tex[i===1?3:female?0:i===4?2:1]},variant:{value:i},lady:{value:+female}},
-        vertexShader:`uniform vec4 traits;uniform float blink,smile,variant;varying vec2 st;varying vec3 point,N,eye;
+        defines:{ROLE:role},
+        uniforms:{daylight,portraitLight,traits:{value:profiles[0]},blink:{value:0},smile:{value:0},albedo:{value:new T.Color(colorTemp[i])},photo:{value:tex[i===1?3:female?0:i===4?2:1]},variant:{value:i},lady:{value:+female}},
+        vertexShader:`
+        #if ROLE > 0
+          attribute vec3 bindPoint;
+        #endif
+        uniform vec4 traits;uniform float blink,smile,variant;varying vec2 st;varying vec3 point,N,eye;
         void main(){
-          st=uv;point=position;
+          st=uv;
+          #if ROLE > 0
+            point=bindPoint;
+          #else
+            point=position;
+          #endif
           vec3 local=position;
           float u=abs(local.z);
           float edge=1.-smoothstep(.011,.018,abs(u-.031));
@@ -312,6 +378,9 @@ window.KubachiPortraits=function(T,library,loader){
           // Keep the scalp below the shortened groom. Only the upper rear
           // cranium is affected, leaving the ears, brows and face untouched.
           float crop=male*smoothstep(.001,.052,local.y)*(1.-smoothstep(-.013,.034,local.x));
+          #if ROLE == 2
+            crop=0.;
+          #endif
           local.z*=1.-.126*crop;
           local.x-=crop*(local.x+.021)*.13;
           local.y-=crop*.012;
@@ -330,7 +399,7 @@ window.KubachiPortraits=function(T,library,loader){
           local.z*=1.-.028*jaw*(1.-male);
           local.y-=.0017*jaw*(1.-male);
           float lid=edge*smoothstep(.063,.076,local.x)*(1.-smoothstep(.006,.014,abs(local.y)));
-          float relaxed=(.082+.043*traits.z+.034*traits.w)*smoothstep(-.001,.005,local.y);
+          float relaxed=((ROLE==3?.191:ROLE==2?.102+.049*sin(42.*local.z):.082)+.043*traits.z+.034*traits.w)*smoothstep(-.001,.005,local.y);
           local.y=mix(local.y,-.0015,max(relaxed,blink)*lid*.984);
           local.x+=blink*lid*.004;
           float fold=exp(-pow(abs(u-.032)/.016,2.)-pow(abs(local.y+.021)/.011,2.))*smoothstep(.042,.072,local.x);
@@ -343,10 +412,13 @@ window.KubachiPortraits=function(T,library,loader){
           gl_Position=projectionMatrix*viewMatrix*w;
         }`,
         fragmentShader:`varying vec2 st;varying vec3 point,N,eye;
-        uniform sampler2D photo;uniform float lady,variant,daylight;uniform vec3 albedo;uniform vec4 traits;
+        uniform sampler2D photo;uniform float lady,variant,daylight,smile,portraitLight;uniform vec3 albedo;uniform vec4 traits;
         float gaussian(vec2 v){return exp(-dot(v,v));}
         void main(){
           vec3 n=normalize(N),v=normalize(eye),l=normalize(vec3(-.49,.86,-.43));
+          #if ROLE > 0
+            l=normalize(vec3(.43,.74,-.81)+v*.35);
+          #endif
           float light=dot(n,l),side=dot(n,normalize(vec3(.46,.28,.82)));
           float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
           float u=abs(point.z),y=point.y;
@@ -392,7 +464,7 @@ window.KubachiPortraits=function(T,library,loader){
           base=mix(base,base*vec3(.904,.884,.856),chinCup);
           base=mix(base,base*vec3(1.069,.913,.946),lip*.42*lady);
           float vermilion=gaussian(vec2((y+.071-.003*pow(u/.019,2.))/.0024,u/.016))*front;
-          base*=1.-.28*seam;
+          base*=1.-(ROLE==3?.06:.28)*seam;
           base*=1.-.061*front*gaussian(vec2((y+.078)/.0036,u/.016));
           base+=vec3(.049,.033,.031)*vermilion;
           float jaw=smoothstep(.019,.048,u)+smoothstep(.067,.094,-y);
@@ -430,7 +502,7 @@ window.KubachiPortraits=function(T,library,loader){
             float growthLine=.038+.076*pow(max(0.,1.-u/.068),1.89);
             float fade=smoothstep(growthLine-.027,growthLine+.026,-y+.008*(grain-.5));
             float shade=clamp(stubble*(.776+grain*.486),0.,.881);
-            if(variant==2.)shade*=.11+.28*fade;
+            if(variant==2.)shade*=ROLE==2?.058:.11+.28*fade;
             if(variant==4.)shade*=.22+.23*fade;
             // Soften baked directional streaks with a denser neutral undercoat.
             hairColor+=vec3(.046,.039,.031)*smoothstep(.017,.058,-y)*(.64+grain);
@@ -451,7 +523,7 @@ window.KubachiPortraits=function(T,library,loader){
           c+=vec3(.044,.022,.017)*max(0.,-light)+rim*vec3(.083,.071,.066);
           c+=pow(max(dot(normalize(l+v),n),0.),27.)*vec3(.046,.042,.039);
           // Short undergrowth on the scalp beneath the cut-out strands.
-          if(lady<.5&&point.x<.058){
+          if(lady<.5&&point.x<.058&&ROLE!=2){
             float arch=.015*gaussian(vec2(point.x/.023,0.));
             float threshold=mix(-.042,.04,smoothstep(-.083,.055,point.x))+arch;
             if(variant==2.)threshold=-.066+.063*smoothstep(-.123,.005,point.x)+arch*.93;
@@ -469,11 +541,90 @@ window.KubachiPortraits=function(T,library,loader){
             rootTone*=1.+.081*sin(strand)*(1.-smoothstep(.71,3.14,fwidth(strand)));
             c=mix(c,rootTone*(.81+.27*diffuse+.22*grain),under*.999);
           }
-          if(variant==2.){
+          if(variant==2.&&ROLE!=2){
             float brow=gaussian(vec2((y-.017+.26*abs(u-.034))/.0038,(u-.031)/.02))*front;
             c=mix(c,vec3(.165,.098,.069),.54*brow);
             c*=1.-.064*gaussian(vec2((u-.033)/.031,(y-.008)/.014))*front;
           }
+          #if ROLE > 0
+            // A curved brow and a small break under the lower lip. The two
+            // base meshes have different vermilion heights and mouth widths.
+            float falloff=1.-smoothstep(.0013,.004,fwidth(y));
+            float by=.013+.001*sin(49.*point.z)+.0064*gaussian(vec2((u-.04)/.015,0.))-.004*smoothstep(.044,.056,u);
+            float browShape=gaussian(vec2((u-.031)/.024,(y-by)/(.0039-.00185*smoothstep(.029,.053,u))))*front;
+            browShape*=smoothstep(.009,.023,u);
+            browShape*=1.-.28*lady*smoothstep(.032,.052,u);
+            float rake=smoothstep(.017,.048,u);
+            float browHair=.72+.089*falloff*sin((1490.-680.*rake)*u-(680.+1090.*rake)*y+1.7*sin(827.*u));
+            browHair*=1.-.24*lady*rake;
+            float creaseLid=gaussian(vec2((u-.031)/.018,(y+.009+.006*arc)/.004))*front;
+            float socketLift=gaussian(vec2((u-.032)/.027,(y-.003)/.014))*front;
+            c*=.924+socketLift*.155;
+            c=mix(c,mix(vec3(.129,.081,.071),vec3(.331,.271,.225),lady),browShape*browHair);
+            float mouthY=mix(.069,.061,lady);
+            float mouthU=u/mix(.028,.023,lady);
+            float outline=gaussian(vec2((y+mouthY+.0012*cos(196.*u)-.0019*mouthU*mouthU)/.00148,mouthU*.86))*front;
+            float oral=gaussian(vec2(u/.029,(y+mouthY)/.01))*front;
+            c=mix(c,c*vec3(.909,.963,.973),oral);
+            c*=1.-mix(.15,.14,lady)*outline;
+            #if ROLE == 2
+              float beardLine=.041+.031*pow(max(0.,1.-u/.066),1.4)-.015*smoothstep(.052,.074,u);
+              beard=smoothstep(beardLine-.009,beardLine+.014,-y)*smoothstep(-.027,.019,point.x);
+              beard*=1.-.96*gaussian(vec2(u/.032,(y+.069)/.014))*front;
+              float moustache=gaussian(vec2((u-.010)/.011,(y+.056-.004*cos(113.*u))/.004))*front;
+              c+=vec3(.013,.011,.009)*gaussian(vec2(u/.018,(y+.056)/.005))*front;
+              float hairSeed=fract(sin(dot(floor(point.zy*vec2(660.,508.)+point.x*273.),vec2(13.3,51.7)))*5501.);
+              float density=(.07+.124*smoothstep(.049,.106,-y))*(.78+.44*hairSeed*falloff);
+              c=mix(c,vec3(.17,.127,.111)*(.69+.45*diffuse),density*max(beard,moustache*.53));
+              c+=vec3(.042,.029,.024)*smoothstep(.079,.113,-y)*front;
+              // Preserve cool sky fill along the jaw, with the same falloff
+              // under the chin as on the exposed neck.
+              float cheekTurn=gaussian(vec2((u-.044)/.018,(y+.049)/.021))*front;
+              float muzzle=gaussian(vec2(u/.033,(y+.052)/.016))*front;
+              c*=1.-.087*cheekTurn-.036*muzzle;
+              float x=point.x;
+              float hairline=-.056+.071*smoothstep(-.121,-.009,x)+.013*gaussian(vec2(x/.027,0.));
+              hairline+=.036*smoothstep(.035,.074,x)-.005*gaussian(vec2((x-.031)/.016,0.));
+              hairline+=.002*sin(87.*point.z+51.*x)+.001*cos(160.*x)+.006*smoothstep(.023,.059,u);
+              tuft=y-hairline+.0018*(hairSeed-.5)*falloff;
+              float scalp=smoothstep(-.016,.016,tuft)*(1.-smoothstep(.075,.086,u));
+              scalp*=smoothstep(-.076,-.045,y);
+              float deep=smoothstep(-.011,.036,tuft);
+              vec3 dye=mix(vec3(.348,.268,.218),vec3(.147,.105,.088),deep);
+              float flowline=atan(x+.03,point.z)+y*4.;
+              float sweep=.014*sin(32.*flowline+sin(11.*flowline))+.037*falloff*(hairSeed-.5);
+              dye*=.71+.54*diffuse;
+              c=mix(c,dye+sweep,scalp);
+              float fringe=smoothstep(-.005,.005,tuft)*smoothstep(.039,.077,x);
+              c=mix(c,vec3(.156,.106,.084)*(.63+.58*diffuse)+sweep,fringe);
+              if(x>.054&&y<.034)c*=1.-.10*browShape;
+
+            #else
+              c*=1.+.255*crease+.149*commissure+.077*philtrum;
+              float upperLip=gaussian(vec2(u/.021,(y+.052)/.007))*front;
+              c+=vec3(.057,.043,.032)*upperLip;
+              c*=vec3(1.+.026*oral,1.,1.);
+
+              c*=1.-.116*creaseLid;
+              float browLift=gaussian(vec2((u-.039)/.021,(y-.024)/.006))*front;
+              c+=vec3(.026,.017,.01)*browLift;
+              c*=1.-.068*gaussian(vec2((u-.034)/.021,(y+.014+.003*arc)/.002))*front;
+
+              float smileLine=gaussian(vec2((u-.022+.38*(y+.049))/.0034,(y+.05)/.016))*front;
+              float pouch=gaussian(vec2((y+.019-.22*(u-.031))/.0019,(u-.035)/.016))*front;
+              c*=1.-.033*smileLine-.146*pouch-.012*band*wrinkle;
+              float fanAngle=atan(y+.003,max(.001,u-.043));
+              float fans=smoothstep(.043,.048,u)*gaussian(vec2((u-.053)/.014,(y+.004)/.010))*front;
+              float squint=clamp(.33+smile,.26,1.);
+              float creaseA=(y+.004+.31*(u-.046)+.0006*sin(422.*u))/.0013;
+              float creaseB=(y+.006+.67*(u-.046)-.0008*sin(345.*u))/.0012;
+              c*=1.-.18*squint*fans*(exp(-creaseA*creaseA)+exp(-creaseB*creaseB));
+              c*=1.-(.048+.072*pow(.5+.5*cos(fanAngle*17.+.55*sin(y*588.)),4.))*fans;
+              c+=vec3(.05,.039,.032)*gaussian(vec2((u-.02)/.005,(y+.062)/.006))*front;
+              float archFold=gaussian(vec2((u-.04)/.017,(y+.021-.34*(u-.039))/.002))*front;
+              c*=1.-.088*archFold;
+            #endif
+          #endif
           float atNape=smoothstep(.053,.105,-y)*(1.-smoothstep(-.016,.034,point.x));
           c*=1.-.134*atNape;
           // Extra contour and soft under-eye folds on the mature bases.
@@ -493,6 +644,12 @@ window.KubachiPortraits=function(T,library,loader){
             float tuftLength=smoothstep(.042,.086,-y+.012*strokes);
             c=mix(c,vec3(1.,.954,.899)*silver*(.65+.38*diffuse)*shadow,whisker*(.21+.62*tuftLength));
           }
+          #if ROLE > 0
+            float lower=smoothstep(.015,.11,-y);
+            float ambient=clamp(dot(n,normalize(vec3(-.49,.86,-.43))),-.8,1.);
+            float outside=mix(.892+.065*ambient,.816+.091*ambient,lower);
+            c*=mix(outside,1.,portraitLight);
+          #endif
           gl_FragColor=vec4(c*mix(vec3(.56,.66,.8),vec3(1.),daylight),1.);
         }`
       });
@@ -555,8 +712,8 @@ window.KubachiPortraits=function(T,library,loader){
     });
   }
   // All rims, bridge, hinges and temples share one indexed draw per wearer.
-  function spectacles(parent,female){
-    const frame=reuse('frames'+female,()=>{
+  function spectacles(parent,female,elder=false){
+    const frame=reuse('frames'+female+elder,()=>{
       const positions=[],idx=[];
       function tube(points,r,closed=false){
         const spline=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)),closed);
@@ -575,25 +732,38 @@ window.KubachiPortraits=function(T,library,loader){
           rim.push([X-.009*(z+1)*.5,.0185*y-.002+.0018*z,side*(.035+.025*z)]);
         }
         tube(rim,female?.00116:.00157,true);
-        tube([[X-.009,0,side*.059],[.081,.001,side*.069],[.019,.003,side*.077],[-.008,-.009,side*.078]],.00135);
+        tube(elder?[[X-.009,0,side*.059],[.084,.003,side*.073],[.053,.009,side*.082],[.012,.01,side*.089],[-.008,-.004,side*.086]]:
+          [[X-.009,0,side*.059],[.081,.001,side*.069],[.019,.003,side*.077],[-.008,-.009,side*.078]],.00135);
       }
       tube([[X,.002,-.011],[X+.002,.006,0],[X,.002,.011]],.00136);
       const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(idx);g.computeVertexNormals();
       return g;
     });
-    return put(parent,frame,female?color(0x806039):dark);
+    const rim=put(parent,frame,female?color(0x806039):dark);
+    if(elder){
+      const glass=reuse('readingLens',()=>new T.MeshPhongMaterial({color:0xc4dbed,transparent:true,
+        opacity:.04,specular:0xfffadf,shininess:55,depthWrite:false}));
+      for(const d of [-1,1]){
+        const lens=pearl(rim,glass,.097,-.002,d*.035,.002,.018,.024);
+        lens.rotation.y=-d*.17;lens.castShadow=false;
+      }
+    }
+    return rim;
   }
-  function head(parent,i,family=0){
+  function head(parent,i,family=0,hero=0){
     const mount=newGroup(parent),root=newGroup(mount),female=[0,1,3].includes(i);
-    const face=put(root,library.get(100+i),skin(i));
+    const role=hero===2||hero===3?hero:0;
+    const material=skin(i,role),source=library.get(100+i);
+    const face=put(root,role?portraitSculpt(source,role):source,material);
     const coiffure=put(root,library.get(110+i),haircut(family,i));
+    if(role===2)coiffure.visible=false;
     const iris=put(root,library.get(120+i),cornea(i));
     const birthColor=reuse('birthColor'+i,()=>cornea(i).uniforms.pigment.value.clone());
     iris.onBeforeRender=()=>{
       const mat=iris.material;
       mat.uniforms.glance.value.set(expression.gx,expression.gy);
       const pigment=mat.uniforms.pigment.value,trait=expression.traits;
-      const brown=clamp(birthColor.r*(1+.103*trait.x),.212,.397);
+      const brown=clamp(birthColor.r*(1+.103*trait.x),role===2?.179:.212,.397);
       const hazel=clamp(.61+.094*trait.z+.05*trait.y,.554,.79);
       pigment.setRGB(brown,brown*hazel,brown*(.354+.063*trait.z));
       mat.uniformsNeedUpdate=true;
@@ -613,17 +783,24 @@ window.KubachiPortraits=function(T,library,loader){
       last=k;
       coiffure.material=haircut(k,i);
       const wears=k===5||k===3&&i===5;
-      if(wears&&!glasses)glasses=spectacles(root,female);
+      if(wears&&!glasses)glasses=spectacles(root,female,role===3);
       if(glasses)glasses.visible=wears;
-      const form=profiles[k%profiles.length]||profiles[0];
+      if(glasses&&role===3){
+        glasses.position.set(.002,.0005,0);
+        glasses.scale.set(1,.9,.947);
+        glasses.rotation.z=-.021;
+      }
+      const form=role===2?new T.Vector4(.18,-.17,.19,.19):
+        role===3?new T.Vector4(-.24,.85,.13,.26):profiles[k%profiles.length]||profiles[0];
       expression.traits=form;
       root.scale.set(1+.033*form.z,1+.033*form.y,1+.049*form.x);
+      if(role===2)root.scale.set(.989,.988,1.041);
       coiffure.scale.x=i===4?1.061:1;
     }
     identify(family);
     const lock=color([0x2f201c,0x341f18,0x241a19,0x281c19,0x31221f,0x221814][i]);
     const volume=[.056,.054,.045,.052,.031,.037][i];
-    if(i!==4)pearl(root,lock,-.033,.056,0,.061,volume*.784,.061);
+    if(i!==4&&role!==2)pearl(root,lock,-.033,.056,0,.061,volume*.784,.061);
     if(female){
       for(const s of [-1,1]){
         const ear=i===1?.081:i===3?.071:.076;
@@ -1057,7 +1234,7 @@ window.KubachiPortraits=function(T,library,loader){
     i=clamp(i|0,0,5);family=clamp(family|0,0,5);
     const w=[0,1,3].includes(i),root=new T.Group(),body=newGroup(root);
     root.scale.setScalar(who?.height??(w?.987:1.058));
-    const {gown,base}=outfit(body,i,w,hero),face=head(body,i,family),skull=face.root;
+    const {gown,base}=outfit(body,i,w,hero),face=head(body,i,family,hero),skull=face.root;
     skull.position.set(w?.004:.013,w?.619:hero===2?.631:hero===4?.624:.611,0);skull.scale.setScalar(w?.966:1.015);
     const scarf=w?wrap(body,i,skull,hero):null;
     const pants=trousers();
@@ -1221,7 +1398,7 @@ window.KubachiPortraits=function(T,library,loader){
       body.position.set(-.048*compress,.896+.003*sin(time*2.2)+walkWeight*(.76*at(0)-.025-.02*pace)-drop,
         (w?.526:.69)*(at(1)-.02+.04*pace)*walkWeight);
       body.rotation.set(clamp(-at(4)*.23,-.066,.066)*walkWeight+.029*lead*up,yaw,tilt);
-      skull.rotation.set(.012*sin(time*1.39)-.67*body.rotation.x,-.73*yaw+(.113*sin(time*.82)+(hero===2?.085:0))*(1-stride)*step,
+      skull.rotation.set(.012*sin(time*1.39)-.67*body.rotation.x,-.73*yaw+(.113*sin(time*.82)+(hero===2?.018:0))*(1-stride)*step,
         (w?.027:0)-.84*tilt+.009*cos(phase*2)*walkWeight+.052*up-.055*fall-.064*land);
       const beat=time%(3.97+.19*i+.061*family)-2.11;
       const blink=beat<0?ease(-.063,0,beat):1-ease(.013,.14,beat);
@@ -1230,7 +1407,7 @@ window.KubachiPortraits=function(T,library,loader){
       face.expression.gx=(.049*saccade+.035*sin(time*.92))*(1-stride)+.04*turn;
       face.expression.gy=.024*cos(time*1.31)-.016*pace;
       face.expression.blink=blink;
-      face.expression.smile=(who?[0,.26,.16,.24,.1,.3][hero]:[.18,-.23,-.08,.16,-.29,-.02][i])+.34*sin(time*(1.19+i*.068))*(1-.6*pace)-.22*profiles[family].x;
+      face.expression.smile=(who?[0,.26,.38,.41,.1,.3][hero]:[.18,-.23,-.08,.16,-.29,-.02][i])+.34*sin(time*(1.19+i*.068))*(1-.6*pace)-.22*profiles[family].x;
       face.iris.position.x=-.0038*blink;
       face.iris.visible=blink<.92;
       scarf?.userData.wind(dt,time,pace,phase,stride,actor,up,fall,land);
@@ -1612,7 +1789,7 @@ window.KubachiPortraits=function(T,library,loader){
       camera.lookAt(0,y,0);camera.updateProjectionMatrix();
       camera.projectionMatrix.elements[9]=dy;
       camera.projectionMatrix.elements[8]=dx;
-      daylight.value=1;renderer.render(scene,camera);
+      daylight.value=1;portraitLight.value=1;renderer.render(scene,camera);portraitLight.value=0;
     }
     return {show,release};
   }

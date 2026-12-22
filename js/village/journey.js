@@ -910,7 +910,9 @@
       if(!p.inside&&floor)people.push(...floor.cast,...world.crowdContacts);
       space.prepare(people,dt);
       if(!down)walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
-      pedestrians.player(p,motion.traffic(),dt,ox,oz);
+      const drivers=peers.filter(q=>q.remote&&q.car>=0&&!q.inside&&!q.ride);
+      pedestrians.player(p,drivers.length?motion.traffic().concat(drivers):motion.traffic(),dt,ox,oz);
+      if(down!==!!p.hit&&trip.state)trip.send();
       if(down&&!p.hit){walk.reset(p.footY);walk.step(0,0,0)}
       if(before!==p.action&&trip.state?.peers.length)trip.send();
     }
@@ -1005,7 +1007,7 @@
     const hero=KubachiHeroes[index];
     const portraits=KubachiHeroes.slice(1).map((_,j)=>
       '<button data-go="cast'+(j+1)+'" aria-label="'+html(displayName(j+1))+'" aria-pressed="'+(j+1===index)+'">'+
-      '<img src="highland/studio/hero'+(j+1)+'.webp" alt=""></button>').join('');
+      '<img src="highland/studio/hero'+(j+1)+'.webp?v=2" alt=""></button>').join('');
     const symbol='<svg width="28" height="18" viewBox="0 0 40 26" aria-hidden="true"><path d="M1 23 13 7l4 5 5-9 17 20M10 23l7-11 8 11M2 23h36" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/></svg>';
     panel('heroes',
       '<div class="cast-drag" aria-label="Повернуть героя"></div>'+

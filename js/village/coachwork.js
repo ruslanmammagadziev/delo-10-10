@@ -909,6 +909,55 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
   }
   const markings=new T.CanvasTexture(rubberStamp);
   markings.wrapS=T.RepeatWrapping;
+  // Both vehicle families use the same hand geometry and two-link arm
+  // solve. The wheel's centre and rim thickness come from the actual car.
+  function fitDriver(rider,column,size,tube){
+    const {root:character,body}=rider;
+    const horizontal=V(1,0,0),orient=new T.Quaternion().setFromAxisAngle(V(0,0,1),PI/2);
+    const baseOrientation=new T.Quaternion();
+    const down=V(0,-1,0),goal=V(),forward=V(),bend=V(),elbow=V(),q=new T.Quaternion(),invBody=new T.Matrix4();
+    for(const {wrist} of rider.limbs){
+      const palm=wrist?.children[0];
+      if(palm?.isMesh){
+        const chart=palm.geometry.attributes.handChart;
+        palm.geometry=palm.steeringGrip?
+          fittedGrip(palm.steeringGrip,size,tube,character.scale.x):
+          clasp(palm.geometry,size,tube,character.scale.x);
+        if(chart&&chart.count===palm.geometry.attributes.position.count)palm.geometry.setAttribute('handChart',chart);
+        palm.morphTargetInfluences?.fill(0);
+      }
+    }
+    character.updateMatrix();body.updateMatrix();
+    invBody.multiplyMatrices(character.matrix,body.matrix).invert();
+    baseOrientation.copy(body.quaternion).invert().multiply(column.quaternion);
+    return (angle,turn,t)=>{
+      const scale=rider.root.scale.x;
+      for(const {d,arm,hand,wrist,tailor} of rider.limbs){
+        if(!arm||!hand||!wrist)continue;
+        // A positive turn steers towards +Z. Keep each hand on its own
+        // stitch of the rim, including during the return through centre.
+        const grip=.424+.025*d-d*angle;
+        arm.position.y=.377+.003*sin(2.22*t)-.011*d*turn;
+        arm.position.x=-d*turn*.013;
+        const radial=size+wristR*scale,tangent=wristT*scale;
+        goal.set(wristF*scale,radial*sin(grip)+tangent*cos(grip),d*(radial*cos(grip)-tangent*sin(grip)));
+        goal.applyQuaternion(column.quaternion).add(column.position).applyMatrix4(invBody);
+        forward.subVectors(goal,arm.position);
+        const a=Math.abs(hand.position.y)||.286,b=Math.abs(wrist.position.y)||.244;
+        const distance=clamp(forward.length(),abs(a-b)+.001,a+b-.001);
+        forward.normalize();
+        bend.set(0,-1,d*.49);bend.addScaledVector(forward,-bend.dot(forward)).normalize();
+        const along=(a*a-b*b+distance*distance)/(2*distance);
+        elbow.copy(forward).multiplyScalar(along).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-along*along)));
+        arm.quaternion.setFromUnitVectors(down,bend.copy(elbow).normalize());
+        goal.sub(arm.position).sub(elbow).normalize();
+        hand.quaternion.copy(arm.quaternion).invert().multiply(q.setFromUnitVectors(down,goal));
+        wrist.quaternion.copy(hand.quaternion).invert().multiply(q.copy(arm.quaternion).invert());
+        wrist.quaternion.multiply(baseOrientation).multiply(q.setFromAxisAngle(horizontal,-d*grip)).multiply(orient);
+        tailor?.();
+      }
+    };
+  }
   const vehicle=(n,paint)=>{
     const g=cars.get(n),spec=atlas.garage[n];
     const [L,W,H,B,F,R,O,r,width]=spec.slice(1,10).map(i=>i/1000);
@@ -963,16 +1012,14 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const point=V(),inv=new T.Matrix4(),up=V(0,1,0),inverseQ=new T.Quaternion(),normal=V();
     // A seated version of the selected resident, with two-link IK in pelvis
     // space. The wrist frames follow the same angle as the spokes and leather.
-    let rider,lookId=-1,head,hidden=[];
+    let rider,lookId=-1,heroId=0,head,hidden=[];
     const size=[0,3,7,8,9].includes(n)?.18:.169;
     const tube=[0,3,7].includes(n)?.016:.0205;
-    const horizontal=V(1,0,0),orient=new T.Quaternion().setFromAxisAngle(V(0,0,1),PI/2);
-    const baseOrientation=new T.Quaternion();
-    const down=V(0,-1,0),goal=V(),forward=V(),bend=V(),elbow=V(),q=new T.Quaternion(),invBody=new T.Matrix4();
-    function sit(id){
-      if(!person||id===lookId)return;
+    let steerHands;
+    function sit(id,hero){
+      if(!person||(id===lookId&&hero===heroId))return;
       if(rider){rider.root.removeFromParent();rider.dispose?.()}
-      lookId=id;rider=person(id);
+      lookId=id;heroId=hero;rider=person(id,0,hero);
       if(!rider?.body||!rider.limbs){rider?.dispose?.();rider=null;return}
       const {root:character,body,limbs}=rider;
       shell.add(character);
@@ -986,56 +1033,21 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         }
       }
       body.add(seatBelt());
-      for(const {d,thigh,shin,foot,wrist} of limbs){
-        const palm=wrist?.children[0];
-        if(palm?.isMesh){
-          const chart=palm.geometry.attributes.handChart;
-          palm.geometry=palm.steeringGrip?
-            fittedGrip(palm.steeringGrip,size,tube,character.scale.x):
-            clasp(palm.geometry,size,tube,character.scale.x);
-          if(chart&&chart.count===palm.geometry.attributes.position.count)palm.geometry.setAttribute('handChart',chart);
-          palm.morphTargetInfluences?.fill(0);
-        }
+      for(const {thigh,shin,foot} of limbs){
         if(!thigh||!shin||!foot)continue;
         // The lower body is fully occluded by the seat, door card and
         // transmission tunnel. Do not project the feet through a low floor.
         thigh.visible=shin.visible=foot.visible=false;
       }
       hidden=body.children.filter(o=>o.visible&&!limbs.some(l=>l.arm===o));
-      character.updateMatrix();body.updateMatrix();
-      invBody.multiplyMatrices(character.matrix,body.matrix).invert();
-      baseOrientation.copy(body.quaternion).invert().multiply(column.quaternion);
+      steerHands=fitDriver(rider,column,size,tube);
     }
-    function drivePose(id,t){
-      sit(id);
+    function drivePose(id,hero,t){
+      sit(id,hero);
       if(!rider)return;
       for(const o of hidden)o.visible=true;
       if(head?.rotation)head.rotation.set(.013*sin(t*1.7),-.21*turn,.025*sin(3.22*t)-.048);
-      const scale=rider.root.scale.x;
-      for(const {d,arm,hand,wrist,tailor} of rider.limbs){
-        if(!arm||!hand||!wrist)continue;
-        // A positive turn steers towards +Z. Keep each hand on its own
-        // stitch of the rim, including during the return through centre.
-        const grip=.424+.025*d-d*steeringWheel.rotation.x;
-        arm.position.y=.377+.003*sin(2.22*t)-.011*d*turn;
-        arm.position.x=-d*turn*.013;
-        const radial=size+wristR*scale,tangent=wristT*scale;
-        goal.set(wristF*scale,radial*sin(grip)+tangent*cos(grip),d*(radial*cos(grip)-tangent*sin(grip)));
-        goal.applyQuaternion(column.quaternion).add(column.position).applyMatrix4(invBody);
-        forward.subVectors(goal,arm.position);
-        const a=Math.abs(hand.position.y)||.286,b=Math.abs(wrist.position.y)||.244;
-        const distance=clamp(forward.length(),abs(a-b)+.001,a+b-.001);
-        forward.normalize();
-        bend.set(0,-1,d*.49);bend.addScaledVector(forward,-bend.dot(forward)).normalize();
-        const along=(a*a-b*b+distance*distance)/(2*distance);
-        elbow.copy(forward).multiplyScalar(along).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-along*along)));
-        arm.quaternion.setFromUnitVectors(down,bend.copy(elbow).normalize());
-        goal.sub(arm.position).sub(elbow).normalize();
-        hand.quaternion.copy(arm.quaternion).invert().multiply(q.setFromUnitVectors(down,goal));
-        wrist.quaternion.copy(hand.quaternion).invert().multiply(q.copy(arm.quaternion).invert());
-        wrist.quaternion.multiply(baseOrientation).multiply(q.setFromAxisAngle(horizontal,-d*grip)).multiply(orient);
-        tailor?.();
-      }
+      steerHands(steeringWheel.rotation.x,turn,t);
     }
     function animate(dt,speed,act,t,p){
       uniforms.inside.value=0;uniforms.rearImage.value=uniforms.leftImage.value=uniforms.rightImage.value=sky;
@@ -1075,7 +1087,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         steeringWheel.visible=pin.visible=!far;
       }
       const driver=distance<12;
-      if(driver)drivePose(p.look??(p.paint||0)%6,t);
+      if(driver)drivePose(p.look??(p.paint||0)%6,p.hero||0,t);
       if(rider)rider.root.visible=driver;
       if(!far&&root.parent){
         // Project each contact patch onto the same triangle sampled for the road.
@@ -1140,5 +1152,6 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     }
     return {root,animate,cockpit,dispose(){if(lastCar===root)lastCar=null;instrumentsPanel?.dispose();rider?.dispose?.();gloss.dispose();glass.dispose()}};
   };
+  vehicle.fitDriver=fitDriver;
   return vehicle;
 };

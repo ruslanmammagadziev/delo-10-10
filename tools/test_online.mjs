@@ -80,7 +80,13 @@ if(!live){
     assert.equal((await readPose({hero:2,heroName})).heroName,undefined);
   }
   assert.equal((await readPose({heroName:'Без героя'})).heroName,undefined);
+  const reaction=[.36,1,true,true];
+  assert.deepEqual((await readPose({reaction})).reaction,reaction);
+  const remoteCar=await readPose({car:0,travelSpeed:10,reaction});
+  assert.equal(remoteCar.travelSpeed,10);assert.equal(remoteCar.reaction,undefined);
+  assert.equal((await readPose({reaction:[-1,5,true,true]})).reaction,undefined);
   const accepted=await readPose({action:'dance',duet:join.me});
+  assert.equal(accepted.travelSpeed,undefined);
   assert.equal(accepted.heroName,undefined);
   assert.equal(accepted.duet,join.me);assert(!accepted.offer&&!accepted.pass);
   assert.equal((await readPose({action:'dance',duet:'guest5'})).duet,'guest5');

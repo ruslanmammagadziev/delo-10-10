@@ -36,7 +36,7 @@ const renderer={
   }
 };
 const vehicle=KubachiCoachwork(T,garage,cars,{
-  ground:()=>0,person:i=>rider=studio.person(i),renderer,scene,camera:{position:{x:0,z:0}}
+  ground:()=>0,person:(...args)=>rider=studio.person(...args),renderer,scene,camera:{position:{x:0,z:0}}
 });
 const probe=new T.Vector3(),toRim=new T.Matrix4(),tmp=[];
 let triangles=0,clearance=Infinity,lowest=Infinity;
@@ -115,6 +115,14 @@ for(let n=0;n<garage.garage.length;n++){
     assert(renderer.shadowMap.autoUpdate);
   }
   assert(passes-start>0&&passes-start<=Math.ceil(18/4),'Exceeded mirror budget');
+  const masked={x:0,z:0,look:5,hero:5,turn:0};
+  car.animate(.016,0,'',.51,masked);
+  assert(rider.head.children.length>1&&rider.head.children[1].visible,'Missing Paltar mask in '+n);
+  const paltar=rider;
+  car.animate(.016,0,'',.52,masked);
+  assert.equal(paltar,rider);
+  car.animate(.016,0,'',.53,{...masked,hero:0});
+  assert.notEqual(paltar,rider,'Same base look must not reuse a masked driver');
   const before=passes;
   for(let k=0;k<70;k++)car.animate(.016,9,'',.5,{pid:'lane',x:k,z:0,turn:.5,look:2});
   assert.equal(passes,before,'Rendered rear views outside cockpit');

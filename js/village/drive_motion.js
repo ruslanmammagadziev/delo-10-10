@@ -454,6 +454,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     if(scanIn<=0){scanIn=.42;scan()}
     const driver=p.car>=0&&!p.ride;
     if(driver&&p.vy==null)groundCar(p);
+    if(driver)p.sweepFrom={x:p.x,z:p.z,a:p.a,y:p.airY??p.roadY};
     const top=((p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006));
     let peak=driver?hypot(p.speed,p.sway):0;
     for(const c of active)peak=max(peak,hypot(c.speed,c.sway));
