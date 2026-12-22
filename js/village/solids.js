@@ -22,16 +22,24 @@ window.KubachiSolids=(()=>{
     }
     return true;
   }
-  function check(records,x,z,low,high,a,l,w){
+  function check(records,x,z,low,high,a,l,w,roofLow=null){
     const r=hypot(l,w),c=cos(a),s=sin(a);
     for(const g of records){
       if(!g.grid||!g.g.visible)continue;
       for(let i=floor((x-r)/4);i<=floor((x+r)/4);i++)
       for(let j=floor((z-r)/4);j<=floor((z+r)/4);j++){
-        const faces=g.grid.get(i*4096+j);if(!faces)continue;
-        for(const f of faces){
+        const key=i*4096+j,faces=g.grid.get(key);
+        if(faces)for(const f of faces){
           if(!f[10]||f[2]+max(f[7],f[8],0)<low||f[2]+min(f[7],f[8],0)>high)continue;
           if(faceHit(f,x,(low+high)*.5,z,c,s,l,(high-low)*.5,w))return true;
+        }
+        // A roof or a walkway can be a floor to a pedestrian above and
+        // an obstacle to a shoulder/bumper passing under its edge.
+        if(roofLow==null)continue;
+        const lids=g.grid.tops?.get(key);
+        if(lids)for(const f of lids){
+          if(f[2]+max(f[7],f[8],0)<roofLow||f[2]+min(f[7],f[8],0)>high)continue;
+          if(faceHit(f,x,(roofLow+high)*.5,z,c,s,l,(high-roofLow)*.5,w))return true;
         }
       }
     }

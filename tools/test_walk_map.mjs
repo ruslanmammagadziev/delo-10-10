@@ -306,7 +306,7 @@ for(const [i,[x,z]] of spots.entries()){
   if(!start){missed.push(i);continue}
   if(i===16){
     // Check the centre first. The routes from the bridge are replayed below.
-    if(!clear(start,point(-62,34)))missed.push(i);
+    if(!clear(start,point(-6,-1)))missed.push(i);
     else console.log(names[i],'dance floor');
     continue;
   }

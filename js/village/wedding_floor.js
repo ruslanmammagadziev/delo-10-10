@@ -1,15 +1,15 @@
 // Distances in metres along the short side of the yard (u) and the
 // entrance axis (v). No positions, clocks or appearance come from the DOM.
 window.KubachiWeddingFloor=function(guests){
-  const {sin,cos,atan2,hypot,PI,floor}=Math,angle=116*PI/180,U=cos(angle),V=sin(angle);
+  const {sin,cos,atan2,hypot,PI,floor}=Math,angle=-64*PI/180,U=cos(angle),V=sin(angle);
   const ease=x=>(x=Math.max(0,Math.min(1,x)),x*x*(3-2*x));
   const phase=(x,n)=>(x%n+n)%n;
-  const coords=(u,v)=>({x:-62-V*u+U*v,z:34+U*u+V*v});
-  const local=p=>[-V*(p.x+62)+U*(p.z-34),U*(p.x+62)+V*(p.z-34)];
+  const coords=(u,v)=>({x:-6-V*u+U*v,z:-1+U*u+V*v});
+  const local=p=>[-V*(p.x+6)+U*(p.z+1),U*(p.x+6)+V*(p.z+1)];
   const face=(u,v)=>angle+atan2(u,v);
   const wrap=a=>atan2(sin(a),cos(a));
   const cast=guests.map(({name,look,profile},i)=>({
-    name,look,profile,pid:'guest'+i,inside:0,car:-1,supportY:6.454
+    name,look,profile,pid:'guest'+i,inside:0,car:-1,supportY:.454
   }));
   const steps=new Map();
   let lastBeat,occupied=false,resume=-Infinity;
@@ -67,7 +67,7 @@ window.KubachiWeddingFloor=function(guests){
     const snap=lastBeat==null||Math.abs(lastBeat-beat)>2||!dt;
     if(lastBeat>beat+2)resume=-Infinity;
     lastBeat=beat;
-    const users=[p,...peers].filter(q=>!q.inside&&q.car<0&&hypot(q.x+62,q.z-34)<4.6);
+    const users=[p,...peers].filter(q=>!q.inside&&q.car<0&&hypot(q.x+6,q.z+1)<4.6);
     const id=q=>q.pid||p.me||'me';
     const dancers=users.filter(q=>q.action==='dance').sort((a,b)=>id(a)<id(b)?-1:id(a)>id(b)?1:0);
     const live=new Set(dancers.map(id)),pairs=[],used=new Set();

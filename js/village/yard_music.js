@@ -2,6 +2,7 @@
 // keep over 160 MiB resident on a phone. One player serves the street and yard.
 window.KubachiYardMusic=function(roomSeconds){
   const file='audio/wedding.af6f4bc4.mp3';
+  const speakers=[];
   let ctx,level,filter,audio,unlocked=false,pending=false,blocked=false;
   let distance=Infinity,quiet=false,covered=false,lastGain=-1,nextSync=0,retryAt=0;
   function prepare(){
@@ -11,7 +12,14 @@ window.KubachiYardMusic=function(roomSeconds){
       ctx=new AudioCtx();
       level=ctx.createGain();level.gain.value=0;
       filter=ctx.createBiquadFilter();filter.type='lowpass';filter.Q.value=-.6;
-      filter.connect(level);level.connect(ctx.destination);
+      if(ctx.createStereoPanner){
+        for(let i=0;i<2;i++){
+          const amp=ctx.createGain(),pan=ctx.createStereoPanner();
+          amp.gain.value=.5;filter.connect(amp);amp.connect(pan);pan.connect(level);
+          speakers.push({amp,pan});
+        }
+      }else filter.connect(level);
+      level.connect(ctx.destination);
       ctx.createMediaElementSource(audio).connect(filter);
     }catch{ctx=null}
     audio.addEventListener('error',()=>{retryAt=performance.now()+5000});
@@ -45,7 +53,7 @@ window.KubachiYardMusic=function(roomSeconds){
       else if(e.name!=='AbortError')retryAt=performance.now()+5000;
     }).finally(()=>{pending=false});
   }
-  function update(d,muted,hidden){
+  function update(d,muted,hidden,stacks){
     distance=d;quiet=muted;covered=hidden;
     const active=unlocked&&!hidden&&!quiet&&!document.hidden;
     if(!audio){
@@ -56,6 +64,11 @@ window.KubachiYardMusic=function(roomSeconds){
     const gain=active ? .46*near*near*(3-2*near) : 0;
     if(ctx){
       const now=ctx.currentTime;
+      if(gain)for(const [i,{amp,pan}] of speakers.entries()){
+        const target=stacks?.[i];
+        amp.gain.setTargetAtTime(target?.5*(d+2)/(target.d+2):.5,now,.087);
+        pan.pan.setTargetAtTime((target?.pan||0)*.86,now,.087);
+      }
       if(!active&&lastGain!==0){
         level.gain.cancelScheduledValues(now);level.gain.setValueAtTime(0,now);
         lastGain=0;

@@ -6,7 +6,7 @@ window.KubachiWalk=function(world,p){
   const unit=x=>max(0,min(1,x));
   let spawnSurface;
   function reset(surface){
-    spawnSurface=surface;
+    spawnSurface=surface;delete p.hit;
     velocity=vx=vz=prep=takeoff=recover=impact=hang=0;air=false;
     p.supportY=p.footY=p.jumpPose=null;p.lift=0;
     if(p.action==='jump')p.action='';
@@ -30,7 +30,7 @@ window.KubachiWalk=function(world,p){
     return p.footY!=null;
   }
   function jump(){
-    if(p.car>=0||p.ride||!init()||prep||air||recover>.11)return false;
+    if(p.car>=0||p.ride||p.hit||!init()||prep||air||recover>.11)return false;
     const ceiling=p.inside?Infinity:world.walkCeiling(p.x,p.z,p.footY);
     if(ceiling<p.footY+1.81)return false;
     prep=.10;recover=0;p.action='jump';return true;
@@ -49,6 +49,25 @@ window.KubachiWalk=function(world,p){
     p.x=x;p.z=z;p.supportY=terrain;
     if(standing)p.footY=terrain;
     return true;
+  }
+  // A heel can catch the overhang of a sill while the centre is above
+  // open ground. Slide off the lip on the side the player approached from.
+  // Sweep each exit at the last legal height to avoid crossing a thin wall.
+  function slipOff(y){
+    let blocked=0;
+    for(let r=.031;r<.48;r+=.031){
+      for(let j=0;j<8;j++){
+        if(blocked&(1<<j))continue;
+        const a=p.a+Math.PI+(j%2?1:-1)*Math.ceil(j/2)*Math.PI/4;
+        const x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;
+        if(!world.footPass(p,x,z,p.footY)){blocked|=1<<j;continue}
+        const floor=world.walkFloor(x,z,p.footY+.009);
+        if(floor==null||floor>p.footY+.009||
+            !world.footPass(p,x,z,max(floor,y))||!world.footPass(p,x,z,floor))continue;
+        p.x=x;p.z=z;p.supportY=floor;vx=vz=0;return true;
+      }
+    }
+    return false;
   }
   function step(dt,inputX,inputZ){
     if(!init())return;
@@ -73,17 +92,42 @@ window.KubachiWalk=function(world,p){
         if(velocity>0&&!p.inside){
           const high=world.walkCeiling(p.x,p.z,p.footY)-1.7;
           if(y>high){y=max(p.footY,high);velocity=0}
+          // The centre ray can miss a projecting eave beside the head.
+          // Sweep the shoulders even on a jump with zero horizontal input.
+          if(y>p.footY&&!world.footPass(p,p.x,p.z,y)){
+            let bottom=p.footY;
+            for(let j=0;j<6;j++){
+              const test=(bottom+y)*.5;
+              if(world.footPass(p,p.x,p.z,test))bottom=test;
+              else y=test;
+            }
+            y=bottom;velocity=0;
+          }
         }
       }
       const dx=vx*h,dz=vz*h;
       if((dx||dz)&&!advance(dx,dz,y)){
         // Slide along the fence instead of freezing both axes on a corner.
-        if(!(abs(dx)>1e-6&&advance(dx,0,y))&&!(abs(dz)>1e-6&&advance(0,dz,y)))vx=vz=0;
+        let moved=abs(dx)>1e-6&&advance(dx,0,y)||abs(dz)>1e-6&&advance(0,dz,y);
+        // A rotated doorway can block both world axes while a tangent
+        // remains open. Only accept a short, forward-going step.
+        if(!moved&&!air){
+          for(const angle of [.349,-.349,.611,-.611,.92,-.92,1.3,-1.3]){
+            const c=Math.cos(angle),s=Math.sin(angle);
+            if(advance(c*dx-s*dz,s*dx+c*dz,y)){moved=true;break}
+          }
+        }
+        if(!moved)vx=vz=0;
       }
       if(!air&&p.footY>p.supportY+.32){
         air=true;takeoff=0;prep=hang=recover=0;velocity=0;p.action='jump';
       }
       if(air){
+        if(!p.inside&&velocity<=0&&!world.footPass(p,p.x,p.z,max(y,p.supportY))&&!slipOff(y)){
+          // A corner bounded on all sides still supports the feet. Leave
+          // horizontal control available instead of burying the player.
+          y=p.supportY=p.footY;
+        }
         p.footY=y;
         if(velocity<=0&&p.footY<=p.supportY+.001){
           p.footY=p.supportY;impact=unit(-velocity/4.75);

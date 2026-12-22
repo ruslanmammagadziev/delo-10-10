@@ -53,7 +53,7 @@ window.KubachiHighland=async function(canvas){
     parent.updateMatrixWorld(true);
     for(const child of parent.children){
       if(!child.isMesh||child.isInstancedMesh||!child.geometry.index)continue;
-      if(site==='circle'&&child!==parent.children[0]&&!child.userData.steps)continue;
+      if(site==='circle')continue;
       const pos=child.geometry.attributes.position.array,I=child.geometry.index.array;
       const soil=child.material===mats[4],ox=parent.position.x+child.position.x,
         oy=parent.position.y+child.position.y,oz=parent.position.z+child.position.z;
@@ -63,17 +63,11 @@ window.KubachiHighland=async function(canvas){
         const x=pos[a]+ox,z=pos[a+2]+oz,y=pos[a+1]+oy;
         const u=pos[b]-pos[a],w=pos[b+2]-pos[a+2],r=pos[c]-pos[a],s=pos[c+2]-pos[a+2];
         const h=pos[b+1]-pos[a+1],k=pos[c+1]-pos[a+1],det=u*s-r*w;
-        // The authored dance ring, tables and audience share one draw call.
-        // Keep the outer buildings, platform and every step. Walking among
-        // the guests is handled by the aisle below, not by tiny costume faces.
-        if(site==='circle'&&y+Math.min(0,h,k)>6.425&&y+Math.max(0,h,k)>6.46&&
-          abs((x+62)*.438371-(z-34)*.898794)<8.72&&abs((x+62)*.898794+(z-34)*.438371)<8.9)continue;
         const rise=Math.max(0,h,k)-Math.min(0,h,k);
-        // Slanted walls, rails, bollards and thin gateposts also have volume.
-        // Only steep faces block travel. The surface sampler must see terrain alone.
-        const top=!soil&&abs(det)>.018&&det*det>=1.12*((h*s-k*w)**2+(u*k-r*h)**2);
-        if(!top&&(soil?abs(det)<.00001:rise<.145||Math.max(abs(u),abs(w),abs(r),abs(s))<.026||
-           det*det>.69*((h*s-k*w)**2+(u*k-r*h)**2)))continue;
+        // Keep the seam between a sloping roof and a wall watertight.
+        // A face too steep to stand on must still block the hull.
+        const top=!soil&&abs(det)>.003&&det*det>=1.12*((h*s-k*w)**2+(u*k-r*h)**2);
+        if(!top&&(soil?abs(det)<.00001:rise<.06||Math.max(abs(u),abs(w),abs(r),abs(s))<.009))continue;
         const cells=top?buckets.tops:buckets;
         const face=[x,z,y,u,w,r,s,h,k,det,!soil];
         for(let i=floor((x+Math.min(0,u,r))/4);i<=floor((x+Math.max(0,u,r))/4);i++)
@@ -143,7 +137,7 @@ window.KubachiHighland=async function(canvas){
       batches.get(id).count=0;
     }
     for(const entries of decor.values())for(const [i,X,Y,Z,a,s=1,t=1,h=1] of entries){
-      if(plot.clear(X,Z))continue;
+      if(plot.clear(X,Z)||Math.abs(.898794*(X+6)+.438371*(Z+1))<9.5&&Math.abs(.438371*(X+6)-.898794*(Z+1))<9)continue;
       const m=batches.get(i);
       if(!m||m.count>=(i===1?37:160)||hypot(x-X,z-Z)>(i===1?82:i<5?25:58))continue;
       o.position.set(X,Y,Z);o.rotation.y=-a*PI/180;o.scale.set(s,h,t);o.updateMatrix();m.setMatrixAt(m.count++,o.matrix);
@@ -151,7 +145,7 @@ window.KubachiHighland=async function(canvas){
     for(const m of batches.values())m.instanceMatrix.needsUpdate=true;
     scenery.dressed?.(batches,x,z);
   }
-  let wedding,showDance,watchGuests,performanceFrame;
+  let wedding,showDance,watchGuests,performanceFrame,performanceBeat=0;
   function paltars(parent){
     // The masked costumes are rigid pieces baked in yard coordinates.
     // Pivot the entire suit about the waist, keeping the mask on the head.
@@ -193,7 +187,7 @@ window.KubachiHighland=async function(canvas){
         const joints=play(3.75-abs(t%7.5-3.75));
         const pelvis=joints[0],dir=new T.Vector3(1,0,0).applyQuaternion(pelvis.quaternion);
         const yaw=floor.face(-sign*(.25+stage*(joke?.14:1)),-1+(joke?0:.65)*stage);
-        root.rotation.y=-yaw;
+        root.rotation.y=PI-yaw;
         const stumble=joke?joke.age-15:bar-20.55;
         const collapse=smooth(stumble/.7)*smooth((2.51-stumble)/1.07);
         const duck=joke?(i?-.45*smooth((joke.age-8)/.8)*smooth((11-joke.age)/1.3):-.53*smooth(joke.age)*smooth((3-joke.age)/1.4)):
@@ -203,7 +197,7 @@ window.KubachiHighland=async function(canvas){
         waist.rotation.z=duck+(clash?0:i===fall?-.63*collapse:.26*collapse);
         waist.rotation.x=(joke?.15*sin(PI*joke.age)*stage:0)+(i===fall&&!clash?.38*collapse:0);
         const bounce=clash?.26*hop:0;
-        root.position.set(loc.x+62,pelvis.position.y+bounce,loc.z-34);
+        root.position.set(-loc.x-6,pelvis.position.y+bounce,-loc.z-1);
         parts.rotation.y=atanFront(dir);
         parts.position.copy(pelvis.position).multiplyScalar(-1).applyQuaternion(parts.quaternion);
         legs.position.copy(parts.position);legs.quaternion.copy(parts.quaternion);
@@ -225,10 +219,10 @@ window.KubachiHighland=async function(canvas){
     const pool=Array.from({length:6},()=>[]);
     for(const [X,Z,Y,a,s,i] of C.meta.heads){
       const female=i%2===1,index=(female?[0,1,3]:[2,4,5])[(Math.floor(i*.5)+people.length)%3];
-      const o=new T.Object3D(),world=v(X,Y,Z);
+      const o=new T.Object3D(),world=v(X+62,Y-6.44,Z-34);
       const offset=g.userData.aisle?.[people.length];
       if(offset){world.x+=offset[0];world.z+=offset[1]}
-      o.position.copy(world).sub(g.position);o.rotation.y=-a*PI/180;o.scale.setScalar(s);o.updateMatrix();
+      o.position.copy(world);world.applyMatrix4(g.matrixWorld);o.rotation.y=-a*PI/180;o.scale.setScalar(s);o.updateMatrix();
       if(!rows.has(index))rows.set(index,[]);
       const item={world,o,index,num:people.length,range:0,detailed:false};
       rows.get(index).push(item);people.push(item);
@@ -259,7 +253,7 @@ window.KubachiHighland=async function(canvas){
             const d=guest.lean*guest.s;
             o.position.set(guest.x+guest.u*d,guest.y-.44*d,guest.z+guest.v*d);
           }
-          const target=-Math.atan2((gaze?.z??34)-z,(gaze?.x??-62)-x);
+          const target=PI-Math.atan2((gaze?.z??-1)-z,(gaze?.x??-6)-x);
           const base=a.base??=o.rotation.y;
           const turn=clamp(Math.atan2(sin(target-base),cos(target-base)),-.39,.39);
           const laugh=f.reaction*(.6+.38*cos(num*9))*sin(2*PI*t*128/60+num*.14);
@@ -296,14 +290,19 @@ window.KubachiHighland=async function(canvas){
     if(key==='tower')towerRig=KubachiTower.install(T,g);
     if(key==='square')squareSteps(g);
     if(key==='circle'){
+      g.updateMatrixWorld(true);
       wedding={geometries,animation};
       const clap=studio.hands.audience?.(g,geometries.get(100),C.meta);
       window.KubachiFeast?.(T,g,geometries.get(100),C.meta);
+      // The audience, hands and tables have been retargeted. The old
+      // baked ramp, walls and background houses are no longer part of the site.
+      g.children[0].visible=false;
+      const pavilion=window.KubachiPavilion?.(T,g,studio,avatar,camera);
       const heads=crowd(g);
       watchGuests=(t,f)=>{
         // Both passes must cull against the FINAL camera, including zoom.
         clap?.(t,camera,f?.reaction||0);
-        heads(t,f);
+        heads(t,f);pavilion?.update(t,performanceBeat,!!f);
       };
       const prank=paltars(g);
       showDance=(t,f,floor)=>{
@@ -311,7 +310,7 @@ window.KubachiHighland=async function(canvas){
         prank(t,f,floor);
       };
     }
-    focus.push({g,key,x,z,grid:index(g,false,true,key)});
+    focus.push({g,key,x:g.position.x,z:g.position.z,grid:index(g,false,true,key)});
   }
   // Play the 56 baked joints. A player borrows the dance, keeping their own
   // head and the translation of their avatar instead of the performer's route.
@@ -348,6 +347,7 @@ window.KubachiHighland=async function(canvas){
   }
   const cars=new Map(),loading=new Set();
   function orderCar(n){
+    if(n===10||n===11){cars.set(n,true);return true}
     if(cars.has(n))return true;
     if(!loading.has(n)){
       loading.add(n);fetchData('auto'+n).then(g=>cars.set(n,g)).catch(()=>setTimeout(()=>loading.delete(n),3500));
@@ -366,7 +366,7 @@ window.KubachiHighland=async function(canvas){
     if(actor){actor.o.removeFromParent();actor.model.dispose?.();actors.delete(id)}
   }
   function floorY(x,z){
-    if(hypot(x+62,z-34)<6.75)return 6.454;
+    if(hypot(x+6,z+1)<6.75)return .454;
     return ground(x,z)??0;
   }
   function actor(p,dt,t,inside){
@@ -378,7 +378,7 @@ window.KubachiHighland=async function(canvas){
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?coach(p.car,p.paint):person(p.look,p.profile),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0)):coach(p.car,p.paint)):person(p.look,p.profile),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};actors.set(id,item);
     }
@@ -438,7 +438,7 @@ window.KubachiHighland=async function(canvas){
     room=group();room.position.set(0,-500,0);mesh(geo,matte,room);
     clearInterior=scenery.interior?.(T,room,p.inside,geo);
   }
-  const weddingNear=(x,z)=>hypot(x+62,z-34)<5;
+  const weddingNear=(x,z)=>hypot(x+6,z+1)<5;
   function barrier(x,z,r,y){
     return (estate&&Math.abs(x-plot.x)<21&&Math.abs(z-plot.z)<21&&estate.barrier(x,z,r,y))||
       KubachiSolids.check(tiles.values(),x,z,y+.05,y+.42,0,r,r)||
@@ -488,15 +488,13 @@ window.KubachiHighland=async function(canvas){
   function surfaceAt(x,z,limit,overhead){
     const base=ground(x,z);
     if(base==null)return overhead?Infinity:null;
-    if(abs(x+62)<15&&abs(z-34)<15){
-      const along=-.438371*(x+62)+.898794*(z-34),side=-.898794*(x+62)-.438371*(z-34);
-      // No passage underneath either solid stair. A return from a saved
-      // position must find its actual tread even if it is above step height.
-      if(!overhead&&((abs(side)<2.708&&along< -9.29&&along> -14.37)||
-                     (side< -2.7&&side> -10.7&&abs(along+10.25)<.8)))
-        limit=Math.max(limit,6.455);
-      if(along>=-9.30&&along<8.55&&abs(.898794*(x+62)+.438371*(z-34))<9.4)
-        return overhead?Infinity:6.454;
+    if(abs(x+6)<13&&abs(z+1)<13){
+      const u=abs(.898794*(x+6)+.438371*(z+1)),v=.438371*(x+6)-.898794*(z+1);
+      if(u<9.04&&abs(v)<8.33){
+        const roof=6.28-u*.164;
+        if(overhead)return roof>limit?roof:Infinity;
+        return limit>=roof?roof:.454;
+      }
     }
     let y=overhead?Infinity:scenery.rockSurface(x,z,base);
     const key=bucket(x,z);
@@ -535,15 +533,14 @@ window.KubachiHighland=async function(canvas){
     const l=dim?dim[1]/2000:radius,w=dim?dim[2]/2000:radius;
     const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
-    if(abs(x+62)<19&&abs(z-34)<19){
-      const u=abs(.898794*(x+62)+.438371*(z-34)),v=-.438371*(x+62)+.898794*(z-34);
+    if(abs(x+6)<16&&abs(z+1)<16){
+      const u=abs(.898794*(x+6)+.438371*(z+1)),v=.438371*(x+6)-.898794*(z+1);
       if(car){
-        if(u<9.4+l&&abs(v)<9.3+l||u<2.71+w&&v<0&&v> -14.43-l)return false;
-      }else if(u<9.4&&v>=-9.3&&v<8.55){
-        // The apron opens out across the upper stair. Between the guests
-        // only the central aisle is clear. The same gap works on the way out.
-        const aisle=1.34+clamp((-v-7.68)*1.17,0,1.36);
-        if(hypot(u,v)>4.26&&(v> -3.76||u>aisle))return false;
+        const turn=p.a-26*PI/180,extent=abs(sin(turn))*l+abs(cos(turn))*w;
+        if(h<6.35&&u<9.05+abs(cos(turn))*l+abs(sin(turn))*w&&abs(v)<8.33+extent)return false;
+      }else if(u<9.04+radius&&abs(v)<8.33+radius&&h<6.09-u*.164){
+        // Tables and the seated audience frame a broad, level entrance.
+        if(hypot(u,v)>4.27&&(v> -3.78||u>1.38+clamp((-v-6.3)*.63,0,1.29)))return false;
       }
     }
     const c=cos(p.a),s=sin(p.a);
@@ -556,8 +553,13 @@ window.KubachiHighland=async function(canvas){
       if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground,base))return false;
       if(estate&&abs(X-plot.x)<21&&abs(Z-plot.z)<21&&estate.barrier(X,Z,w,h))return false;
     }
-    return !KubachiSolids.check(tiles.values(),x,z,low,high,p.a,l,w)&&
-           !KubachiSolids.check(focus,x,z,low,high,p.a,l,w);
+    // The feet straddle adjacent treads. Keep shins free on the descent
+    // while checking the torso against the full width of an overhang.
+    // The bazaar flagstones sit a few centimetres above the terrain.
+    // A hovering car keeps its tyre clearance while leaving that surface.
+    const roofLow=car?(p.airY!=null?(p.hover?Math.max(h+.012,base+.145):h+.012):low):h+.46;
+    return !KubachiSolids.check(tiles.values(),x,z,low,high,p.a,l,w,roofLow)&&
+           !KubachiSolids.check(focus,x,z,low,high,p.a,l,w,roofLow);
   }
   let lastCheck=0;
   function stream(x,z){
@@ -587,8 +589,9 @@ window.KubachiHighland=async function(canvas){
     for(const {g} of tiles.values())g.visible=!interior;
     for(const g of batches.values())g.visible=!interior;
     for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
-    if(!interior&&hypot(x+62,z-34)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
-    const closeYard=!interior&&wedding&&hypot(x+62,z-34)<18;
+    if(!interior&&hypot(x+6,z+1)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
+    const closeYard=!interior&&wedding&&hypot(x+6,z+1)<18;
+    performanceBeat=beat;
     performanceFrame=closeYard&&p.floor?p.floor.frame(beat,p,peers,dt):null;
     const f=performanceFrame;
     const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
@@ -645,11 +648,11 @@ window.KubachiHighland=async function(canvas){
         }
       }
     }
-    if(wedding&&!interior&&!car&&hypot(x+62,z-34)<13){
+    if(wedding&&!interior&&!car&&hypot(x+6,z+1)<13){
       // Do not pull the camera through the player on crossing the ring.
       // Behind the hero the entrance remains open for a normal chase view.
       for(let q=.96;q<=arm;q+=.15){
-        const X=x-q*dx+62,Z=z-q*dz-34,side=abs(.898794*X+.438371*Z),fwd=-.438371*X+.898794*Z;
+        const X=-(x-q*dx+6),Z=-(z-q*dz+1),side=abs(.898794*X+.438371*Z),fwd=-.438371*X+.898794*Z;
         if(hypot(X,Z)>4.88&&hypot(X,Z)<8.38&&(fwd> -4.1||side>1.32)){arm=q;break}
       }
     }
@@ -697,19 +700,24 @@ window.KubachiHighland=async function(canvas){
       };
       const focus=p.floor.coords(follow('pan',h*mix+pan,3),follow('depth',k*mix+(crowd?.62:0),3));
       const back=p.floor.coords(follow('orbit',.39*sin(beat*PI/12)*(1-wide),2.1),-4.91);
-      camera.position.set(back.x,6.454+follow('elevation',2.31+.76*wide,3),back.z);
-      camera.lookAt(focus.x,6.454+follow('eye',crowd?1.24:.88,3),focus.z);
+      camera.position.set(back.x,.454+follow('elevation',2.31+.76*wide,3),back.z);
+      camera.lookAt(focus.x,.454+follow('eye',crowd?1.24:1.05,3),focus.z);
       const width=crowd?2.24:2.17+.27*(1-mix)+2.09*wide;
       const aim=Math.max(51,Math.min(113,360/PI*Math.atan(width/(4.91*camera.aspect))));
       camera.fov=follow('fov',aim,aim>cam.fov?5:2.85);camera.updateProjectionMatrix();
       if(actors.get('me'))actors.get('me').o.visible=true;
     }else cam.fov=cam.elevation=cam.eye=cam.depth=cam.pan=cam.orbit=null;
+    if(car&&p.car===11&&p.hover&&!cam.driver){
+      const k=clamp(p.lift/9,0,1);
+      camera.position.set(x-dx*(6.2+1.4*k),y+2.45+2.05*k+cam.pitch*5,z-dz*(6.2+1.4*k));
+      camera.lookAt(x+dx*2,y+.55-.64*k-cam.pitch*2,z+dz*2);
+    }
     if(car&&cam.driver&&!p.ride)actors.get('me')?.model.cockpit?.(camera,p);
     if(!car&&!interior)KubachiTower.view(p,cam,camera,actors.get('me')?.o);
     scenery.stairOpen.value=p.climb?1:0;
     towerRig?.(p);
     dome.position.copy(camera.position);
-    if(!interior&&hypot(x+62,z-34)<48)watchGuests?.(danceClock,f);
+    if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
   }
   function label(p){
@@ -728,6 +736,7 @@ window.KubachiHighland=async function(canvas){
   fetchData('skyline','bytes').then(skyline.build).catch(e=>console.warn(e.message));
   const start=await Promise.all([fetchData('atlas',true),fetchData('people'),fetchData('rooms'),request('7_7'),landmark('square')]);
   [atlas,avatar,rooms]=start;
+  atlas.garage.push(...KubachiSport.specs);
   const studio=KubachiPortraits(T,avatar,loader);
   const coach=window.KubachiCoachwork(T,atlas,cars,{ground,renderer,scene,camera,person:studio.person});
   if(!tiles.has('7_7'))throw Error('Участок площади не загрузился');

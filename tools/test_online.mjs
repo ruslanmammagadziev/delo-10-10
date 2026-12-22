@@ -56,18 +56,18 @@ assert.equal((await hop(a,-18,8,{stage:2})).stage,0);
 assert.equal((await hop(a,-18,8,{stage:1,cargo:1})).stage,1);
 assert.equal((await hop(b,-13,20,{stage:2,cargo:2})).cargo,1);
 assert.equal((await hop(b,-175,8,{cargo:3})).cargo,3);
-for(const [stage,x,z] of [[3,101,94],[4,105,105],[5,-12,17],[6,-62,34]])
+for(const [stage,x,z] of [[3,101,94],[4,105,105],[5,-12,17],[6,-6,-1]])
   assert.equal((await hop(b,x,z,{stage})).stage,stage);
-const dance=who=>hop(who,-62,34,{stage:7,pose:{x:-62,z:34,a:0,action:'dance'}});
+const dance=who=>hop(who,-6,-1,{stage:7,pose:{x:-6,z:-1,a:0,action:'dance'}});
 assert.equal((await dance(b)).stage,6);assert.equal((await dance(a)).stage,7);
-const final=await hop(b,-62,34,{stage:8,ending:'cover'});
+const final=await hop(b,-6,-1,{stage:8,ending:'cover'});
 assert.equal(final.stage,8);
-assert.equal((await hop(a,-62,34,{stage:8,ending:'joke'})).ending,'cover');
+assert.equal((await hop(a,-6,-1,{stage:8,ending:'joke'})).ending,'cover');
 if(!live){
-  const poseAtYard={x:-62,z:34,a:0};
+  const poseAtYard={x:-6,z:-1,a:0};
   const readPose=async fields=>{
-    await hop(a,-62,34,{pose:{...poseAtYard,...fields}});
-    return (await hop(b,-62,34)).peers[0];
+    await hop(a,-6,-1,{pose:{...poseAtYard,...fields}});
+    return (await hop(b,-6,-1)).peers[0];
   };
   assert.equal((await readPose({offer:join.me})).offer,join.me);
   assert.equal((await readPose({pass:join.me})).pass,join.me);
@@ -85,18 +85,19 @@ if(!live){
     const idle=await readPose(fields);assert(!idle.prank&&!idle.reply);
   }
   const walker={x:-13.5,z:23.3,a:0,car:-1,walk:[3.347,.497]};
-  await hop(a,-62,34,{pose:walker});
-  assert.deepEqual((await hop(b,-62,34)).peers[0].walk,[3.35,.5]);
+  await hop(a,-6,-1,{pose:walker});
+  assert.deepEqual((await hop(b,-6,-1)).peers[0].walk,[3.35,.5]);
   for(const invalid of [{car:1},{inside:1},{walk:[NaN,0]},{walk:[5,-1]},{walk:[5]},{walk:[2,320]}])
-    await assert.rejects(hop(a,-62,34,{pose:{...walker,...invalid}}),/invalid/);
-  const airborne={x:-62,z:34,a:0,car:2,flight:[1.116,.216,-.173]};
-  await hop(a,-62,34,{pose:airborne});
-  assert.equal((await hop(b,-62,34)).peers[0].walk,undefined);
-  assert.deepEqual((await hop(b,-62,34)).peers[0].flight,[1.12,.22,-.17]);
+    await assert.rejects(hop(a,-6,-1,{pose:{...walker,...invalid}}),/invalid/);
+  const airborne={x:-6,z:-1,a:0,car:11,flight:[1.116,.216,-.173]};
+  await hop(a,-6,-1,{pose:airborne});
+  assert.equal((await hop(b,-6,-1)).peers[0].car,11);
+  assert.equal((await hop(b,-6,-1)).peers[0].walk,undefined);
+  assert.deepEqual((await hop(b,-6,-1)).peers[0].flight,[1.12,.22,-.17]);
   for(const invalid of [{car:-1},{inside:7},{flight:[2,3,0]},{flight:[-1,0,0]},{flight:[2,0,NaN]},{flight:[2,0]},{flight:'bad'}])
-    await assert.rejects(hop(a,-62,34,{pose:{...airborne,...invalid}}),/invalid/);
-  await hop(a,-62,34);
-  assert.equal((await hop(b,-62,34)).peers[0].flight,undefined);
+    await assert.rejects(hop(a,-6,-1,{pose:{...airborne,...invalid}}),/invalid/);
+  await hop(a,-6,-1);
+  assert.equal((await hop(b,-6,-1)).peers[0].flight,undefined);
   const guest=n=>({id:'extra-'+n,name:'Игрок '+n});
   await call(c,'tripJoin',{invite:open.invite});
   const fourth=await call(guest(4),'tripJoin',{invite:open.invite});

@@ -604,7 +604,7 @@ window.KubachiHands=function(T,library,exposed){
         frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       }
       for(const g of people){
-        center.set(g.x+ox,g.y+oy-.619*g.s,g.z+oz);
+        center.set(g.x,g.y-.619*g.s,g.z).applyMatrix4(group.matrixWorld);
         const dx=center.x-camera.position.x,dz=center.z-camera.position.z;
         g.distance=dx*dx+dz*dz;
         const wave=.5+.5*cos(theta*.5-g.phase*2.9);

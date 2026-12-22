@@ -4,7 +4,7 @@
 window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
   const {abs,hypot,sin,cos,atan2,min,max,exp,PI}=Math;
   const clamp=(v,lo,hi)=>max(lo,min(v,hi)),angle=v=>atan2(sin(v),cos(v));
-  const G=9.81, masses=[1075,1005,1110,1285,1570,2585,2110,1920,2200,1450];
+  const G=9.81, masses=[1075,1005,1110,1285,1570,2585,2110,1920,2200,1450,1580,2020];
   const models=world.atlas.garage.map((spec,i)=>{
     const [L,W,H,B,F,R,O]=spec.slice(1,8).map(x=>x*.001),m=masses[i]||1300;
     return {length:L*.5,width:W*.5,height:H,wheelbase:B,front:L*.5-O,rear:L*.5-O-B,
@@ -25,7 +25,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     c.sway=c.spin=c.vy=c.shock=c.dip=c.bank=c.pitchKick=c.pitchRate=0;c.airY=undefined;
     c.roadY=c.roadPitch=c.roadRoll=undefined;
     c.flightPitch=c.flightRoll=c.rollRate=c.lift=c.airTime=c.hitDelay=0;
-    c.turn=0;c.supported=false;
+    c.turn=0;c.supported=false;c.hover=false;c.descend=false;
   }
   function setRoad(c,r){
     c.roadY=r.height;c.roadPitch=r.pitch;c.roadRoll=r.roll;
@@ -55,8 +55,47 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     }
     return top;
   }
+  // Roadster concept. Follow the local relief with bounded thrust. All
+  // horizontal body sweeps still use displace() and the normal impact solver.
+  function toggleFlight(){
+    if(p.ride||p.inside||p.car!==11)return false;
+    if(p.hover){p.descend=!p.descend;return true}
+    const r=surface(p);if(!r)return false;
+    setRoad(p,r);
+    const foot=p.airY??r.height;
+    if(!world.pass({...p,airY:foot+.14},p.x,p.z))return false;
+    p.hover=true;p.descend=false;p.airY=foot;p.vy=0;
+    p.flightPitch=r.pitch;p.flightRoll=r.roll;p.supported=false;
+    return true;
+  }
+  function hover(c,h,r){
+    setRoad(c,r);
+    const a=c.airY,extra=a-r.height;
+    const goal=c.descend?0:18;
+    const target=clamp((goal-extra)*2.3,c.descend?-6.4:-5,9);
+    c.vy+=clamp(target-c.vy,-h*14,h*20);
+    const y=max(r.height,a+c.vy*h);
+    const probe={...c,airY:y};
+    // Abort descent over a roof, a vehicle or a steep shoulder. Leave
+    // steering live so the pilot can choose a clearer landing site.
+    if(!world.pass(probe,c.x,c.z)||c.descend&&(
+       abs(r.pitch)>.47||abs(r.roll)>.48||
+       active.some(u=>hypot(u.x-c.x,u.z-c.z)<4.55)||
+       !world.pass({...probe,airY:undefined},c.x,c.z))){
+      if(c.descend)c.descend=false;
+      c.vy=0;
+    }else c.airY=y;
+    c.lift=max(0,c.airY-r.height);
+    const blend=clamp(c.lift/3,0,1);
+    c.flightPitch+=(r.pitch*(1-blend)+blend*(.007*c.vy-.002*c.speed)-c.flightPitch)*min(1,h*5);
+    c.flightRoll+=(r.roll*(1-blend)+.13*c.turn*blend-c.flightRoll)*min(1,h*6);
+    if(c.descend&&c.lift<.036){
+      c.hover=c.descend=false;c.vy=c.lift=0;c.airY=undefined;c.shock=-.38;
+    }
+  }
   function integrateHeight(c,h){
     const r=surface(c);if(!r)return;
+    if(c.hover){hover(c,h,r);return}
     if(c.roadY==null)setRoad(c,r);
     const y=c.airY??c.roadY,supportVelocity=(r.height-c.roadY)/h;
     const nextY=y+c.vy*h-.5*G*h*h, nextV=c.vy-G*h;
@@ -205,9 +244,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     if(c.roadY==null){const r=surface(c);if(r){setRoad(c,r);c.vy=c.speed*Math.tan(r.pitch)}}
     suspension(c,h);
     const flying=c.airY!=null&&!c.supported;
-    if(!flying){
+    if(!flying||c.hover){
       c.turn+=(steer-c.turn)*(1-exp(-h*10));
-      const steerRate=c.turn*clamp(c.speed*.72,-1.58,1.58)/(1+abs(c.speed)*.052);
+      const steerRate=c.turn*(c.hover?1.12:clamp(c.speed*.72,-1.58,1.58)/(1+abs(c.speed)*.052));
       if(abs(steerRate)>.0001)rotate(c,c.a+h*steerRate);
       c.sway-=clamp(c.sway,-h*7.7,h*7.7);
       c.sway*=exp(-1.16*h);
@@ -232,7 +271,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       if(c===p&&!flying&&gas)strain+=h;
       if(c.lane)c.stalled=(c.stalled||0)+h;
     }else if(c.lane&&abs(c.speed)>.3)c.stalled=0;
-    if(c===p)unpin(c,h,gas,steer);
+    if(c===p&&!c.hover)unpin(c,h,gas,steer);
     integrateHeight(c,h);
   }
   // Oriented rectangles in the ground plane, with vertical overlap checked
@@ -336,7 +375,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       const i=Math.floor(at),[x,z]=points[i],[X,Z]=points[i+1];
       const u=x+(X-x)*(at-i),v=z+(Z-z)*(at-i),a=atan2(Z-z,X-x);
       const d=hypot(u-p.x,v-p.z);
-      if(d<16||d>76||!world.ready(u,v)||hypot(u+62,v-34)<14)continue;
+      if(d<16||d>76||!world.ready(u,v)||hypot(u+6,v+1)<10)continue;
       candidates.push({x:u,z:v,a,car:[0,3,1][id%3],lane,i,d});
     }
     candidates.sort((a,b)=>a.d-b.d);
@@ -348,6 +387,35 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       m.lane=lane;m.waypoint=c.i+1;
       if(active.length>=3)break;
     }
+  }
+  // Brake for the player on foot only if the two paths share the same
+  // elevation and overlap at the bumper. A person on a bridge above a lane
+  // or already past the kerb must not hold up traffic below.
+  function yieldToWalker(c,h,speed){
+    if(p.car>=0||p.ride||p.inside||p.climb){c.notice=0;return speed}
+    const u=cos(c.a),v=sin(c.a),dx=p.x-c.x,dz=p.z-c.z;
+    const m=models[c.car],room=dx*u+dz*v-m.length-.215,side=dz*u-dx*v;
+    const pace=p.hit?0:p.speed||0,across=pace*sin(p.a-c.a);
+    const closing=c.speed-pace*cos(p.a-c.a);
+    const time=clamp(room/max(.5,closing),0,1.05);
+    const lateral=abs(side+across*time);
+    if(room<-.39||room>min(23,4.9+max(c.speed,4)**2/9+c.speed*.46)||
+      (lateral>m.width+.29&&abs(side)>m.width+.28)||
+      (lateral>m.width+.6&&abs(across)>1&&room>1.5)){
+      c.notice=0;return speed;
+    }
+    const base=c.airY??c.roadY??world.ground(c.x,c.z);
+    const feet=p.footY??world.ground(p.x,p.z);
+    const road=world.ground(p.x,p.z);
+    if(feet==null||base==null||feet>(road??base)+m.height||feet+1.65<base&&room<1){
+      c.notice=0;return speed;
+    }
+    // Perception takes time. Stopping length includes reaction distance
+    // and the braking term v²/(2a). Never move the walker out of the way.
+    c.notice=(c.notice||0)+h;
+    if(c.notice<.29)return speed;
+    const gap=max(0,room-1.04);
+    return gap<.045?0:min(speed,Math.sqrt(2*4.55*gap),gap*2.18);
   }
   function follow(c,h){
     const lane=c.lane,drivers=active;
@@ -376,6 +444,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       const room=d-models[c.car].length-models[b.car].length-.89;
       speed=min(speed,max(0,room*.86+max(0,b.speed)*.72));
     }
+    speed=yieldToWalker(c,h,speed);
     c.speed+=clamp(speed-c.speed,-5.2*h,2.69*h);
     return clamp(yaw*2.24,-1,1);
   }
@@ -385,7 +454,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     if(scanIn<=0){scanIn=.42;scan()}
     const driver=p.car>=0&&!p.ride;
     if(driver&&p.vy==null)groundCar(p);
-    const top=(19+motor*2)*(1-min(.34,wear*.006));
+    const top=((p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006));
     let peak=driver?hypot(p.speed,p.sway):0;
     for(const c of active)peak=max(peak,hypot(c.speed,c.sway));
     // Bound both the ballistic time step and the distance travelled through
@@ -393,9 +462,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     const n=max(1,Math.ceil(dt*max(90,(peak+1)/.145))),h=dt/n;
     for(let i=0;i<n;i++){
       if(driver){
-        if(p.airY==null||p.supported){
-          const thrust=gas*(gas*p.speed<0?14:6.8+motor);
-          const slope=sin(p.roadPitch||0)*3.2;
+        if(p.airY==null||p.supported||p.hover){
+          const thrust=gas*(gas*p.speed<0?14:(p.car===11?12.1:p.car===10?9.2:6.8)+motor);
+          const slope=p.hover?0:sin(p.roadPitch||0)*3.2;
           p.speed+=h*(thrust-p.speed*.12-slope);
           if(!gas)p.speed-=clamp(p.speed,-4*h,4*h);
           // Impacts can carry the vehicle above the power-limited speed.
@@ -417,5 +486,5 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
   function reset(){
     groundCar(p);scanIn=0;strain=0;slip=null;
   }
-  return {step,reset,traffic:()=>active,spawn,impact,surface};
+  return {step,reset,toggleFlight,traffic:()=>active,spawn,impact,surface};
 };

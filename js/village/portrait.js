@@ -1245,7 +1245,7 @@ window.KubachiPortraits=function(T,library,loader){
       lastDance=time;
     }
     animate(0);
-    return {root,body,head:skull,limbs,animate,dance,dispose(){gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
+    return {root,body,head:skull,limbs,gown,animate,dance,dispose(){gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
   }
   // Only the head rotates. Keep the bottom of the veil anchored to the
   // shoulders of the instanced guests, with different timing in each seat.

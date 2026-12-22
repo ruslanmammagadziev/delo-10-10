@@ -1,7 +1,7 @@
 // One shared countdown, based on the unwrapped pulse of the actual song.
 // Only the owner chooses the prop. Joining friends choose their own reply.
 window.KubachiJoke=function(beat,p,peers){
-  const users=[p,...peers].filter(q=>!q.inside&&q.car<0&&Math.hypot(q.x+62,q.z-34)<4.6);
+  const users=[p,...peers].filter(q=>!q.inside&&q.car<0&&Math.hypot(q.x+6,q.z+1)<4.6);
   const key=q=>q.pid||p.me||'me';
   const order=(a,b)=>key(a)<key(b)?-1:1;
   const hosts=users.filter(q=>q.prank&&q.action==='dance'&&beat-q.prank.at>=-2&&beat-q.prank.at<19);
@@ -60,7 +60,7 @@ window.KubachiProps=function(T,parent,hat){
       const actor=cast.get(q.pid||'me');
       if(!actor?.model.head)return heads[0];
       const part=hand?actor.model.limbs[1].wrist:actor.model.head;
-      const at=part.getWorldPosition(new T.Vector3()).sub(parent.position);
+      const at=parent.worldToLocal(part.getWorldPosition(new T.Vector3()));
       at.y+=hand?.071:kind===2?.16:.196;
       return at;
     };

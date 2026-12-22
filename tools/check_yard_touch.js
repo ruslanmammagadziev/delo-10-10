@@ -42,17 +42,17 @@ try{
     await q.waitForTimeout(850);
     return q.evaluate(()=>qa.music.probe());
   };
-  const byBridge=await listen([-20.63,19.82]),street=await listen([-42,10]),stairs=await listen([-52.9,15.36]);
-  const ring=await listen([-62,34]);
+  const byBridge=await listen([-20.63,19.82]),street=await listen([-14.7,11.67]),entrance=await listen([-9.29,5.74]);
+  const ring=await listen([-6,-1]);
   await q.evaluate(()=>qa.act('dance'));await q.waitForTimeout(400);
   const dance=await q.evaluate(()=>qa.music.probe());
-  await q.evaluate(()=>qa.act('dance'));const back=await listen([-42,10]);
+  await q.evaluate(()=>qa.act('dance'));const back=await listen([-14.7,11.67]);
   await q.evaluate(()=>qa.h.quiet=true);await q.waitForTimeout(300);
   const mute=await q.evaluate(()=>qa.music.probe());
-  await q.evaluate(()=>qa.h.quiet=false);const far=await listen([0,0]);
-  if(!(byBridge[1]>.001&&byBridge[1]<street[1]&&street[1]<stairs[1]&&stairs[1]<ring[1]&&
-    Math.abs(dance[1]-.46)<.01&&dance[3]>ring[3]&&dance[3]-ring[3]<1.5&&ring[5]>439&&ring[6].endsWith('/wedding.af6f4bc4.mp3')&&back[1]<stairs[1]&&!mute[1]&&!far[2]))
-    throw Error('sound '+JSON.stringify({byBridge,street,stairs,ring,dance,back,mute,far}));
+  await q.evaluate(()=>qa.h.quiet=false);const far=await listen([54,39]);
+  if(!(byBridge[1]>.001&&byBridge[1]<street[1]&&street[1]<entrance[1]&&entrance[1]<ring[1]&&
+    Math.abs(dance[1]-.46)<.01&&dance[3]>ring[3]&&dance[3]-ring[3]<1.5&&ring[5]>439&&ring[6].endsWith('/wedding.af6f4bc4.mp3')&&back[1]<entrance[1]&&!mute[1]&&!far[2]))
+    throw Error('sound '+JSON.stringify({byBridge,street,entrance,ring,dance,back,mute,far}));
   // Walk in from the other end of the bridge, cross the court threshold,
   // turn around and descend. No reset or height input at intermediate turns.
   const routes=await q.evaluate(async()=>{
@@ -73,13 +73,13 @@ try{
           if(p.lift>.02||Math.abs(p.footY-y)>.31)throw Error('Lost support at '+[p.x,p.z]);
           peak=Math.max(peak,p.footY);
         }
-        if(x===-62&&Math.abs(p.footY-6.454)>.02)throw Error('Below dance floor');
+        if(x===-6&&Math.abs(p.footY-.454)>.02)throw Error('Below dance floor');
       }
       keys.clear();report.push(+peak.toFixed(3));
     }
     return report;
   });
   if(errors.length)throw Error(errors.join(', '));
-  return {run,peak,landed,stopped,routes,gain:[byBridge,street,stairs,ring,dance,back,mute,far].map(v=>+v[1].toFixed(3))};
+  return {run,peak,landed,stopped,routes,gain:[byBridge,street,entrance,ring,dance,back,mute,far].map(v=>+v[1].toFixed(3))};
 }finally{await q.close()}
 }

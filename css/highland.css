@@ -114,6 +114,7 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
   #play header [data-go=board]{width:44px;border-radius:50%;padding:0}
   #stick{width:90px;height:90px}
 }
+@media(max-width:365px){#wheel{gap:5px;right:12px}#wheel button{padding:9px 12px;font-size:13px}}
 @media(max-height:520px){#stick{height:90px;width:90px}#task{min-height:40px;font-size:12px;top:calc(var(--top) + 51px)}#ride button{height:57px}#wheel{bottom:calc(var(--bottom) + 63px)}#pad button{min-height:41px}#notify{top:var(--top)}}
 #arrival{position:fixed;z-index:70;inset:0;display:grid;place-items:center;text-align:center;background:linear-gradient(165deg,#2e3839d9,#111722eb);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 #arrival h2{font:500 32px/1.16 Georgia,serif;margin:10px 0 20px}

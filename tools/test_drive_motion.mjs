@@ -6,6 +6,8 @@ import vm from 'node:vm';
 const hooks={};
 vm.compileFunction(read('js/village/drive_motion.js','utf8'),['window'])(hooks);
 const {garage}=JSON.parse(gunzipSync(read('site/highland/atlas.kz')));
+vm.compileFunction(read('js/village/special_cars.js','utf8'),['window'])(hooks);
+garage.push(...hooks.KubachiSport.specs);
 const fixture=(ground=()=>0,pass=()=>true)=>{
   const p={x:0,z:0,a:0,car:0,speed:0};
   const impacts=[];
@@ -16,6 +18,21 @@ const fixture=(ground=()=>0,pass=()=>true)=>{
 };
 const near=(x,y,error=1e-6)=>assert(Math.abs(x-y)<error,x+' != '+y);
 
+// The concept car can hold altitude, steer, refuse a blocked landing
+// and return to tyre control. Ordinary vehicles cannot engage the jets.
+for(const fps of [15,30,60,120]){
+  let blocked=false;
+  const {p,m}=fixture(()=>0,c=>!blocked||c.airY>5);
+  const tick=(seconds,g=0,s=0)=>{for(let i=0;i<seconds*fps;i++)m.step(1/fps,g,s)};
+  p.car=10;assert(!m.toggleFlight());
+  p.car=11;assert(m.toggleFlight());
+  tick(4);near(p.lift,18,.04);
+  blocked=true;m.toggleFlight();tick(.1);assert(p.hover&&!p.descend&&p.lift>17);
+  tick(1,1,.5);assert(p.a>.4&&p.x>4);
+  blocked=false;m.toggleFlight();tick(5);
+  assert(!p.hover&&p.airY==null&&p.lift===0);
+  tick(1,1);assert(p.speed>8);
+}
 // A real-valued 19.5% approach, crest, downhill and run-out. Verify free
 // fall directly (not just a positive height at one point in the animation).
 let jumps=[];

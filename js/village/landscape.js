@@ -27,11 +27,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   // Both walks start at the bridge landing and end in the open aisle.
   // The path mask, vegetation exclusion and HUD follow these same bends.
   const yardRoutes=[
-    [[-20.63,19.82],[-18.66,15.78],[-22.4,14.5],[-30.5,12.35],[-37,11],[-45,9],
-      [-48.3,9.45],[-50.75,12],[-53.02,15.58],[-55.8,21.35],[-57.52,24.79],[-59.37,28.6],[-62,34]],
-    [[-20.98,19.64],[-26.56,31.04],[-28.52,31.72],[-29.38,33.14],[-30.25,34.65],
-      [-33,33.47],[-39.7,30.12],[-42.5,30.4],[-44.7,30.95],[-47.9,29.48],
-      [-54.86,26.1],[-57.52,24.79],[-59.37,28.6],[-62,34]]
+    [[-20.63,19.82],[-18.66,15.78],[-14.7,11.67],[-10.3,7.81],[-9.29,5.74],[-6, -1]],
+    [[-20.63,19.82],[-18.66,15.78],[-12.2,15.12],[-10.3,7.81],[-9.29,5.74],[-6,-1]]
   ];
   // Sample once per 10 cm. Blend the outer handspan into the existing
   // gravel shader, directly on the terrain triangles (no hovering ribbon).
@@ -41,8 +38,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       const [a,b]=points[i-1],[x,z]=points[i],u=x-a,v=z-b;
       const r=route?(i<5?.78:1.02):(i>=8?1.98:1.48);
       for(let row=Math.max(0,Math.floor((Math.min(b,z)-5)*10));row<Math.min(400,(Math.max(b,z)+1)*10);row++)
-      for(let col=Math.max(0,Math.floor((Math.min(a,x)+61)*10));col<Math.min(480,(Math.max(a,x)+67)*10);col++){
-        const dx=(col+.5)*.1-64-a,dz=(row+.5)*.1+2-b;
+      for(let col=Math.max(0,Math.floor((Math.min(a,x)+37)*10));col<Math.min(480,(Math.max(a,x)+43)*10);col++){
+        const dx=(col+.5)*.1-40-a,dz=(row+.5)*.1+2-b;
         const t=Math.max(0,Math.min(1,(dx*u+dz*v)/(u*u+v*v)));
         const w=128+168*(r-Math.hypot(dx-u*t,dz-v*t));
         const k=row*480+col;laneBytes[k]=Math.max(laneBytes[k],Math.min(255,w));
@@ -52,8 +49,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   const laneMask=new T.DataTexture(laneBytes,480,400,T.RedFormat);
   laneMask.minFilter=laneMask.magFilter=T.LinearFilter;laneMask.needsUpdate=true;
   function onYardPath(x,z){
-    if(x<=-64||x>=-16||z<=2||z>=42)return false;
-    return laneBytes[Math.floor((z-2)*10)*480+Math.floor((x+64)*10)]>110;
+    if(x<=-40||x>=8||z<=2||z>=42)return false;
+    return laneBytes[Math.floor((z-2)*10)*480+Math.floor((x+40)*10)]>110;
   }
   const project=`
     varying vec3 scapeV,scapeN,scapeLocal;
@@ -178,7 +175,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     float green=srcTone.g-srcTone.r;
     float grassy=smoothstep(-.057,.051,green+.115*patchA.g+.082*patchB.y+.038*patchB.z);
     grassy*=1.-.956*surveyMask.b;
-    float track=texture2D(weddingLane,(P.xz-vec2(-64.,2.))/vec2(48.,40.)).r;
+    float track=texture2D(weddingLane,(P.xz-vec2(-40.,2.))/vec2(48.,40.)).r;
     float footpath=smoothstep(.24,.76,track+.27*patchB.b+.19*patchA.g);
     grassy*=1.-footpath;
     float oldSlope=smoothstep(.049,.306,1.-absN.y+.164*patchA.g+.089*patchB.r);
@@ -1023,7 +1020,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             let u=seed(k,j*389),v=seed(k,29-j*431);
             if(u+v>1){u=1-u;v=1-v}
             const px=X+ux*u+vx*v,pz=Z+uz*u+vz*v;
-            if(onYardPath(px,pz)||(px+62)**2+(pz-34)**2<130||Math.abs(px+1571)<30&&Math.abs(pz-146)<22)continue;
+            if(onYardPath(px,pz)||(px+6)**2+(pz+1)**2<130||Math.abs(px+1571)<30&&Math.abs(pz-146)<22)continue;
             const t=seed(4239-k,j*173);
             const w=(.014+t*t*t*(verge?.083:.049))*(d>92?1.26:1.);
             const rot=seed(k,179+j*201)*6.28,cs=w*Math.cos(rot),sn=w*Math.sin(rot);
@@ -1201,7 +1198,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     if(x<-140)return Math.abs(x+190)<35&&Math.abs(z-30)<47;
     if(x>90)return Math.abs(x-105)<5.8&&Math.abs(z-99)<12;
-    if(onYardPath(x,z)||(x+62)**2+(z-34)**2<110)return true;
+    if(onYardPath(x,z)||(x+6)**2+(z+1)**2<110)return true;
     const d=x+13.5,e=z-23.3;
     return Math.abs(-.438371*d+.898794*e+8.3)<11.32&&Math.abs(-.898794*d-.438371*e-.55)<11.12;
   }
@@ -1770,8 +1767,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     localGrove(g,1,trees);localGrove(g,2,bushes);
   }
-  // The wedding court is in a survey frame rotated 116 degrees. The steps
-  // at its south edge meet the upper lane on the left and the square below.
+  // The baked guests use a 116-degree local frame. Rotate that single
+  // frame on the new parcel so the entrance faces the bridge.
   function yardAccess(g){
     const c=-.4383711468,s=.8987940463;
     // A few guests in the original stage model stand in the only doorway.
@@ -1787,100 +1784,74 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       const v=(j===114||j===115?-7.59:j===116||j===117?-8.01:c*x+s*z)-(c*x+s*z);
       aisle[j]=[-s*u+c*v,c*u+s*v];
     }
-    const points=[],normals=[],colors=[],indices=[];
-    function block(u,v,top,w,d,h,tint){
-      const off=points.length/3,box=new T.BoxGeometry(w,h,d);
-      box.rotateY(-206*Math.PI/180).translate(-s*u+c*v,top-6.44-h*.5,c*u+s*v);
-      points.push(...box.attributes.position.array);normals.push(...box.attributes.normal.array);
-      for(let i=0;i<24;i++)colors.push(tint>>16,(tint>>8)&255,tint&255);
-      for(const i of box.index.array)indices.push(i+off);
-      box.dispose();
+    if(heads?.length===133){
+      // Leave a gap behind the dancers for the couple and the band.
+      let n=0;
+      heads.forEach(([X,Z],j)=>{
+        const x=X+62,z=Z-34,u=-s*x+c*z,v=c*x+s*z;
+        if(v<4.12||Math.abs(u)>3.09)return;
+        const a=(n%2?1:-1)*(5.73+.61*(n%4>1?1:0)),b=4.47+.61*Math.floor(n/4);
+        aisle[j]=[-s*(a-u)+c*(b-v),c*(a-u)+s*(b-v)];n++;
+      });
     }
-    const stone=[0xb3a18a,0xb9a995,0xafa08f,0xb1a38c,0xb8ac97];
-    // Seventeen 15.6 cm risers end in a level turning space. The caps are
-    // also part of the collision mesh, including the last joint to the stair.
-    for(let j=0;j<18;j++){
-      const w=j===17?1.2:.4,u=j===17?-3.3:-10.5+.4*j,y=3.35+Math.min(17,j+1)*.1567;
-      block(u,-10.25,y-.076,w+.002,1.57,y-2.91,0x8f806b);
-      const cut=.774+.129*Math.sin(j*1.75);
-      block(u,-11.05+cut/2,y,w+.009,cut-.008,.079,stone[j%5]);
-      block(u,-10.25+cut/2,y,w+.009,1.6-cut-.008,.079,stone[(j+2)%5]);
-      if(j>2&&j<17){
-        block(u,-11.134,y+.244,w+.001,.175,y-2.68,0x928572);
-        block(u,-11.134,y+.301,w-.004,.209,.059,stone[(j+1)%5]);
-      }
-    }
-    // Worn, staggered limestone nosings over the original risers.
-    for(let j=0;j<15;j++){
-      const v=-9.465-.338*j,y=6.44-(j+1)*.142+.013;
-      let u=-2.706;
-      for(let i=0;i<5;i++){
-        const end=i===4?2.706:-2.706+(i+1)*1.082+.222*Math.sin(1.46*j+i);
-        block((u+end)/2,v,y,end-u-.011,.331,.048,stone[(j*3+i)%5]);u=end;
-      }
-    }
-    // Face the high retaining wall with the same broken courses as the lane.
-    for(let row=0;row<22;row++){
-      const top=3.03+.198*row;
-      for(let side=-1;side<=1;side+=2){
-        let u=2.79,i=0;
-        while(u<9.36){
-          const end=Math.min(9.395,u+.52+.145*Math.sin(5*row+2*i));
-          if(top>4.32||side<0)block(side*(u+end)/2,-9.31,top,end-u-.009,.074,.189,stone[(i+row)%5]);
-          u=end;i++;
-        }
-      }
-      let v=-9.32,i=0;
-      while(v< -5.01){
-        const end=Math.min(-5,v+.53+.112*Math.cos(3*row+1.5*i));
-        block(-9.41,(v+end)/2,top,.082,end-v-.009,.189,stone[(i+row+1)%5]);
-        v=end;i++;
-      }
-    }
-    for(const side of [-1,1])for(let i=0;i<9;i++)
-      block(side*(3.14+i*.74),-9.13,7.435,.734,.53,.084,stone[(i+2)%5]);
-
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
-    geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
-    geo.setAttribute('color',new T.Uint8BufferAttribute(colors,3,true));
-    geo.setIndex(indices);
-    const steps=new T.Mesh(geo,mats[6]);steps.userData.steps=true;
-    steps.castShadow=steps.receiveShadow=true;g.add(steps);
+    g.position.set(-6,.44,-1);g.rotation.y=Math.PI;
+    const slab=(w,h,d,y,mat,col)=>{
+      const geo=new T.BoxGeometry(w,h,d).rotateY(-206*Math.PI/180);
+      geo.translate(0,y-h/2,0);
+      const colors=new Uint8Array(geo.attributes.position.count*3);
+      for(let k=0;k<colors.length;k+=3)colors.set(col,k);
+      geo.setAttribute('color',new T.Uint8BufferAttribute(colors,3,true));
+      const o=new T.Mesh(geo,mat);o.receiveShadow=true;g.add(o);
+    };
+    slab(18.08,10,16.66,-.034,mats[1],[161,146,123]);
+    slab(18.09,.055,16.67,.014,party,[185,166,144]);
   }
+  // Parcel 20 is replaced in both render and collision geometry before
+  // building the facade batches. Keep the neighbouring shop's end wall.
   function clearYardEntry(g,ox,oz){
-    // The red-roofed parcel extended over half the public staircase.
-    // Set its near gable back along the same lot and preserve the far alley.
     for(const o of g.children){
-      if(o.material===mats[4]||!o.geometry?.attributes.position)continue;
-      const pos=o.geometry.attributes.position,a=pos.array;
-      for(let i=0;i<a.length;i+=3){
-        const x=a[i]+ox+62,z=a[i+2]+oz-34;
-        const u=-.898794*x-.438371*z,v=-.438371*x+.898794*z;
-        if(u< -1.91||u>7.11||v< -22.49||v> -10.97)continue;
-        const delta=3.71-.414*u;
-        a[i]-=.898794*delta;a[i+2]-=.438371*delta;
+      const geo=o.geometry;
+      if(!geo?.index||o.material===mats[4])continue;
+      const p=geo.attributes.position,I=geo.index.array,keep=[];
+      const uv=i=>{
+        const x=p.getX(i)+ox+6,z=p.getZ(i)+oz+1;
+        return [.898794*x+.438371*z,.438371*x-.898794*z];
+      };
+      for(let j=0;j<I.length;j+=3){
+        const a=I[j],b=I[j+1],d=I[j+2];
+        if(Math.abs(p.getX(a)+ox+6)<34&&Math.abs(p.getZ(a)+oz+1)<24){
+          const [u,v]=uv(a),[x,z]=uv(b),[r,t]=uv(d);
+          const h=(u+x+r)/3,k=(v+z+t)/3;
+          if(h> -8.05&&h<30.89&&k> -7.72&&k<(h>8.1?4.93:6.69))continue;
+        }
+        keep.push(a,b,d);
       }
-      pos.needsUpdate=true;o.geometry.computeBoundingSphere();
+      if(keep.length!==I.length)geo.setIndex(keep);
     }
   }
   function landmark(key,g,ground){
-    if(key==='circle'){
-      yardAccess(g);
-      // The ceremony set has a deep, uninhabitable backing behind its north
-      // elevation. Fold that backing behind its own façade, clear of the actual
-      // home at z=52. All dancers and the dressed front are outside this volume.
-      const geo=g.children[0].geometry,coords=geo.attributes.position,a=coords.array;
-      for(let i=0;i<a.length;i+=3){
-        const x=a[i]-2.095,z=a[i+2]-15.17;
-        const u=.9456*x+.3255*z,d=-.3255*x+.9456*z;
-        if(Math.abs(u)>6.77||d< -2.62||d>4.62)continue;
-        const shift=(d+2.62)*.819;
-        a[i]+=.3255*shift;a[i+2]-=.9456*shift;
+    if(key==='square'){
+      // Keep the three working storefronts together on the adjacent parcel.
+      const geo=g.children[0].geometry,p=geo.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i),z=p.getZ(i);
+        const v=.438371*(x-7.5)-.898794*(z+24.3);
+        if(v<=-10)continue;
+        // The open grocery door was exported with an 18 cm deep display
+        // frame. Recess its glazing and narrow the sill to the door leaf.
+        const u=.898794*(x-7.5)+.438371*(z+24.3)+17;
+        const depth=.956*(u-12.302)+.294*(v+7.627);
+        const along=.956*(v+7.627)-.294*(u-12.302);
+        const glass=depth<-.04&&depth>-.36&&along>-.01&&along<1.15&&p.getY(i)>.74&&p.getY(i)<2.11;
+        const shift=glass?-.81*depth:0;
+        p.setX(i,x+17*.898794+.988*shift);p.setZ(i,z+17*.438371+.155*shift);
       }
-      coords.needsUpdate=true;
-      return;
+      const handle=new T.Mesh(new T.BoxGeometry(.074,.254,.039),new T.MeshPhongMaterial({color:0xb38b51}));
+      handle.position.set(7.5+12.19*.898794-7.545*.438371,1.09,-24.3+12.19*.438371+7.545*.898794);
+      handle.rotation.y=-.156;g.add(handle);
+      p.needsUpdate=true;geo.computeBoundingSphere();return;
     }
+    if(key==='circle'){yardAccess(g);g.updateMatrixWorld(true);return}
     if(key!=='road'&&key!=='tower')return;
     const o=g.children[0];if(!o?.geometry)return;
     const x=g.position.x,z=g.position.z,h=g.position.y;
@@ -2037,7 +2008,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
           const a=idx[k]*3,b=idx[k+1]*3,c=idx[k+2]*3;
           const u=(pos[a]+pos[b]+pos[c])/3+ox,v=(pos[a+2]+pos[b+2]+pos[c+2])/3+oz;
           if(paved(u,v)||Math.abs(u+1571)<37&&Math.abs(v-149)<34||Math.abs(u+190)<39&&Math.abs(v-32)<38)continue;
-          if((u+62)**2+(v-34)**2<168||(u+13.5)**2+(v-23.3)**2<342||(u-108)**2+(v-111.6)**2<191)continue;
+          if((u+6)**2+(v+1)**2<168||(u+13.5)**2+(v-23.3)**2<342||(u-108)**2+(v-111.6)**2<191)continue;
           const y=(pos[a+1]+pos[b+1]+pos[c+1])/3;
           const sx=pos[b]-pos[a],sz=pos[b+2]-pos[a+2],tx=pos[c]-pos[a],tz=pos[c+2]-pos[a+2];
           const sy=pos[b+1]-pos[a+1],ty=pos[c+1]-pos[a+1],det=sx*tz-sz*tx;
