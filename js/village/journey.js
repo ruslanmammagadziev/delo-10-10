@@ -23,7 +23,7 @@
   const story=KubachiStory(data,friend,save),q=story.q;
   const names=['Базарная площадь','Мархарай','Акайла-кала','Семейный дом','Школа','Отель «Кубачи»','Комбинат','Верхняя мечеть','Джума','Смотровая','Родник','Мастерская','Лавка','Свадебный двор','Соседи','Подъём к башне','В кругу','Каменный мост'];
   const spots=world.atlas.spots.map(a=>[a[0],a[1],a[3]*PI/180]);
-  spots[7][2]=-.335;
+  spots[7][2]=-.335;spots[8][2]=-1.044;
   spots[5][2]=1.67;spots[4][2]=2.19;spots[2]=[101.25,92.3,1.25];spots[0]=[-8.72,13.44,2.13];
   spots.push([52.29,47.21,-2.58],[-59.9,32.75,2.65],[-12.32,20.42,2]);
   const cars=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ','Газель','Mercedes W124'];
@@ -257,8 +257,13 @@
       i===0?b('circle-doors','Три магазина')+b('cargo','Ящик абрикосов'):i===3?b('home','Обустройство'):i===2?b('circle-tower','Ворота башни'):i===17?b('circle-arch','Под арку'):[1,5,6,11].includes(i)?b('business','Дело и серебро'):'',
       b('map','Карта')));
   }
+  // The map point is the start of the approach, 33 m from the actual doorway.
+  const atUpperDoor=()=>!p.inside&&p.car<0&&!p.ride&&!run&&dist(-290.76,-911.02)<5.5;
   function enterHouse(i){
-    travel(i);p.inside=i===3&&farm.flooring?2:interiors[i];
+    if(i===7&&atUpperDoor()){
+      marker=null;close();delete h.guest;stopAction();reset();lastHUD='';
+    }else travel(i);
+    p.inside=i===3&&farm.flooring?2:interiors[i];
     const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,.05,0],8:[-.88,.05,0],11:[-.93,1.48,.38],12:[-.9,-1,.38]};
     [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
   }
@@ -463,6 +468,7 @@
     if(distance(16)<5)return ['dance',p.action==='dance'?'Остановиться':'Танцевать'];
     if(nearCar())return ['passenger','Пассажир'];
     if(cargoId()>=1&&cargoId()<=2&&distance(cargoId()+3)<18)return ['deliver','Передать ящик'];
+    if(atUpperDoor())return ['enter7','В мечеть'];
     if(marker!=null&&distance(marker)<12)return ['stop'+marker,names[marker]];
     if(nearby!=null&&!trip.state&&distance(0)>3)return ['town-person'+nearby,residents[nearby].name];
     if(distance(13)<11)return ['party','На свадьбу'];

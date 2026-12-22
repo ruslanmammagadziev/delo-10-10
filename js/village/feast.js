@@ -256,8 +256,7 @@ window.KubachiFeast=function(T,group,room,meta){
             r=min(r,length(vec2(x-.234,z-sign(place.x)*.271))-.066);
             r=min(r,length(vec2(x-.067,e-.070))-.049);
             float shade=1.-smoothstep(-.057,.038,r);
-            float wrist=length(vec2((place.x-.49)*.641,abs(z)-.173));
-            body*=1.-shade*.47-.255*(1.-smoothstep(.004,.083,wrist));
+            body*=1.-shade*.47;
           }else{
             body*=.917+.05*cos(st.x*22.);
           }
@@ -343,6 +342,34 @@ window.KubachiFeast=function(T,group,room,meta){
     }
   }
   room.setIndex(new T.BufferAttribute(remaining.slice(0,n),1));
+  // Place a soft contact directly under each resting hand. Clip the fan
+  // against the edge of the table. Hands on knees have no linen shadow.
+  if(group.userData.tableHands?.length){
+    const pt=[],rgba=[],triangles=[];
+    const rings=[[.004,.402],[.527,.318],[.817,.102],[1,0]];
+    for(const {guest,arm} of group.userData.tableHands){
+      const start=pt.length/3,N=18,cs=cos(arm.turn),sn=sin(arm.turn);
+      for(let j=0;j<rings.length;j++){
+        const [r,opacity]=rings[j];
+        for(let i=0;i<N;i++){
+          const t=-tau*i/N,s=.088+.113*r*cos(t),d=.067*r*sin(t);
+          const x=Math.max(.447,arm.x+s*cs+d*sn),z=arm.z-s*sn+d*cs;
+          pt.push(guest.x+x*guest.u-z*guest.v,H+.00017,guest.z+x*guest.v+z*guest.u);
+          rgba.push(.174,.106,.057,opacity);
+          if(j){
+            const u=start+N*(j-1)+i,v=start+N*(j-1)+(i+1)%N;
+            triangles.push(u,u+N,v,v,u+N,v+N);
+          }
+        }
+      }
+    }
+    const shadow=new T.BufferGeometry();
+    shadow.setAttribute('position',new T.Float32BufferAttribute(pt,3));
+    shadow.setAttribute('color',new T.Float32BufferAttribute(rgba,4));
+    shadow.setIndex(triangles);
+    const contact=new T.Mesh(shadow,new T.MeshBasicMaterial({transparent:true,depthWrite:false,vertexColors:true}));
+    contact.name='Hands on linen';additions.push(contact);
+  }
   group.add(...additions);
   group.userData.feast=true;
 };

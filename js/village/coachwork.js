@@ -1113,14 +1113,15 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       for(const o of hidden)o.visible=false;
       root.updateWorldMatrix(true,false);
       if(root.parent)root.parent.visible=true;
+      const portrait=clamp((.94-cam.aspect)*2,0,1);
       const dx=mount.x-seat+.048;
       // Keep the physical bezel inside a narrow phone viewport.
-      uniforms.remount.value.set(0,clamp(eye+.038+.184*dx-mount.y,-.15,.02),
-        Math.min(-.055,.42*dx*cam.aspect-.39));
-      eyePoint.set(seat-.048,eye+.052,-.39).applyMatrix4(root.matrixWorld);
+      uniforms.remount.value.set(.084*portrait,clamp(eye+.038+.184*dx-mount.y+.045*portrait,-.15,.058),
+        Math.min(-.055,(.42-.101*portrait)*dx*cam.aspect-.39));
+      eyePoint.set(seat-.048+.003*portrait,eye+.052-.013*portrait,-.39).applyMatrix4(root.matrixWorld);
       target.set(seat+3.6,eye-.77,-.39+.16*turn).applyMatrix4(root.matrixWorld);
       cam.position.copy(eyePoint);cam.lookAt(target);
-      cam.fov=cam.aspect<1?85:65;cam.updateProjectionMatrix();
+      cam.fov=cam.aspect<1?85-1.85*portrait:65;cam.updateProjectionMatrix();
       capture(root,L,W,eye,abs(speedBefore)>.21,mount,cam,uniforms);
     }
     return {root,animate,cockpit,dispose(){if(lastCar===root)lastCar=null;instrumentsPanel?.dispose();rider?.dispose?.();gloss.dispose();glass.dispose()}};

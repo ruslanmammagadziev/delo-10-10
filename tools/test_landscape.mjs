@@ -61,6 +61,40 @@ function checkStairs(group){
   }
   assert(levels.size>=12&&previous> -80,'Terrace disconnected from its door');
 }
+function checkArcade(group){
+  group.updateMatrixWorld(true);
+  const floors=group.children.filter(o=>o.material===land.mats[4]);
+  const solids=group.children.filter(o=>o.material!==land.mats[4]);
+  const ray=new T.Raycaster();
+  let previous;
+  const levels=new Set();
+  for(let i=0;i<=80;i++){
+    const d=3.5-i*.1;
+    const x=130.361+6.013*.86441-d*.502785,z=338.857+6.013*.502785+d*.86441;
+    ray.set(new T.Vector3(x,-92,z),new T.Vector3(0,-1,0));
+    const hit=ray.intersectObjects(floors)[0];
+    assert(hit,'Missing arcade floor '+i);
+    const y=hit.point.y;
+    if(i)assert(Math.abs(y-previous)<.19,'Arcade step too high '+i);
+    previous=y;
+    levels.add(y.toFixed(2));
+  }
+  assert(levels.size>=9&&previous> -94.9,'Arcade staircase or raised floor missing');
+  ray.set(new T.Vector3(133.766,-93.67,344.93),new T.Vector3(.502785,0,-.86441).normalize());
+  const door=ray.intersectObjects(solids)[0];
+  assert(door&&door.distance>7.6&&door.distance<8.95,'Arcade passage obstructed or no door');
+}
+function checkGlazing(group){
+  // Sample each rectangular light below its existing arch, away from the bars.
+  for(const x of [-294.036,-290.582,-287.293]){
+    const z=-911.003+(x+290.782)*.315;
+    const origin=new T.Vector3(x-1,-78.81,z+3.17);
+    const ray=new T.Raycaster(origin,new T.Vector3(.301,0,-.954).normalize());
+    const hit=ray.intersectObject(group,true)[0];
+    const tint=hit.object.geometry.attributes.color;
+    assert(tint.getZ(hit.face.a)>tint.getX(hit.face.a),'Upper mosque window blocked by the wall at '+x);
+  }
+}
 
 let tiles=0;
 for(let i=0;i<12;i++)for(let j=0;j<12;j++){
@@ -68,7 +102,8 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
   const g=new T.Group();g.position.set(x,0,z);scene.add(g);
   for(const [id,geo] of unpack(key))g.add(new T.Mesh(geo,land.mats[id]));
   land.prepareTile(g,x,z);
-  if(i===6&&j===4)checkStairs(g);
+  if(i===6&&j===4){checkStairs(g);checkGlazing(g)}
+  if(i===7&&j===8)checkArcade(g);
   land.decorate(g,x,z);
   for(const obj of batches.values())obj.count=0;
   land.dressed(batches,x,z);land.update({x,z,hour:10,car:-1},1/60);
@@ -110,4 +145,4 @@ for(let i=0;i<90;i++)land.update({x:i*.12,z:0,a:0,car:1,speed:7.2,hour:11},1/60)
 assert(tracks(),'No tyre tracks left by moving car');
 for(let i=0;i<260;i++)land.update({x:11,z:0,car:-1,hour:11},.1);
 assert(!tracks(),'Expired tracks stayed on the road');
-console.log('Landscape OK · '+tiles+' tiles, façade spans, vegetation, slopes, terrace access, tyre tracks');
+console.log('Landscape OK · '+tiles+' tiles, façade spans, vegetation, slopes, terrace access, arcade, glazing, tyre tracks');

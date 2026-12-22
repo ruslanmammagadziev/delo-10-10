@@ -158,7 +158,7 @@ window.KubachiHighland=async function(canvas){
       const batch=new T.InstancedMesh(template,studio.audience(index,template),items.length);
       batch.frustumCulled=false;batch.instanceMatrix.setUsage(T.DynamicDrawUsage);items.batch=batch;g.add(batch);
     }
-    const cap=matchMedia('(pointer:coarse)').matches?4:7,used=new Uint8Array(6);
+    const cap=matchMedia('(pointer:coarse)').matches?5:9,used=new Uint8Array(6);
     return t=>{
       camera.updateMatrixWorld(true);
       view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -172,7 +172,7 @@ window.KubachiHighland=async function(canvas){
       near.sort((a,b)=>a.range-b.range);
       for(let j=0;j<near.length;j++){
         const a=near[j],{num,o,index}=a;
-        a.detailed=j<cap&&a.range<34;
+        a.detailed=j<cap&&a.range<45;
         if(!a.detailed){
           const batch=rows.get(index).batch;
           batch.setMatrixAt(batch.count++,o.matrix);

@@ -143,7 +143,24 @@ window.KubachiHands=function(T,library,exposed){
 
   // Cloth pattern in the guest's head frame, +X forward. Near and distant
   // patterns share wrist, neckline and foot stations and lighting normals.
-  function costume(female,clap,seated,close){
+  // Coordinates are relative to the head, in metres. Each sleeve and
+  // wrist use the same shoulder roll, elbow and hand target. A low target
+  // follows the upper thigh instead of projecting a shadow onto the linen.
+  function seating(x,y,z,turn,bend,level,spread,forward,lift){
+    return {x,y,z,turn,elbow:[bend,level,spread,.064],forward,lift,lap:y<-.35};
+  }
+  const places=[
+    [seating(.435,-.272,-.224,-.367,.221,-.368,-.251,.028,.009),
+     seating(.157,-.445, .181, .249,.014,-.461, .241,-.021,-.026)],
+    [seating(.418,-.272,-.113,-1.058,.209,-.353,-.232,.039,.015),
+     seating(.431,-.272, .249, .321,.204,-.382, .268,.005,-.009)],
+    [seating(.183,-.447,-.161,-.241,.022,-.457,-.253,-.017,-.018),
+     seating(.431,-.272, .137, .972,.201,-.341, .209,.036,.019)],
+    [seating(.134,-.443,-.183,-.119,-.006,-.463,-.236,-.027,-.033),
+     seating(.204,-.451, .158, .271,.059,-.471, .245,.002,-.019)]
+  ];
+  const seatingOrder=[3,2,1,0,2,1,0, 3,0,2,1,2,0,1];
+  function costume(female,clap,seated,close,plan){
     const pos=[],cols=[],st=[],tailor=[],indices=[];
     const tau=PI*2,V=(x,y,z)=>new T.Vector3(x,y,z);
     const skin=[.815,.557,.427],ivory=[.947,.931,.889],gold=[.75,.531,.263];
@@ -228,17 +245,46 @@ window.KubachiHands=function(T,library,exposed){
     }
     for(const d of [-1,1]){
       const a=d*(female?.15:.164);
-      const elbow=clap?[.092,-.456,d*.222,.065]:seated?[.128,-.38,d*.215,.064]:[.027,-.431,d*.222,.062];
-      const wrist=clap?[.341+.017*d,-.268+.013*d,d*.063]:seated?[.432,-.263,d*.171]:[.083,-.696,d*.242];
+      const support=seated&&places[plan][d>0?1:0];
+      const elbow=clap?[.092,-.456,d*.222,.065]:seated?support.elbow:[.027,-.431,d*.222,.062];
+      const wrist=clap?[.341+.017*d,-.268+.013*d,d*.063]:seated?[support.x,support.y,support.z]:[.083,-.696,d*.242];
       const rows=[[-.009,-.173,a*.752,.022],[-.008,-.188,a*.864,.049],[-.008,-.217,a*.958,.068],
         [-.004,-.251,a*1.078,.073],[elbow[0]*.45,-.309,d*.189,.068],
         [elbow[0]*.82,elbow[1]+.051,elbow[2]*.969,.063],elbow];
+      if(seated){
+        for(let j=0;j<4;j++){
+          rows[j][0]+=support.forward*(.22+j*.266);
+          rows[j][1]+=support.lift*(.35+j*.218);
+        }
+        rows[4][0]=support.forward*.67+elbow[0]*.37;
+        rows[4][1]=-.313+support.lift*.63;
+        rows[4][2]=elbow[2]*.54+d*.094;
+        rows[5][1]=elbow[1]+.034;
+        rows[5][0]=elbow[0]*.776;
+      }
       for(const [t,r,b] of [[.118,.065,.82],[.236,.064,1],[.424,.061,.956],[.62,.053,.94],
           [.772,.048,.981],[.8,.045,.709],[.83,.043,.94],[.986,.041,.919],[1,.032,.74]]){
         const pt=wrist.map((k,i)=>elbow[i]+(k-elbow[i])*t);
-        rows.push([...pt,r,clap?t:0,b]);
+        if(seated){
+          // Turn the cuff towards the hand and ease the fabric off the
+          // outside of the elbow instead of ending in an abrupt cone.
+          pt[1]+=(support.lap?.017:.013)*sin(t*PI);
+          pt[2]+=d*.008*sin(t*PI);
+        }
+        rows.push([...pt,seated&&t>.795?r*.906:r,clap?t:0,b]);
       }
-      pipe(close?rows:rows.filter((_,i)=>[0,2,4,5,6,7,9,11,14,15].includes(i)),F,shirt,clap?d:0);
+      let arms=close?rows:rows.filter((_,i)=>[0,2,4,5,6,7,9,11,14,15].includes(i));
+      if(seated&&close){
+        // Two eased sections per change of direction stop the dropped arm
+        // forming a sharp ridge at the shoulder cap. Keep the exact cuff.
+        arms=[rows[0]];
+        for(let j=1;j<9;j++)for(const blend of [.25,.75]){
+          const q=rows[j].map((v,i)=>i<4?v*(1-blend)+rows[j+1][i]*blend:v);
+          arms.push(q);
+        }
+        arms.push(...rows.slice(9));
+      }
+      pipe(arms,F,shirt,clap?d:0);
       if(!skirt){
         const z=d*(seated?.141:.093);
         pipe(seated?[[-.03,-.48,z,.099],[.026,-.55,z,.101],[.25,-.578,z,.097],[.383,-.62,z,.093],
@@ -383,14 +429,14 @@ window.KubachiHands=function(T,library,exposed){
       shadows.setMatrixAt(j,dummy.matrix.multiply(shift));
     }
     for(const g of people){
-      const key=(g.female?1:0)+(g.clap?2:0)+(g.seated?4:0);
+      const key=(g.female?1:0)+(g.clap?2:0)+(g.seated?4+2*g.plan:0);
       let set=byKind.get(key);if(!set){set=[];byKind.set(key,set)}
       set.push(g);
     }
     for(const set of byKind.values()){
       const {female,clap,seated}=set[0],wardrobe=female?ladies:men;
       const pair=[true,false].map(near=>{
-        const shape=costume(female,clap,seated,near);
+        const shape=costume(female,clap,seated,near,set[0].plan);
         const pulse=new T.InstancedBufferAttribute(new Float32Array(set.length*2),2);
         pulse.setUsage(T.DynamicDrawUsage);shape.setAttribute('beat',pulse);
         const mesh=new T.InstancedMesh(shape,finish,set.length);
@@ -399,7 +445,7 @@ window.KubachiHands=function(T,library,exposed){
         group.add(mesh);return mesh;
       });
       for(let j=0;j<set.length;j++){
-        const g=set[j],swatch=wardrobe[(j*5+Math.floor(j*.77)+set.length)%wardrobe.length];
+        const g=set[j],swatch=wardrobe[(g.seated?g.index*5+1+(g.index>=7?2:0):j*5+Math.floor(j*.77)+set.length)%wardrobe.length];
         dummy.position.set(g.x,g.y,g.z);dummy.rotation.set(0,-g.a,0);dummy.scale.setScalar(g.s);dummy.updateMatrix();
         g.worldMatrix=dummy.matrix.clone();
         g.dye=color.setHex(swatch).clone();
@@ -461,10 +507,18 @@ window.KubachiHands=function(T,library,exposed){
       const f=clap?.341:seated?.477:.083,h=clap?-.254:seated?-.265:-.712;
       const phase=.63*sin(j*12.763)+.14*cos(j*2.93);
       const guest={x,y,z,a,s,u,v,clap,seated,f,h,gap,phase,look,female:look%2===1};
+      if(seated){
+        guest.index=j-(meta.heads.length-15);
+        guest.plan=seatingOrder[guest.index];
+      }
       people.push(guest);
     }
     if(people.length!==meta.heads.length||!removeMannequins(geo))return;
     const clock={value:0},outfits=outfitRows(group,people,clock);
+    group.userData.tableHands=[];
+    for(const guest of people)if(guest.seated){
+      for(const arm of places[guest.plan])if(!arm.lap)group.userData.tableHands.push({guest,arm});
+    }
     const frustum=new T.Frustum(),matrix=new T.Matrix4(),center=new T.Vector3();
     const batches=[],dummy=new T.Object3D(),up=new T.Vector3(0,1,0);
     const finish=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,emissive:0x1c110b});
@@ -477,7 +531,7 @@ window.KubachiHands=function(T,library,exposed){
       // Open the fingers partway and settle the pads on the same cloth plane
       // at all three detail levels. The heel keeps the wrist inside the cuff.
       const rest=seated?library.get(5)?.attributes.position:null;
-      const frame=new T.Quaternion().setFromEuler(new T.Euler(0,1.227,1.488,'ZYX'));
+      const frame=new T.Quaternion().setFromEuler(new T.Euler(0,1.248,1.466,'ZYX'));
       const palm=new T.Vector3(),pad=new T.Vector3();
       const triangle=(a,b,c)=>{
         const keys=[a,b,c];
@@ -486,14 +540,18 @@ window.KubachiHands=function(T,library,exposed){
           let x=pts.getX(key),y=pts.getY(key),z=pts.getZ(key);
           if(seated){
             palm.set(x,y,z);
-            if(rest?.count===pts.count)palm.lerp(pad.fromBufferAttribute(rest,key),side>0?.176:.262);
+            if(rest?.count===pts.count)palm.lerp(pad.fromBufferAttribute(rest,key),side>0?.783:.746);
             palm.applyQuaternion(frame);
             x=palm.x;
             // Narrow only the fan beyond the knuckles. Keep the original
             // palm width where the hand joins the sleeve.
-            z=palm.z*(1-.145*high(.077,.153,x));
-            y=palm.y-.008*high(.117,.174,x);
-            if(y<-.018)y=-.018-.0118*(1-exp((y+.018)*174));
+            z=palm.z*(1-.279*high(.053,.154,x));
+            // Extend the proximal joints over the linen and lower the
+            // metacarpal pads. The thumb and small finger have independent
+            // heights. Preserve the round dorsal outline and nail beds.
+            const padDrop=high(.069,.121,x)*Math.max(.004,Math.min(.023,.011-.31*palm.z));
+            y=palm.y-.0042-padDrop-.0045*high(.118,.166,x);
+            if(y<-.016)y=-.016-.0087*(1-exp((y+.016)*257));
           }
           const hash=Math.round(x/cell)*65536+Math.round(y/cell)*256+Math.round(z/cell);
           if(!bins.has(hash)){
@@ -549,14 +607,16 @@ window.KubachiHands=function(T,library,exposed){
           const mesh=meshes[r<3.3*3.3?0:r<7.2*7.2?1:2];
           const moment=.5-.5*cos(theta+g.phase);
           const gap=g.clap?.031+.064*moment:g.gap;
-          const restAngle=g.seated?sin(31*g.phase+1.7*side):0;
-          const f=g.f+(g.clap?.017*side:g.seated?-.045+.008*restAngle:0);
-          const h=g.h+(g.clap?-.014+.013*side:g.seated?-.002:.016);
-          const q=side*(g.seated?.173-.004*restAngle:gap);
+          const support=g.seated&&places[g.plan][side>0?1:0];
+          const f=g.seated?support.x:g.f+(g.clap?.017*side:0);
+          const h=g.seated?support.y:g.h+(g.clap?-.014+.013*side:.016);
+          const q=g.seated?support.z:side*gap;
           dummy.position.set(g.x+(f*g.u-q*g.v)*g.s,g.y+h*g.s,g.z+(f*g.v+q*g.u)*g.s);
           dummy.quaternion.setFromAxisAngle(up,-g.a);
-          dummy.rotateZ(g.clap?PI-.34-.08*side-.06*moment:g.seated?0:.053);
-          if(g.seated)dummy.rotateY(.111*sin(18.75*g.phase+side)+.033*restAngle);
+          if(g.seated){
+            dummy.rotateY(support.turn);
+            if(support.lap)dummy.rotateZ(-.109);
+          }else dummy.rotateZ(g.clap?PI-.34-.08*side-.06*moment:.053);
           if(g.clap){dummy.rotateX(side*(.145+.036*moment));dummy.rotateY(-side*.249)}
           const female=g.look%2===1;
           dummy.scale.setScalar(g.s*(g.seated?1:female?.965:1.036));dummy.updateMatrix();

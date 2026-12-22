@@ -15,11 +15,12 @@ window.KubachiPortraits=function(T,library,loader){
   const color=c=>reuse('color'+c,()=>soft(c));
   const gold=soft(0xd5ad70,0xb1894c,48),steel=soft(0xabb6b7,0xb8b6b3,65),dark=soft(0x20222b);
   // Warm light scattered at the edges of the hair and brows.
-  const haircut=kind=>reuse('haircut'+kind,()=>{
+  const haircut=(kind,i)=>reuse('haircut'+kind+'-'+i,()=>{
     const hair=soft(0xffffff,0x100e0c,17);hair.vertexColors=true;
     hair.onBeforeCompile=s=>{
       s.uniforms.style={value:profiles[kind]};
-      s.vertexShader='varying vec3 hairP;uniform vec4 style;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      s.uniforms.cutStyle={value:[0,0,1,0,2,3][i]};
+      s.vertexShader='varying vec3 hairP;uniform vec4 style;uniform float cutStyle;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         hairP=position;
         float brow=smoothstep(.057,.076,position.x)*(1.-smoothstep(.029,.041,position.y));
@@ -36,15 +37,45 @@ window.KubachiPortraits=function(T,library,loader){
         transformed.z+=top*.0032*style.y*sin(position.x*23.);
         transformed.x+=top*front*(.007*style.z+.004*style.w*side);
         transformed.z+=top*(.007*style.w-.0019*temple*sign(position.z)*style.y);
+        if(cutStyle>.5){
+          float rear=1.-smoothstep(-.09,.027,position.x);
+          float crown=smoothstep(.01,.099,position.y);
+          float sidewall=smoothstep(.025,.079,abs(position.z));
+          // Round the square occipital edge, keeping the brow anchors fixed.
+          transformed.x+=rear*crown*(.005+.011*sidewall);
+          float nape=smoothstep(.035,.105,-position.x);
+          transformed.y-=.009*nape*smoothstep(-.028,.016,position.y);
+          transformed.x+=.012*nape*(1.-smoothstep(.024,.076,position.y));
+          transformed.y-=.005*crown*exp(-pow(abs(position.z)/.016,2.))*smoothstep(.084,.106,position.y);
+          transformed.y-=crown*(.009*sidewall+.004*rear);
+          transformed.z*=1.+.046*sidewall*smoothstep(-.021,.012,position.y)*(1.-crown);
+          float fore=smoothstep(.012,.067,position.x);
+          float lift=sin(position.z*39.+.73);
+          if(cutStyle<1.5){
+            transformed.y+=crown*fore*(.004+.005*lift);
+            transformed.z+=.003*crown*fore;
+            transformed.y-=.005*fore*smoothstep(.036,.071,position.y);
+          }else if(cutStyle<2.5){
+            transformed.y-=.008*crown;
+            transformed.x-=.005*fore*crown;
+          }else{
+            transformed.y+=.007*crown*(1.-sidewall)*(.8-lift);
+            transformed.z-=.009*crown;
+          }
+        }
       `);
       s.fragmentShader='varying vec3 hairP;uniform vec4 style;\n'+s.fragmentShader.replace('#include <output_fragment>',`
         float brow=smoothstep(.054,.076,hairP.x)*(1.-smoothstep(.03,.046,hairP.y));
         float curl=atan(hairP.x+.02,hairP.z)+.62*sin(hairP.y*16.+hairP.z*6.);
-        float wisps=sin(323.*curl+sin(167.*curl)*2.)*.046+.055*sin(89.*curl);
+        float strand=323.*curl+sin(167.*curl)*2.;
+        float wisps=.074*sin(strand)*(1.-smoothstep(.75,3.12,fwidth(strand)))+.046*sin(89.*curl);
         float ends=1.-smoothstep(.024,.053,abs(hairP.z));
         outgoingLight*=1.+wisps*(1.-brow);
         outgoingLight+=vec3(.048,.032,.021)*smoothstep(.044,.108,hairP.y)*(.55+wisps);
-        outgoingLight=mix(outgoingLight,vec3(.47,.286,.179),brow*(.16+ends*.15+wisps*.68));
+        float filament=4780.*(hairP.y-.082*abs(hairP.z))+.96*sin(314.*hairP.z);
+        float comb=sin(filament)*(1.-smoothstep(.71,3.14,fwidth(filament)));
+        float atten=.5+.5*sin(147.*hairP.y+321.*abs(hairP.z));
+        outgoingLight=mix(outgoingLight,vec3(.54,.354,.256),brow*(.21+ends*.28+wisps*.51+.053*comb+.063*atten));
         float silver=smoothstep(.42,.92,style.y)*(.39+.61*smoothstep(.027,.067,abs(hairP.z)));
         outgoingLight=mix(outgoingLight,vec3(.376,.351,.329)+wisps,silver*.73);
         outgoingLight*=vec3(1.)+style.z*vec3(.34,.21,.143);
@@ -99,6 +130,11 @@ window.KubachiPortraits=function(T,library,loader){
           float underJaw=smoothstep(.466,.571,localPart.y+.2*localPart.x);
           float tendon=cos(76.*localPart.z+8.*localPart.y);
           float shade=smoothstep(.496,.558,localPart.y+.56*localPart.x);
+          float crease=localPart.y-.493-.16*abs(localPart.z)+.036*localPart.x;
+          float pores=fract(sin(dot(floor(localPart*1076.),vec3(13.89,78.17,15.73)))*1724.58);
+          float strand=dot(localPart.xz,vec2(1.,.54))+.42*localPart.y;
+          outgoingLight*=.983+.036*pores+.021*sin(177.*strand)-.055*exp(-pow(abs(crease)/.0021,2.));
+          outgoingLight*=1.-smoothstep(.467,.55,localPart.y)*vec3(.064,.11,.103);
           outgoingLight*=vec3(.775,.744,.718)+collar*.264-underJaw*vec3(.098,.117,.114)+tendon*.038-shade*.185;
           `}
           #include <output_fragment>`);
@@ -113,9 +149,50 @@ window.KubachiPortraits=function(T,library,loader){
     [0,0,0,0],[-.69,.81,-.48,.42],[.73,-.84,.32,-.58],
     [-.52,-.41,.97,-.76],[.95,.37,-.81,.82],[.21,.98,.71,-.12]
   ].map(a=>new T.Vector4(...a));
+  // Smooth the decimated cheek and jaw once per shared mesh. Skip open edges
+  // and UV splits, where an independent move would open a visible crack.
+  function softenJaw(g){
+    if(g.userData.softJaw||!g.index)return;
+    const p=g.attributes.position.array,n=g.attributes.normal.array,idx=g.index.array;
+    const total=p.length/3,degree=new Uint16Array(total),weight=new Float32Array(total);
+    const ring=new Int32Array(total),sum=new Float32Array(total*6);
+    for(let k=0;k<idx.length;k+=3){
+      const a=idx[k],b=idx[k+1],c=idx[k+2];
+      degree[a]++;degree[b]++;degree[c]++;
+      ring[a]+=b-c;ring[b]+=c-a;ring[c]+=a-b;
+    }
+    for(let i=0;i<total;i++){
+      const j=i*3,y=p[j+1],z=abs(p[j+2]);
+      if(degree[i]<4||ring[i]!==0)continue;
+      weight[i]=ease(.005,.037,p[j])*ease(-.009,-.029,y)*Math.max(ease(.026,.051,z),ease(-.079,-.097,y));
+    }
+    for(let pass=0;pass<3;pass++){
+      sum.fill(0);
+      for(let k=0;k<idx.length;k++){
+        const i=idx[k];
+        if(!weight[i])continue;
+        const next=idx[k%3===2?k-2:k+1]*3,b=i*6;
+        for(let d=0;d<3;d++){
+          sum[b+d]+=p[next+d];sum[b+d+3]+=n[next+d];
+        }
+      }
+      for(let i=0;i<total;i++){
+        if(!weight[i])continue;
+        const factor=weight[i]*(pass===1?-.25:.59),b=i*6;
+        for(let d=0;d<3;d++){
+          const j=i*3+d;
+          p[j]+=clamp(sum[b+d]/degree[i]-p[j],-.0035,.0035)*factor;
+          if(pass!==1)n[j]=Math.round(n[j]+(sum[b+3+d]/degree[i]-n[j])*.37*weight[i]);
+        }
+      }
+    }
+    g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true;
+    g.userData.softJaw=true;
+  }
   function skin(i){
     return reuse('skin'+i,()=>{
       const female=[0,1,3].includes(i),face=library.get(100+i),attr=face.attributes.color.array;
+      softenJaw(face);
       const uv=new Float32Array(attr.length/3*2);
       for(let j=0,k=0;j<attr.length;j+=3){
         uv[k++]=(16*attr[j]+(attr[j+2]>>4))/4095;
@@ -139,6 +216,26 @@ window.KubachiPortraits=function(T,library,loader){
           local.y+=.0049*(1.-step(.25,abs(variant-3.)))*jaw;
           local.x+=.006*traits.z*nose+.0041*traits.w*cheek-.0029*traits.x*jaw;
           local.z+=.0012*traits.w*jaw;
+          // Add a gentler slope under the malar arch and taper the point of the chin.
+          float chin=jaw*smoothstep(.066,.101,-local.y);
+          float male=step(.5,abs(variant-3.))*step(1.5,variant);
+          // Keep the scalp below the shortened groom. Only the upper rear
+          // cranium is affected, leaving the ears, brows and face untouched.
+          float crop=male*smoothstep(.001,.052,local.y)*(1.-smoothstep(-.013,.034,local.x));
+          local.z*=1.-.126*crop;
+          local.x-=crop*(local.x+.021)*.13;
+          local.y-=crop*.012;
+          float napeFold=smoothstep(.058,.098,-local.y)*(1.-smoothstep(-.027,.032,local.x));
+          local.z*=1.-.15*napeFold;
+          local.x+=napeFold*.012;
+          local.x-=chin*(.003+.004*male);
+          local.y+=chin*(.001+.0035*male);
+          local.z*=1.-male*.031*jaw;
+          local.x-=male*nose*.0043;
+          local.y+=male*nose*.0019;
+          local.z*=1.-male*nose*.054;
+          local.z*=1.-.028*jaw*(1.-male);
+          local.y-=.0017*jaw*(1.-male);
           float lid=edge*smoothstep(.063,.076,local.x)*(1.-smoothstep(.006,.014,abs(local.y)));
           float relaxed=(.082+.043*traits.z+.034*traits.w)*smoothstep(-.001,.005,local.y);
           local.y=mix(local.y,-.0015,max(relaxed,blink)*lid*.984);
@@ -185,10 +282,25 @@ window.KubachiPortraits=function(T,library,loader){
           base*=1.-.095*creaseEye*max(0.,traits.y);
           base*=1.-.14*socket*bound;
           base=mix(base,vec3(.141,.078,.06),lash*(.64+.25*lady));
+          // The lash line gets denser towards the outer corner and follows
+          // the lid. Attenuate the fine detail as soon as it is subpixel.
+          float roots=5810.*u-4290.*y-1.4*cos(2011.*u);
+          float fibre=.5+.5*sin(roots);
+          float lashFlow=smoothstep(-.8,.41,t)*(1.-smoothstep(.78,1.07,t));
+          float lashTip=gaussian(vec2((y-top-.00136)/.00144,t*.66))*front;
+          float detail=1.-smoothstep(1.16,3.1,fwidth(roots));
+          base*=1.-.31*lashFlow*lashTip*mix(.51,fibre,detail)*(.49+.51*lady);
           base+=vec3(.114,.079,.065)*tear*bound;
+          float wing=gaussian(vec2((u-.012)/.006,(y+.041)/.006))*front;
+          vec3 flush=vec3(1.028,.955,.945);
+          base*=mix(vec3(1.),flush,clamp(wing+.85*cheek,0.,1.));
           float seam=gaussian(vec2((y+.0665+.0016*cos(136.*u))/.0015,u/.018))*front;
+          float chinCup=gaussian(vec2((y+.08)/.0055,u/.019))*front;
+          base=mix(base,base*vec3(.904,.884,.856),chinCup);
+          base=mix(base,base*vec3(1.069,.913,.946),lip*.42*lady);
           float vermilion=gaussian(vec2((y+.071-.003*pow(u/.019,2.))/.0024,u/.016))*front;
-          base*=1.-.19*seam;
+          base*=1.-.28*seam;
+          base*=1.-.061*front*gaussian(vec2((y+.078)/.0036,u/.016));
           base+=vec3(.049,.033,.031)*vermilion;
           float jaw=smoothstep(.019,.048,u)+smoothstep(.067,.094,-y);
           float line=.024+.54*(.062-u)+.003*sin(146.*u)+.0015*sin(461.*u);
@@ -201,10 +313,16 @@ window.KubachiPortraits=function(T,library,loader){
           float grain=fract((hash.x+hash.y)*hash.z);
           grain=mix(grain,.5,smoothstep(.42,1.6,length(eye)));
           if(variant==4.)tuft=max(tuft,.85*gaussian(vec2(u/.025,(y+.054+u*.12)/.009))*front);
-          float stubble=max(beard,tuft*.92)*(variant==2.?.337:variant==4.?.638:.055);
+          float edgeBeard=gaussian(vec2((u-.024)/.005,(y+.067)/.016))*front;
+          float soul=gaussian(vec2(u/.011,(y+.083)/.006))*front;
+          float stubble=max(max(beard,tuft*.93),max(.51*edgeBeard,.75*soul))*(variant==2.?.397:variant==4.?.638:.055);
           float flow=point.y*1570.+u*279.+8.*sin(u*95.+point.y*30.);
-          float hairlet=fract(sin(floor(flow)*47.382)*35.4)-.5;
-          stubble+=hairlet*stubble*.155*(1.-smoothstep(.38,1.1,length(eye)));
+          // Keep dark whiskers short. Use the pixel footprint to avoid parallel
+          // stripes and specular crawl along the lower part of the cheek.
+          flow+=11.*sin(point.x*76.+u*42.)+5.*sin(point.y*109.+u*177.);
+          vec2 follicle=floor(vec2(flow,point.x*492.+u*238.-y*429.));
+          float hairlet=(fract(sin(dot(follicle,vec2(47.382,31.79)))*349.24)-.5)*(1.-smoothstep(.54,1.56,fwidth(flow)));
+          stubble+=hairlet*stubble*.294*(1.-smoothstep(.38,1.1,length(eye)));
           float age=smoothstep(.39,.92,traits.y);
           float band=gaussian(vec2(u/.051,(y-.033)/.015));
           float wrinkle=.5+.5*sin(921.*y+1.65*cos(66.*u)+.39*sin(218.*u));
@@ -216,20 +334,37 @@ window.KubachiPortraits=function(T,library,loader){
             float upper=gaussian(vec2(u/.025,(y+.053+.21*u)/.0055))*front;
             stubble=max(stubble*(1.+.68*traits.y-.4*traits.z),growth*max(.77*beard,.76*upper));
             vec3 hairColor=mix(vec3(.104,.069,.057),vec3(.352,.338,.304),age*.67);
-            base=mix(base,hairColor,clamp(stubble*(.857+grain*.31),0.,.86));
+            float shade=clamp(stubble*(.776+grain*.486),0.,.881);
+            // Soften baked directional streaks with a denser neutral undercoat.
+            hairColor+=vec3(.046,.039,.031)*smoothstep(.017,.058,-y)*(.64+grain);
+            base=mix(base,hairColor,shade);
           }
           float plane=gaussian(vec2((u-.012)/.008,(y+.044)/.004))*front;
           float commissure=gaussian(vec2((u-.022)/.003,(y+.066)/.003))*front;
           float philtrum=gaussian(vec2(u/.008,(y+.054)/.005))*front;
           float crease=gaussian(vec2((u-.027-.30*(-.062-y))/.004,(y+.055)/.015))*front;
           shadow*=1.-.20*plane-.165*commissure-.061*philtrum-(.041+.11*age)*crease;
-          float diffuse=smoothstep(-.78,.91,light);
-          vec3 c=base*(vec3(.651,.605,.583)+vec3(.446,.472,.483)*diffuse+max(0.,side)*.172)*shadow;
-          c+=vec3(.025,.012,.009)*(1.-diffuse);
+          float diffuse=smoothstep(-.92,.98,light);
+          float contour=gaussian(vec2(u/.061,(y+.075)/.026))*front;
+          shadow*=1.-.073*contour;
+          vec3 c=base*(vec3(.651,.617,.608)+vec3(.427,.455,.472)*diffuse+smoothstep(-.33,1.,side)*.131)*shadow;
+          c+=vec3(.033,.016,.013)*(1.-diffuse);
           c+=vec3(.046,.033,.026)*cheek*max(side,.05);
           c+=vec3(.02,.014,.009)*(grain-.5)*front;
-          c+=vec3(.044,.022,.017)*max(0.,-light)+rim*vec3(.121,.106,.097);
-          c+=pow(max(dot(normalize(l+v),n),0.),27.)*vec3(.074,.065,.057);
+          c+=vec3(.044,.022,.017)*max(0.,-light)+rim*vec3(.083,.071,.066);
+          c+=pow(max(dot(normalize(l+v),n),0.),27.)*vec3(.046,.042,.039);
+          // Short undergrowth on the scalp beneath the cut-out strands.
+          if(lady<.5&&point.x<.058){
+            float arch=.015*gaussian(vec2(point.x/.023,0.));
+            float threshold=mix(-.023,.044,smoothstep(-.099,.053,point.x))+arch;
+            float under=smoothstep(threshold-.014,threshold+.019,y+.007*(grain-.5));
+            under=pow(under,.657);
+            under*=1.-smoothstep(.016,.042,point.x);
+            vec3 rootTone=mix(vec3(.133,.088,.071),vec3(.357,.292,.256),variant==4.?.884:age*.67);
+            float strand=980.*y-208.*point.z+cos(103.*point.x+400.*y);
+            rootTone*=1.+.109*sin(strand)*(1.-smoothstep(.71,3.14,fwidth(strand)));
+            c=mix(c,rootTone*(.81+.27*diffuse+.22*grain),under*.999);
+          }
           gl_FragColor=vec4(c*mix(vec3(.56,.66,.8),vec3(1.),daylight),1.);
         }`
       });
@@ -321,7 +456,7 @@ window.KubachiPortraits=function(T,library,loader){
   function head(parent,i,family=0){
     const mount=newGroup(parent),root=newGroup(mount),female=[0,1,3].includes(i);
     const face=put(root,library.get(100+i),skin(i));
-    const coiffure=put(root,library.get(110+i),haircut(family));
+    const coiffure=put(root,library.get(110+i),haircut(family,i));
     const iris=put(root,library.get(120+i),cornea(i));
     const birthColor=reuse('birthColor'+i,()=>cornea(i).uniforms.pigment.value.clone());
     iris.onBeforeRender=()=>{
@@ -346,7 +481,7 @@ window.KubachiPortraits=function(T,library,loader){
     function identify(k){
       if(last===k)return;
       last=k;
-      coiffure.material=haircut(k);
+      coiffure.material=haircut(k,i);
       const wears=k===5||k===3&&i===5;
       if(wears&&!glasses)glasses=spectacles(root,female);
       if(glasses)glasses.visible=wears;
@@ -424,14 +559,14 @@ window.KubachiPortraits=function(T,library,loader){
       float filigree=sprig(fract(vec2(line*15.-.05,q.y*14.))-.5);
       float edge=1.-smoothstep(.001,.0026,abs(line-.024));
       float trim=(1.-smoothstep(.002,.005,abs(line-.015)))*.7;
-      float front=smoothstep(.061,.089,q.x)*(1.-smoothstep(.055,.061,line));
+      float front=smoothstep(.061,.089,q.x)*(1.-smoothstep(.055,.061,line))*smoothstep(.138,.157,q.y);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.624,.298),min(1.,(filigree+edge+trim)*front));
     `:`
       float placket=1.-smoothstep(.0007,.0028,abs(abs(q.z)-.0135));
       diffuseColor.rgb*=1.-placket*.2*smoothstep(.053,.1,q.x);
     `);
     const torso=loft('tailor'+w,w?[
-      [-.103,.102,.149],[-.051,.109,.16],[.014,.112,.161],[.082,.105,.145],[.125,.093,.121],[.154,.09,.118],
+      [.103,.095,.119],[.125,.098,.129],[.154,.095,.125],
       [.194,.093,.122],[.241,.103,.134],[.274,.111,.144,.009],[.298,.114,.147,.009],[.34,.106,.154,.005],
       [.372,.092,.158],[.397,.081,.184],[.414,.072,.173],[.431,.062,.149],[.458,.06,.091],[.463,.052,.055],[.463,.002,.002]
     ]:[
@@ -439,7 +574,7 @@ window.KubachiPortraits=function(T,library,loader){
     ],.0032,50);
     put(parent,torso,jacket);
     const neck=put(parent,loft('neck'+w,[[.408,.067,.061],[.456,.063,.056],[.475,.054,.051],[.487,.047,.046],[.496,.046,.044],[.507,.045,.043,-.002],[.518,.045,.044,-.004],[.527,.046,.044,-.005],[.536,.049,.046,-.007],[.547,.053,.049,-.006],[.563,.057,.053,-.006],[.602,.046,.038]],0),exposed(i));
-    neck.scale.z=w?.94:1.1;
+    neck.scale.z=w?.94:1.046;
     let gown;
     if(w){
       put(parent,loft('neckline',[[.419,.084,.128],[.452,.077,.098],[.464,.066,.063],[.481,.065,.059],[.484,.058,.054]],.0006),base);
@@ -464,8 +599,11 @@ window.KubachiPortraits=function(T,library,loader){
         return [(zz*.76+pleat)*cos(a)-.018*k,y+.009*sin(a*8)*k*k,(zz+pleat)*sin(a)];
       }));
       gown=put(parent,model.clone(),fabric);gown.userData.rest=model.attributes.position.array;
-      put(parent,loft('waist',[[.114,.105,.139],[.119,.107,.137],[.158,.1,.13],[.164,.097,.126]],.0009),color(0x403537));
-      for(const y of [.119,.157])put(parent,loft('gold'+y,[[y,.107,.139],[y+.004,.108,.139]]),gold);
+      put(parent,loft('waist',[[.114,.099,.131],[.119,.103,.135],[.158,.1,.131],[.164,.095,.125]],.0009),color(0x403537));
+      for(const y of [.119,.157]){
+        const rx=y>.14?.1:.104,rz=y>.14?.132:.136;
+        put(parent,loft('gold'+y,[[y,rx,rz],[y+.003,rx+.0007,rz]]),gold);
+      }
       for(let k=-3;k<=3;k++){
         const z=k*.021;
         pearl(parent,gold,.11-.025*(k/3)**2,.139,z,.006,k===0?.024:.013,k===0?.019:.009);
@@ -647,20 +785,37 @@ window.KubachiPortraits=function(T,library,loader){
         shin.rotation.set(0,0,-knee);
         foot.rotation.set(-side,-.09*d,-thigh.rotation.z+knee-tilt+toe);
       }
-      if(gown) drape(phase,stride,pace,jump);
+      if(gown){
+        if(lastDance>=0){lastDance=-1;falloff.fill(0)}
+        drape(phase,stride,pace,jump,false,dt);
+      }
     }
     // At each height wrap the skirt around both thigh and shin segments. One
     // continuous panel spans the knees, so a long step cannot split the dress.
     const drapeMid=new Float32Array(41),drapeWidth=new Float32Array(41),drapeY=new Float32Array(41);
-    const heelMatrix=new T.Matrix4(),heels=[new T.Vector3(),new T.Vector3()];
-    function drape(phase,stride,pace,jump,dancing=false){
+    const heelMatrix=new T.Matrix4(),heels=[new T.Vector3(),new T.Vector3()],toes=[new T.Vector3(),new T.Vector3()];
+    // Keep a history of each row and each local contact. Catch up quickly
+    // when the leg pushes out, relax the weave gradually when the foot lifts.
+    const falloff=gown?new Float32Array(81*27):null;
+    const breadth=gown?new Float32Array(41):null,offset=gown?new Float32Array(41):null;
+    // Use tibia axes in the pelvis frame. The 2D gait approximation loses
+    // the lateral component on a crossover or side step.
+    const tibias=gown?[0,1].map(()=>({k:new T.Vector3(),v:new T.Vector3()})):null;
+    function drape(phase,stride,pace,jump,dancing,dt){
       // The ankle alone cannot bound a shoe on toe-off. Locate both heels
       // in pelvis space, including the toe rotation, for cloth contact.
-      if(pace>.03)for(let j=0;j<2;j++){
+      for(let j=0;j<2;j++){
         const {thigh,shin,foot}=limbs[j];
         thigh.updateMatrix();shin.updateMatrix();foot.updateMatrix();
-        heelMatrix.multiplyMatrices(thigh.matrix,shin.matrix).multiply(foot.matrix);
+        heelMatrix.multiplyMatrices(thigh.matrix,shin.matrix);
+        {
+          const {k,v}=tibias[j];
+          k.setFromMatrixPosition(heelMatrix);
+          v.setFromMatrixColumn(heelMatrix,1).multiplyScalar(-1);
+        }
+        heelMatrix.multiply(foot.matrix);
         heels[j].set(-.055,-.046,0).applyMatrix4(heelMatrix);
+        toes[j].set(.144,-.011,0).applyMatrix4(heelMatrix);
       }
       const a=gown.geometry.attributes.position,v=gown.userData.rest;
       const sections=limbs.map(({thigh,shin})=>{
@@ -707,8 +862,15 @@ window.KubachiPortraits=function(T,library,loader){
           before=near;near=cur;
         }
       }
+      const recoil=dt>0?Math.exp(-dt*14.7):0;
       for(let row=0;row<=40;row++){
-        const mid=drapeMid[row],width=drapeWidth[row],rise=drapeY[row];
+        const rise=drapeY[row],weight=1-row/40;
+        const outward=drapeWidth[row]>breadth[row];
+        const rate=outward?43:18-6*weight;
+        const relax=dt>0?1-Math.exp(-rate*dt):1;
+        breadth[row]+=(drapeWidth[row]-breadth[row])*relax;
+        offset[row]+=(drapeMid[row]-offset[row])*(dt>0?1-Math.exp(-(39-15*weight)*dt):1);
+        const mid=offset[row],width=breadth[row];
         const k=ease(.08,-.72,-.724+.856*row/40);
         for(let p=0;p<=80;p++){
           const j=(row*81+p)*3,x=v[j],z=v[j+2];
@@ -717,14 +879,47 @@ window.KubachiPortraits=function(T,library,loader){
           a.array[j]=x+mid+flare-.009*k*sin(phase+z*9)*stride-trail;
           a.array[j+2]=z*(1+k*stride*.062)+.018*k*k*stride*sin(phase+x*11);
           a.array[j+1]=v[j+1]+rise+.018*k*stride*cos(phase+z*8)+k*pace*(mid+flare)*.139;
-          if(pace>.03&&x<-.024&&row<27){
-            for(const heel of heels){
+          if(!dancing&&x>-.041&&row<17&&stride>.02){
+            // Lift the opening with the front of a shoe. Leave a soft taper
+            // over the hem instead of pulling the front edge out around it.
+            let up=0;
+            for(const toe of toes){
+              const forward=ease(.187,.353,toe.x);
+              const side=1-ease(.063,.343,abs(a.array[j+2]-toe.z));
+              up=Math.max(up,forward*side*clamp(.724+toe.y+.072-drapeY[0],0,.205));
+            }
+            a.array[j+1]+=up*ease(-.041,.087,x)*ease(17,0,row);
+          }
+          if((dancing||x>=-.024)&&row<23){
+            // A soft envelope around the two stockings retains the folds along
+            // the rest of the hem. Vary height per vertex on the pleated edge.
+            const sx=a.array[j]-mid,sz=a.array[j+2],radius=Math.sqrt(sx*sx+sz*sz);
+            const nx=sx/radius,nz=sz/radius;
+            let delta=0;
+            for(const {k,v} of tibias){
+              const h=clamp((a.array[j+1]-k.y)/Math.min(-.14,v.y),0,.409);
+              const lift=ease(.182,.032,a.array[j+1]-k.y);
+              const clearance=.077+.028*pace;
+              const extent=((k.x+h*v.x-mid)*nx+(k.z+h*v.z)*nz+clearance)*lift;
+              delta=Math.max(delta,extent-radius);
+            }
+            const cell=row*81+p;
+            falloff[cell]=Math.max(delta*ease(23,19,row),falloff[cell]*recoil);
+            a.array[j]+=nx*falloff[cell];
+            a.array[j+2]+=nz*falloff[cell];
+          }else if(x<-.024&&row<27){
+            const cell=row*81+p;
+            let compression=0;
+            if(pace>.03)for(const heel of heels){
               const vertical=(a.array[j+1]-heel.y)/.275,lateral=(a.array[j+2]-heel.z)/.191;
               const pressure=1-ease(.016,1,vertical*vertical+lateral*lateral);
               const slack=.047+.017*pressure;
               const push=clamp(a.array[j]-heel.x+slack,0,.145);
-              a.array[j]-=push*pressure*ease(-.024,-.094,x)*ease(.03,.53,pace);
+              compression=Math.max(compression,push*pressure*ease(-.024,-.094,x)*ease(.03,.53,pace));
             }
+            // The maximum is taken over both legs before applying pressure.
+            falloff[cell]=Math.max(compression,falloff[cell]*recoil);
+            a.array[j]-=falloff[cell];
           }
         }
       }
@@ -738,26 +933,38 @@ window.KubachiPortraits=function(T,library,loader){
       const rootBone=joints[first];
       const place=(node,index,parent=0)=>node.quaternion.copy(inv.copy(joints[first+parent].quaternion).invert()).multiply(joints[first+index].quaternion);
       const s=root.scale.x;
+      if(gown&&lastDance<0)falloff.fill(0);
       body.position.copy(rootBone.position).multiplyScalar(1/s);
       if(stay)body.position.x=body.position.z=0;
       // Footwork in 128 BPM phrases, synced to the same music clock on both clients.
       const beat=time*tau*128/60,step=sin(.5*beat+(w?PI:0)),turn=sin(.25*beat);
       const stamp=sin(beat+(w?PI:0));
+      const bar=(beat/tau+(w?30:0))%32;
+      const cue=(a,b,inTime,outTime)=>ease(a,a+inTime,bar)*ease(b,b-outTime,bar);
+      const lift=cue(.35,3.84,1.07,.72)+cue(17.23,20.8,.74,.79);
+      const wait=cue(4.12,6.23,.64,.53)+cue(21.18,23.09,.59,.67);
+      const bow=cue(7.26,10.53,1.12,1.42)+cue(25.58,27.97,.92,.81);
+      const open=cue(11.34,15.15,1.22,.88)+cue(28.24,31.86,1.02,.85);
+      const steer=sin(beat/16),flow=1-.59*wait;
+      const reach=lift-open;
+      const eyesLead=sin(.25*beat+1.21),chinLead=sin(.25*beat+.72);
       body.position.y=.871+(w?.016:.029)*abs(stamp)+.21*(rootBone.position.y-.847);
       body.quaternion.copy(rootBone.quaternion);
       // The lead offers a turn every second phrase. The other dancer
       // answers on the following accent, eyes arriving before the shoulders.
       const answer=.5-.5*cos(beat/8+(w?PI:0));
       const accent=(.5+.5*cos(beat/4))**4;
-      body.rotateY((w?.24:.172)*turn+.28*answer*sin(beat/8));
+      body.rotateY((w?.24:.172)*turn*flow+.28*answer*sin(beat/8)+.164*steer*reach);
       body.rotateX(.032*step+.024*turn*(1-answer));
-      body.rotateZ(-.039*accent*(w?.4:1));
+      body.rotateZ(-.039*accent*(w?.4:1)-bow*(w?.05:.092));
       body.position.addScaledVector(shift.set((w?.017:.041)*stamp,0,(w?.079:.061)*step).applyQuaternion(body.quaternion),1);
       place(skull,1);
-      skull.rotateY(-.164*sin(.25*beat+.54)-.14*answer*sin(beat/8));
-      skull.rotateZ(.046*accent-.016*answer);
+      skull.rotateY(-.208*chinLead*flow-.14*answer*sin(beat/8)-.116*steer*reach);
+      skull.rotateZ(.046*accent-.016*answer-.081*bow+.047*lift);
       const blink=clamp(1-12*abs((time+i*.68)%3.47-1.486));
-      face.expression.blink=blink;face.expression.gx=.081*turn;face.expression.gy=-.025;
+      face.expression.blink=blink;
+      face.expression.gx=.08*eyesLead+.046*steer*reach;
+      face.expression.gy=-.019-.066*bow+.03*lift;
       face.iris.visible=blink<.9;face.iris.position.x=-.0038*blink;
       face.expression.smile=.49+.37*answer+.14*accent;
       if(scarf){
@@ -769,7 +976,15 @@ window.KubachiPortraits=function(T,library,loader){
         const {arm,hand,wrist,thigh,shin,foot}=limbs[side];
         arm.position.y=.377+.019*stamp*(side?1:-1)+.009*abs(step);
         place(arm,2+side);place(hand,4+side,2+side);place(wrist,6+side,4+side);
-        const offer=sin(.25*beat+(side?PI:0));
+        const offer=sin(.25*beat+(side?PI:0)-.42)*flow;
+        const outer=side===+(bar>=16)?1:-1;
+        const mirror=side?1:-1;
+        arm.rotateX(mirror*(w?.205:.28)*(lift*outer-.49*wait+open));
+        arm.rotateY(.157*outer*reach-.118*steer*open);
+        hand.rotateX(mirror*(.223*lift+.139*bow-.115*open));
+        hand.rotateY(.128*outer*(bow-wait));
+        wrist.rotateZ(.218*reach*outer-.122*wait);
+        wrist.rotateY(.14*bow*mirror);
         arm.rotateZ(offer*(.094+.174*answer));
         hand.rotateZ(.112*accent-.063*offer);
         wrist.rotateX((side?1:-1)*(.12*answer+.091*offer));
@@ -777,8 +992,8 @@ window.KubachiPortraits=function(T,library,loader){
         thigh.scale.setScalar(1);foot.scale.setScalar(1);
         const sign=side?1:-1,up=clamp(-step*sign),planted=1-up;
         const toe=cos(.5*beat+(w?PI:0))*sign;
-        const kick=(w?.105:.166)*toe+(.046+.042*accent)*up+.023*answer*turn+(w?.046*turn:0);
-        const height=.09+(w?.064:.121)*up**1.5+.031*up*accent;
+        const kick=(w?.105:.166)*toe*flow+(.046+.042*accent)*up+.023*answer*turn+(w?.046*turn:0);
+        const height=.09+flow*((w?.059:.121)*up**1.5+.031*up*accent);
         const depth=body.position.y-height;
         const knee=Math.acos(clamp((kick*kick+depth*depth-.406*.406-.409*.409)/(.812*.409),-1,1));
         const balance=(w?.099:.057)*step-.022*sign*up+.059*turn;
@@ -788,8 +1003,8 @@ window.KubachiPortraits=function(T,library,loader){
         wrist.rotation.y+=sign*.097*stamp;
         hands.pose(limbs[side].palm,time>=lastDance?time-lastDance:.07,time,0,0,0,'dance');
       }
+      if(gown)drape(.5*beat,.59,0,0,true,clamp(time-lastDance,0,.077));
       lastDance=time;
-      if(gown)drape(.5*beat,.59,0,0,true);
     }
     animate(0);
     return {root,body,head:skull,limbs,animate,dance,dispose(){gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};

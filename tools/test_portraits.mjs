@@ -38,6 +38,54 @@ for(let i=0;i<6;i++){
   assert.equal(forms.size,6,'Missing guest variations');
 }
 const bones=Array.from({length:14},()=>new T.Object3D());
+// Shoot through the two moving calf axes. The panel should stay outside
+// the boots even on sideways steps. Exclude the uncovered part below the hem.
+function checkSkirt(m,frame,running=false){
+  const gown=m.body.children.find(o=>o.userData.rest?.length===81*41*3);
+  assert(gown,'Missing skirt');
+  const ray=new T.Raycaster(),inv=new T.Matrix4().copy(m.body.matrixWorld).invert();
+  const contour=gown.geometry.attributes.position;
+  function hemAt(x,z){
+    // Intersection of the radial plane and the lowest row of the moving
+    // skirt. Interpolate at the same azimuth used by the clearance ray.
+    let outer=-Infinity,edge;
+    for(let j=0;j<80;j++){
+      const x0=contour.getX(j),z0=contour.getZ(j),x1=contour.getX(j+1),z1=contour.getZ(j+1);
+      const a=x0*z-z0*x,b=x1*z-z1*x;
+      if(a*b>0||a===b)continue;
+      const t=a/(a-b),along=(x0+t*(x1-x0))*x+(z0+t*(z1-z0))*z;
+      if(along>0&&along>outer){
+        edge=contour.getY(j)*(1-t)+t*contour.getY(j+1);
+        outer=along;
+      }
+    }
+    return edge;
+  }
+  for(const {shin,foot} of m.limbs){
+    if(running){
+      const toe=new T.Vector3(.153,-.026,0).applyMatrix4(foot.matrixWorld).applyMatrix4(inv);
+      if(toe.x>.355){
+        const edge=hemAt(toe.x,toe.z);
+        assert(Number.isFinite(edge)&&edge>toe.y,'Toe higher than the hem at frame '+frame+' by '+(toe.y-edge));
+      }
+    }
+    for(const h of [-.21,-.25,-.29,-.325,-.354]){
+      const target=new T.Vector3(0,h,0).applyMatrix4(shin.matrixWorld);
+      const local=target.clone().applyMatrix4(inv);
+      if(running&&local.x<.075)continue;
+      const hem=hemAt(local.x,local.z);
+      if(hem==null&&local.y<-.695)continue;
+      assert(Number.isFinite(hem),'Missing hem at frame '+frame);
+      if(local.y<hem+.005)continue;
+      const origin=new T.Vector3(0,local.y,0).applyMatrix4(m.body.matrixWorld);
+      const axis=target.clone().sub(origin),length=axis.length();
+      ray.set(origin,axis.normalize());
+      const hit=ray.intersectObject(gown,false)[0];
+      assert(hit&&hit.distance>length+.039,
+        'Boot outside dress at frame '+frame+', height '+h+', gap '+(hit?.distance-length));
+    }
+  }
+}
 const checkRig=(m,look,grip)=>{
   m.root.updateMatrixWorld(true);
   const female=[0,1,3].includes(look);
@@ -63,6 +111,7 @@ for(let i=0;i<6;i++){
   for(let f=0;f<52;f++){
     m.animate(1/30,f<16?1.7:6.1,f>=42?'jump':'');
     checkRig(m,i,f>=30&&f<42);
+    if(i===0&&f>=16&&f<42)checkSkirt(m,f,true);
   }
   // The legs must reset after the festival and at least one sole must be
   // planted throughout a walking cycle. A running stride has a flight phase.
@@ -75,6 +124,7 @@ for(let i=0;i<6;i++){
       bones[k].quaternion.fromArray(animation,j+3).normalize();
     }
     m.dance(bones,0,true,f/12);checkRig(m,i,false);
+    if(i===0)checkSkirt(m,f);
     const height=m.limbs[0].foot.getWorldPosition(new T.Vector3()).y;
     low=Math.min(low,height);high=Math.max(high,height);
     assert(Math.hypot(m.body.position.x,m.body.position.z)<.15,'Player left dance spot');

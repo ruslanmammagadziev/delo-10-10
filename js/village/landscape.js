@@ -210,6 +210,16 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     vec3 grassFloor=texture2D(swardA,screeUV*.357+patchA.gr*.074).rgb;
     float mulch=smoothstep(.112,.737,greenTint)*(1.-bluff)*(1.-clearing*.834);
     tone*=mix(vec3(1.),vec3(.352)+grassFloor*vec3(1.521,1.309,2.531),mulch*.858);
+    // At ground level the coarse albedo loses texture between taller patches.
+    // Mix a differently oriented sample at the scale of leaves in the litter.
+    if(nearSoil>.01&&mulch>.02){
+      vec2 tiny=vec2(P.x*.38+P.z*.925,P.x*.925-P.z*.38)*1.42+.011*patchB.gr;
+      vec3 litter=texture2D(swardA,tiny).rgb;
+      float fibre=dot(litter-grassFloor,vec3(.55,1.13,.23));
+      float part=nearSoil*mulch;
+      tone*=1.+clamp(fibre,-.42,.45)*part*.74;
+      detailN.xy+=vec2(litter.g-litter.r,litter.r-litter.b)*.35*part;
+    }
     float compressed=rut(P.xz)*(.84+.15*patchB.g-.39*greenTint);
     tone*=1.-compressed*vec3(.247,.275,.293);
     bumpXY=(detailN.xy-.5)*(1.29+.604*nearSoil);
@@ -803,9 +813,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             diffuseColor.rgb=texture2D(trunkMap,coord).rgb*variation;
           }else{
             vec4 tuft=texture2D(atlasLeaf,sproutUV);
-            if(tuft.a<.218)discard;
+            if(tuft.a<.238)discard;
             diffuseColor.a=smoothstep(.218,.657,tuft.a);
-            diffuseColor.rgb=tuft.rgb*variation/max(.819,tuft.a);
+            diffuseColor.rgb=tuft.rgb*variation*vec3(.954,.952,1.012)/max(.887,tuft.a);
             totalEmissiveRadiance=diffuseColor.rgb*.132;
           }
         `).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;');
@@ -965,7 +975,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       for(const t of [0,.47,1]){
         const n=arr.length/3;
         for(const u of [-.5,.5]){
-          const w=u*(.613+.521*t),curl=(i-.48)*(.158+t*t*.614);
+          const w=u*(.648+.264*t),curl=(i-.48)*(.184+t*t*.329);
           arr.push(c*w+s*curl,t-.119,s*w-c*curl);
           uv.push(u+.5,t);
           normal.push(c*u*.45,.956,s*u*.45);
@@ -986,18 +996,36 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       s.vertexShader=vars+'attribute vec3 species;attribute vec2 bladeUV;uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vec3 tuft=instanceMatrix[3].xyz;
-        float farFade=1.-smoothstep(21.,31.,length((modelViewMatrix*vec4(tuft,1.)).xyz));
+        float dist=length((modelViewMatrix*vec4(tuft,1.)).xyz);
+        float farFade=1.-smoothstep(21.,31.,dist);
+        float lowCover=species.x<4.?1.-smoothstep(1.4,5.8,dist):0.;
         vec2 loc=vec2(mod(species.x,4.),floor(species.x*.25));
         meadowUV=(loc+.011+vec2(bladeUV.x,1.-bladeUV.y)*.978)*.25;
+        // Break the straight edge of each spray. Taller stems lean in the
+        // prevailing direction, low ground cover stays close to the slope.
+        float drift=sin(12.7*tuft.x-7.68*tuft.z);
         float wave=sin(windTime*1.193+tuft.x*.376-tuft.z*.547);
         float gust=wave*.58+.23*sin(2.71*windTime+tuft.x*.731+tuft.z*.386+species.z);
         float bend=bladeUV.y*bladeUV.y;
-        transformed.y*=.171+.829*farFade;
-        transformed.x+=bend*(.031+.176*gust);
+        // Root at the sampled surface. Gradually uncouple the upper blades
+        // from the tangent plane of the hill to avoid flattened fans.
+        float slope=transformed.x*instanceMatrix[0].y+transformed.z*instanceMatrix[2].y;
+        float scaleY=max(instanceMatrix[1].y,.045);
+        transformed.y-=clamp(slope/scaleY,-.38,.38)*.62*bend;
+        transformed.y*=(.171+.829*farFade)*(1.+.32*drift*(bladeUV.x-.5));
+        transformed.z+=.093*bend*drift;
+        transformed.xz*=1.-.191*lowCover;
+        float broad=sin(dot(tuft.xz,vec2(.83,1.47)));
+        transformed.y*=species.x<4.?.79+.146*broad:1.;
+        // A vertically offset sample on each panel avoids mirrored fans.
+        if(species.x<4.)meadowUV.y-=.032*max(0.,drift)*bladeUV.y*(1.-bladeUV.y);
+        transformed.x+=.12*bend*species.z;
+        transformed.x+=bend*(.019+.124*gust);
         transformed.z+=bend*(.088*gust+.031*sin(windTime*3.88+tuft.z*3.2));
         hue=mix(vec3(.451,.493,.391),vec3(.984,.962,.959),smoothstep(.012,.77,bladeUV.y))*species.y;
-        hue.r+=.036*species.z;
-        alphaCut=.31+.184*(1.-farFade);
+        hue*=mix(vec3(.824,.896,1.03),vec3(1.14,.98,.823),smoothstep(-.46,.52,species.z));
+        hue.r+=.028*species.z;
+        alphaCut=.239+.221*(1.-farFade);
       `);
       s.fragmentShader=vars+'uniform sampler2D sprigs;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         vec4 sampleLeaf=texture2D(sprigs,meadowUV);
@@ -1010,6 +1038,78 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     field.count=0;field.receiveShadow=true;field.frustumCulled=false;
     field.instanceMatrix.setUsage(T.DynamicDrawUsage);kind.setUsage(T.DynamicDrawUsage);
     scene.add(field);return field;
+  })();
+  // Near-camera seed heads and narrow blades with an actual curved profile.
+  // Reuse sampled root matrices, avoiding a second terrain walk or new textures.
+  const stems=(()=>{
+    const geo=new T.BufferGeometry(),points=[],normals=[],tints=[],faces=[];
+    for(let j=0;j<11;j++){
+      const a=j*2.3999,d=.061+.158*seed(71,j),x=d*Math.cos(a),z=d*Math.sin(a);
+      const angle=a+.32+seed(462,j),c=Math.cos(angle),s=Math.sin(angle);
+      const height=.692+1.012*seed(j,36),bend=.052+.152*seed(j,60);
+      const bright=j%7===1, tint=bright?[.597,.518,.298]:[.285,.391,.161];
+      for(let i=0;i<3;i++){
+        const t=[0,.61,1][i],w=[.013,.008,0][i]*(bright?.7:1);
+        const n=points.length/3;
+        for(const sign of i===2?[0]:[-1,1]){
+          const lean=bend*t*t;
+          points.push(x+lean*c+sign*w*s,t*height-.063,z+lean*s-sign*w*c);
+          normals.push(.437*c,.9,.437*s);
+          const light=(.395+.594*t)*(.81+.426*seed(j,8));
+          tints.push(light*tint[0],light*tint[1],light*tint[2]);
+        }
+        if(i===1)faces.push(n-2,n-1,n,n-1,n+1,n);
+        if(i===2)faces.push(n-2,n-1,n);
+      }
+    }
+    // Ground-hugging rosettes span the gaps at the edges of the grasses.
+    // Each leaf has a slightly raised midrib and four tapered sides.
+    for(let j=0;j<7;j++){
+      const a=2.4*j+.81,cs=Math.cos(a),sn=Math.sin(a),r=.128+.16*seed(87,j);
+      const spread=.021+.013*seed(j,39),rise=.056+.142*seed(52,j),n=points.length/3;
+      const ox=(seed(j,28)-.5)*.617,oz=(seed(j,85)-.5)*.616;
+      const hue=seed(j,2);
+      for(const [u,v,h,b] of [[0,0,-.048,.39],[.6,-1,.73,.75],[.65,0,1,1.19],[.57,1,.75,.94],[1,0,.63,.88]]){
+        points.push(ox+cs*u*r-sn*v*spread,h*rise,oz+sn*u*r+cs*v*spread);
+        normals.push(.29*cs-v*.3*sn,.89,.29*sn+v*.3*cs);
+        tints.push(b*(.202+hue*.15),b*(.304+hue*.061),b*(.119+hue*.024));
+      }
+      faces.push(n,n+2,n+1,n,n+3,n+2,n+1,n+2,n+4,n+2,n+3,n+4);
+    }
+    const vein=new Float32Array(points.length/3);
+    for(let k=55;k<vein.length;k+=5)vein.set([0,-1,0,1,0],k);
+    geo.setAttribute('vein',new T.BufferAttribute(vein,1));
+    for(const [name,list] of [['position',points],['color',tints],['normal',normals]])geo.setAttribute(name,new T.Float32BufferAttribute(list,3));
+    geo.setIndex(faces);
+    const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+    mat.onBeforeCompile=s=>{
+      s.uniforms.windTime=clock;
+      s.vertexShader='uniform float windTime; attribute float vein; varying vec2 nervure;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        nervure=vec2(vein,position.y);
+        vec3 root=instanceMatrix[3].xyz;
+        float distanceFade=1.-smoothstep(6.,11.,length((modelViewMatrix*vec4(root,1.)).xyz));
+        float phase=dot(root.xz,vec2(.376,-.547));
+        float wave=sin(windTime*1.193+phase);
+        float drift=sin(root.z*13.8+root.x*4.1+position.z*13.);
+        float t=max(0.,transformed.y);
+        transformed.x+=t*t*(.074*wave+.069*drift);
+        transformed.z-=t*t*(.047*wave+.021*sin(4.*windTime+11.*root.x));
+        transformed.y*=distanceFade*(.83+.174*drift);
+      `);
+      s.fragmentShader='varying vec2 nervure;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float vein=abs(nervure.x);
+        float fork=sin(nervure.y*243.-vein*5.);
+        if(vein>.94+.047*fork)discard;
+        float rib=smoothstep(.001,.029,vein)*(1.-smoothstep(.04,.145,vein));
+        diffuseColor.rgb*=1.+.224*rib+.081*fork*smoothstep(.04,.42,vein);
+      `).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;');
+    };
+    const detail=new T.InstancedMesh(geo,mat,480);
+    detail.count=0;detail.frustumCulled=false;detail.receiveShadow=true;
+    detail.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    blades.add(detail);return detail;
   })();
   const offsets=[];
   for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++)offsets.push([i,j]);
@@ -1031,6 +1131,12 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   }
   function fill(x,z,dark){
     let count=0;
+    stems.count=0;
+    const farRoots=[];
+    const packRoot=l=>{
+      const offset=16*stems.count++,out=stems.instanceMatrix.array;
+      for(let i=0;i<16;i++)out[offset+i]=mat[l+i];
+    };
     const mat=blades.instanceMatrix.array,species=blades.geometry.attributes.species;
     const bx=Math.floor(x/8),bz=Math.floor(z/8);
     const regions=[];
@@ -1056,7 +1162,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
           const groupTone=seed(Math.floor(L*.32),Math.floor(M*.32)),dry=seed(Math.floor(L*.17),Math.floor(M*.17));
           const vitality=.63+.294*Math.sin(.64*L+.4*M)+.24*Math.cos(.43*M-.52*L)+.28*(groupTone-.5);
           const lean=Math.max(.193,1.-grade*.673);
-          const density=ds<65?9.1:ds<231?3.271:ds<451?1.346:.52;
+          const density=ds<65?12.72:ds<231?3.63:ds<451?1.271:.52;
           const pop=Math.min(34,Math.floor(Math.abs(det)*.5*density*(.31+vitality)*lean+seed(k,99)));
           for(let slot=0;slot<pop&&count<blades.instanceMatrix.count;slot++){
             let u=seed(k+71,slot*37),v=seed(1203+k,821+slot);
@@ -1068,27 +1174,41 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             const cut=schoolSide<21.8&&schoolFront<27.7&&(schoolFront>19.64||schoolSide>9.774&&schoolFront>2.4);
             if(paved(px,pz)&&!cut)continue;
             const pocket=.52*Math.sin(.663*px-.527*pz)+.38*Math.sin(.759*pz+.48*px)+.296*Math.cos(1.661*px+.81*pz);
-            if(pocket<-.323+.25*seed(k-17,slot+344))continue;
+            const fringe=pocket<-.323+.25*seed(k-17,slot+344);
+            if(fringe&&(ds>113||pocket<-.96||slot%2))continue;
             const y=pos[a+1]+uy*u+vy*v;
             if(Math.abs(px+1571)<32&&Math.abs(pz-144)<27||cut&&ds>105)continue;
             const dryHay=seed(k+81,slot);
-            const flower=groupTone>.537&&dryHay>.836;
+            const flower=!fringe&&groupTone>.537&&dryHay>.836;
             const which=flower?4+Math.floor(groupTone*29)%4:dry>.764&&dryHay<.518?2:dryHay<.364?1:dryHay<.646?3:0;
             const size=(.56+.352*vitality+.247*pocket)*(.692+.64*seed(k-73,slot+282));
-            const w=(cut?.236:ds<65?.543:ds<231?.724:.931)*size;
-            const h=(cut?.112:flower?.337:.264)*size;
+            // Short, spreading turf grows between taller tufts and close to dry edges.
+            const growth=seed(k-355,slot+974);
+            const matting=!flower&&!cut&&(fringe||growth<.484);
+            const w=(cut?.236:ds<65?.546:ds<231?.715:.892)*size*(matting?1.188:.755+.38*dryHay);
+            const h=(cut?.112:flower?.337:matting?.142+.096*growth:.182+.177*growth)*size;
             const a0=31*seed(k+24,slot-37),sn=w*Math.sin(a0),cs=w*Math.cos(a0);
             const l=count*16;
             mat[l]=cs;mat[l+1]=cs*sy-sn*sz;mat[l+2]=-sn;
             mat[l+4]=0;mat[l+5]=h;mat[l+6]=0;
             mat[l+8]=sn;mat[l+9]=sn*sy+cs*sz;mat[l+10]=cs;
             mat[l+12]=px;mat[l+13]=y;mat[l+14]=pz;mat[l+15]=1;
-            species.setXYZ(count,cut?slot%2:which,.681+.25*seed(17+k,slot-75),dry-.421);
+            if(!cut&&!flower&&stems.count<stems.instanceMatrix.count){
+              const d2=(px-x)**2+(pz-z)**2;
+              if(d2<31)packRoot(l);
+              else if(d2<118&&slot%2===0)farRoots.push(l);
+            }
+            species.setXYZ(count,cut?slot%2:which,(matting?.529:.617)+.243*seed(17+k,slot-75),dry-.517+.15*Math.sin(px+pz));
             count++;
           }
         }
       }
     }
+    for(const l of farRoots){
+      if(stems.count>=stems.instanceMatrix.count)break;
+      packRoot(l);
+    }
+    stems.instanceMatrix.needsUpdate=true;
     blades.count=count;blades.instanceMatrix.needsUpdate=true;species.needsUpdate=true;
     gritAround(x,z,regions,bx,bz);
     contactPass(x,z);
@@ -1745,6 +1865,132 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   // Extract the ordered wall loops from the district instead of seeding trees
   // solely from terrain colour. The original terrain continues under every home.
   const parcels=new Map();
+  // The two survey meshes omit the window reveals and the raised gallery's
+  // access. Work in metres along each existing façade. Depth points outwards.
+  function mosqueDetails(g,ox,oz,arcade){
+    const vertices=[],normals=[],colors=[],indices=[],walk=[],floor=[];
+    let x,z,u,v;
+    function axis(X,Z,dx,dz){
+      x=X-ox;z=Z-oz;const w=Math.hypot(dx,dz);u=dx/w;v=dz/w;
+    }
+    function piece(s,y,d,width,height,depth,tint,step=false){
+      const p=(i)=>s+(i&1?.5:-.5)*width,q=(i)=>d+(i&2?.5:-.5)*depth;
+      const loc=(i)=>[x+p(i)*u-q(i)*v,y+(i&4?height:0),z+p(i)*v+q(i)*u];
+      function face(a,b,c,e,nx,ny,nz,lit){
+        const first=vertices.length/3;
+        for(const i of [a,b,c,e]){
+          vertices.push(...loc(i));normals.push(nx*u-nz*v,ny,nx*v+nz*u);
+          colors.push((tint>>16)*lit,(tint>>8&255)*lit,(tint&255)*lit);
+        }
+        indices.push(first,first+1,first+2,first,first+2,first+3);
+      }
+      face(2,3,7,6,0,0,1,1);
+      face(4,6,7,5,0,1,0,.976);face(0,1,3,2,0,-1,0,.66);
+      face(0,2,6,4,-1,0,0,.862);face(1,5,7,3,1,0,0,.847);
+      if(step){
+        const k=walk.length/3;
+        for(const i of [4,6,7,5])walk.push(...loc(i));
+        floor.push(k,k+1,k+2,k,k+2,k+3);
+      }
+    }
+    if(arcade){
+      // Opening between piers 2 and 3, directly opposite the interactive stop.
+      // Preserve the timber floor, whose surveyed ends are d=-5.48 and d=.51.
+      axis(130.361,338.857,19.597,11.395);
+      const s=6.013,y=-94.841;
+      const h=y+.103;
+      for(let i=0;i<8;i++){
+        const top=h-.169*i,d=.658+i*.305;
+        piece(s,top-.175,d,2.391,.175,.306,i%2?0xb3a28b:0x9f927f,true);
+        piece(s,top-.049,d+.15,2.412,.049,.053,0xc2b29b);
+        for(const side of [-1,1]){
+          const at=s+side*1.208;
+          piece(at,-96.32,d,.197,top+96.534,.307,0x93836b);
+          piece(at,top+.205,d,.246,.074,.326,0xc7b69b);
+        }
+      }
+      const k=walk.length/3;
+      for(const [a,b] of [[0,-5.46],[0,.51],[22.65,.51],[22.65,-5.46]]){
+        walk.push(x+a*u-b*v,y,z+a*v+b*u);
+      }
+      floor.push(k,k+1,k+2,k,k+2,k+3);
+      // The platform ends at the prayer hall. A recessed timber double leaf
+      // between stone jambs sits on that line and is approached along the bay.
+      piece(11.324,y,-5.62,22.65,5.06,.33,0xb7a689);
+      for(const a of [.19,2.552,4.746])piece(11.324,y+a,-5.404,22.664,.113,.118,0x594332);
+      piece(s,y,-5.315,2.528,2.866,.296,0x786750);
+      piece(s,y+.033,-5.139,2.156,2.65,.077,0x281d16);
+      for(const side of [-1,1]){
+        const at=s+.494*side;
+        piece(s+1.186*side,y,-5.083,.187,2.743,.334,0xcdba9a);
+        piece(at,y+.047,-5.06,.949,2.524,.117,0x6c422d);
+        for(let i=-3;i<=3;i++)piece(at+i*.131,y+.069,-4.989,.124,2.454,.025,i%2?0x66402c:0x75503a);
+        for(const r of [.176,1.268,2.337])piece(at,y+r,-4.963,.921,.109,.075,0x402b21);
+        piece(s+.124*side,y+.935,-4.883,.052,.289,.081,0xc2a065);
+      }
+      piece(s,y+2.739,-5.077,2.778,.185,.562,0xd0b999);
+      piece(s,y+2.927,-5.041,2.887,.084,.621,0x765b3e);
+    }else{
+      // Each rectangular pane retains the position and width of its original
+      // upper semicircle. Stop the central reveal above the existing lintel.
+      const glass=g.children.find(o=>o.material===mats[5])?.geometry;
+      if(!glass)return;
+      const pos=glass.attributes.position.array,C=glass.attributes.color.array,I=glass.index.array;
+      for(let i=0;i<I.length;i+=3){
+        const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;
+        if(C[a]!==255||C[a+1]!==231||C[a+2]!==182||Math.abs(pos[a+1]+79.821)>.03)continue;
+        if(Math.abs(pos[c+1]-pos[a+1])<2.4)continue;
+        const dx=pos[b]-pos[a],dz=pos[b+2]-pos[a+2],w=Math.hypot(dx,dz);
+        if(w<1.21||w>1.32)continue;
+        const center=pos[a]+ox+.5*dx;
+        axis(center,pos[a+2]+oz+.5*dz,dx,dz);
+        const floor=Math.abs(center+290.76)<.4?-79.14:pos[a+1];
+        const h=pos[c+1]-floor;
+        piece(0,floor,.024,w+.043,h,.049,0x312a24);
+        piece(0,floor+.068,.059,w-.091,h-.081,.046,0x253948);
+        for(const side of [-1,1]){
+          piece(side*(w*.5+.072),floor-.026,.106,.167,h+.037,.226,0xd9c4a1);
+          piece(side*(w*.5-.009),floor,.104,.068,h,.139,0x5b4532);
+          piece(side*(w*.5-.071),floor+.045,.116,.019,h-.074,.029,0x9a866b);
+        }
+        piece(0,floor+.026,.122,.053,h-.027,.046,0x443326);
+        piece(0,floor+h*.576,.126,w-.086,.051,.041,0x534031);
+        piece(0,floor+h-.037,.119,w+.065,.063,.081,0x614732);
+        piece(0,floor-.102,.162,w+.453,.114,.342,0xceba96);
+      }
+      // Follow the leaf lines and the low lintel of the exported upper door.
+      axis(-290.782,-911.0035,1.564,.493);
+      const base=-81.918;
+      piece(0,base-.022,.329,2.048,.067,.719,0x94816d,true);
+      piece(0,base+.036,.19,1.872,.048,.415,0xbca68a,true);
+      for(const side of [-1,1]){
+        const at=side*.348;
+        piece(side*.822,base+.038,.095,.144,2.378,.212,0xccb691);
+        piece(side*.738,base+.079,.146,.093,2.263,.172,0x46312a);
+        piece(side*.822,base+2.342,.131,.209,.109,.245,0xbaa07b);
+        for(let j=0;j<5;j++)piece(at+(j-2)*.134,base+.085,.126,.131,2.227,.049,
+          [0x634330,0x60412c,0x533322,0x67462d,0x5a392a][j]);
+        for(const t of [.167,1.093,2.129])piece(at,base+t,.16,.653,.09,.047,0x4e3322);
+        piece(side*.061,base+.125,.16,.051,2.144,.048,0x4e3426);
+        piece(side*.132,base+1.083,.181,.098,.237,.039,0x765635);
+        piece(side*.132,base+1.117,.225,.041,.162,.073,0xd5b471);
+        for(const j of [.185,2.137])piece(side*.599,base+j,.184,.122,.057,.035,0x302e27);
+      }
+      piece(0,base+2.314,.114,1.509,.099,.181,0x483322);
+    }
+    if(!vertices.length)return;
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    geo.setAttribute('color',new T.Uint8BufferAttribute(colors,3,true));geo.setIndex(indices);
+    const section=new T.Mesh(geo,mats[3]);section.castShadow=section.receiveShadow=true;g.add(section);
+    if(floor.length){
+      const skin=new T.BufferGeometry();
+      skin.setAttribute('position',new T.Float32BufferAttribute(walk,3));skin.setIndex(floor);
+      const proxy=new T.Mesh(skin,mats[4]);proxy.visible=false;g.add(proxy);
+      g.children.unshift(g.children.pop());
+    }
+  }
   function upperLane(g,ox,oz){
     // The lane is nearly two metres below the doors. Keep the road plane intact
     // and build an actual landing, dwarf walls and eleven stone risers.
@@ -1797,6 +2043,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     g.children.unshift(g.children.pop());
   }
   function prepareTile(g,ox,oz){
+    if(ox===-250&&oz===-850)mosqueDetails(g,ox,oz,false);
+    if(ox===50&&oz===350)mosqueDetails(g,ox,oz,true);
     const mesh=g.children.find(o=>o.material===mats[1]);
     if(!mesh)return;
     const plots=new Map(),geo=mesh.geometry,p=geo.attributes.position.array,I=geo.index.array;
@@ -1875,7 +2123,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       }
     }
     const I=blades.instanceMatrix.array;
-    for(let i=0;i<blades.count;i++)footprint(I[16*i+12],I[16*i+14],.361,97);
+    for(let i=0;i<blades.count;i++)footprint(I[16*i+12],I[16*i+14],.24+Math.min(.18,.53*I[16*i+5]),I[16*i+5]<.125?57:92);
     for(const [u,v,w] of rootPoints)footprint(u,v,w,w>1.1?195:163);
     for(const [g,rows] of permanentRoots){
       if(!g.parent){permanentRoots.delete(g);continue}
