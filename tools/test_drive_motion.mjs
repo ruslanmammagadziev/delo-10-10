@@ -129,4 +129,48 @@ for(const z of [-2,2]){
   for(let j=0;j<15;j++)m.step(.077,-1,0);
   assert(p.x<1,'Stuck against wall');
 }
+// The obstacle is below the car at the time of the horizontal test.
+// Gravity must find the top, rather than leave both pedals blocked inside.
+for(const fps of [15,30,60,120]){
+  for(const wall of [false,true]){
+    const top=x=>x>1&&x<8?.42+.08*(x-1):0;
+    const pass=(c,x)=>x<=(wall?4.7:80)&&(c.airY??0)>=top(x);
+    const {m,p,impacts}=fixture(()=>0,pass);
+    p.speed=10;p.roadY=p.roadPitch=p.roadRoll=0;p.vy=-4;p.airY=1.54;
+    let landed=false,topSpeed=0;
+    function drive(input,seconds){
+      for(let j=0;j<fps*seconds;j++){
+        const before=p.x;
+        m.step(1/fps,input,0);
+        assert(pass(p,p.x),'Vertical step left hull inside obstacle');
+        assert(Math.abs(p.x-before)<20/fps,'Discontinuous recovery');
+        if(p.supported){landed=true;topSpeed=Math.max(topSpeed,p.speed)}
+      }
+    }
+    drive(1,1.6);
+    assert(landed,'Should find a raised support');
+    if(wall){
+      assert(p.x>4.5&&p.x<=4.7,'Must stop in front of wall');
+      drive(-1,2);
+      assert(p.x<0,'Cannot reverse after landing against wall');
+    }else{
+      assert(topSpeed>10&&p.x>13,'Throttle should work while supported');
+    }
+    assert(!p.supported&&p.airY==null&&p.lift===0);
+    assert(impacts.filter(([kind])=>kind==='landing').length<=1);
+    m.reset();assert.equal(p.supported,false);
+  }
+}
+// A stopped car wedged diagonally against two corners should not move
+// by itself. Holding power can get it out through the open side.
+{
+  const pass=(c,x,z)=>Math.abs(x-z)<.12||z>.23;
+  const {m,p}=fixture(()=>0,pass);
+  for(let i=0;i<30;i++)m.step(1/30);
+  near(p.x,0);near(p.z,0);
+  for(let i=0;i<75;i++){
+    m.step(1/30,1);assert(pass(p,p.x,p.z));
+  }
+  assert(p.x>2&&p.z>.23,'No progress out of the open side');
+}
 console.log('Driving OK · 5 frame rates, apex '+Math.min(...jumps).toFixed(2)+'–'+Math.max(...jumps).toFixed(2)+' m · airborne controls, landing, centre and glancing hits, mass transfer, overtaking and wall recovery');

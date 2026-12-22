@@ -7511,12 +7511,14 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     return soil;
   }
-  function blocksRock(x,z,c,s,w,air,ground){
+  function blocksRock(x,z,c,s,w,air,ground,base){
     if(!outcrops.size)return false;
     for(let j=-1;j<=1;j++){
       const X=x-s*j*w*.84,Z=z+c*j*w*.84;
       const top=rockSurface(X,Z,-Infinity);
-      if(top!==-Infinity&&top>(air??ground(X,Z))+.27)return true;
+      // Measure the step relative to the terrain under this tyre. On a
+      // bank a low stone on the uphill side can sit above the car centre.
+      if(top!==-Infinity&&top>ground(X,Z)+.27+Math.max(0,(air??base)-base))return true;
     }
     return false;
   }
@@ -9979,7 +9981,7 @@ window.KubachiHighland=async function(canvas){
     for(let j=0;j<=n;j++){
       const d=n?(l-w*.54)*(2*j/n-1):0,X=x+c*d,Z=z+s*d;
       if(scenery.blocksTree?.(X,Z,w)&&h<base+4.3)return false;
-      if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground))return false;
+      if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground,base))return false;
       if(estate&&abs(X-plot.x)<21&&abs(Z-plot.z)<21&&estate.barrier(X,Z,w,h))return false;
     }
     return !KubachiSolids.check(tiles.values(),x,z,low,high,p.a,l,w)&&
@@ -10277,7 +10279,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     c.sway=c.spin=c.vy=c.shock=c.dip=c.bank=c.pitchKick=c.pitchRate=0;c.airY=undefined;
     c.roadY=c.roadPitch=c.roadRoll=undefined;
     c.flightPitch=c.flightRoll=c.rollRate=c.lift=c.airTime=c.hitDelay=0;
-    c.turn=0;
+    c.turn=0;c.supported=false;
   }
   function setRoad(c,r){
     c.roadY=r.height;c.roadPitch=r.pitch;c.roadRoll=r.roll;
@@ -10299,6 +10301,14 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       c.shock=c.dip=c.pitchKick=c.pitchRate=0;
     c.hitDelay=max(0,c.hitDelay-h);
   }
+  function clearance(probe,x,z,low,top){
+    for(let i=0;i<9&&top-low>.00025;i++){
+      probe.airY=(low+top)*.5;
+      if(world.pass(probe,x,z))top=probe.airY;
+      else low=probe.airY;
+    }
+    return top;
+  }
   function integrateHeight(c,h){
     const r=surface(c);if(!r)return;
     if(c.roadY==null)setRoad(c,r);
@@ -10308,7 +10318,36 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     // slope and paving seams are taken up by suspension travel.
     const airborne=c.airY!=null;
     const release=abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height;
-    if((airborne||release)&&nextY>r.height){
+    const fall=(airborne||release)&&nextY>r.height;
+    // Horizontal motion is tested at the previous altitude. Test the vertical
+    // sweep too, before committing an altitude that would bury the chassis.
+    const supported=c.supported;
+    c.supported=false;
+    if(airborne||fall){
+      const testY=supported?nextY-.012:nextY;
+      const probe={x:c.x,z:c.z,a:c.a,car:c.car,inside:0,airY:fall?testY:undefined};
+      if(!world.pass(probe,c.x,c.z)){
+        if(airborne&&nextV<=0){
+          // A ledge or a boulder can support the car above the terrain.
+          // Find the lowest clear height without changing XZ or reversing.
+          const top=clearance(probe,c.x,c.z,min(y,fall?testY:r.height),y);
+          c.airY=top;c.vy=0;c.airTime=0;c.supported=true;
+          c.lift=max(0,top-r.height);
+          c.flightPitch+=(r.pitch-c.flightPitch)*min(1,h*10);
+          c.flightRoll+=(r.roll-c.flightRoll)*min(1,h*10);
+          if(!supported){
+            c.shock=-min(2.56,-.285*nextV);
+            if(nextV< -6.3)strike(c,-nextV-3.8,'landing');
+          }
+          setRoad(c,r);return;
+        }
+        // A low overhang limits a rising car's upward velocity.
+        c.vy=0;
+        if(airborne){c.lift=max(0,y-r.height);setRoad(c,r);return}
+        setRoad(c,r);return;
+      }
+    }
+    if(fall){
       if(!airborne){
         c.flightPitch=c.roadPitch;
         c.flightRoll=c.roadRoll;
@@ -10337,7 +10376,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       }
       c.turn*=exp(-h*3);
     }else{
-      if(airborne){
+      if(airborne&&!supported){
         const landing=max(0,supportVelocity-nextV)*cos(r.pitch);
         c.shock=-min(2.56,.285*landing);
         c.bank=clamp(c.flightRoll-r.roll,-.072,.072);
@@ -10360,7 +10399,21 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     c.sway=-sin(c.a)*x+cos(c.a)*z;
   }
   function displace(c,x,z){
-    if(!world.pass(c,x,z))return false;
+    if(!world.pass(c,x,z)){
+      if(!c.supported&&(c.airY!=null||abs(c.speed)>1.4||c!==p))return false;
+      // A tyre already resting on a ledge can follow its upward slope.
+      // Limit the rise per metre so we can't drive up vertical walls.
+      const base=world.ground(x,z);
+      if(base==null)return false;
+      const low=c.airY??base;
+      const top=low+min(.092,.049+hypot(x-c.x,z-c.z));
+      const probe={x:c.x,z:c.z,a:c.a,car:c.car,inside:0,airY:top};
+      if(!world.pass(probe,x,z))return false;
+      c.airY=clearance(probe,x,z,low,top);
+      if(!c.supported){
+        c.flightRoll=c.roadRoll||0;c.flightPitch=c.roadPitch||0;c.vy=0;c.supported=true;
+      }
+    }
     c.x=x;c.z=z;return true;
   }
   function rotate(c,a){
@@ -10369,10 +10422,43 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     if(!world.pass(c,c.x,c.z)){c.a=old;return false}
     return true;
   }
-  function move(c,h,steer){
+  // Two oblique faces can form a wedge where sliding on either world axis
+  // fails. Only help a driver actually applying power with no straight exit.
+  let strain=0,slip;
+  function unpin(c,h,gas,steer){
+    if(!gas||c.airY!=null&&!c.supported||abs(c.speed)>1.35){
+      strain=0;slip=null;return;
+    }
+    if(slip&&slip.gas!==gas)slip=null;
+    if(!slip){
+      if(strain<.2)return;
+      strain=0;
+      const a=c.a+(gas<0?PI:0);
+      function room(angle,length){
+        const x=cos(angle),z=sin(angle);
+        for(let i=1;i<=6;i++){
+          if(!world.pass(c,c.x+length*x*i/6,c.z+length*z*i/6))return false;
+        }
+        return true;
+      }
+      if(room(a,.64)||room(a+PI,.64))return;
+      const side=steer<0?-1:1;
+      for(const turn of [.33,.65,.96,1.22,1.48]){
+        const right=a+turn*side,left=a-turn*side;
+        const dir=room(right,.4)?right:room(left,.4)?left:null;
+        if(dir==null)continue;
+        slip={gas,x:cos(dir),z:sin(dir),left:.4};break;
+      }
+    }
+    if(slip){
+      const d=min(slip.left,h*.88);
+      if(!displace(c,c.x+slip.x*d,c.z+slip.z*d)||(slip.left-=d)<=0)slip=null;
+    }
+  }
+  function move(c,h,steer,gas=0){
     if(c.roadY==null){const r=surface(c);if(r){setRoad(c,r);c.vy=c.speed*Math.tan(r.pitch)}}
     suspension(c,h);
-    const flying=c.airY!=null;
+    const flying=c.airY!=null&&!c.supported;
     if(!flying){
       c.turn+=(steer-c.turn)*(1-exp(-h*10));
       const steerRate=c.turn*clamp(c.speed*.72,-1.58,1.58)/(1+abs(c.speed)*.052);
@@ -10397,8 +10483,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       const bounce=hit>3?-.106:0;
       setVelocity(c,vx*(free===1?.986:bounce),vz*(free===2?.986:bounce));
       if(hit>3.8)strike(c,hit,'wall');
+      if(c===p&&!flying&&gas)strain+=h;
       if(c.lane)c.stalled=(c.stalled||0)+h;
     }else if(c.lane&&abs(c.speed)>.3)c.stalled=0;
+    if(c===p)unpin(c,h,gas,steer);
     integrateHeight(c,h);
   }
   // Oriented rectangles in the ground plane, with vertical overlap checked
@@ -10517,7 +10605,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
   }
   function follow(c,h){
     const lane=c.lane,drivers=active;
-    if(c.airY!=null)return 0;
+    if(c.airY!=null&&!c.supported)return 0;
     if(!lane){
       c.speed-=clamp(c.speed,-h*2.1,h*2.1);
       return 0;
@@ -10559,7 +10647,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     const n=max(1,Math.ceil(dt*max(90,(peak+1)/.145))),h=dt/n;
     for(let i=0;i<n;i++){
       if(driver){
-        if(p.airY==null){
+        if(p.airY==null||p.supported){
           const thrust=gas*(gas*p.speed<0?14:6.8+motor);
           const slope=sin(p.roadPitch||0)*3.2;
           p.speed+=h*(thrust-p.speed*.12-slope);
@@ -10568,7 +10656,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
           if(p.speed>top)p.speed=max(top,p.speed-h*9);
           if(p.speed< -6)p.speed=min(-6,p.speed+h*13);
         }
-        move(p,h,steering);
+        move(p,h,steering,gas);
       }
       for(const c of active){
         if(c.lane||c.speed||c.sway||c.spin||c.airY!=null||c.dip||c.shock||c.pitchKick||c.pitchRate)move(c,h,follow(c,h));
@@ -10581,7 +10669,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     }
   }
   function reset(){
-    groundCar(p);scanIn=0;
+    groundCar(p);scanIn=0;strain=0;slip=null;
   }
   return {step,reset,traffic:()=>active,spawn,impact,surface};
 };
@@ -11384,7 +11472,7 @@ window.KubachiImpactPose=function({body,head,limbs},hit){
     }
     if(!p.inside&&distance(16)<5&&p.action==='dance'&&trip.state&&world.party&&abs(music.currentTime-trip.clock())>1.2&&music.readyState>=3)music.currentTime=trip.clock()%music.duration;
     if(drive){
-      engine.onGround=p.airY==null;
+      engine.onGround=p.airY==null||p.supported;
       engine.speed=p.speed;engine.vmax=19;engine.throttle=Math.abs(f);engine.braking=f*p.speed<0;
       EngineSound.update(engine,dt);
     }

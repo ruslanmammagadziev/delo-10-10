@@ -667,7 +667,7 @@
     }
     if(!p.inside&&distance(16)<5&&p.action==='dance'&&trip.state&&world.party&&abs(music.currentTime-trip.clock())>1.2&&music.readyState>=3)music.currentTime=trip.clock()%music.duration;
     if(drive){
-      engine.onGround=p.airY==null;
+      engine.onGround=p.airY==null||p.supported;
       engine.speed=p.speed;engine.vmax=19;engine.throttle=Math.abs(f);engine.braking=f*p.speed<0;
       EngineSound.update(engine,dt);
     }

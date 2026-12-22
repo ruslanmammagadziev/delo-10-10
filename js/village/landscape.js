@@ -1822,12 +1822,14 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     return soil;
   }
-  function blocksRock(x,z,c,s,w,air,ground){
+  function blocksRock(x,z,c,s,w,air,ground,base){
     if(!outcrops.size)return false;
     for(let j=-1;j<=1;j++){
       const X=x-s*j*w*.84,Z=z+c*j*w*.84;
       const top=rockSurface(X,Z,-Infinity);
-      if(top!==-Infinity&&top>(air??ground(X,Z))+.27)return true;
+      // Measure the step relative to the terrain under this tyre. On a
+      // bank a low stone on the uphill side can sit above the car centre.
+      if(top!==-Infinity&&top>ground(X,Z)+.27+Math.max(0,(air??base)-base))return true;
     }
     return false;
   }

@@ -408,7 +408,7 @@ window.KubachiHighland=async function(canvas){
     for(let j=0;j<=n;j++){
       const d=n?(l-w*.54)*(2*j/n-1):0,X=x+c*d,Z=z+s*d;
       if(scenery.blocksTree?.(X,Z,w)&&h<base+4.3)return false;
-      if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground))return false;
+      if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground,base))return false;
       if(estate&&abs(X-plot.x)<21&&abs(Z-plot.z)<21&&estate.barrier(X,Z,w,h))return false;
     }
     return !KubachiSolids.check(tiles.values(),x,z,low,high,p.a,l,w)&&
