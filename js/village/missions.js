@@ -78,5 +78,14 @@ window.KubachiMissions=(()=>{
     if(i===8)return {ask:'Какого знака тут нет?',seen:[a,b],answer:[3-a-b],question:'Какой знак пропал?'};
     return {ask:'Запомни клеймо',seen:[a],answer:[a],question:'Какое клеймо?'};
   }
-  return {challenge,courses,cues,checkpoint,medal,chapters,clues,footPay,casePay,racePay,boxPay,orderPay,goal};
+  function ending(mark,end){
+    if(mark==null)return end==='cover'?'Расул успел снять маску. Ваш секрет в сохранности.':'Камиль снял розыгрыш. Весь двор смеётся!';
+    return [
+      'На общем фото Мадина держит брошь обеими подписями к камере. Ей доверили следующий заказ. Она делится премией.',
+      'На выставке впервые два имени. О том, кто добился этого в маске, знаете только вы. Расул берётся привести покупателей.',
+      'Снимок выдал спрятанную подпись. Ахмед объявил, что Мадина будет подписывать свои работы сама. Ей нужен свой резец.',
+      'Расул остался инкогнито. Мадина молча показала вторую серьгу. На ней только её клеймо. Следующий заказ вы сделаете вместе.'
+    ][mark*2+Number(end==='cover')];
+  }
+  return {ending,challenge,courses,cues,checkpoint,medal,chapters,clues,footPay,casePay,racePay,boxPay,orderPay,goal};
 })();

@@ -1,3 +1,4 @@
+import {coordinate} from './crew.mjs';
 // The invitation is a bearer capability. Live snapshots never disclose Telegram IDs,
 // private saves, or the invitation itself. A trip lives at most two hours.
 export async function createTrips(sql){
@@ -61,7 +62,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     if(state.action==='dance'){
       if(cue(p.prank?.at)&&[0,1,2].includes(p.prank.kind))
         state.prank={at:p.prank.at,kind:p.prank.kind,pass:p.prank.pass===true};
-      if(cue(p.reply?.at)&&[1,2].includes(p.reply.choice))
+      if(cue(p.reply?.at)&&[1,2,3].includes(p.reply.choice))
         state.reply={at:p.reply.at,choice:p.reply.choice};
     }
   }
@@ -73,6 +74,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     check(Number.isFinite(ix)&&Math.abs(ix)<=1.61&&Number.isFinite(iz)&&Math.abs(iz)<=1.71);
     check(valid(table,2)&&valid(drink,3)&&valid(story,1000000)&&valid(reply,2));
     state.cafe={ix:round(ix),iz:round(iz),table,drink,round:story,reply:story?reply:0};
+    if(table&&reply&&story&&p.cafe.seen===story)state.cafe.seen=story;
     if(table&&drink&&Number.isFinite(p.cafe.sip)&&p.cafe.sip>0&&p.cafe.sip<=7200)state.cafe.sip=p.cafe.sip;
   }
   const raw=JSON.stringify(state);
@@ -119,20 +121,21 @@ export async function trip(sql,{id,name},q,check,nonce){
               CASE WHEN t.cargo=1 THEN point(-175.6,7.6) ELSE point(-1567.4,126.6) END dest
               FROM (SELECT t.players->${id}::text prev) pose) sample
           ) ELSE 0 END)),
-      step=CASE WHEN step+1=${advance} AND (step<>6 OR EXISTS (
+      step=CASE WHEN players->owner->'team'->>'kind'='story' AND players->owner->'team'->>'status' IN ('invite','live') THEN step WHEN step+1=${advance} AND (step<>6 OR EXISTS (
         SELECT 1 FROM jsonb_each(t.players) f WHERE f.key<>${id}
         AND f.value->>'action'='dance' AND (f.value->>'at')::bigint>${now-4200}
         AND abs((f.value->>'x')::float+6)<12 AND abs((f.value->>'z')::float+1)<12
         AND (f.value->>'car')::int=-1
       )) THEN step+1 ELSE step END,
-      ending=CASE WHEN step=7 AND ${advance}=8 THEN ${ending} ELSE ending END,
-      cargo=CASE WHEN (cargo=0 AND ${cargo} IN (1,2)) OR (cargo IN (1,2) AND cargo+2=${cargo}) THEN ${cargo}::int ELSE cargo END
+      ending=CASE WHEN players->owner->'team'->>'kind'='story' AND players->owner->'team'->>'status' IN ('invite','live') THEN ending WHEN step=7 AND ${advance}=8 THEN ${ending} ELSE ending END,
+      cargo=CASE WHEN players->owner->'team'->>'kind'='box' AND players->owner->'team'->>'status' IN ('invite','live') THEN cargo WHEN (cargo=0 AND ${cargo} IN (1,2)) OR (cargo IN (1,2) AND cargo+2=${cargo}) THEN ${cargo}::int ELSE cargo END
       WHERE room=${room} AND expires>now() AND players ? ${id} RETURNING *`;
   }
+  if(row&&op==='tripSync'&&q.team)row=await coordinate(sql,row,id,q.team,now,nonce);
   if(!row)closed();
   const mine=row.owner===id;
   return {room:row.room,mine,invite:mine?row.invite:undefined,me:row.players[id].pid,
-    now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
+    team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
-      .map(([uid,v])=>({...v,host:row.owner===uid}))};
+      .map(([uid,{team,...v}])=>({...v,host:row.owner===uid}))};
 }

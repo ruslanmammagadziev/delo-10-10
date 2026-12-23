@@ -58,4 +58,16 @@ assert.equal(arrivals.size,4);
 p.inside=10;enter();act('cafeSit',2);
 trip.state={me:'b',peers:[{pid:'a',inside:10,cafe:{table:2,round:17,reply:1}}]};
 act('cafePick',172);assert.equal(p.cafe.round,17);assert.equal(p.cafe.reply,2);
+assert.equal(h.cups,1);
+act('cafeNext');assert.equal(p.cafe.round,17,'wait for second receipt');
+trip.state.peers[0].cafe.seen=17;
+act('cafeNext');assert.equal(p.cafe.round,18);
+for(const [i,values] of [[1,2],[2,1],[2,2],[1,2],[2,1],[1,1]].entries()){
+  const r=19+i;
+  Object.assign(trip.state.peers[0].cafe,{round:r,reply:values[0]});
+  act('cafePick',r*10+values[1]);act('cafeTale');
+}
+assert.equal(h.cups,6,'one pair reward per story and day');
+act('cafeBuy',3);frame(t=87000,[]);
+assert.equal(h.cups,5);assert.equal(data.silver,65);
 console.log('Coffee OK · seats, table story, visitors, three drinks, payment, daily limit');

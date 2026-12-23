@@ -55,7 +55,7 @@ window.KubachiCoffee=(()=>{
     function sit(table){
       if(p.cafe.sip){close();return}
       if(!p.cafe.table)returnYaw=cam.yaw;
-      p.cafe.table=table;p.cafe.reply=p.cafe.round=0;
+      p.cafe.table=table;p.cafe.reply=p.cafe.round=0;delete p.cafe.seen;
       p.speed=0;cam.yaw=0;cam.pitch=.015;
       arrange(p,trip.state?.peers.map(u=>({...u}))||[],trip.state?.me||'');
       next=performance.now()+6000;announced=0;send();
@@ -80,14 +80,14 @@ window.KubachiCoffee=(()=>{
         b('cafeTale','Истории за кофе'),b('friends','Друзья из Telegram'),b('business','Дела'),b('outside','На улицу')),'coffeeMenu');
     }
     function order(){
-      const gift=!h.coffeeFirst;
-      sheet('Что приготовить?',(gift?para('Первая чашка за счёт заведения.'):'')+list(
+      const gift=!h.coffeeFirst||h.cups>0;
+      sheet('Что приготовить?',(gift?para(h.coffeeFirst?'Общий чек · чашка в подарок':'Первая чашка за счёт заведения.'):'')+list(
         ...drinks.slice(1).map(([label,cost],i)=>b('cafeBuy'+(i+1),label+'<b>'+(gift?'В подарок':cost+' ✦')+'</b>','',!gift&&data.silver<cost)),
         b('cafeMenu','К столикам')),'cafe');
     }
     function buy(i){
       if(!drinks[i]||p.cafe.drink||served)return menu();
-      const cost=h.coffeeFirst?drinks[i][1]:0;
+      const cost=h.coffeeFirst&&!h.cups?drinks[i][1]:0;
       if(data.silver<cost)return order();
       ping();
       served={i,cost,due:performance.now()+2400};
@@ -100,17 +100,50 @@ window.KubachiCoffee=(()=>{
     function start(){
       const c=p.cafe;
       const prior=round();
-      c.round=prior?prior%1000000+1:1+(h.coffeeIndex||0);c.reply=0;announced=c.round;storyTime=performance.now();trip.send();
+      c.round=prior?prior%1000000+1:1+(h.coffeeIndex||0);c.reply=0;delete c.seen;announced=c.round;storyTime=performance.now();trip.send();
+    }
+    // Each side gets a different fragment. A shared receipt requires both
+    // responses at this table, on this round. The receipt survives a new round.
+    const tickets=[
+      ['В трубке просят сахар, а голос идёт из-под стола.','Сложите телефон и сахар.','Расул звонил из соседней папахи. Бариста соединил обе и открыл первую в селе гарнитуру.'],
+      ['На перевёрнутой чашке пустая строка.','Один крутит чашку, другой подписывает.','Автограф лёг точно под рисунком. На чеке написано «Башня имени Камиля». Он уже собирает плату за подъём.'],
+      ['Под датой мелко выбито «из 12».','Пусть оба позовут хозяйку сервиза.','Патимат разворачивает скатерть. Ещё одиннадцать ложек зашиты в кайму. Это был свадебный тайник.'],
+      ['Водитель ждёт сигнала.','Дайте взмах и удар ложкой.','По вашему сигналу во двор въехал оркестр. Водитель оказался тамадой, а вы открыли свадьбу.'],
+      ['Пароль состоит из имени и записки.','Назовите имя и прочтите послание.','Из кухни отвечает четвёртый голос. Мама под маской пришла проверить, доел ли Мурад.'],
+      ['На чеке две подписи и ни одной суммы.','Оба проверьте чек.','Это бронь на годовщину их дружбы. Бариста записал вас свидетелями и добавил ещё два стула.']
+    ];
+    let lastTable='';
+    const signature=()=>[round(),...seated().map(u=>[u.pid,u.cafe.round,u.cafe.reply,u.cafe.seen].join(':'))].join('|');
+    function waiting(r){
+      return p.cafe.seen===r&&seated().some(u=>u.cafe.round===r&&u.cafe.reply&&u.cafe.seen!==r&&p.cafe.reply+u.cafe.reply===[3,3,4,3,3,2][(r-1)%6]);
+    }
+    function receipt(r){
+      const c=p.cafe,i=(r-1)%tickets.length;
+      if(!c.table||c.round!==r||!c.reply)return false;
+      const other=seated().find(u=>u.cafe.round===r&&u.cafe.reply&&c.reply+u.cafe.reply===[3,3,4,3,3,2][i]);
+      if(!other)return false;
+      if(c.seen!==r){c.seen=r;trip.send()}
+      h.cafeTickets||=[];
+      if(h.cafeTickets[i]!==h.day){
+        h.cafeTickets[i]=h.day;h.cups=(h.cups||0)+1;
+        friend(story(r)[other.cafe.reply+1][2],1,tickets[i][2]);save();ping();
+        toast('Общий чек · следующая чашка в подарок');
+      }
+      return true;
     }
     function tale(){
       if(!round())start();
       const c=p.cafe,r=round(),[title,lead,a,b2]=story(r);
       const answered=c.round===r&&c.reply;
       const replies=c.table?seated().filter(u=>u.cafe.round===r&&u.cafe.reply):[];
+      lastTable=signature();
+      const i=(r-1)%tickets.length,duo=c.table&&seated().length,ok=receipt(r);
       sheet(title,para(lead)+
         (answered?para([a,b2][c.reply-1][1]):row(b('cafePick'+(r*10+1),a[0]),b('cafePick'+(r*10+2),b2[0])))+
         replies.map(u=>para(name(u)+' · '+[a,b2][u.cafe.reply-1][0])).join('')+
-        (answered?row(b('close','К столику'),b('cafeNext','Ещё история','main')):''),'cafe');
+        (!duo?'':ok?para('<b>Общий чек</b> · '+tickets[i][2]+'<br>Чашек в подарок · '+(h.cups||0)):para('На обороте · '+tickets[i][0]+'<br>'+(replies.length?tickets[i][1]:'Сверьте ответы за столом. Общий чек даёт каждому чашку раз в день.'))+
+          (answered?row(b('cafeSwap','Сменить ответ · '+[b2,a][c.reply-1][0])):''))+
+        (answered?row(b('close','К столику'),b('cafeNext',waiting(r)?'Печатаем чек…':'Ещё история','main',waiting(r))):''),'cafeTale');
     }
     function pick(n){
       const r=Math.floor(n/10),choice=n%10,c=p.cafe;
@@ -136,8 +169,13 @@ window.KubachiCoffee=(()=>{
         case 'cafeBuy':return buy(n);
         case 'cafeSit':if(n===1||n===2)sit(n);return;
         case 'cafeStand':return stand();
-        case 'cafeNext':start();return tale();
+        case 'cafeNext':if(!waiting(round()))start();return tale();
         case 'cafeTale':return tale();
+        case 'cafeSwap':
+          if(p.cafe.round===round()&&p.cafe.reply&&!receipt(round())){
+            p.cafe.reply=3-p.cafe.reply;trip.send();
+          }
+          return tale();
         case 'cafePick':return pick(n);
       }
     }
@@ -157,10 +195,15 @@ window.KubachiCoffee=(()=>{
       }
       if(served&&t>=served.due){
         if(data.silver<served.cost){served=0;toast('Не хватает серебра');return}
+        if(!served.cost&&h.coffeeFirst&&h.cups)h.cups--;
         data.silver-=served.cost;h.coffeeFirst=true;save();
         p.cafe.drink=served.i;served=0;trip.send();ping();
         toast('Заказ готов · '+drinks[p.cafe.drink][0]+(p.sitting?'':' · Выбирай столик'));
         if(opened==='coffeeMenu')menu();
+      }
+      if(p.sitting&&lastTable!==signature()){
+        if(opened==='cafeTale')tale();
+        else{lastTable=signature();receipt(round())}
       }
       if(!opened&&p.sitting){
         for(const u of peers){

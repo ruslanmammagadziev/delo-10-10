@@ -9,7 +9,7 @@ window.KubachiStory=function(data,friend,commit){
   const steps=()=>[
     ['Узелок от Амина','square',q.order],
     ['Знак под мостом','arch',q.found],
-    ['Ключ хранительницы','road',data.records[1]],
+    ['Ключ хранительницы','road',q.keyDelivered||data.records[1]],
     ['Тайник у башни','tower',q.clasp],
     ['Брошь для невесты','silver',data.pattern],
     ['Пальтар вызывает','yard',q.prank],
@@ -22,7 +22,7 @@ window.KubachiStory=function(data,friend,commit){
       q.order=true;q.signs=['◆','☾','✿'].sort(()=>Math.random()-.5);
     }else if(kind==='find'&&q.order&&!q.found&&value===q.signs.join('')){
       q.found=true;data.silver+=60;
-    }else if(kind==='clasp'&&q.found&&data.records[1]&&!q.clasp){
+    }else if(kind==='clasp'&&q.found&&(q.keyDelivered||data.records[1])&&!q.clasp){
       q.clasp=true;friend(1,1,'Нашли застёжку, которую пальтар спрятал у башни.');
     }else if(kind==='prank'&&value>=2&&!q.prank){
       q.prank=true;data.silver+=80;
@@ -99,8 +99,8 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
         const expected=q.signs.slice().reverse();
         return ['Печать на воротах','На ленте '+q.signs.join('  ')+' . Начни с правого края.  '+[...expected].map((_,i)=>Array.from(attempt)[i]||'·').join('  '),['◆','☾','✿'].map((s,i)=>b('sign'+i,s)).join('')+b('erase','Сначала')];
       }
-      case 'road':return ['За красной дверью',!q.found?'Сверху кричат, что потеряли ключ. Внизу кто-то прячет записку.':data.records[1]?'Хранительница отперла ворота. На косяке свежая царапина.':'Хранительница держит дверь. Доставь ключ пешком через переулок.',!q.found?b('arch','Искать у моста',true):data.records[1]?b('tower','К воротам',true):exits('job1','Отнести ключ')];
-      case 'tower':return ['У ворот башни',q.clasp?'Внутри застёжки выгравирована крошечная маска.':!q.found||!data.records[1]?'Ворота заперты. След ведёт от площади.':'Из-под вывески свисает та самая чёрная нитка. Что-то звенит.',q.clasp?hint()+exits('geo-tower','На башню'):!q.found||!data.records[1]?hint():b('clasp','Потянуть за нитку',true)];
+      case 'road':return ['За красной дверью',!q.found?'Сверху кричат, что потеряли ключ. Внизу кто-то прячет записку.':q.keyDelivered||data.records[1]?'Хранительница отперла ворота. На косяке свежая царапина.':'Хранительница держит дверь. Доставь ключ пешком через переулок.',!q.found?b('arch','Искать у моста',true):q.keyDelivered||data.records[1]?b('tower','К воротам',true):exits('job1','Отнести ключ')];
+      case 'tower':return ['У ворот башни',q.clasp?'Внутри застёжки выгравирована крошечная маска.':!q.found||!q.keyDelivered&&!data.records[1]?'Ворота заперты. След ведёт от площади.':'Из-под вывески свисает та самая чёрная нитка. Что-то звенит.',q.clasp?hint()+exits('geo-tower','На башню'):!q.found||!q.keyDelivered&&!data.records[1]?hint():b('clasp','Потянуть за нитку',true)];
       case 'yard':return [q.end?'Гости ещё здесь':'Кого прячут маски?',q.end?'На стене дома теперь маска пальтара. Остальные поручения ждут в дневнике.':story.count===7?'Невеста ждёт у стола. Подари ей брошь и посмотри, кто прячется под маской.':q.danced?'Музыканты подхватили твой ритм. Если остались дела, загляни в дневник.':q.prank?'Пальтар уступает круг. Попади в такт хотя бы четыре раза.':'Двое в масках спорят, кто лучше танцует. Один из них всё время смотрит на твой карман.',(!q.end&&story.count===7?b('final','Вручить брошь',true):'')+b('portrait','Пальтары',!q.prank)+b('rhythm','Лезгинка',q.prank&&!q.danced)+b('guests','Гости')];
       case 'portrait':return ['Вызов пальтара','«Попробуй повторить!» Жми на ладонь, когда кольца совпадут. Успей два раза из трёх.',b('trick','Принять вызов',true)+b('yard','К танцу')];
       case 'guests':{
@@ -247,8 +247,10 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
       if(g.elapsed>g.until)$('#circle-count').textContent=g.hits+' / '+g.targets.length+'  ·  '+(g.dance?'Нужно 4':'Нужно 2');
       if(g.elapsed>g.targets.at(-1)+.56){
         const hits=g.hits,win=hits>=(g.dance?4:2);
-        const paid=action(g.dance?'dance':'prank',hits);ctx.onBeat?.(g.dance,win);
+        const joint=ctx.onBeat?.(g.dance,win);
+        const paid=!joint&&action(g.dance?'dance':'prank',hits);
         if(g.dance&&hits){town.earn();award('dance',hits);save();S.lastDance={hits}}
+        if(joint&&win){goBack();return}
         show('yard',false);
         message=(!win?'Ещё попытка? ':'Отлично! ')+hits+' из '+g.targets.length+(paid?' · +'+(g.dance?Math.min(90,hits*10):80)+' ✦':'');
         draw();

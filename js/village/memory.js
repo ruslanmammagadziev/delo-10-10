@@ -23,7 +23,7 @@ window.KubachiMemory=function(data){
       ['Спрятать грушу для портрета',0,1,'Отложили грушу для Камиля.',2,1,'Мне оставили ту самую грушу!'],
       ['Отдать повару в компот',80,2,'Повар купил грушу для компота.',2,-2,'Моя модель ушла в компот. Даже не спросили.']
     ],next:'exhibit'},
-    exhibit:()=>m.choices.pear===0?
+    exhibit:(branch=m.choices.pear)=>branch===0?
       {i:2,title:'Директор в профиль',text:'Директор узнал себя. Посмеялся, а теперь просит убрать снимок до родительского собрания. Только мы уже продали билеты. Как выкрутимся?',options:[
         ['Заменить фото снимком сада',0,2,'Мы спасли выставку. Директор привёл весь класс.',0,1,'Мой сад напечатали на афише!'],
         ['Оставить и поделить сборы',100,-2,'На собрании теперь мне объясняться.']
@@ -36,7 +36,7 @@ window.KubachiMemory=function(data){
       ['Показать работу с именем ученика',0,2,'Вернули ученику его имя. Ждём покупателя.'],
       ['Поставить клеймо мастерской',110,-2,'Чаша продана. Ученик с тех пор молчит.']
     ],next:'proof'},
-    proof:()=>m.choices.mark===0?
+    proof:(branch=m.choices.mark)=>branch===0?
       {i:0,title:'Заказ на двенадцать',text:'Увидел чашу мальчишки и заказал двенадцать таких к свадьбе. А он пропал. Говорят, третий день спит у верстака. Что посоветуешь?',options:[
         ['Подать фрукты в одной большой чаше',0,2,'Уложились в срок с одной чашей.',1,1,'Ученик наконец выспался.'],
         ['Передать заказ другой лавке',90,1,'Дюжина чаш пришла в срок.',1,-2,'Ученик всё-таки потерял свой первый заказ.']
@@ -49,7 +49,7 @@ window.KubachiMemory=function(data){
       ['Вернуть снимок Ахмеду',0,1,'Отдали снимок тому, кто на нём.',1,2,'Интересно, кто ещё умеет хранить секреты так хорошо?'],
       ['Отправить в свадебный чат',125,2,'Снимок разлетелся по селу.',1,-4,'Мой танец видел весь район. Я же просил!']
     ],next:'dance'},
-    dance:()=>m.choices.photo===0?
+    dance:(branch=m.choices.photo)=>branch===0?
       {i:1,title:'Репетиция',text:'Раз тебе можно доверять, признаюсь. Готовлю сюрприз жене. С веником уже получается, а перед людьми робею. С чего начать?',options:[
         ['Репетировать вместе за лавкой',0,2,'Мы выучили первый поворот. Веник отдыхает.'],
         ['Позвать Камиля снять урок',55,1,'Теперь у меня есть запись урока.',2,1,'Снимаю настоящий танец!']
@@ -175,7 +175,9 @@ window.KubachiMemory=function(data){
       return [names[s.from]+' → '+names[s.from===a?b:a]];
     });
   }
-  return {bind,talk,messages,call,deliverCall,people,friend,angry,status,pending,choose,remember,forgive,street,benefits,
+  // Use a fixed edition for both readers, even when their own choices differ.
+  const editions=Object.keys(tales).flatMap(id=>typeof tales[id]==='function'?[0,1].map(v=>({...tales[id](v),id})):[{...tales[id],id}]);
+  return {editions,bind,talk,messages,call,deliverCall,people,friend,angry,status,pending,choose,remember,forgive,street,benefits,
     get count(){return Object.keys(m.choices).length;},
     get hint(){return m.pending.length?names[tale(m.pending[0]).i]+' ждёт':names.filter((_,i)=>friend(i)).length+' / 3 друзей';}};
 };

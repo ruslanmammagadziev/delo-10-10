@@ -29,7 +29,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     if(player.car>=0&&!player.ride)packet.travelSpeed=Math.round(Math.abs(player.speed||0)*10)/10;
     if(inside===10&&player.cafe){
       const {table,drink,round,reply}=player.cafe;
-      packet.cafe={table,drink,round,reply,sip:player.cafe.sip,ix:table?0:player.ix,iz:table?0:player.iz};
+      packet.cafe={table,drink,round,reply,seen:player.cafe.seen,sip:player.cafe.sip,ix:table?0:player.ix,iz:table?0:player.iz};
     }
     if(player.hit&&player.car<0&&!player.ride&&!player.inside){
       const {age,side,fall,forward}=player.hit;
@@ -86,7 +86,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(!old&&previous)toast(p.name+' теперь с нами');
     }
     for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid))view.delete(pid);
-    if(!previous||r.stage!==previous.stage||r.ending!==previous.ending||r.cargo!==previous.cargo||r.peers.length!==previous.peers.length)onChange(r,previous);
+    if(!previous||r.team?.rev!==previous.team?.rev||r.stage!==previous.stage||r.ending!==previous.ending||r.cargo!==previous.cargo||r.peers.length!==previous.peers.length)onChange(r,previous);
   }
   function cancel(){
     const old=room;
@@ -106,6 +106,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       errors=0;
       if(event===sent)event={};
       accept(r,t);
+      if(sent.team&&sent.team.rev===r.team?.rev&&!String(sent.team.value).startsWith('dance'))toast('Проверь роль и место задания. Попробуй ещё раз.');
       if(sent.stage&&r.stage<sent.stage&&sent.stage!==7)toast('Подойди к месту задания и повтори');
     }catch(e){
       if(run!==serial)return;
@@ -124,6 +125,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   }
   function send(update={}){
     if(!room)return;
+    if(update.team&&event.team)return;
     if(Object.keys(update).length)event={...event,...update};
     if(busy)kick=true;else schedule(0);
   }

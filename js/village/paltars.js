@@ -12,13 +12,14 @@ window.KubachiJoke=function(beat,p,peers){
   const bounce=friend?.reply.choice===2;
   // The prop, particles and the mask's reaction share one recipient.
   const recipient=!pass||friend&&!bounce?1:0;
-  return {host,friend,at,age:beat-at,kind,pass,bounce,recipient};
+  return {host,friend,at,age:beat-at,kind,pass,bounce,save:pass&&friend?.reply.choice===3,recipient};
 };
 
 window.KubachiProps=function(T,parent,hat){
   const {PI,cos,sin}=Math;
   const rig=()=>{const g=new T.Group();parent.add(g);return g};
-  const flowers=rig(),cake=rig(),spill=rig();
+  const flowers=rig(),cake=rig(),spill=rig(),second=hat.clone();
+  parent.add(second);
   const pieces=[hat,flowers,cake];
   const moss=0x3d7237,cream=0xffe7ba,red=0xc93143;
   function prop(o,geometry,color,x,y,z){
@@ -50,7 +51,7 @@ window.KubachiProps=function(T,parent,hat){
   return (heads,cast,frame,stage)=>{
     const j=frame.joke;
     for(const o of pieces)o.visible=false;
-    spill.visible=false;
+    spill.visible=second.visible=false;
     if(heads.length!==2)return;
     const kind=j?.kind??[0,-1,1,2][frame.gag];
     if(kind<0)return;
@@ -72,6 +73,15 @@ window.KubachiProps=function(T,parent,hat){
       if(age<7)arc(obj,heads[0],first,(age-2)/2,.84);
       else if(age<13)arc(obj,first,target,(age-7)/2,.96);
       else arc(obj,target,owner,(age-13)/2,kind===2?.49:1.07);
+      if(kind===0&&age>=7){
+        second.visible=true;
+        arc(second,first,j.save?first:obj.position,(age-7)/2,.58);
+        second.position.y+=.19;second.scale.copy(obj.scale).multiplyScalar(.8);
+      }
+      if(j.save&&age>=13){
+        arc(obj,target,anchor(j.friend,true),(age-13)/2,.22);
+        return;
+      }
       burst=age-15;
       if(kind===0&&burst>0)obj.position.y-=.164*clamp(burst*4);
       if(kind===2)obj.rotation.z+=.26*sin(age*PI);

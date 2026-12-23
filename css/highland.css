@@ -61,6 +61,8 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 #duets i{width:10px;height:10px;border-radius:50%;border:1px solid #fff8}
 #duets~#hudbot{visibility:hidden}
 #jest{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--top) + 54px);width:max-content;max-width:98%;display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:32px;background:#101924ab;backdrop-filter:blur(12px);color:#fff;font-size:13px}
+#jest:has([data-go="keepProp"]){flex-wrap:wrap;justify-content:center;border-radius:20px;max-width:94%}
+#jest:has([data-go="keepProp"]) strong{max-width:none;width:100%;text-align:center;padding:5px}
 #jest strong{padding:0 6px;max-width:116px;overflow:hidden;line-height:1.12}
 #jest button{min-height:41px;border-radius:22px;padding:5px 10px}
 #quick:has([data-go=tricks]){gap:5px;max-width:calc(100% - 20px)}
@@ -241,3 +243,9 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 .beat-track i{position:absolute;top:-5px;width:8px;height:30px;background:white;box-shadow:0 2px 8px #0006;border-radius:5px;animation:quest-beat 1.4s linear infinite alternate}
 @keyframes quest-beat{from{left:0}to{left:calc(100% - 8px)}}
 .sheet .beat-track+button{width:100%;min-height:54px}
+.sheet .seat{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #fff2;padding-top:8px;margin-top:8px;font-size:14px}
+.sheet .seat span{max-width:41%;overflow-wrap:anywhere}
+.sheet .seat b{text-align:right;font-size:13px}
+.sheet .seat:first-of-type{border:0}
+.sheet [data-go^="crew-"],.sheet [data-go="crewList"]{border-color:#ffdf9e7a;color:#ffe3a8}
+.sheet .brief+button[data-go^="pick-"],.sheet>button[data-go^="pick-"]{background:#ffe0a0;color:#212726}

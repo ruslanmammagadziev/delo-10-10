@@ -20,7 +20,7 @@ window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,da
   function book(){
     const r=partner();
     card('Семейная история',
-      (f.event!=null?row(ticket('event',events[f.event][0])):'')+
+      (town.album?.()||'')+(f.event!=null?row(ticket('event',events[f.event][0])):'')+
       btn('family-archive','<span>Фотография из сундука</span><b>'+(f.mark?'✓':'Открыть')+'</b>','item')+
       btn('family-shop','<span>Семейная мастерская</span><b>'+f.orders+' изд.</b>','item')+
       btn('family-love','<span>'+(f.married?'Наша свадьба':'Знакомство и сватовство')+'</span><b>'+(r?r.name:'Начать')+'</b>','item')+
@@ -66,7 +66,7 @@ window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,da
   }
   function encounter(){
     const e=events[f.event];if(!e)return book();
-    card(e[0],'<p>'+e[1]+'</p><p>За помощь дадут 2 овоща на продажу и +2 к дружбе. О сделке узнает '+town.visits.all[e[4]].name+'. Пока вы в ссоре, заказы дешевле на 45 ✦.</p>'+row(ticket('return',e[2]),ticket('sell',e[3]+' · 95 ✦')));
+    card(e[0],'<p>'+e[1]+'</p><p>За помощь дадут 2 овоща на продажу и +2 к дружбе. О сделке узнает '+town.visits.all[e[4]].name+'. Пока вы в ссоре, заказы дешевле на 45 ✦.</p>'+row(ticket('return',e[2]),ticket('sell',e[3]+' · 95 ✦'))+(town.consult?.(12+f.event)||''));
   }
   function act(id){
     const r=partner();
@@ -112,6 +112,6 @@ window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,da
     f.married=true;data.silver-=120;data.farm.weddingBands=true;
     town.memory.remember(partner().i,2,'Наш первый свадебный танец.');log('Свадьба во дворе. Кольца остались в гостиной.');save();return true;
   }
-  return {act,surprise,complete,rumor,order(){const reward=price();f.orders++;return reward},
+  return {events,act,surprise,complete,rumor,order(){const reward=price();f.orders++;return reward},
     get title(){return events[f.event]?.[0]||'Семейная история'}};
 };
