@@ -67,6 +67,15 @@ assert(!('cafe' in (await hop(b,26,54)).peers[0]));
 assert.equal((await hop(a,-18,8,{stage:2})).stage,0);
 assert.equal((await hop(a,-18,8,{stage:1,cargo:1})).stage,1);
 assert.equal((await hop(b,-13,20,{stage:2,cargo:2})).cargo,1);
+if(!live){
+  const drive=x=>hop(b,x,8,{pose:{x,z:8,a:0,car:0}});
+  assert.equal((await drive(-15)).freight,0);
+  assert.equal((await drive(-140)).freight,0,'map jump is not mileage');
+  await new Promise(resolve=>setTimeout(resolve,150));
+  const meters=(await drive(-146)).freight;
+  assert(meters>5&&meters<7);
+  assert.equal((await hop(a,-18,8)).freight,meters,'room shares the passenger delivery');
+}
 assert.equal((await hop(b,-175,8,{cargo:3})).cargo,3);
 for(const [stage,x,z] of [[3,101,94],[4,105,105],[5,-12,17],[6,-6,-1]])
   assert.equal((await hop(b,x,z,{stage})).stage,stage);

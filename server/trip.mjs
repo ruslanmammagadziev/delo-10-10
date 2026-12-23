@@ -103,9 +103,22 @@ export async function trip(sql,{id,name},q,check,nonce){
     const advance=[false,near(-13,17,28),near(-13,23,18),near(101,94,13)&&state.car<0,
       near(105,105,22),near(-13,17,28)||near(-445,-924,25),near(-6,-1,18),dance,near(-6,-1,18)&&!!ending][stage]?stage:0;
     const cargo=([1,2].includes(q.cargo)&&near(-18,8,25))||q.cargo===3&&near(-175,8,21)||q.cargo===4&&near(-1567,127,25)?q.cargo:0;
+    // Store the shared odometer on the host, who stays until the room closes.
+    // Only count short driving samples approaching the selected buyer.
+    const driving=state.car>=0&&!state.ride&&!state.inside&&!state.flight;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'cafe' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'cafe' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+        ARRAY[owner,'freight'],to_jsonb(coalesce((players->owner->>'freight')::float,0::float)+
+        CASE WHEN cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
+          AND NOT ((players->${id}::text) ? 'flight') THEN (
+            SELECT CASE WHEN point(x,z) <-> point(${state.x},${state.z}) <= least(55,2+0.045*greatest(0,${now}::bigint-stamp))
+              THEN greatest(0,(point(x,z) <-> dest) - (point(${state.x},${state.z}) <-> dest))
+              ELSE 0 END
+            FROM (SELECT (prev->>'x')::float x,(prev->>'z')::float z,(prev->>'at')::bigint stamp,
+              CASE WHEN t.cargo=1 THEN point(-175.6,7.6) ELSE point(-1567.4,126.6) END dest
+              FROM (SELECT t.players->${id}::text prev) pose) sample
+          ) ELSE 0 END)),
       step=CASE WHEN step+1=${advance} AND (step<>6 OR EXISTS (
         SELECT 1 FROM jsonb_each(t.players) f WHERE f.key<>${id}
         AND f.value->>'action'='dance' AND (f.value->>'at')::bigint>${now-4200}
@@ -119,7 +132,7 @@ export async function trip(sql,{id,name},q,check,nonce){
   if(!row)closed();
   const mine=row.owner===id;
   return {room:row.room,mine,invite:mine?row.invite:undefined,me:row.players[id].pid,
-    now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,ending:row.ending,
+    now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
       .map(([uid,v])=>({...v,host:row.owner===uid}))};
 }

@@ -30,7 +30,7 @@ window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,da
   }
   function rumor(){
     if(f.event!=null)return 'На площади спорят, кто видел всё первым. '+events[f.event][0]+'.';
-    if(f.scandal!=null)return '«Говорят, даже свадебные подарки теперь продают!» Покупатели торгуются. Загляни к свидетелю и помирись.';
+    if(f.scandal!=null)return '«Говорят, даже свадебные подарки теперь продают!» Покупатели торгуются. Извинись у свидетеля и вернись в лавку, чтобы исправить слух.';
     if(f.married)return '«На свадьбе даже музыканты забыли играть. Все смотрели на пару!»';
     if(f.love)return '«На двоих один чайник заварили, а соседка уже столы для свадьбы считает».';
     return '«В старом сундуке вроде нашли клад». Камиль говорит, что всё началось с одной фотографии.';
@@ -39,14 +39,14 @@ window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,da
     card('Двойное клеймо',f.mark?
       '<p>На обороте снимка два имени. Рисунок придумала бабушка, резец держал дед. Их двойное клеймо теперь на стене в доме и на каждом заказе.</p>'+row(ticket('shop','За верстак')):
       !data.bought.includes(5)?'<p>Камиль узнал на старом снимке твой двор. В углу виден резной сундук. Поставь его в гостиной через «Интерьер».</p>'+row(btn('home','Во двор','main')):
-      !data.tower?'<p>В двойном дне нашёлся снимок двух мастеров. В окне видна башня. Поднимись туда, чтобы сравнить ракурс.</p>'+row(btn('walk','На поиски','main')):
+      !data.tower?'<p>В двойном дне нашёлся снимок двух мастеров. В окне видна башня. Подойди к воротам башни и вернись к снимку.</p>'+row(btn('mark2','Путь к башне','main'),btn('travel2','К воротам')):
       !data.pattern?'<p>С башни видны две тропы. Такой же рисунок на крышке сундука. Попробуй повторить его на серебре.</p>'+row(btn('craft','Выгравировать брошь','main')):
       '<p>Под рамкой проступили две подписи. Теперь понятно, почему узор почти симметричный. Каждый мастер вырезал свою половину.</p>'+row(ticket('mark','Восстановить клеймо')));
   }
   const price=()=>70+(f.mark?45:0)+(f.worker?35:0)+(f.married?15:0)+(f.generation-1)*10-(f.scandal!=null?45:0);
   function shop(){
     const owned=data.town.level[1],r=helper();
-    card('Лавка мастера',(!owned?'<p>На площади продаётся лавка с верстаком. Для семейных заказов нужен свой прилавок.</p>'+row(btn('town-site1','Осмотреть лавку','main')):
+    card('Лавка мастера',(!owned?'<p>Сделай два изделия на комбинате и купи ювелирную мастерскую за 2 600 ✦. Заказы приносят 70 ✦ сверх обычной оплаты, с двойным клеймом ещё 45 ✦.</p>'+row(btn('town-site1','К мастерской','main')):
       '<p>Заказ № '+(f.orders+1)+' · '+['Брошь для учительницы','Застёжка для свадебного платка','Подвеска с узором башни'][f.orders%3]+'</p>'+
       '<p>Чистая прибыль сверх награды за гравировку · '+price()+' ✦</p>'+row(ticket('order','Взять заказ'))+
       (r?'<p>Помощник · '+r.name+'. Вдвоём вы зарабатываете ещё 35 ✦ за заказ.</p>':
@@ -57,7 +57,7 @@ window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,da
     const r=partner();
     card(f.married?'Вместе':r?r.name:'Встреча на свадьбе',
       !r?'<p>Подружись с кем-нибудь из танцоров. Побывайте в гостях друг у друга и выпейте чай. Потом можно предложить свидание.</p>'+
-        dancers.map(p=>row(contact(p),ticket('date'+p.i,'Свидание',!ready(p)))).join(''):
+        dancers.map(p=>row(contact(p),ticket('date'+p.i,'Свидание',!ready(p)))+'<small>'+[town.memory.friend(p.i)?'✓ Дружба':'Подружиться',p.p.invited?'✓ Был у меня':'Пригласить',p.p.host?'✓ В гостях':'Навестить'].join(' · ')+'</small>').join(''):
       f.married?'<p>'+r.name+' ждёт тебя на чай. Семья помогает в лавке, с каждого заказа остаётся ещё 15 ✦.</p>'+row(btn('town-invite'+r.i,'Позвать домой'),ticket('replay','Наш танец')):
       '<p>«Пойдём к башне? Там можно поговорить без тётушек. Хотя одна уже спряталась за углом».</p>'+contact(r)+
       (!f.engaged?row(ticket('match','Познакомить семьи',!ready(r)),ticket('part','Остаться друзьями')):
@@ -66,7 +66,7 @@ window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,da
   }
   function encounter(){
     const e=events[f.event];if(!e)return book();
-    card(e[0],'<p>'+e[1]+'</p>'+row(ticket('return',e[2]),ticket('sell',e[3]+' · 95 ✦')));
+    card(e[0],'<p>'+e[1]+'</p><p>За помощь дадут 2 овоща на продажу и +2 к дружбе. О сделке узнает '+town.visits.all[e[4]].name+'. Пока вы в ссоре, заказы дешевле на 45 ✦.</p>'+row(ticket('return',e[2]),ticket('sell',e[3]+' · 95 ✦')));
   }
   function act(id){
     const r=partner();
@@ -98,7 +98,7 @@ window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,da
       const i=events[f.event][4],sold=id==='sell';
       if(sold){data.silver+=95;f.scandal=i}else data.farm.veg+=2;
       const line=events[f.event][0]+(sold?' · Сделку видели на базаре.':' · За помощь принесли овощи.');
-      town.memory.remember(i,sold?-4:2,line);log(line);f.event=null;
+      town.memory.remember(i,sold?-4:2,line);log(line);f.event=null;toast(line+(sold?' +95 ✦ · Ссора':' +2 овоща · Продай в разделе «Дом»'));
     }
     save();ping();book();
   }

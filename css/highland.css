@@ -213,3 +213,31 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 @media(max-aspect-ratio:27/25){
   #day[data-mode=heroes]:has(.cast-size[aria-pressed=true]){background:linear-gradient(#13242cd9,#19272d90 10%,transparent 27%,transparent 59%,#12212866 68%,#101e26ed 79%,#0e1b21)}
 }
+
+/* Objectives share the charcoal glass and warm brass of the walking HUD. */
+#objective{position:absolute;left:-8px;top:-8px;width:16px;height:16px;border-radius:4px;background:#ffdc94;border:2px solid #fff2cb;box-shadow:0 0 0 3px #4830127d,0 0 16px #ffcc80b3;pointer-events:none}
+#objective:after{content:"";position:absolute;inset:3px;background:#443423;border-radius:1px}
+.sheet .quest-tabs{display:flex;gap:3px;border-radius:17px;padding:4px;background:#07101269;margin-bottom:14px}
+.sheet .quest-tabs button{flex:1;min-height:39px;padding:7px 3px;border:0;border-radius:13px;background:none;box-shadow:none;font-size:13px;color:#d8dcd9}
+.sheet .quest-tabs .chosen{background:#fff2;color:var(--sun);box-shadow:inset 0 1px 0 #fff2}
+.sheet .quest,.sheet .brief{display:flex;width:100%;text-align:left;justify-content:space-between;align-items:center;margin:8px 0;padding:13px 15px;border:1px solid #fff2;background:linear-gradient(115deg,#ffffff0d,#fff1);border-radius:18px}
+.sheet .quest>span{display:block;flex:1}
+.sheet .brief{display:block}
+.sheet .quest.focus,.sheet .brief{background:linear-gradient(120deg,#9d753435,#5c462314),#242827;border-color:#e8c48085}
+.sheet .quest-note{display:block;color:var(--sun);font-size:11px;font-weight:900;letter-spacing:.07em;text-transform:uppercase}
+.sheet .quest strong,.sheet .brief strong{display:block;line-height:1.24;margin:4px 0;font-size:17px}
+.sheet .quest small,.sheet .brief small{display:block;color:#d8dedb;font-size:13px;font-weight:700}
+.sheet .quest i{font:normal 24px Georgia;color:var(--sun)}
+.sheet .steps{display:flex;gap:4px}
+.sheet .steps i{height:4px;flex:1;border-radius:2px;background:#fff2}
+.sheet .steps i.now{background:var(--sun)}
+.sheet .steps i.done{background:#8dc4b3}
+.sheet .quest-progress{display:block;height:7px;width:100%;accent-color:var(--sun);margin:8px 0}
+.sheet .seals button{flex:1;font-size:23px}
+.sheet .cipher{text-align:center;padding:12px;border-radius:17px;background:#0003;font-size:23px;line-height:1.6}
+.sheet:has(.quest-tabs) .bar{position:sticky;top:-14px;z-index:1;background:linear-gradient(#273133 80%,transparent);padding-bottom:5px}
+
+.sheet .beat-track{position:relative;height:20px;background:linear-gradient(to right,#fff2 33%,#f6c270 33% 67%,#fff2 67%);border-radius:12px;margin:26px 0}
+.beat-track i{position:absolute;top:-5px;width:8px;height:30px;background:white;box-shadow:0 2px 8px #0006;border-radius:5px;animation:quest-beat 1.4s linear infinite alternate}
+@keyframes quest-beat{from{left:0}to{left:calc(100% - 8px)}}
+.sheet .beat-track+button{width:100%;min-height:54px}
