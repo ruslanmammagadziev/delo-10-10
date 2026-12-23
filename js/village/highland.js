@@ -390,6 +390,7 @@ window.KubachiHighland=async function(canvas){
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};actors.set(id,item);
     }
     const {model,o}=item;
+    o.visible=true;
     const {x,z,a}=p,y=inside?-500:car?floorY(x,z):p.supportY??scenery.rockSurface(x,z,floorY(x,z));
     o.position.set(inside?p.ix||0:x,y,inside?p.iz||0:z);o.rotation.set(0,-a,0,'YXZ');
     if(ready){
@@ -766,6 +767,17 @@ window.KubachiHighland=async function(canvas){
       const angle=.38+.47*sin(cam.yaw),arm=camera.aspect<1?3.06:2.44;
       camera.position.set(-.1-arm*sin(angle),-498.31+cam.pitch*.64,zc-side*arm*cos(angle));
       camera.lookAt(-.1,-499.06,zc);camera.fov=camera.aspect<1?74:53;camera.updateProjectionMatrix();
+      // The camera sits in the aisle. Cull passers only when they cross the
+      // foreground, keeping the entire table and the guests beyond it visible.
+      for(const u of peers){
+        if(u.inside!==10||u.sitting)continue;
+        const actor=actors.get(u.pid);
+        if(!actor)continue;
+        const dx=u.ix+.1,dz=(u.iz-zc)*side;
+        const depth=arm+dx*sin(angle)+dz*cos(angle);
+        const lateral=dx*cos(angle)-dz*sin(angle);
+        if(depth<arm-1.04&&abs(lateral)<1.36)actor.o.visible=false;
+      }
     }
     if(car&&cam.driver&&!p.ride)actors.get('me')?.model.cockpit?.(camera,p);
     if(!car&&!interior)KubachiTower.view(p,cam,camera,actors.get('me')?.o);
@@ -776,6 +788,7 @@ window.KubachiHighland=async function(canvas){
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
   }
   function label(p){
+    if(p.inside===10&&actors.get(p.pid)?.o.visible===false)return null;
     const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+(p.sitting?1.62:2.03),p.inside?p.iz:p.z);
     const pose=performanceFrame?.poses.get(p);
     if(pose){a.x=pose.x;a.z=pose.z}
