@@ -27,6 +27,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
     if(player.car>=0&&!player.ride)packet.travelSpeed=Math.round(Math.abs(player.speed||0)*10)/10;
+    if(inside===10&&player.cafe){
+      const {table,drink,round,reply}=player.cafe;
+      packet.cafe={table,drink,round,reply,sip:player.cafe.sip,ix:table?0:player.ix,iz:table?0:player.iz};
+    }
     if(player.hit&&player.car<0&&!player.ride&&!player.inside){
       const {age,side,fall,forward}=player.hit;
       packet.reaction=[age,side,!!fall,!!forward];
@@ -53,6 +57,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       const jump=!old||p.inside!==old.inside||Math.hypot(old.x-p.x,old.z-p.z)>19;
       const from=jump?p:old;
       const u={...p,time:now,dt,x:from.x,z:from.z,a:from.a,to:p,ix:1.1,iz:0};
+      if(p.cafe){
+        const snap=jump||old.cafe?.table!==p.cafe.table;
+        u.ix=snap?p.cafe.ix:old.ix;u.iz=snap?p.cafe.iz:old.iz;
+      }
       if(!jump&&old.bump)u.bump=old.bump;
       if(p.car>=0){
         u.remote=true;
@@ -139,6 +147,9 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(u.car>=0)u.sweepFrom={x:u.x,z:u.z,a:u.a};
       if(u.hit&&(u.hit.age+=dt)>(u.hit.fall?3.35:.84))delete u.hit;
       const k=Math.min(1,dt*2.6/u.dt);
+      if(u.cafe&&!u.cafe.table){
+        u.ix+=(u.cafe.ix-u.ix)*k;u.iz+=(u.cafe.iz-u.iz)*k;
+      }
       u.x+=(u.to.x-u.x)*k;u.z+=(u.to.z-u.z)*k;
       u.a+=Math.atan2(Math.sin(u.to.a-u.a),Math.cos(u.to.a-u.a))*k;
       if(u.to.walk){
@@ -162,7 +173,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   function link(){return state?.invite?'https://t.me/delo1010_bot/delo?startapp=trip_'+state.invite:''}
   function share(){
     if(!link())return;
-    const url='https://t.me/share/url?'+new URLSearchParams({url:link(),text:'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
+    const url='https://t.me/share/url?'+new URLSearchParams({url:link(),text:player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }

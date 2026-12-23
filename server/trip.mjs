@@ -65,6 +65,16 @@ export async function trip(sql,{id,name},q,check,nonce){
         state.reply={at:p.reply.at,choice:p.reply.choice};
     }
   }
+  // Room 10 has two shared tables. Names, prices and rewards are never
+  // accepted as part of a guest's table presence.
+  if(state.inside===10&&state.car<0&&!state.ride&&p.cafe){
+    const {ix,iz,table,drink,round:story,reply}=p.cafe;
+    const valid=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
+    check(Number.isFinite(ix)&&Math.abs(ix)<=1.61&&Number.isFinite(iz)&&Math.abs(iz)<=1.71);
+    check(valid(table,2)&&valid(drink,3)&&valid(story,1000000)&&valid(reply,2));
+    state.cafe={ix:round(ix),iz:round(iz),table,drink,round:story,reply:story?reply:0};
+    if(table&&drink&&Number.isFinite(p.cafe.sip)&&p.cafe.sip>0&&p.cafe.sip<=7200)state.cafe.sip=p.cafe.sip;
+  }
   const raw=JSON.stringify(state);
   let row;
   if(op==='tripOpen'){
@@ -95,7 +105,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const cargo=([1,2].includes(q.cargo)&&near(-18,8,25))||q.cargo===3&&near(-175,8,21)||q.cargo===4&&near(-1567,127,25)?q.cargo:0;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+      players=jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'cafe' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
       step=CASE WHEN step+1=${advance} AND (step<>6 OR EXISTS (
         SELECT 1 FROM jsonb_each(t.players) f WHERE f.key<>${id}
         AND f.value->>'action'='dance' AND (f.value->>'at')::bigint>${now-4200}

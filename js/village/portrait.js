@@ -1447,6 +1447,41 @@ window.KubachiPortraits=function(T,library,loader){
         shin.rotation.set(0,0,-knee);
         foot.rotation.set(-side,-.09*d,-thigh.rotation.z+knee-tilt+toe);
       }
+      if(actor?.sitting){
+        // Pelvis follows the 50 cm chair, knees under the tabletop. The
+        // rig faces +X. Turn the head slightly towards the other guests.
+        const scale=root.scale.x,lean=.076+.036*sin(time*1.6);
+        body.position.set(0,.59/scale,0);body.rotation.set(0,0,-lean);
+        skull.rotation.set(.018*sin(time*2),.178*sin(time*.93+i),.045+.04*sin(time*2.1));
+        const sip=actor.sip||0;
+        if(sip){skull.rotation.y*=1-sip;skull.rotation.z-=.094*sip}
+        for(const {d,arm,hand,wrist,thigh,shin,foot,tailor} of limbs){
+          thigh.rotation.set(-.064*d,0,1.39+lean);shin.rotation.set(0,0,-1.44);
+          foot.rotation.set(0,-.08*d,.05);
+          arm.rotation.set(-.12*d,0,.5+lean+.04*sin(time*2+d));
+          hand.rotation.set(0,.12*d,1.56+.092*sin(time*1.35+d));
+          wrist.rotation.set(0,.31*d,-.49);
+          if(d===1&&sip){
+            const reach=(.37-.191*sip)/scale,rise=(.894+.24*sip+.043*sin(PI*sip)-.59)/scale-arm.position.y;
+            const bend=Math.acos(clamp((reach*reach+rise*rise-.286**2-.244**2)/(.572*.244),-1,1));
+            const upper=Math.atan2(reach,-rise)-Math.atan2(.244*sin(bend),.286+.244*cos(bend));
+            arm.rotation.set(.084*sip,0,upper+lean);
+            hand.rotation.set(.13*sip,0,bend);
+            wrist.rotation.set(0,.35+.48*sip,1.58-upper-bend-.86*sip);
+          }
+          tailor();
+        }
+        if(gown){
+          const attr=gown.geometry.attributes.position,rest=gown.userData.rest;
+          for(let j=0;j<attr.count;j++){
+            const x=rest[3*j],y=rest[3*j+1],z=rest[3*j+2],fold=ease(.09,-.105,y);
+            const front=ease(-.104,.1,x);
+            attr.setXYZ(j,x+(.348*front+.048)*fold,Math.max(-.514,y*.73)+.101*fold*front,z);
+          }
+          attr.needsUpdate=true;
+        }
+        hem?.move();return;
+      }
       hem?.move();
       if(gown){
         if(lastDance>=0){lastDance=-1;falloff.fill(0)}

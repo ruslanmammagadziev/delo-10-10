@@ -15,8 +15,8 @@ window.KubachiCafe=(()=>{
     const dx=x-26.29,dz=z-54.37,d=dx*s+dz*c;
     return Math.abs(dx*c-dz*s)<4.36&&d>-4.34&&d<3.94;
   }
-  // The awning and furniture from street.js are already in the baked bazaar
-  // mesh. Move them with their normals BEFORE indexing the tile for collisions.
+  // Keep only the tables and bench from the original baked street mesh.
+  // Filter the triangle index before building both the visual and collision grids.
   function moveTerrace(g,mat){
     const geo=g.children.find(o=>o.material===mat).geometry;
     const {position:p,normal:n}=geo.attributes,old=Math.PI-.264;
@@ -25,6 +25,7 @@ window.KubachiCafe=(()=>{
     // Offsets keep the path between the pots clear on the narrower terrace.
     const parts=[[1550,0,0],[2452,0,0],[2452,2.37,1.62],[736,-.2,0],
       [1020,0,0],[1020,0,0],[1020,1.96,.68],[1020,-.27,0]];
+    const omit=new Uint8Array(p.count);
     let k=0;
     for(let i=0;i<p.count;i++){
       const dx=p.getX(i)+g.position.x-53.65,dz=p.getZ(i)+g.position.z-33.92;
@@ -33,13 +34,19 @@ window.KubachiCafe=(()=>{
       if(Math.abs(u)>5.9||d<3.22||d>6||h<-.2||h>3.1)continue;
       const part=parts[k];
       if(!part)break;
+      // Both table vases are centred above the tabletop. Preserve the cups.
+      if(k===0||k>=4||k<=2&&h>.765&&Math.abs(u+(k===1?2:4.39))<.184)omit[i]=1;
       const [x,z]=point(u+part[1],d+part[2]);
       p.setXYZ(i,x-g.position.x,floor+h+(k ? .061 : 0),z-g.position.z);
       const nx=n.getX(i),nz=n.getZ(i);
       n.setXYZ(i,nx*ct+nz*st,n.getY(i),nz*ct-nx*st);
       if(!--part[0])k++;
     }
-    geo.computeBoundingSphere();
+    const indices=geo.index.array,keep=[];
+    for(let i=0;i<indices.length;i+=3){
+      if(!omit[indices[i]]&&!omit[indices[i+1]]&&!omit[indices[i+2]])keep.push(indices[i],indices[i+1],indices[i+2]);
+    }
+    geo.setIndex(keep);geo.computeBoundingSphere();
     if(k!==parts.length)console.warn('Markharai terrace geometry changed');
   }
   function create(T,mats){
@@ -89,10 +96,6 @@ window.KubachiCafe=(()=>{
       box(-3.68,1.83,3.18,.76,3.72,.24,0xe2b05e,mats[1]);
       box(2.7,1.83,3.18,3.2,3.72,.24,0xb6b1a6,mats[3]);
       box(-1.1,3.1,3.17,4.4,1.2,.24,iron);
-      for(const [x,w,col] of [[-3.68,.78,0x9b302c],[2.7,3.22,0x922e28]]){
-        box(x,2.86,3.46,w,.1,.42,col);
-        box(x,2.78,3.66,w,.09,.04,0x732626);
-      }
       box(-3.68,1.41,3.34,.61,1.68,.09,iron);
       for(let i=0;i<19;i++)box(-3.68,.65+i*.084,3.39,.55,.08,.04,0xb33a2e);
       box(2.7,1.13,3.32,2.87,2.25,.06,trim);

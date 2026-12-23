@@ -2581,12 +2581,14 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     const marks=new Float32Array(p.length),ware=[];
     const carpet=id===8?[.6,2.48,1.67]:id===11?[0,2.82,2.05]:[0,3.44,1.9];
     const mosque=id===9||id===16;
-    if(mosque||id===3){
+    if(mosque||id===3||id===10){
       const before=geo.index.array,after=[];
       for(let j=0;j<before.length;j+=3){
         const a=before[j]*3,b=before[j+1]*3,d=before[j+2]*3;
         const col=(c[a]<<16)+(c[a+1]<<8)+c[a+2];
         const x=(p[a]+p[b]+p[d])/3,y=(p[a+1]+p[b+1]+p[d+1])/3,z=(p[a+2]+p[b+2]+p[d+2])/3;
+        // Player tables receive live orders instead of the baked white cups.
+        if(id===10&&Math.abs(x+.1)<.23&&Math.abs(Math.abs(z)-2.707)<.49&&y>.819&&y<.956)continue;
         // Keep the outside bays. The two narrow centre arches used to put
         // a support directly in front of the prayer niche.
         if(mosque&&col===(id===9?0x935b3a:0x575247)&&x>3.65&&x<4.1&&

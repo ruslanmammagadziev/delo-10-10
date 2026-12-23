@@ -468,14 +468,17 @@ window.KubachiHighland=async function(canvas){
       if(estate.root.visible)estate.update(p);
     }
   }
+  let coffeeRoom;
   function insideScene(p){
     const key=p.inside+'-'+(p.home||'');
     if(key===roomKey)return;
+    coffeeRoom?.dispose();coffeeRoom=null;
     clearInterior?.();clearInterior=null;room?.removeFromParent();room=null;roomKey=key;
     if(!p.inside)return;
     const geo=rooms.get(p.inside);
     room=group();room.position.set(0,-500,0);mesh(geo,matte,room);
     clearInterior=scenery.interior?.(T,room,p.inside,geo);
+    if(p.inside===10)coffeeRoom=KubachiCoffee.furniture(T,room);
   }
   const weddingNear=(x,z)=>hypot(x+6,z+1)<5;
   function barrier(x,z,r,y){
@@ -624,6 +627,7 @@ window.KubachiHighland=async function(canvas){
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
     if(!interior&&(performance.now()-lastCheck>320||!tiles.has(keyAt(x,z)))){lastCheck=performance.now();stream(x,z)}
     scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p);indoorGlow.visible=!!p.inside;
+    coffeeRoom?.show(p,peers);
     skyline.show(!interior);
     for(const {g} of tiles.values())g.visible=!interior;
     for(const g of batches.values())g.visible=!interior;
@@ -757,6 +761,12 @@ window.KubachiHighland=async function(canvas){
       camera.position.set(x-dx*(6.2+1.4*k),y+2.45+2.05*k+cam.pitch*5,z-dz*(6.2+1.4*k));
       camera.lookAt(x+dx*2,y+.55-.64*k-cam.pitch*2,z+dz*2);
     }
+    if(interior===10&&p.sitting){
+      const zc=KubachiCoffee.center(p.cafe.table),side=Math.sign(zc);
+      const angle=.38+.47*sin(cam.yaw),arm=camera.aspect<1?3.06:2.44;
+      camera.position.set(-.1-arm*sin(angle),-498.31+cam.pitch*.64,zc-side*arm*cos(angle));
+      camera.lookAt(-.1,-499.06,zc);camera.fov=camera.aspect<1?74:53;camera.updateProjectionMatrix();
+    }
     if(car&&cam.driver&&!p.ride)actors.get('me')?.model.cockpit?.(camera,p);
     if(!car&&!interior)KubachiTower.view(p,cam,camera,actors.get('me')?.o);
     scenery.stairOpen.value=p.climb?1:0;
@@ -766,7 +776,7 @@ window.KubachiHighland=async function(canvas){
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
   }
   function label(p){
-    const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+2.03,p.inside?p.iz:p.z);
+    const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+(p.sitting?1.62:2.03),p.inside?p.iz:p.z);
     const pose=performanceFrame?.poses.get(p);
     if(pose){a.x=pose.x;a.z=pose.z}
     a.project(camera);

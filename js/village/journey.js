@@ -105,6 +105,7 @@
     p.climb=null;cam.survey=cam.zoom=cam.hill=false;
     checkParking=p.car>=0;
     motion.reset();walk.reset(surface);cam.walkY=null;
+    if(p.inside===10)coffee.leave();
     stopAction();reset();p.inside=0;p.ride='';p.x=clamp(x,-2199,1399);p.z=clamp(z,-2199,1199);p.a=cam.yaw=a;cam.pitch=.015;cam.driver=false;cam.show=dist(-6,-1)<4.25;
     world.request(p.x,p.z);trip.send();lastHUD='';
   }
@@ -190,6 +191,7 @@
     const key=i<3?'square'+i:'dancer'+(i-3);
     return {key,name,i,p:memory.bind(key,i),look:[2,4,5,1,2,0,4,3,2][i],profile:[2,3,1,5,4,2,1,4,5][i]};
   });
+  const coffee=KubachiCoffee.game({p,h,data,trip,residents,b,html,row,list,para,sheet,close,toast,save,friend,ping,cam});
   const cast=[4,3,6,5,2,7].map(i=>residents[i]);
   p.floor=KubachiWeddingFloor(cast);
   const family=KubachiFamily({data,town:{memory,visits:{all:residents}},btn:b,row,panel:(id,body)=>sheet('',body,id),wallet,save,ping,craft,
@@ -223,7 +225,7 @@
     sheet('Наша компания · '+(r.peers.length+1)+'/4',para('Общий маршрут · '+phases[r.stage]+' · '+r.stage+' / 8')+
       (r.mine?row(b('share','Пригласить','main'),b('copy','Скопировать ссылку')):'')+
       (!r.peers.length?para('Ждём друзей. Ссылка действует два часа. Можешь свободно гулять по селу.'):'')+
-      list(...r.peers.map(u=>b('meet'+u.pid,html(u.name)+(u.heroName?' ('+html(u.heroName)+')':'')+' · '+(u.action==='dance'?'танцует':u.car>=0?cars[u.car]:u.ride?'пассажир':'пешком')+'<b>К другу ›</b>')),
+      list(...r.peers.map(u=>b('meet'+u.pid,html(u.name)+(u.heroName?' ('+html(u.heroName)+')':'')+' · '+(u.inside===10?'Мархарай'+(u.cafe?.table?' · столик '+u.cafe.table:''):u.action==='dance'?'танцует':u.car>=0?cars[u.car]:u.ride?'пассажир':'пешком')+'<b>К другу ›</b>')),
         b('team','Общее задание'),b('leave',r.mine?'Закончить для всех':'Выйти из компании')),'friends');
   }
   async function enter(invite){
@@ -234,12 +236,20 @@
       if(invite){
         const host=r.peers.find(u=>u.host)||r.peers[0];
         if(host){meet(host)}else close();
-        toast('Вы вместе · '+phases[r.stage]);
+        toast(host?.inside===10?'Вы вместе в Мархарае':'Вы вместе · '+phases[r.stage]);
       }else friends();
     }catch(e){sheet('Не удалось войти',para(e.message==='closed'?'Все места заняты или поездка уже закончилась.':'Проверь связь и попробуй ещё раз.')+b(invite?'accept':'host','Повторить'))}
   }
   function meet(u){
     if(!u)return friends();
+    if(u.inside===10){
+      if(p.inside!==10){
+        enterHouse(1);
+        p.ix=.65;p.iz=u.cafe?.iz>0?-.73:.73;
+      }
+      if(u.cafe?.table)coffee.act('cafeSit',u.cafe.table);else close();
+      return;
+    }
     if(hypot(u.x+6,u.z+1)<6){travel(16);return}
     if(keep.near(u)&&hypot(u.x-108,u.z-111.6)<5.76&&(u.supportY??-10)<3){travel(2);return}
     close();run=null;p.car=-1;
@@ -457,7 +467,7 @@
     if((i===7&&atUpperDoor())||(i===1&&atCafe())){
       marker=null;close();delete h.guest;stopAction();reset();lastHUD='';
     }else travel(i);
-    if(i===1)cafeYaw=cam.yaw;
+    if(i===1){cafeYaw=cam.yaw;coffee.enter();cam.pitch=.015}
     walk.reset();p.inside=i===3&&farm.flooring?2:interiors[i];
     const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,.05,0],8:[-.88,.05,0],11:[-.93,1.48,.38],12:[-.9,-1,.38]};
     [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
@@ -716,6 +726,7 @@
     if(p.climb)return ['finishClimb',p.climb.dir>0?'Сразу наверх':'Сразу вниз'];
     if(cam.survey)return ['stopView',cam.hill?'К герою':'На площадку'];
     if(keep.roof(p))return ['panorama','Панорама'];
+    if(p.inside===10)return ['cafeMenu',p.sitting?'Столик '+p.cafe.table:'Меню'];
     if(p.inside===11)return ['ascend','Подняться на башню'];
     if(p.inside)return ['outside','На улицу'];
     if(run)return ['cancel','Остановить'];
@@ -761,25 +772,27 @@
     const inviteBar=yard?(invitationPanel()||prankPanel()):'';
     const panoramic=p.climb||cam.survey;
     const spare=!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
-    const id=[...act,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
+    const id=[...act,p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.innerHTML='<header>'+b('board',icon('book')+'<span>Дневник</span>')+round('map','Карта','map')+
         round('home','Мой дом','house')+round('garage','Гараж','garage')+
         '<button data-go="friends" class="friends" aria-label="Вместе">'+icon('people')+(r?'<b>'+(r.peers.length+1)+'</b>':'<span>Вместе</span>')+'</button>'+'</header>'+
         '<button id="task" data-go="'+(run?'cancel':marker!=null?'stop'+marker:cargo===1||cargo===2?'cargo':r?'team':'campaign')+'"><span id="bearing">↑</span><span><strong id="distance"></strong>'+title+'</span></button>'+
-        (panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):b('stop2','На башню')+b('travel13','К свадьбе'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.heroName||partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:'')+
+        (p.inside===10?'<div id="quick">'+b('cafeTale','Истории')+b('outside','На улицу')+'</div>':panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):b('stop2','На башню')+b('travel13','К свадьбе'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.heroName||partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:'')+
         '<div id="look">'+round('face','Повернуть камеру','look')+'</div>'+
         (drive?'<div id="wheel">'+(p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+b('rescue','На дорогу')+(p.hover?'':b('exit','Выйти','main'))+'</div>':'')+
         '<div id="hudbot">'+(p.ride?b('friends','Вместе в машине'):drive?
         '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
+        p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
+        '<div id="pad">'+b(...act,'main')+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+'</div>':
         '<div id="stick"><i></i></div><div id="pad">'+b(...act,'main')+'<div class="rack">'+(p.inside?'':sprintButton())+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-6,-1)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
-    $('task').hidden=!!panoramic||!!partner&&!r||!!$('jest');
+    $('task').hidden=p.inside===10||!!panoramic||!!partner&&!r||!!$('jest');
     play.classList.toggle('joking',!!$('jest'));
-    $('look').hidden=!!panoramic;
+    $('look').hidden=!!panoramic||!!p.sitting;
     play.classList.toggle('observing',!!panoramic);
     const [x,z]=yardGuide(target)??spots[target];
     $('bearing').style.transform='rotate('+diff(atan2(z-p.z,x-p.x),cam.yaw)+'rad)';
@@ -860,6 +873,7 @@
   });
   function village(dt=0){
     nearby=null;
+    if(p.inside===10)return coffee.visitors();
     if(p.inside||dist(-6,-1)<7||S.circle)return [];
     const t=Date.now()/1000,list=[],cars=[p,...motion.traffic()];
     for(const [i,x,z,X,Z] of locals){
@@ -870,11 +884,12 @@
       if(!npc.hit&&dist(npc.x,npc.z)<3.35)nearby=i;
       list.push(npc);
     }
-    list.push(...motion.traffic());
+    list.push(...motion.traffic(),...coffee.visitors());
     return list;
   }
 
   function update(dt){
+    if(p.inside===10&&p.sitting){street=coffee.visitors();return}
     if(p.climb){if(keep.move(p,dt))finishClimb();return}
     if(cam.survey&&keys.size===0){walk.step(dt,0,0);return}
     if(cam.survey)act('stopView');
@@ -1067,6 +1082,8 @@
     if(id?.startsWith('call-'))return callPeer(id.slice(5));
     if(id?.startsWith('meet'))return meet(peers.find(u=>u.pid===id.slice(4)));
     const n=Number(id.match(/\d+$/)?.[0]);
+    if(id?.startsWith('cafe'))return coffee.act(id.replace(/\d+$/,''),n);
+    if(p.inside===10&&['jump','auto','rescue'].includes(id))return;
     switch(id.replace(/\d+$/,'')){
       case 'board':return journal();
       case 'close':case 'walk':return close();
@@ -1090,7 +1107,10 @@
       case 'travel':marker=null;return travel(n);
       case 'drive':marker=null;return travel(n,true);
       case 'enter':return enterHouse(n);
-      case 'outside':walk.reset();if(p.inside===10)p.a=cam.yaw=cafeYaw??spots[1][2];p.inside=0;lastHUD='';trip.send();return;
+      case 'outside':
+        if(opened)close();
+        if(p.inside===10){coffee.leave();reset();p.a=cam.yaw=cafeYaw??spots[1][2]}
+        walk.reset();p.inside=0;lastHUD='';trip.send();return;
       case 'roomAction':return p.inside<=2||p.inside===15?home():business();
       case 'ascend':return ascend(1);
       case 'descend':return ascend(-1);
@@ -1159,6 +1179,7 @@
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=Math.min(.077,(t-last)*.001);last=t;peers=trip.frame(dt);
+    coffee.frame(t,peers,opened);
     if(p.inside&&h.guest!=null){
       const guest=residents[h.guest];
       if(!homeGuest||homeGuest.name!==guest.name||homeGuest.inside!==p.inside)
