@@ -6863,6 +6863,732 @@ window.KubachiPortraits=function(T,library,loader){
 
 </script>
 <script>
+// волна 10: вывеска кофейни «МАРХАРАЙ» — один в один по фото фасада (cafe/facade_closed.png).
+// Всё рисуется векторными путями на canvas: большие буквы — свои контуры (конденсированный
+// контрастный дидон: толстые штамбы, волосные диагонали, тонкие засечки с подсечками),
+// «КОФЕЙНЯ» — свои штрихи (жирный наклонный гротеск), чашка с филигранью, пар.
+// Системные шрифты не используются.
+//
+// Базовая сетка — выпрямленная по гомографии вывеска с фото: 2048 × 440 px (доска 4.655 : 1).
+// Высота прописных 343 px (78 % доски), базовая линия 412.5 px (93.75 %), все размеры букв
+// сняты по пикселям фото и записаны в долях высоты прописной (cap = 1, y вверх от базовой линии).
+//
+// markharaiSignCanvas(opts) → HTMLCanvasElement
+//   opts.width      ширина холста (по умолчанию 2048)
+//   opts.boardH     высота доски (по умолчанию width·440/2048)
+//   opts.height     высота холста (по умолчанию boardH; напр. 512 — доска в строках 0…boardH−1,
+//                   ниже — цвет доски; тогда tex.repeat.set(1, boardH/height), offset.y = 1 − boardH/height)
+//   opts.night      true — ночной лайтбокс: буквы и панель светятся тёплым белым
+//   opts.canvas     готовый canvas (иначе создаётся новый)
+//   opts.kofBreve   кратка над Й в «КОФЕЙНЯ» (по умолчанию true; на фото она почти не видна)
+//   opts.word       false — без большого названия (нейтральная сборка, VILLAGE.named = false): плашка с чашкой и «КОФЕЙНЯ»
+(function (root) {
+  'use strict';
+
+  var BW = 2048, BH = 440;              // базовая сетка
+  var CAP = 343, BASE = 412.5;          // высота прописной и базовая линия, px сетки
+  var T = 39 / CAP;                     // толстый штамб
+  var t = 7 / CAP;                      // волосной штрих
+  var S = 0.019;                        // толщина засечки
+  var B = 0.032, Bh = 0.016;            // подсечки: у штамба / у волосной
+
+  var DAY = {
+    board: '#2a2b2e', frame: '#404247', ink: '#f4f2ec', panel: '#eceae4',
+    cup: '#2a2b2e', fil: '#e6e3da', glow: null
+  };
+  var NIGHT = {
+    board: '#1b1c1f', frame: '#3a3c41', ink: '#fffaf0', panel: '#fff7e6',
+    cup: '#1d1e21', fil: '#f3ead6', glow: 'rgba(255,226,170,0.85)'
+  };
+
+  // ---------- прорисовка букв в единицах прописной ----------
+  function Pen(ctx, x0) {
+    this.c = ctx; this.x0 = x0;
+  }
+  Pen.prototype.X = function (u) { return this.x0 + u * CAP; };
+  Pen.prototype.Y = function (v) { return BASE - v * CAP; };
+  Pen.prototype.poly = function (pts) {
+    var c = this.c; c.beginPath();
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      if (i) c.lineTo(this.X(p[0]), this.Y(p[1])); else c.moveTo(this.X(p[0]), this.Y(p[1]));
+    }
+    c.closePath(); c.fill();
+  };
+  Pen.prototype.rect = function (u0, v0, u1, v1) {
+    this.poly([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+  };
+  // подсечка (скруглённый переход засечки в штрих): edge(v) — u кромки штриха,
+  // vC — уровень засечки, side −1/+1 — куда уходит засечка, up +1 нижняя / −1 верхняя
+  Pen.prototype.br = function (edge, vC, side, up, b) {
+    var c = this.c, X = this.X.bind(this), Y = this.Y.bind(this);
+    var e0 = edge(vC), e1 = edge(vC + up * b * 1.15);
+    c.beginPath();
+    c.moveTo(X(e1), Y(vC + up * b * 1.15));
+    c.quadraticCurveTo(X(e0), Y(vC), X(e0 + side * b), Y(vC));
+    c.lineTo(X(e0), Y(vC));
+    c.closePath(); c.fill();
+  };
+  function vert(u) { return function () { return u; }; }
+  function line(u0, u1) { return function (v) { return u0 + (u1 - u0) * v; }; } // u при v=0 и v=1
+
+  // нижняя засечка у вертикального штамба [a,b] с вылетами l/r и подсечками
+  Pen.prototype.foot = function (a, b, l, r, hair) {
+    var k = hair ? Bh : B;
+    this.rect(a - l, 0, b + r, S);
+    if (l > 0) this.br(vert(a), S, -1, 1, Math.min(k, l));
+    if (r > 0) this.br(vert(b), S, 1, 1, Math.min(k, r));
+  };
+  Pen.prototype.head = function (a, b, l, r, hair) {
+    var k = hair ? Bh : B;
+    this.rect(a - l, 1 - S, b + r, 1);
+    if (l > 0) this.br(vert(a), 1 - S, -1, -1, Math.min(k, l));
+    if (r > 0) this.br(vert(b), 1 - S, 1, -1, Math.min(k, r));
+  };
+
+  var GLYPH = {};
+
+  // М: волосная левая стойка, толстая диагональ, волосная диагональ, толстая правая стойка;
+  // вершина «V» не доходит до строки (v 0.264)
+  GLYPH['М'] = function (P) {
+    P.rect(0.034, 0, 0.054, 1);
+    P.poly([[0.026, 1], [0.157, 1], [0.288, 0.489], [0.233, 0.264]]);
+    var L = function (v) { return 0.403 + 0.33 * (v - 0.838); };
+    P.poly([[0.233, 0.264], [L(0.93) + t, 0.93], [L(0.93), 0.93], [0.288, 0.489]]);
+    P.poly([[0.424, 0], [0.538, 0], [0.538, 1], [0.452, 1], [0.424, 0.905]]);
+    // засечки
+    P.rect(0.006, 1 - S, 0.06, 1);
+    P.br(vert(0.034), 1 - S, -1, -1, Bh);
+    P.rect(0.452, 1 - S, 0.572, 1);
+    P.br(vert(0.538), 1 - S, 1, -1, B);
+    P.foot(0.034, 0.054, 0.034, 0.028, true);
+    P.foot(0.424, 0.538, 0.042, 0.032);
+  };
+
+  // А: волосная левая нога, толстая правая (сужается кверху), плоская вершина с носиком,
+  // низкая перекладина (v 0.255) с загибом в левую ногу
+  GLYPH['А'] = function (P) {
+    var tl = line(0.0195, 0.1513), tr = function (v) { return tl(v) + t; };
+    var kl = line(0.2953, 0.1621), kr = line(0.4332, 0.2662);
+    P.poly([[tl(0), 0], [tr(0), 0], [tr(1), 1], [tl(1), 1]]);
+    P.poly([[kl(0), 0], [kr(0), 0], [kr(1), 1], [kl(1), 1]]);
+    P.poly([[0.122, 1], [0.266, 1], [kl(0.93), 0.93], [tr(0.93), 0.93], [0.135, 1 - S]]);
+    P.rect(0.122, 1 - S, 0.17, 1);
+    // перекладина
+    var c = P.c, X = P.X.bind(P), Y = P.Y.bind(P), vb = 0.255;
+    c.beginPath();
+    c.moveTo(X(tl(0.212)), Y(0.212));
+    c.quadraticCurveTo(X(tr(0.258) + 0.012), Y(vb + t / 2), X(0.125), Y(vb + t / 2));
+    c.lineTo(X(kl(vb) + 0.01), Y(vb + t / 2));
+    c.lineTo(X(kl(vb) + 0.01), Y(vb - t / 2));
+    c.lineTo(X(0.125), Y(vb - t / 2));
+    c.quadraticCurveTo(X(tr(0.245) + 0.004), Y(vb - t / 2), X(tr(0.205)), Y(0.205));
+    c.closePath(); c.fill();
+    // засечки
+    P.rect(0, 0, 0.064, S);
+    P.br(tl, S, -1, 1, Bh); P.br(tr, S, 1, 1, Bh);
+    P.rect(0.262, 0, 0.455, S);
+    P.br(kl, S, -1, 1, B); P.br(kr, S, 1, 1, Bh * 1.2);
+  };
+
+  // Р: высокая чаша (до v ≈ 0.31), толстая почти вертикальная правая сторона,
+  // нижний волосной штрих наклонно уходит в стойку
+  GLYPH['Р'] = function (P) {
+    var c = P.c, X = P.X.bind(P), Y = P.Y.bind(P);
+    P.rect(0.0364, 0, 0.150, 1);
+    P.rect(0.009, 1 - S, 0.06, 1);
+    P.br(vert(0.0364), 1 - S, -1, -1, Bh * 1.4);
+    P.foot(0.0364, 0.150, 0.0364, 0.028);
+    c.beginPath();
+    // внешний контур
+    c.moveTo(X(0.14), Y(1));
+    c.lineTo(X(0.235), Y(1));
+    c.bezierCurveTo(X(0.333), Y(1), X(0.385), Y(0.952), X(0.385), Y(0.78));
+    c.lineTo(X(0.385), Y(0.56));
+    c.bezierCurveTo(X(0.385), Y(0.43), X(0.362), Y(0.372), X(0.318), Y(0.347));
+    c.bezierCurveTo(X(0.27), Y(0.322), X(0.2), Y(0.306), X(0.14), Y(0.300));
+    c.closePath();
+    // внутренний контур (против часовой — дыра при evenodd)
+    c.moveTo(X(0.14), Y(1 - t * 0.95));
+    c.lineTo(X(0.14), Y(0.331));
+    c.bezierCurveTo(X(0.18), Y(0.333), X(0.215), Y(0.343), X(0.236), Y(0.352));
+    c.bezierCurveTo(X(0.262), Y(0.362), X(0.277), Y(0.40), X(0.277), Y(0.48));
+    c.lineTo(X(0.277), Y(0.80));
+    c.bezierCurveTo(X(0.277), Y(0.92), X(0.25), Y(1 - t * 0.95), X(0.19), Y(1 - t * 0.95));
+    c.closePath();
+    c.fill('evenodd');
+  };
+
+  // Х: толстая диагональ сверху-слева вниз-направо, волосная — круче, справа налево
+  GLYPH['Х'] = function (P) {
+    var kl = line(0.3157, 0.0321), kr = line(0.4344, 0.1487);
+    var hl = line(0.0204, 0.4227), hr = function (v) { return hl(v) + t; };
+    P.poly([[kl(1), 1], [kr(1), 1], [kr(0), 0], [kl(0), 0]]);
+    P.poly([[hl(1), 1], [hr(1), 1], [hr(0), 0], [hl(0), 0]]);
+    P.rect(0.0087, 1 - S, 0.1808, 1);
+    P.br(kl, 1 - S, -1, -1, Bh); P.br(kr, 1 - S, 1, -1, B * 0.8);
+    P.rect(0.3878, 1 - S, 0.4606, 1);
+    P.br(hl, 1 - S, -1, -1, Bh); P.br(hr, 1 - S, 1, -1, Bh);
+    P.rect(0, 0, 0.0758, S);
+    P.br(hl, S, -1, 1, Bh); P.br(hr, S, 1, 1, Bh);
+    P.rect(0.277, 0, 0.4606, S);
+    P.br(kl, S, -1, 1, B * 0.8); P.br(kr, S, 1, 1, Bh);
+  };
+
+  // Й: два толстых штамба, волосная диагональ (v 0.21 у левого → v 0.78 у правого),
+  // кратка — фигурная: дужка с двумя завитками-капельками
+  GLYPH['Й'] = function (P) {
+    var c = P.c, X = P.X.bind(P), Y = P.Y.bind(P);
+    P.rect(0.0292, 0, 0.1429, 1);
+    P.rect(0.3324, 0, 0.4461, 1);
+    var L = function (v) { return 0.2945 + 0.307 * (v - 0.707); }, w = 6 / CAP;
+    P.poly([[L(0.12), 0.12], [L(0.12) + w, 0.12], [L(0.93) + w, 0.93], [L(0.93), 0.93]]);
+    P.foot(0.0292, 0.1429, 0.029, 0.026);
+    P.foot(0.3324, 0.4461, 0.027, 0.023);
+    P.head(0.0292, 0.1429, 0.023, 0.02);
+    P.head(0.3324, 0.4461, 0.035, 0.023);
+    // кратка: серп-дужка (внизу толще) и два завитка-спирали, каждый — в капельку
+    var cx = 0.228;
+    c.beginPath();
+    c.moveTo(X(cx - 0.104), Y(1.082));
+    c.bezierCurveTo(X(cx - 0.08), Y(1.008), X(cx + 0.08), Y(1.008), X(cx + 0.104), Y(1.082));
+    c.lineTo(X(cx + 0.088), Y(1.086));
+    c.bezierCurveTo(X(cx + 0.062), Y(1.04), X(cx - 0.062), Y(1.04), X(cx - 0.088), Y(1.086));
+    c.closePath(); c.fill();
+    c.save();
+    c.strokeStyle = c.fillStyle; c.lineCap = 'round'; c.lineJoin = 'round';
+    for (var s = -1; s <= 1; s += 2) {
+      var ox = cx + s * 0.082, oy = 1.106, n = 30, a0 = 232, a1 = -80, end = null;
+      c.lineWidth = 0.029 * CAP;
+      c.beginPath();
+      for (var k = 0; k <= n; k++) {
+        var f = k / n, ang = (a0 + (a1 - a0) * f) * Math.PI / 180, r = 0.04 - 0.025 * f;
+        var du = Math.cos(ang) * r, dv = Math.sin(ang) * r;
+        if (s > 0) du = -du;
+        var px = X(ox + du), py = Y(oy + dv);
+        if (k) c.lineTo(px, py); else c.moveTo(px, py);
+        end = [ox + du, oy + dv];
+      }
+      c.stroke();
+      c.beginPath(); c.arc(X(end[0]), Y(end[1]), 0.019 * CAP, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+  };
+
+  // положение букв: левая кромка (с засечками), px сетки — снято по фото
+  var WORD = [['М', 551], ['А', 764], ['Р', 949], ['Х', 1107], ['А', 1292], ['Р', 1476], ['А', 1628], ['Й', 1812]];
+
+  // ---------- «КОФЕЙНЯ»: жирный наклонный гротеск с контрастом (вертикали толще горизонталей) ----------
+  // прописная 41 px, базовая 405 px, наклон 0.13, рамки букв сняты по фото (84…467 — ширина панели)
+  var KOF = { base: 405, cap: 41, slant: 0.13, V: 0.27, Hh: 0.19 };
+  var KX = [['К', 84, 33], ['О', 140, 36], ['Ф', 198, 45], ['Е', 265, 29], ['Й', 313, 37], ['Н', 374, 37], ['Я', 431, 36]];
+  function drawKof(c, col, breve) {
+    var cap = KOF.cap, V = KOF.V * cap, Hh = KOF.Hh * cap;
+    c.save();
+    c.fillStyle = col; c.strokeStyle = col; c.lineCap = 'butt'; c.lineJoin = 'miter';
+    for (var i = 0; i < KX.length; i++) {
+      var ch = KX[i][0], w = KX[i][2];
+      c.save();
+      // локальные px: x вправо, y вверх отрицательный (0 — строка), наклон сдвигом
+      c.transform(1, 0, -KOF.slant, 1, KX[i][1] + KOF.slant * cap * 0.5, KOF.base);
+      var seg = function (x0, y0, x1, y1, lw) {
+        c.lineWidth = lw; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      };
+      var band = function () { c.beginPath(); c.rect(-20, -cap, w + 40, cap); c.clip(); };
+      var ring = function (cx, cy, rx, ry, tx, ty) {
+        c.beginPath();
+        c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        c.ellipse(cx, cy, rx - tx, ry - ty, 0, 0, Math.PI * 2, true);
+        c.fill('evenodd');
+      };
+      c.save(); band();
+      if (ch === 'К') {
+        seg(V / 2, 0, V / 2, -cap, V);
+        seg(V * 0.75, -cap * 0.46, w + V * 0.15, -cap - V * 0.25, V * 0.86);
+        seg(V * 1.05, -cap * 0.54, w - V * 0.15, 0, V * 0.98);
+      } else if (ch === 'О') {
+        c.restore(); c.save();
+        ring(w / 2, -cap / 2, w / 2, cap / 2 + 0.6, V, Hh);
+      } else if (ch === 'Ф') {
+        c.restore(); c.save();
+        seg(w / 2, 1.2, w / 2, -cap - 1.2, V * 0.9);
+        ring(w / 2, -cap * 0.52, w / 2, cap * 0.34, V * 0.92, Hh * 0.9);
+      } else if (ch === 'Е') {
+        seg(V / 2, 0, V / 2, -cap, V);
+        seg(0, -cap + Hh / 2, w, -cap + Hh / 2, Hh);
+        seg(0, -cap * 0.51, w * 0.84, -cap * 0.51, Hh * 0.95);
+        seg(0, -Hh / 2, w, -Hh / 2, Hh);
+      } else if (ch === 'Й') {
+        seg(V / 2, 0, V / 2, -cap, V);
+        seg(w - V / 2, 0, w - V / 2, -cap, V);
+        seg(V * 0.55, 0, w - V * 0.55, -cap, V * 0.82);
+      } else if (ch === 'Н') {
+        seg(V / 2, 0, V / 2, -cap, V);
+        seg(w - V / 2, 0, w - V / 2, -cap, V);
+        seg(V, -cap * 0.5, w - V, -cap * 0.5, Hh);
+      } else if (ch === 'Я') {
+        var bx = w * 0.46, bh = cap * 0.56, sx = w - V;
+        seg(w - V / 2, 0, w - V / 2, -cap, V);
+        c.beginPath(); // чаша
+        c.moveTo(sx, -cap); c.lineTo(bx, -cap);
+        c.ellipse(bx, -cap + bh / 2, bx, bh / 2, 0, -Math.PI / 2, Math.PI / 2, true);
+        c.lineTo(sx, -cap + bh); c.closePath();
+        c.moveTo(sx, -cap + Hh); c.lineTo(bx, -cap + Hh);
+        c.ellipse(bx, -cap + bh / 2, bx - V * 0.95, bh / 2 - Hh, 0, -Math.PI / 2, Math.PI / 2, true);
+        c.lineTo(sx, -cap + bh - Hh); c.closePath();
+        c.fill('evenodd');
+        seg(w * 0.5, -cap + bh - Hh * 0.5, V * 0.15, V * 0.2, V * 0.96);
+      }
+      c.restore();
+      if (ch === 'Й' && breve) { // кратка — маленькая и тонкая, как на фото почти незаметна
+        c.lineWidth = Hh * 0.5; c.lineCap = 'round';
+        c.beginPath();
+        c.ellipse(w / 2, -cap - Hh * 1.25, w * 0.2, Hh * 0.6, 0, 0.2, Math.PI - 0.2);
+        c.stroke();
+      }
+      c.restore();
+    }
+    c.restore();
+  }
+
+  // ---------- эмблема: панель, чашка с филигранью, ручка, пар ----------
+  var PAN = { x0: 88, y0: 57, x1: 472, y1: 330 };
+  var RIM = 160;
+  var CUPL = [300, 333, 222, 312, 163, 270, 160, RIM]; // левый бок чашки (кубическая Безье снизу вверх)
+
+  function rng(seed) {
+    return function () {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      var r = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      r = r + Math.imul(r ^ r >>> 7, 61 | r) ^ r;
+      return ((r ^ r >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function cupPath(c) {
+    c.beginPath();
+    c.moveTo(160, RIM);
+    c.lineTo(PAN.x1, RIM);
+    c.lineTo(PAN.x1, 352);
+    c.lineTo(300, 352);
+    c.lineTo(CUPL[0], CUPL[1]);
+    c.bezierCurveTo(CUPL[2], CUPL[3], CUPL[4], CUPL[5], CUPL[6], CUPL[7]);
+    c.closePath();
+  }
+  // x левого бока чашки на высоте y (по таблице точек кривой)
+  var CUPX = (function () {
+    var tb = [];
+    for (var i = 0; i <= 40; i++) {
+      var q = i / 40, a = (1 - q) * (1 - q) * (1 - q), b = 3 * q * (1 - q) * (1 - q), d = 3 * q * q * (1 - q), e = q * q * q;
+      tb.push([a * CUPL[0] + b * CUPL[2] + d * CUPL[4] + e * CUPL[6], a * CUPL[1] + b * CUPL[3] + d * CUPL[5] + e * CUPL[7]]);
+    }
+    return function (y) {
+      for (var j = 1; j < tb.length; j++) if (tb[j][1] <= y) {
+        var p = tb[j - 1], r = tb[j], f = (y - r[1]) / Math.max(1e-6, p[1] - r[1]);
+        return r[0] + (p[0] - r[0]) * f;
+      }
+      return CUPL[6];
+    };
+  })();
+  // побег арабески: кривизна плавно растёт — конец закручивается в спираль; по пути листья
+  function vine(c, R, x, y, a, n, k0, dk, sgn, leafEvery, step) {
+    var pts = [[x, y]], k = k0;
+    step = step || 3.2;
+    for (var i = 0; i < n; i++) {
+      var f = i / n;
+      k = k0 + dk * f * f * f;
+      a += sgn * k;
+      x += Math.cos(a) * step; y += Math.sin(a) * step;
+      pts.push([x, y]);
+      if (leafEvery && i > 3 && i % leafEvery === 0 && f < 0.75) {
+        var side = (i / leafEvery) % 2 ? 1 : -1;
+        leaf(c, x, y, a + side * (0.8 + R() * 0.5), 13 + R() * 9, 4.5 + R() * 2.5, R() < 0.5);
+      }
+    }
+    c.beginPath();
+    c.moveTo(pts[0][0], pts[0][1]);
+    for (var j = 1; j < pts.length; j++) c.lineTo(pts[j][0], pts[j][1]);
+    c.stroke();
+    return [x, y, a];
+  }
+  // лист-миндалина контуром (+ иногда средняя жилка), чуть изогнутый
+  function leaf(c, x, y, a, L, W, rib) {
+    var ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca, bend = W * 0.35;
+    var tx = x + ca * L + nx * bend, ty = y + sa * L + ny * bend;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.bezierCurveTo(x + ca * L * 0.3 + nx * W * 1.1, y + sa * L * 0.3 + ny * W * 1.1,
+      x + ca * L * 0.8 + nx * W * 0.9, y + sa * L * 0.8 + ny * W * 0.9, tx, ty);
+    c.bezierCurveTo(x + ca * L * 0.75 - nx * W * 0.5, y + sa * L * 0.75 - ny * W * 0.5,
+      x + ca * L * 0.3 - nx * W * 0.9, y + sa * L * 0.3 - ny * W * 0.9, x, y);
+    c.stroke();
+    if (rib) {
+      c.beginPath(); c.moveTo(x + ca * 2, y + sa * 2);
+      c.quadraticCurveTo(x + ca * L * 0.5 + nx * W * 0.3, y + sa * L * 0.5 + ny * W * 0.3, x + ca * L * 0.8 + nx * bend, y + sa * L * 0.8 + ny * bend);
+      c.stroke();
+    }
+  }
+  // правка r1: S-завиток арабески (вместо «мозаики» ячеек — как на фото: белые завитки и листья на тёмной чаше).
+  // Начало чуть изогнуто в одну сторону, дальше кривизна растёт в другую — конец закручивается спиралью и кончается
+  // точкой; по пути 1–2 листа-миндалины на разные стороны
+  function scroll(c, R, x, y, a, n, sgn, step, leaves) {
+    var pts = [[x, y]], l1 = Math.round(n * 0.28), l2 = Math.round(n * 0.52);
+    for (var i = 0; i < n; i++) {
+      var f = i / n;
+      a += sgn * (-0.1 * (1 - f) * (1 - f) + 0.42 * f * f);
+      x += Math.cos(a) * step; y += Math.sin(a) * step;
+      pts.push([x, y]);
+      if (leaves && (i === l1 || (leaves > 1 && i === l2))) {
+        var side = i === l1 ? -sgn : sgn;
+        leaf(c, x, y, a + side * (0.8 + R() * 0.45), 17 + R() * 11, 6.5 + R() * 3, R() < 0.75);
+      }
+    }
+    c.beginPath();
+    c.moveTo(pts[0][0], pts[0][1]);
+    for (var j = 1; j < pts.length - 1; j++) c.quadraticCurveTo(pts[j][0], pts[j][1], (pts[j][0] + pts[j + 1][0]) / 2, (pts[j][1] + pts[j + 1][1]) / 2);
+    c.stroke();
+    c.beginPath(); c.arc(x, y, 3.2, 0, Math.PI * 2); c.fill();
+  }
+  // филигрань: светлые завитки, побеги и листья на тёмной чаше — «дерево» из-под донышка (ствол и ветви),
+  // вокруг — плотное кружево S-завитков по потоку от донышка вверх и в стороны (как на фото)
+  function filigree(c, col) {
+    var R = rng(1987);
+    c.save();
+    cupPath(c); c.clip();
+    c.strokeStyle = col; c.fillStyle = col; c.lineCap = 'round'; c.lineJoin = 'round';
+    // ствол и главные ветви — поверх кружева
+    var trunk = function () {
+      c.lineWidth = 5.2;
+      var tr = vine(c, R, 334, 356, -1.6, 28, 0.004, 0.03, -1, 0);
+      c.lineWidth = 4.6;
+      vine(c, R, tr[0], tr[1], -2.35, 34, 0.01, 0.42, -1, 9);
+      vine(c, R, tr[0], tr[1], -0.8, 38, 0.01, 0.40, 1, 9);
+      vine(c, R, 334, 302, -2.9, 30, 0.02, 0.40, 1, 0);
+      vine(c, R, 336, 296, -0.2, 34, 0.02, 0.42, -1, 0);
+    };
+    // зёрна завитков (диск Пуассона, шаг ~30 px); направление — от донышка наружу, с разбросом
+    var P = [], tries = 0, D = 27;
+    while (P.length < 120 && tries++ < 9000) {
+      var y = RIM - 4 + R() * (352 - RIM), x = CUPX(Math.min(y, 330)) - 6 + R() * (PAN.x1 + 10 - CUPX(Math.min(y, 330)));
+      var ok = true;
+      for (var i = 0; i < P.length && ok; i++) {
+        var dx = P[i][0] - x, dy = P[i][1] - y;
+        if (dx * dx + dy * dy < D * D) ok = false;
+      }
+      if (ok) P.push([x, y]);
+    }
+    c.lineWidth = 4.3;
+    for (var j = 0; j < P.length; j++) {
+      var q = P[j], ang = Math.atan2(q[1] - 380, q[0] - 334) + (R() - 0.5) * 1.6, sg = R() < 0.5 ? 1 : -1;
+      scroll(c, R, q[0], q[1], ang, 18 + (R() * 12 | 0), sg, 3.2, R() < 0.85 ? (R() < 0.55 ? 2 : 1) : 0);
+    }
+    // мелкие завитки-«запятые» в просветах
+    c.lineWidth = 3.4;
+    for (var m2 = 0; m2 < 22; m2++) {
+      var yy = RIM + 6 + R() * (340 - RIM), xx = CUPX(Math.min(yy, 330)) + 4 + R() * (PAN.x1 - 4 - CUPX(Math.min(yy, 330)));
+      scroll(c, R, xx, yy, R() * 6.3, 9 + (R() * 5 | 0), R() < 0.5 ? 1 : -1, 2.6, 0);
+    }
+    // розетка справа (крупный цветок из лепестков, как на фото)
+    c.lineWidth = 3.4;
+    for (var m = 0; m < 7; m++) leaf(c, 404, 250, m / 7 * Math.PI * 2 + 0.3, 22, 8, true);
+    // светлый край венчика
+    c.lineWidth = 3;
+    c.beginPath(); c.moveTo(158, RIM + 1.5); c.lineTo(PAN.x1, RIM + 1.5); c.stroke();
+    trunk();
+    c.restore();
+    // «корни» под донышком на доске и ободок блюдца
+    c.save();
+    c.strokeStyle = col; c.lineWidth = 3; c.lineCap = 'round';
+    var R2 = rng(77);
+    c.beginPath(); c.moveTo(226, 333); c.bezierCurveTo(300, 337, 380, 331, PAN.x1 - 2, 335); c.stroke();
+    c.lineWidth = 2.6;
+    for (var k = 0; k < 13; k++) {
+      var rx = 196 + k * 21 + (R2() - 0.5) * 10;
+      c.beginPath(); c.moveTo(rx, 333);
+      c.bezierCurveTo(rx + (R2() - 0.5) * 16, 339, rx + (R2() - 0.5) * 22, 344, rx + (R2() - 0.5) * 30, 345 + R2() * 7);
+      c.stroke();
+    }
+    c.restore();
+  }
+  function steam(c, dark, light) {
+    // два S-образных «ленточных» завитка пара: двойные линии от верха панели до края чашки;
+    // внутри панели — тёмные, над панелью (на доске) — светлые
+    var rib = [
+      [[262, 44], [261, 70], [282, 92], [281, 118], [280, 138], [292, 146], [294, RIM + 2]],
+      [[330, 44], [329, 72], [354, 94], [358, 120], [361, 140], [375, 148], [377, RIM + 2]]
+    ];
+    for (var i = 0; i < rib.length; i++) {
+      var p = rib[i];
+      var path = function (dx) {
+        c.beginPath(); c.moveTo(p[0][0] + dx, p[0][1]);
+        c.bezierCurveTo(p[1][0] + dx, p[1][1], p[2][0] + dx, p[2][1], p[3][0] + dx, p[3][1]);
+        c.bezierCurveTo(p[4][0] + dx, p[4][1], p[5][0] + dx, p[5][1], p[6][0] + dx, p[6][1]);
+      };
+      for (var pass = 0; pass < 2; pass++) {
+        c.save();
+        c.beginPath();
+        if (pass === 0) c.rect(PAN.x0, PAN.y0, PAN.x1 - PAN.x0, RIM - PAN.y0);
+        else c.rect(PAN.x0, 30, PAN.x1 - PAN.x0, PAN.y0 - 30);
+        c.clip();
+        c.lineCap = 'round';
+        c.strokeStyle = pass ? light : dark;
+        c.lineWidth = 3.6;
+        path(-5.8); c.stroke();
+        path(5.8); c.stroke();
+        c.restore();
+      }
+    }
+  }
+  function emblem(c, K, glow) {
+    // панель (ночью светится)
+    glow(true);
+    c.fillStyle = K.panel;
+    c.fillRect(PAN.x0, PAN.y0, PAN.x1 - PAN.x0, PAN.y1 - PAN.y0);
+    glow(false);
+    // тёмная полоса справа вверху (тень чашки на стене)
+    c.fillStyle = K.cup;
+    c.fillRect(434, 64, 30, RIM - 64 + 2);
+    // ручка: петля-капля слева от чашки (концы уходят под чашку)
+    c.save();
+    c.strokeStyle = K.cup; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.lineWidth = 2.7;
+    c.beginPath();
+    c.moveTo(166, 171);
+    c.bezierCurveTo(126, 154, 86, 168, 93, 197);
+    c.bezierCurveTo(99, 220, 142, 240, 196, 258);
+    c.stroke();
+    c.lineWidth = 1.9;
+    c.beginPath();
+    c.moveTo(165, 185);
+    c.bezierCurveTo(134, 173, 106, 182, 112, 200);
+    c.bezierCurveTo(117, 214, 148, 229, 190, 244);
+    c.stroke();
+    c.restore();
+    steam(c, K.cup, K.fil);
+    // чашка
+    c.fillStyle = K.cup;
+    cupPath(c); c.fill();
+    filigree(c, K.fil);
+    // светлая кромка панели справа (идёт и вдоль чашки) и над тёмной полосой
+    c.fillStyle = K.panel;
+    c.fillRect(PAN.x1 - 4, PAN.y0, 4, PAN.y1 - PAN.y0);
+    c.fillRect(434, PAN.y0, PAN.x1 - 434, 4);
+  }
+
+  function markharaiSignCanvas(opts) {
+    opts = opts || {};
+    var W = opts.width || BW;
+    var bh = opts.boardH || Math.round(W * BH / BW);
+    var H = opts.height || bh;
+    var cv = opts.canvas || document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var c = cv.getContext('2d');
+    var K = opts.night ? NIGHT : DAY;
+    c.save();
+    c.fillStyle = K.board; c.fillRect(0, 0, W, H);
+    c.scale(W / BW, bh / BH);
+    // тонкая светлая рамка доски
+    c.strokeStyle = K.frame; c.lineWidth = 4;
+    c.strokeRect(7, 7, BW - 14, BH - 14);
+    if (opts.night) { // лайтбокс: мягкое свечение изнутри
+      var g = c.createLinearGradient(0, 0, 0, BH);
+      g.addColorStop(0, 'rgba(255,214,150,0.10)'); g.addColorStop(0.5, 'rgba(255,214,150,0.04)');
+      g.addColorStop(1, 'rgba(255,214,150,0.10)');
+      c.fillStyle = g; c.fillRect(10, 10, BW - 20, BH - 20);
+    }
+    var glow = function (on) {
+      if (K.glow && on) { c.shadowColor = K.glow; c.shadowBlur = 22 * W / BW; }
+      else { c.shadowColor = 'rgba(0,0,0,0)'; c.shadowBlur = 0; }
+    };
+    emblem(c, K, glow);
+    // надписи: ночью сначала в отдельный слой без тени, затем слой целиком со свечением —
+    // иначе тени отдельных кусков букв ложатся друг на друга швами
+    var ink = function (g) {
+      g.fillStyle = K.ink;
+      drawKof(g, K.ink, opts.kofBreve !== false);
+      g.fillStyle = K.ink;
+      if (opts.word !== false) for (var i = 0; i < WORD.length; i++) GLYPH[WORD[i][0]](new Pen(g, WORD[i][1]));
+    };
+    if (K.glow && typeof document !== 'undefined') {
+      var L = document.createElement('canvas');
+      L.width = W; L.height = H;
+      var g = L.getContext('2d');
+      g.scale(W / BW, bh / BH);
+      ink(g);
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.shadowColor = K.glow; c.shadowBlur = 24 * W / BW;
+      c.drawImage(L, 0, 0);
+      c.shadowColor = 'rgba(255,214,150,0.5)'; c.shadowBlur = 8 * W / BW;
+      c.drawImage(L, 0, 0);
+      c.restore();
+    } else {
+      ink(c);
+    }
+    c.restore();
+    return cv;
+  }
+
+  markharaiSignCanvas.layout = { base: [BW, BH], cap: CAP / BH, baseline: BASE / BH, word: WORD, panel: PAN };
+  root.markharaiSignCanvas = markharaiSignCanvas;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// On the grass between the two houses overlooking the bazaar road.
+// Local +z faces the road. The shopfront is at d=3.30.
+window.KubachiCafe=(()=>{
+  const yaw=-1.94,c=Math.cos(yaw),s=Math.sin(yaw),floor=.56;
+  const point=(u,d)=>[26.29+u*c+(d-3.3)*s,54.37-u*s+(d-3.3)*c];
+  const door=point(.32,3.3);
+  const approach=[...point(.32,7.42),-yaw-Math.PI/2];
+  const parking=[19.75,55.1,.85];
+  function near(x,z){
+    const dx=x-door[0],dz=z-door[1],forward=dx*s+dz*c;
+    const lateral=dx*c-dz*s;
+    return forward>0&&forward<5.1&&lateral>-3.61&&lateral<1.35;
+  }
+  function clear(x,z){
+    const dx=x-26.29,dz=z-54.37,d=dx*s+dz*c;
+    return Math.abs(dx*c-dz*s)<4.36&&d>-4.34&&d<3.94;
+  }
+  // The awning and furniture from street.js are already in the baked bazaar
+  // mesh. Move them with their normals BEFORE indexing the tile for collisions.
+  function moveTerrace(g,mat){
+    const geo=g.children.find(o=>o.material===mat).geometry;
+    const {position:p,normal:n}=geo.attributes,old=Math.PI-.264;
+    const co=Math.cos(old),so=Math.sin(old),ct=Math.cos(yaw-old),st=Math.sin(yaw-old);
+    // Vertex counts follow the original Canopy, Bistro x2, Bench, Geranium x4.
+    // Offsets keep the path between the pots clear on the narrower terrace.
+    const parts=[[1550,0,0],[2452,0,0],[2452,2.37,1.62],[736,-.2,0],
+      [1020,0,0],[1020,0,0],[1020,1.96,.68],[1020,-.27,0]];
+    let k=0;
+    for(let i=0;i<p.count;i++){
+      const dx=p.getX(i)+g.position.x-53.65,dz=p.getZ(i)+g.position.z-33.92;
+      if(Math.abs(dx)>7.5||Math.abs(dz)>7.5)continue;
+      const u=dx*co-dz*so,d=dx*so+dz*co,h=p.getY(i)+5.63;
+      if(Math.abs(u)>5.9||d<3.22||d>6||h<-.2||h>3.1)continue;
+      const part=parts[k];
+      if(!part)break;
+      const [x,z]=point(u+part[1],d+part[2]);
+      p.setXYZ(i,x-g.position.x,floor+h+(k ? .061 : 0),z-g.position.z);
+      const nx=n.getX(i),nz=n.getZ(i);
+      n.setXYZ(i,nx*ct+nz*st,n.getY(i),nz*ct-nx*st);
+      if(!--part[0])k++;
+    }
+    geo.computeBoundingSphere();
+    if(k!==parts.length)console.warn('Markharai terrace geometry changed');
+  }
+  function create(T,mats){
+    // Materials survive tile eviction, geometry is owned by each streamed tile.
+    const glass=new T.MeshPhongMaterial({color:0x7699aa,transparent:true,opacity:.31,
+      specular:0xc9dded,shininess:54,depthWrite:false});
+    let sign;
+    return function mount(g){
+      if(g.position.x!==50||g.position.z!==50)return;
+      moveTerrace(g,mats[3]);
+      if(!sign){
+        const map=new T.CanvasTexture(window.markharaiSignCanvas({width:1536}));
+        map.anisotropy=4;map.colorSpace=T.SRGBColorSpace;
+        sign=new T.MeshBasicMaterial({map});
+      }
+      // Bake vertices into tile coordinates so the same faces are used for
+      // camera occlusion, walking, vehicle collisions and rooftop support.
+      const batches=new Map(),unit=new T.BoxGeometry(1,1,1);
+      const tint=new T.Color(),v=new T.Vector3();
+      const [ox,oz]=point(0,0);
+      const origin=new T.Vector3(ox-g.position.x,floor,oz-g.position.z);
+      const up=new T.Vector3(0,1,0);
+      function add(geo,mat,x,y,z,w,h,d,col){
+        if(!batches.has(mat))batches.set(mat,{pos:[],norm:[],uv:[],rgb:[],indices:[]});
+        const b=batches.get(mat),off=b.pos.length/3,{position,normal,uv}=geo.attributes;
+        const center=new T.Vector3(x,y,z).applyAxisAngle(up,yaw).add(origin);
+        tint.setHex(col);
+        for(let i=0;i<position.count;i++){
+          v.fromBufferAttribute(position,i);v.set(v.x*w,v.y*h,v.z*d).applyAxisAngle(up,yaw).add(center);
+          b.pos.push(v.x,v.y,v.z);
+          v.fromBufferAttribute(normal,i).applyAxisAngle(up,yaw);
+          b.norm.push(v.x,v.y,v.z);b.rgb.push(tint.r,tint.g,tint.b);
+          b.uv.push(uv.getX(i),uv.getY(i));
+        }
+        for(const i of geo.index.array)b.indices.push(off+i);
+      }
+      const box=(x,y,z,w,h,d,color,mat=mats[0])=>add(unit,mat,x,y,z,w,h,d,color);
+      const plane=new T.PlaneGeometry(1,1);
+      const iron=0x333338,trim=0x545357,brass=0xc79954,oak=0x965431;
+      // Masonry shell, parapet and the neighbouring shutter and garage.
+      box(.12,-.49,1.17,8.36,1.06,4.26,0x897b68,mats[3]);
+      box(.12,3.79,1.17,8.43,.24,4.38,0x938c80,mats[5]);
+      box(.12,3.92,1.17,8.48,.09,4.4,0x716f68);
+      for(let i=-6;i<=6;i++)box(.12+i*.646,3.978,1.17,.034,.036,4.4,trim);
+      for(const x of [-3.95,4.19])box(x,1.86,1.17,.22,3.72,4.26,0xb29771,mats[1]);
+      box(.12,1.84,-.85,8.36,3.7,.22,0xc3a884,mats[1]);
+      box(-3.68,1.83,3.18,.76,3.72,.24,0xe2b05e,mats[1]);
+      box(2.7,1.83,3.18,3.2,3.72,.24,0xb6b1a6,mats[3]);
+      box(-1.1,3.1,3.17,4.4,1.2,.24,iron);
+      for(const [x,w,col] of [[-3.68,.78,0x9b302c],[2.7,3.22,0x922e28]]){
+        box(x,2.86,3.46,w,.1,.42,col);
+        box(x,2.78,3.66,w,.09,.04,0x732626);
+      }
+      box(-3.68,1.41,3.34,.61,1.68,.09,iron);
+      for(let i=0;i<19;i++)box(-3.68,.65+i*.084,3.39,.55,.08,.04,0xb33a2e);
+      box(2.7,1.13,3.32,2.87,2.25,.06,trim);
+      for(let i=0;i<20;i++)box(2.7,.094+i*.11,3.36,2.78,.105,.045,0xa5a5a0);
+      box(3.15,1.13,3.4,.041,2.2,.035,trim);
+      box(3.8,1,3.43,.18,.036,.065,iron);
+      // Full-height panes and glazed entrance between the bench and bistro.
+      for(const x of [-3.27,-1.86,-.45,1.065])box(x,1.29,3.22,.07,2.6,.11,iron);
+      for(const y of [.095,2.51])box(-1.1,y,3.22,4.4,.11,.11,iron);
+      for(const [x,w] of [[-2.565,1.35],[-1.155,1.35],[.307,1.44]])
+        add(plane,glass,x,1.3,3.22,w,2.37,1,0xffffff);
+      box(.32,.98,3.24,1.46,.07,.12,iron);
+      box(.87,1.17,3.36,.04,.92,.05,0xd2bfa0);
+      for(const h of [.79,1.55])box(.87,h,3.29,.04,.045,.14,iron);
+      box(-1.1,2.72,3.27,4.47,.24,.23,trim);
+      // Counter, display shelves and hanging lights visible from the street.
+      box(-1.14,1.7,-.66,4.9,3.4,.16,0x553328);
+      for(const x of [-3.39,1.19])box(x,1.69,1.29,.18,3.4,3.66,0x996546);
+      box(-1.8,.51,1.41,2.91,.98,.62,oak);
+      box(-1.8,1.03,1.41,3,.1,.73,0x3d2822);
+      for(let i=0;i<23;i++)box(-3.18+i*.126,.55,1.735,.068,.86,.052,0xc38c5e);
+      for(const y of [1.05,1.52,1.99]){
+        box(-1.25,y,-.34,3.68,.065,.42,oak);
+        for(let i=0;i<12;i++)box(-2.84+i*.28,y+.14,-.28,.15,.204,.16,[0xeed9ac,0x758e83,brass][i%3]);
+      }
+      for(const x of [-2.59,-1.18,.28]){
+        box(x,2.73,1.62,.018,1.3,.018,iron);
+        box(x,2.11,1.62,.36,.19,.36,brass);
+        box(x,2,1.62,.3,.04,.3,0xffe2a7);
+      }
+      // Stone apron extends to the gravel without raising the road surface.
+      for(let i=0;i<8;i++)for(let j=0;j<5;j++)
+        box(-3.56+i*1.05,-.246,3.66+j*.72,1.047,.614,.714,(i+j)%3?0xb8aa95:0xad9d89,mats[3]);
+      box(-1.1,3.39,3.37,4.61,1.02,.21,iron);
+      add(plane,sign,-1.1,3.39,3.481,4.56,.98,1,0xffffff);
+      // At the door the paving is 40 cm above the sloping ground. Feed its
+      // continuous surface to the terrain index first so respawns and room
+      // exits use the visible floor, including the joints between stones.
+      plane.rotateX(-Math.PI/2);
+      add(plane,mats[4],.115,.061,5.1,8.39,1,3.6,0xffffff);
+      unit.dispose();plane.dispose();
+      for(const [mat,b] of batches){
+        const geo=new T.BufferGeometry();
+        for(const [id,attr,n] of [['position',b.pos,3],['normal',b.norm,3],['uv',b.uv,2],['color',b.rgb,3]])
+          geo.setAttribute(id,new T.Float32BufferAttribute(attr,n));
+        geo.setIndex(b.indices);
+        const part=new T.Mesh(geo,mat);part.name=mat===sign?'MarkharaiSign':'Markharai';
+        if(mat===mats[4]){
+          part.visible=false;g.add(part);g.children.unshift(g.children.pop());
+        }else{
+          part.castShadow=part.receiveShadow=mat!==glass&&mat!==sign;g.add(part);
+        }
+      }
+    };
+  }
+  return {approach,parking,door,near,clear,create};
+})();
+
+</script>
+<script>
 // Materials, survey masks, building returns and vegetation for the mobile renderer.
 // Stay in the authored vertex-color space. Surface details are deviations about 50% grey.
 window.KubachiLandscape=function(T,scene,matte,loader){
@@ -8054,7 +8780,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   let nextX=1e5,nextZ=1e5,wasDark=false;
   // Keep the authored square, school and hotel forecourts clear of procedural cover.
   function paved(x,z){
-    if(window.KubachiPlot?.clear(x,z))return true;
+    if(window.KubachiPlot?.clear(x,z)||window.KubachiCafe?.clear(x,z))return true;
     if(x<-1500){
       const u=x+1572,v=z-146.5;
       return Math.abs(u)<27&&Math.abs(v)<20&&(u*u+v*v<33||Math.abs(v+17.7)<.45||
@@ -9839,6 +10565,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         a.fillStyle=blue;a.fillRect(0,0,w,h);a.fillStyle='#dcb589';a.font='bold 54px Georgia,serif';a.fillText('Кубачи',w/2,98);
       });
     }
+    if(id===10)art(1024,220,5.898,3.22,0,3.37,(a,w)=>{
+      window.markharaiSignCanvas({canvas:a.canvas,width:w});
+    });
     const titles={3:'ЮВЕЛИРНАЯ МАСТЕРСКАЯ',4:'ПРОДУКТЫ',6:'КУБАЧИНСКИЙ ХУДОЖЕСТВЕННЫЙ КОМБИНАТ',14:'ЛАВКА'};
     if(titles[id]){
       art(1280,135,id===3?5.828:5.734,id===3?3.579:3.172,0,id===6?5.7:id===3?3.68:2.91,(a,w,h)=>{
@@ -12458,6 +13187,7 @@ window.KubachiHighland=async function(canvas){
     return null;
   }
   const focus=[],decor=new Map();
+  const mountCafe=KubachiCafe.create(T,mats);
   async function request(key){
     if(tiles.has(key)||waiting.has(key)||errors.get(key)>Date.now())return;
     waiting.add(key);
@@ -12469,6 +13199,7 @@ window.KubachiHighland=async function(canvas){
       plot.prepare(T,g,mats);
       scenery.prepareTile?.(g,g.position.x,g.position.z);
       scenery.decorate(g,g.position.x,g.position.z);
+      mountCafe(g);
       const entry={g,grid:index(g,true,true)};
       tiles.set(key,entry);lastDecorX=1e5;
       if(atlas?.props.some(([a,b])=>a===x&&b===z))loadDecor(key,entry);
@@ -13025,7 +13756,8 @@ window.KubachiHighland=async function(canvas){
     const upper=atlas.spots[7],old=atlas.spots[8];
     const shrine=approach(upper[0],upper[1],-.335);
     const arcade=approach(old[0],old[1],old[3]*PI/180);
-    const scenic=tower+plaza,portrait=clamp(1.32-camera.aspect,0,1);
+    const cafe=approach(...KubachiCafe.approach);
+    const scenic=tower+plaza+cafe,portrait=clamp(1.32-camera.aspect,0,1);
     const dist=car?6.29:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
@@ -13059,8 +13791,10 @@ window.KubachiHighland=async function(canvas){
     const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
     if(Number.isFinite(roofSlope))camera.position.y=Math.min(camera.position.y,y+1.51+roofSlope*arm);
-    const pan=tower*.77-plaza*.36;
-    camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
+    // Keep the sign in frame on the angled approach from the bazaar road.
+    const cafePan=sin(KubachiCafe.approach[2]-yaw);
+    const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02);
+    camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
     camera.fov=(camera.aspect<1?(stage?76:69):58)+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
@@ -14253,6 +14987,7 @@ window.KubachiContactPose=function({body,head,limbs},reaction){
   const story=KubachiStory(data,friend,save),q=story.q;
   const names=['Базарная площадь','Мархарай','Акайла-кала','Семейный дом','Школа','Отель «Кубачи»','Комбинат','Верхняя мечеть','Джума','Смотровая','Родник','Мастерская','Лавка','Свадьба на базаре','Соседи','Подъём к башне','В кругу','Каменный мост','Вид на старое село','Вид на мечеть'];
   const spots=world.atlas.spots.map(a=>[a[0],a[1],a[3]*PI/180]);
+  spots[1]=KubachiCafe.approach;
   spots[3]=KubachiPlot.points.home;
   spots[7][2]=-.335;spots[8][2]=-1.044;
   spots[5][2]=1.67;spots[4][2]=2.19;spots[2]=[101.25,92.3,1.25];spots[0]=[-8.72,13.44,2.13];
@@ -14341,7 +15076,7 @@ window.KubachiContactPose=function({body,head,limbs},reaction){
     marker=null;
     if(run){run=null;toast('Заезд прерван')}
     close();p.car=driving&&i!==16?h.auto:-1;p.paint=h.paint[h.auto]||0;
-    place(...(driving&&i===3?KubachiPlot.points.parking:driving&&i===0?[-18.8,7.58,.454]:spots[i]));
+    place(...(driving&&i===1?KubachiCafe.parking:driving&&i===3?KubachiPlot.points.parking:driving&&i===0?[-18.8,7.58,.454]:spots[i]));
     if(i>=18)panorama(i);
     if(i===16&&trip.state){
       const slot=trip.state.mine?0:1+[trip.state.me,...trip.state.peers.filter(u=>!u.host).map(u=>u.pid)].sort().indexOf(trip.state.me);
@@ -14680,10 +15415,13 @@ window.KubachiContactPose=function({body,head,limbs},reaction){
   }
   // The map point is the start of the approach, 33 m from the actual doorway.
   const atUpperDoor=()=>!p.inside&&p.car<0&&!p.ride&&!run&&dist(-290.76,-911.02)<5.5;
+  const atCafe=()=>!p.inside&&p.car<0&&!p.ride&&!run&&KubachiCafe.near(p.x,p.z);
+  let cafeYaw;
   function enterHouse(i){
-    if(i===7&&atUpperDoor()){
+    if((i===7&&atUpperDoor())||(i===1&&atCafe())){
       marker=null;close();delete h.guest;stopAction();reset();lastHUD='';
     }else travel(i);
+    if(i===1)cafeYaw=cam.yaw;
     walk.reset();p.inside=i===3&&farm.flooring?2:interiors[i];
     const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,.05,0],8:[-.88,.05,0],11:[-.93,1.48,.38],12:[-.9,-1,.38]};
     [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
@@ -14950,6 +15688,7 @@ window.KubachiContactPose=function({body,head,limbs},reaction){
     if(nearCar())return ['passenger','Пассажир'];
     if(cargoId()>=1&&cargoId()<=2&&distance(cargoId()+3)<18)return ['deliver','Передать ящик'];
     if(distance(3)<16)return ['home',distance(3)<1.5?'Обустройство':'У дома'];
+    if(atCafe())return ['enter1','В Мархарай'];
     if(atUpperDoor())return ['enter7','В мечеть'];
     if(i>=18&&distance(i)<10)return ['hill'+i,'Панорама'];
     if(marker!=null&&distance(marker)<12)return ['stop'+marker,names[marker]];
@@ -15315,7 +16054,7 @@ window.KubachiContactPose=function({body,head,limbs},reaction){
       case 'travel':marker=null;return travel(n);
       case 'drive':marker=null;return travel(n,true);
       case 'enter':return enterHouse(n);
-      case 'outside':walk.reset();p.inside=0;lastHUD='';trip.send();return;
+      case 'outside':walk.reset();if(p.inside===10)p.a=cam.yaw=cafeYaw??spots[1][2];p.inside=0;lastHUD='';trip.send();return;
       case 'roomAction':return p.inside<=2||p.inside===15?home():business();
       case 'ascend':return ascend(1);
       case 'descend':return ascend(-1);

@@ -100,6 +100,7 @@ window.KubachiHighland=async function(canvas){
     return null;
   }
   const focus=[],decor=new Map();
+  const mountCafe=KubachiCafe.create(T,mats);
   async function request(key){
     if(tiles.has(key)||waiting.has(key)||errors.get(key)>Date.now())return;
     waiting.add(key);
@@ -111,6 +112,7 @@ window.KubachiHighland=async function(canvas){
       plot.prepare(T,g,mats);
       scenery.prepareTile?.(g,g.position.x,g.position.z);
       scenery.decorate(g,g.position.x,g.position.z);
+      mountCafe(g);
       const entry={g,grid:index(g,true,true)};
       tiles.set(key,entry);lastDecorX=1e5;
       if(atlas?.props.some(([a,b])=>a===x&&b===z))loadDecor(key,entry);
@@ -667,7 +669,8 @@ window.KubachiHighland=async function(canvas){
     const upper=atlas.spots[7],old=atlas.spots[8];
     const shrine=approach(upper[0],upper[1],-.335);
     const arcade=approach(old[0],old[1],old[3]*PI/180);
-    const scenic=tower+plaza,portrait=clamp(1.32-camera.aspect,0,1);
+    const cafe=approach(...KubachiCafe.approach);
+    const scenic=tower+plaza+cafe,portrait=clamp(1.32-camera.aspect,0,1);
     const dist=car?6.29:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
@@ -701,8 +704,10 @@ window.KubachiHighland=async function(canvas){
     const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
     if(Number.isFinite(roofSlope))camera.position.y=Math.min(camera.position.y,y+1.51+roofSlope*arm);
-    const pan=tower*.77-plaza*.36;
-    camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
+    // Keep the sign in frame on the angled approach from the bazaar road.
+    const cafePan=sin(KubachiCafe.approach[2]-yaw);
+    const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02);
+    camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
     camera.fov=(camera.aspect<1?(stage?76:69):58)+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);

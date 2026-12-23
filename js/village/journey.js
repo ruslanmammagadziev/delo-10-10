@@ -23,6 +23,7 @@
   const story=KubachiStory(data,friend,save),q=story.q;
   const names=['Базарная площадь','Мархарай','Акайла-кала','Семейный дом','Школа','Отель «Кубачи»','Комбинат','Верхняя мечеть','Джума','Смотровая','Родник','Мастерская','Лавка','Свадьба на базаре','Соседи','Подъём к башне','В кругу','Каменный мост','Вид на старое село','Вид на мечеть'];
   const spots=world.atlas.spots.map(a=>[a[0],a[1],a[3]*PI/180]);
+  spots[1]=KubachiCafe.approach;
   spots[3]=KubachiPlot.points.home;
   spots[7][2]=-.335;spots[8][2]=-1.044;
   spots[5][2]=1.67;spots[4][2]=2.19;spots[2]=[101.25,92.3,1.25];spots[0]=[-8.72,13.44,2.13];
@@ -111,7 +112,7 @@
     marker=null;
     if(run){run=null;toast('Заезд прерван')}
     close();p.car=driving&&i!==16?h.auto:-1;p.paint=h.paint[h.auto]||0;
-    place(...(driving&&i===3?KubachiPlot.points.parking:driving&&i===0?[-18.8,7.58,.454]:spots[i]));
+    place(...(driving&&i===1?KubachiCafe.parking:driving&&i===3?KubachiPlot.points.parking:driving&&i===0?[-18.8,7.58,.454]:spots[i]));
     if(i>=18)panorama(i);
     if(i===16&&trip.state){
       const slot=trip.state.mine?0:1+[trip.state.me,...trip.state.peers.filter(u=>!u.host).map(u=>u.pid)].sort().indexOf(trip.state.me);
@@ -450,10 +451,13 @@
   }
   // The map point is the start of the approach, 33 m from the actual doorway.
   const atUpperDoor=()=>!p.inside&&p.car<0&&!p.ride&&!run&&dist(-290.76,-911.02)<5.5;
+  const atCafe=()=>!p.inside&&p.car<0&&!p.ride&&!run&&KubachiCafe.near(p.x,p.z);
+  let cafeYaw;
   function enterHouse(i){
-    if(i===7&&atUpperDoor()){
+    if((i===7&&atUpperDoor())||(i===1&&atCafe())){
       marker=null;close();delete h.guest;stopAction();reset();lastHUD='';
     }else travel(i);
+    if(i===1)cafeYaw=cam.yaw;
     walk.reset();p.inside=i===3&&farm.flooring?2:interiors[i];
     const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,.05,0],8:[-.88,.05,0],11:[-.93,1.48,.38],12:[-.9,-1,.38]};
     [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
@@ -720,6 +724,7 @@
     if(nearCar())return ['passenger','Пассажир'];
     if(cargoId()>=1&&cargoId()<=2&&distance(cargoId()+3)<18)return ['deliver','Передать ящик'];
     if(distance(3)<16)return ['home',distance(3)<1.5?'Обустройство':'У дома'];
+    if(atCafe())return ['enter1','В Мархарай'];
     if(atUpperDoor())return ['enter7','В мечеть'];
     if(i>=18&&distance(i)<10)return ['hill'+i,'Панорама'];
     if(marker!=null&&distance(marker)<12)return ['stop'+marker,names[marker]];
@@ -1085,7 +1090,7 @@
       case 'travel':marker=null;return travel(n);
       case 'drive':marker=null;return travel(n,true);
       case 'enter':return enterHouse(n);
-      case 'outside':walk.reset();p.inside=0;lastHUD='';trip.send();return;
+      case 'outside':walk.reset();if(p.inside===10)p.a=cam.yaw=cafeYaw??spots[1][2];p.inside=0;lastHUD='';trip.send();return;
       case 'roomAction':return p.inside<=2||p.inside===15?home():business();
       case 'ascend':return ascend(1);
       case 'descend':return ascend(-1);

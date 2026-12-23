@@ -12,7 +12,7 @@ const document={createElement(){
   const ctx=new Proxy({measureText:()=>({width:1})},{get:(o,k)=>o[k]??(()=>ctx)});
   return {getContext:()=>ctx};
 }};
-for(const id of ['circle_scene','family_estate','estate_site','landscape','solids','footing']){
+for(const id of ['circle_scene','family_estate','estate_site','markharai_sign','markharai','landscape','solids','footing']){
   const env={window:hooks,document,KUBACHI_SQUARE_META:meta,KUBACHI_SQUARE_INLINE:null,...hooks};
   compileFunction(source(id),Object.keys(env),{filename:id+'.js'})(...Object.values(env));
 }
@@ -26,6 +26,7 @@ function geometry(key,folder){
 const scene=new T.Scene(),matte=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
 const loader={load(_,accept){const t=new T.Texture();accept?.(t);return t}};
 const scenery=hooks.KubachiLandscape(T,scene,matte,loader);
+const mountCafe=hooks.KubachiCafe.create(T,scenery.mats);
 const tiles=new Map(),focus=[],highland=source('highland'),journey=source('journey');
 function section(src,first,end){
   const a=src.indexOf(first),b=src.indexOf(end,a);
@@ -42,7 +43,7 @@ const helpers=compileFunction(
   Object.keys(env),{filename:'highland_walk.js'})(...Object.values(env));
 const {index,ground,terrain,pass}=helpers;
 const {names,spots}=compileFunction('const {PI}=Math;\n'+
-  section(journey,'  const names=','  const cars=')+'\nreturn {names,spots}', ['world','KubachiPlot'])({atlas},plot);
+  section(journey,'  const names=','  const cars=')+'\nreturn {names,spots}', ['world','KubachiPlot','KubachiCafe'])({atlas},plot,hooks.KubachiCafe);
 function group(x,y,z){
   const g=new T.Group();g.position.set(x,y,z);scene.add(g);return g;
 }
@@ -97,6 +98,8 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
   plot.prepare(T,g,scenery.mats);
   scenery.prepareTile(g,x,z);
   scenery.decorate(g,x,z);
+  mountCafe(g);
+  if(key==='7_7')assert(g.getObjectByName('MarkharaiSign'),'Missing cafe on the bazaar tile');
   tiles.set(key,sector(g));
 }
 helpers.estate(hooks.KubachiEstate(T,scene,{...plot,terrain,rooms:geometry('rooms'),loader}));
@@ -170,6 +173,18 @@ function clear(a,b){
   const back=line(forward,a);
   return back&&Math.abs(back.y-a.y)<.15;
 }
+// Pin the cafe to the grass ahead of the player in the 58 m wedding HUD view.
+// Test the real tile and glass, including the approach between outdoor tables.
+const cafe=hooks.KubachiCafe;
+const reference=point(17.17,52.46),entry=point(...spots[1]);
+assert(Math.abs(hypot(reference.x-spots[16][0],reference.z-spots[16][1])-58)<.1);
+assert(clear(reference,entry),'Walk directly from the bazaar photo to Markharai');
+assert(clear(entry,point(...cafe.parking)),'Walk from the road to the cafe');
+const threshold=point(cafe.door[0]-.45*cos(spots[1][2]),cafe.door[1]-.45*sin(spots[1][2]));
+assert(cafe.near(entry.x,entry.z)&&cafe.near(threshold.x,threshold.z));
+assert(clear(entry,threshold),'Walk between tables and bench in both directions');
+assert(!point(...cafe.door),'Glass must block entry until the player taps');
+assert(!cafe.near(52.5,23.6),'Old street must not offer entry');
 function checkSeams(){
   const links=new Map(bounds.map(({key})=>[key,new Set()]));
   const missing=[];

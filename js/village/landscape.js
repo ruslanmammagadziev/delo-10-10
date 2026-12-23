@@ -1189,7 +1189,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   let nextX=1e5,nextZ=1e5,wasDark=false;
   // Keep the authored square, school and hotel forecourts clear of procedural cover.
   function paved(x,z){
-    if(window.KubachiPlot?.clear(x,z))return true;
+    if(window.KubachiPlot?.clear(x,z)||window.KubachiCafe?.clear(x,z))return true;
     if(x<-1500){
       const u=x+1572,v=z-146.5;
       return Math.abs(u)<27&&Math.abs(v)<20&&(u*u+v*v<33||Math.abs(v+17.7)<.45||
@@ -2974,6 +2974,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         a.fillStyle=blue;a.fillRect(0,0,w,h);a.fillStyle='#dcb589';a.font='bold 54px Georgia,serif';a.fillText('Кубачи',w/2,98);
       });
     }
+    if(id===10)art(1024,220,5.898,3.22,0,3.37,(a,w)=>{
+      window.markharaiSignCanvas({canvas:a.canvas,width:w});
+    });
     const titles={3:'ЮВЕЛИРНАЯ МАСТЕРСКАЯ',4:'ПРОДУКТЫ',6:'КУБАЧИНСКИЙ ХУДОЖЕСТВЕННЫЙ КОМБИНАТ',14:'ЛАВКА'};
     if(titles[id]){
       art(1280,135,id===3?5.828:5.734,id===3?3.579:3.172,0,id===6?5.7:id===3?3.68:2.91,(a,w,h)=>{
