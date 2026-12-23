@@ -22,6 +22,23 @@ async function boot(profile){
   c.initial=await c.boot;
   return c;
 }
+// Even when launched inside Telegram, a test drive must never open a real save.
+const telegram=readFileSync(new URL('../js/village/telegram.js',import.meta.url),'utf8');
+for(const [search,hash] of [
+  ['?tgWebAppStartParam=tesla','#tgWebAppData=test-a'],
+  ['','#tgWebAppData=start_param%3Dtesla']
+]){
+  const window={};
+  const ctx=vm.createContext({window,location:{search,hash},URLSearchParams});
+  vm.runInContext(telegram,ctx);
+  assert.equal(window.KubachiTG.testDrive,true);
+  vm.runInContext(code,ctx);
+  const c=window.KubachiCloud;
+  assert.equal(await c.boot,null);
+  assert.equal(c.active,false);
+  assert.equal(c.ready,false);
+  c.flush();
+}
 const a=await boot('a');
 assert.equal(a.initial.silver,120);await a.flush();
 const b=await boot('b');

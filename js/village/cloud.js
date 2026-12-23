@@ -1,5 +1,7 @@
 // The signed launch string stays in memory and goes only to the same-origin game API.
 window.KubachiCloud=(()=>{
+  // Standalone test drives never load a player profile, even on signed Telegram launches.
+  if(window.KubachiTG?.testDrive)return {active:false,ready:false,boot:Promise.resolve(null),flush(){},label:'Тест-драйв без сохранений'};
   const hash=new URLSearchParams(location.hash.slice(1));
   const launch=()=>window.Telegram?.WebApp?.initData||hash.get('tgWebAppData')||'';
   const start=new URLSearchParams(location.search).get('tgWebAppStartParam')||window.Telegram?.WebApp?.initDataUnsafe?.start_param||'';

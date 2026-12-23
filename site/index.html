@@ -1045,13 +1045,15 @@ window.KubachiTG = (() => {
   }
   function pulse(){if(support('6.1'))app.HapticFeedback.impactOccurred('light');}
   attach();
-  return {param,goal,chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach};
+  return {param,goal,testDrive:param==='tesla',chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach};
 })();
 
 </script>
 <script>
 // The signed launch string stays in memory and goes only to the same-origin game API.
 window.KubachiCloud=(()=>{
+  // Standalone test drives never load a player profile, even on signed Telegram launches.
+  if(window.KubachiTG?.testDrive)return {active:false,ready:false,boot:Promise.resolve(null),flush(){},label:'Тест-драйв без сохранений'};
   const hash=new URLSearchParams(location.hash.slice(1));
   const launch=()=>window.Telegram?.WebApp?.initData||hash.get('tgWebAppData')||'';
   const start=new URLSearchParams(location.search).get('tgWebAppStartParam')||window.Telegram?.WebApp?.initDataUnsafe?.start_param||'';
@@ -16427,13 +16429,15 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   }
   const key='kubachi.first-day.v1';
   const [world,remote]=await Promise.all([KubachiHighland(canvas),cloud.boot]);
+  const testDrive=tg.testDrive;
   let local;
-  if(!cloud.active)try{local=JSON.parse(localStorage.getItem(key))}catch{}
+  if(!testDrive&&!cloud.active)try{local=JSON.parse(localStorage.getItem(key))}catch{}
   const data=Object.assign({silver:0,bought:[],wins:[],dance:0,records:[],splits:[],days:0},remote||local);
   const farm=data.farm||={},d=data.town||={};
   d.trust||=[0,0,0];d.level||=[0,0,0];d.seconds||=0;farm.veg||=0;
   const h=data.highland||={day:1,hour:9.5,rep:0,look:0,auto:0,own:[0],tune:{},paint:{},wear:{},business:[],metal:0,orders:0,skill:0};
-  const save=()=>{if(cloud.active){cloud.queue(data);return}try{localStorage.setItem(key,JSON.stringify(data))}catch{toast('На устройстве нет места для сохранения')}};
+  if(testDrive)Object.assign(h,{hero:1,auto:11,own:[11],focus:'free',hour:13});
+  const save=()=>{if(testDrive)return;if(cloud.active){cloud.queue(data);return}try{localStorage.setItem(key,JSON.stringify(data))}catch{toast('На устройстве нет места для сохранения')}};
   const ping=()=>tg.pulse(),credit=(sum,text)=>{data.silver+=sum;save();ping();toast(text+(sum?' · +'+sum+' ✦':''))};
   const memory=KubachiMemory(data),friend=(i,n,s)=>memory.remember(i,n,s);
   const story=KubachiStory(data,friend,save),q=story.q;
@@ -16934,7 +16938,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       '<div class="row seals">'+signs.map((s,i)=>b('sign'+i,s)).join('')+'</div>'+row(b('do1','Сбросить'),b('hintStory','Подсказка')),'team','Каменный мост');
   }
   const missions=KubachiMissions;
-  const activeGoal=()=>crew.goal()||missions.goal(data,path(),cargoId(),!!trip.state);
+  const activeGoal=()=>testDrive?null:crew.goal()||missions.goal(data,path(),cargoId(),!!trip.state);
   const targetOf=g=>run?.finish??marker??g?.at;
   function within(g){
     return !!g&&(g.at==null||!p.inside&&!p.ride&&!p.climb&&!keep.roof(p)&&!p.hover&&
@@ -17547,11 +17551,11 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   function hud(g){
     const r=trip.state,drive=p.car>=0||!!p.ride,act=nextAction(g),target=targetOf(g);
     const arrived=!run&&marker==null&&within(g);
-    const page=run?'runPanel':marker!=null?'stop'+marker:g?.page||'board';
+    const page=run?'runPanel':marker!=null?'stop'+marker:g?.page||(testDrive?'teslaHelp':'board');
     const task=run?.tasks[run.leg];
     const title=run?(run.near&&cues[task]?cues[task]:names[target]):
-      marker!=null?names[target]:!g?'Выбрать задание':arrived?g.title:names[target];
-    const label=run?'':marker!=null?'Метка':g?.label||'Дневник';
+      marker!=null?names[target]:!g?(testDrive?'Tesla Roadster':'Выбрать задание'):arrived?g.title:names[target];
+    const label=run?'':marker!=null?'Метка':g?.label||(testDrive?'Тест-драйв':'Дневник');
     const yard=nearCircle(p),partner=world.floorFrame?.partner;
     const inviteBar=yard?(invitationPanel()||prankPanel()):'';
     const panoramic=p.climb||cam.survey;
@@ -17559,9 +17563,11 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     const id=[...act,p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
-      play.innerHTML='<header>'+b('board',icon('book')+'<span>Дневник</span>')+round('map','Карта','map')+
+      play.innerHTML='<header>'+(testDrive?
+        round('map','Карта','map')+b('teslaStart','На старт')+b('teslaHelp','Тест-драйв') :
+        b('board',icon('book')+'<span>Дневник</span>')+round('map','Карта','map')+
         round('home','Мой дом','house')+round('garage','Гараж','garage')+
-        '<button data-go="friends" class="friends" aria-label="Вместе">'+icon('people')+(r?'<b>'+(r.peers.length+1)+'</b>':'<span>Вместе</span>')+'</button>'+'</header>'+
+        '<button data-go="friends" class="friends" aria-label="Вместе">'+icon('people')+(r?'<b>'+(r.peers.length+1)+'</b>':'<span>Вместе</span>')+'</button>')+'</header>'+
         '<button id="task" data-go="'+page+'"><span id="bearing">↑</span><span><strong id="distance"></strong>'+title+'</span></button><div id="objective" hidden></div>'+
         (p.inside===10?'<div id="quick">'+b('cafeTale','Истории')+b('outside','На улицу')+'</div>':panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):(g?.at===15?b('campaign','К старту'):b('stop2','На башню'))+b('travel13','К свадьбе'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.heroName||partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:'')+
         '<div id="look">'+round('face','Повернуть камеру','look')+'</div>'+
@@ -17574,12 +17580,13 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
         '<div id="stick"><i></i></div><div id="pad">'+b(...act,'main')+'<div class="rack">'+(p.inside?'':sprintButton())+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-6,-1)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
-    $('task').hidden=p.inside===10||!!panoramic||!!$('jest')||!run&&marker==null&&(!g||!!partner&&!r&&path()!==6);
+    $('task').hidden=p.inside===10||!!panoramic||!!$('jest')||!run&&marker==null&&!testDrive&&(!g||!!partner&&!r&&path()!==6);
     play.classList.toggle('joking',!!$('jest'));
     $('look').hidden=!!panoramic||!!p.sitting;
     play.classList.toggle('observing',!!panoramic);
     const pin=$('objective'),bearing=$('bearing'),meters=target==null?0:Math.ceil(distance(target));
     const spot=spots[target],locked=arrived||!spot;
+    bearing.hidden=testDrive&&target==null;
     bearing.textContent=locked?'✓':'↑';
     if(run?.near&&task==='turn')bearing.style.transform='rotate('+aim()+'rad)';
     else if(!locked){
@@ -17665,7 +17672,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     }
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
-    const cmd={KeyE:p.car>=0||p.ride?'exit':'auto',KeyM:'map',KeyF:nextAction()[0],KeyJ:'board',Space:'jump',KeyR:'rescue',KeyV:'face'}[e.code];
+    const cmd={KeyE:p.car>=0||p.ride?'exit':'auto',KeyM:'map',KeyF:nextAction()[0],KeyJ:testDrive?'teslaHelp':'board',Space:testDrive&&p.car===11?'flight':'jump',KeyR:'rescue',KeyV:'face'}[e.code];
     if(cmd&&!e.repeat){e.preventDefault();act(cmd);return}
     keys.add(e.code);
   });
@@ -17991,6 +17998,15 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       case 'acceptDance':return answerDance(true);
       case 'dance':close();return dance();
       case 'auto':return inCar(true);
+      case 'teslaStart':if(testDrive)startTesla();return;
+      case 'teslaRoad':if(testDrive&&testRoads[n]){roadIndex=n;startTesla()}return;
+      case 'teslaHelp':
+        if(testDrive)sheet('Тест-драйв Tesla',para('Разгоняйся по дороге или нажми «Взлёт» на открытом месте. В воздухе управляй машиной теми же стрелками. Для спуска нажми «Посадка».')+
+          para('На клавиатуре работают WASD и стрелки. Пробел переключает полёт, V меняет камеру.')+
+          para('Выбери участок. Кнопка «На старт» вернёт тебя к его началу.')+
+          list(...testRoads.map(([name],i)=>b('teslaRoad'+i,name+(i===roadIndex?' ✓':''))))+
+          row(b('close','Продолжить','main')),'tesla','Свободная езда · без сохранений');
+        return;
       case 'flight':
         if(motion.toggleFlight()){cam.driver=false;trip.send()}
         else toast('Для взлёта нужно открытое место');
@@ -18161,9 +18177,23 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     requestAnimationFrame(frame);
   }
   EngineSound.setMuted(!!h.quiet);hearYard();
-  $('arrival').querySelector('button').onclick=()=>travel(0);
+  $('arrival').querySelector('button').onclick=testDrive?startTesla:()=>travel(0);
+  const testRoads=[
+    ['Прямая с видом на село',59.596,-17.549,-2.5823],
+    ['Дорога над обрывом',233.526,106.167,-.7978],
+    ['Подъём на холм',425.614,-259.49,-.0106]
+  ];
+  let roadIndex=0;
+  function startTesla(){
+    close();marker=null;
+    h.auto=p.car=11;p.paint=0;
+    world.orderCar(h.auto);
+    const [,x,z,a]=testRoads[roadIndex];
+    place(x,z,a);
+  }
   function startGame(){
   play.hidden=false;
+  if(testDrive)return startTesla();
   if(invite)sheet('Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram и имена героев, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
   else if(tg.chapter==='yard'||tg.goal)travel(16);
   else if(tg.chapter==='tower')travel(2);
