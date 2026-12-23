@@ -169,7 +169,7 @@
   const path=()=>trip.state?.stage??story.steps().findIndex(a=>!a[2]);
   function changed(r,prev){
     lastHUD='';
-    if(!r){crew.received(null,prev);stopAction();p.look=h.look;return}
+    if(!r){if(opened==='film')close();crew.received(null,prev);stopAction();p.look=h.look;return}
     if(p.ride&&!r.peers.some(u=>u.pid===p.ride)){p.ride='';p.lift=0}
     const step=r.stage,balance=data.silver;
     const joint=r.team?.kind==='story'&&r.team.status!=='cancel';
@@ -227,6 +227,13 @@
     const key=i<3?'square'+i:'dancer'+(i-3);
     return {key,name,i,p:memory.bind(key,i),look:[2,4,5,1,2,0,4,3,2][i],profile:[2,3,1,5,4,2,1,4,5][i]};
   });
+  const film=KubachiEncounters({p,cam,world,h,q,tg,close,el,ping,residents,missions:KubachiMissions,spots,html,
+    get jobs(){return KubachiCourier.jobs},
+    open(dispose){
+      close();opened='film';cleanup=dispose;el.hidden=false;el.dataset.mode='film';
+      play.hidden=true;$('tags').hidden=true;$('notify').hidden=true;
+    }
+  });
   const coffee=KubachiCoffee.game({p,h,data,trip,residents,b,html,row,list,para,sheet,close,toast,save,friend,ping,cam});
   const cast=[4,3,6,5,2,7].map(i=>residents[i]);
   p.floor=KubachiWeddingFloor(cast);
@@ -238,6 +245,12 @@
   ctx.onChapter=id=>{
     const index=({yard:16,guests:16,final:16,portrait:16,road:15,tower:2,arch:17})[id]??0;
     p.car=-1;place(...spots[index]);
+  };
+  ctx.onBeatResult=(dance,hits)=>{
+    if(trip.state||partner||!q.clasp||q.end||path()!==(dance?7:6))return false;
+    close();
+    film.progress(dance?6:5,dance?Math.min(90,hits*10):80,dance?'Мадина ждёт':'Камиль готовит камеру',()=>follow('story'));
+    return true;
   };
   ctx.onBeat=(dance,win)=>{
     if(!dance&&crew.locked('story')&&trip.state.team.phase===6){
@@ -253,7 +266,9 @@
       if(metal){h.metal--;h.orders++;h.skill++;credit(bonus,'Серьги готовы · За точность');return}
       if(trip.state?.stage===4&&!order){trip.send({stage:5});return}
       const extra=order?family.order():!data.pattern&&q.blank?110:0;
-      data.pattern=true;q.blank=false;credit(140+bonus+extra+(memory.friend(1)?45:0),'Узор готов');
+      const first=!data.pattern&&!order&&!trip.state,earned=140+bonus+extra+(memory.friend(1)?45:0);
+      data.pattern=true;q.blank=false;credit(earned,'Узор готов');
+      if(first)film.progress(4,earned,'Свадьба на базаре',()=>follow('story'));
     },!order&&!metal&&trip.state?.stage===4,order?data.family.orders%3:metal?1:q.signature?2:0);
   }
   function friends(){
@@ -470,19 +485,20 @@
     const before=data.silver;
     if(!story.action(['order','find','','clasp','','','','end'][k],k===1?q.signs.join(''):ending))return;
     ping();
-    if(k===7){signatureGift();return campaign()}
+    if(k===7){signatureGift();return film.ending(q.signature,ending==='cover',data.silver-before,campaign)}
     const gain=data.silver-before;
-    toast((k===0?'Из узелка торчит чёрная шерсть':k===1?'Ключ найден':'Застёжка найдена · Ахмед +1')+(gain?' · +'+gain+' ✦':''));
+    film.progress(k,gain,['Дальше · под каменный мост','Дальше · подъём к башне','','Ахмед +1 · на базар'][k],()=>follow('story'));
   }
-  function step(k,symbol){
+  function step(k,symbol,playing=false){
     if(crew.locked('story'))return crew.page();
     if(trip.state?.peers.length&&!crew.open())return team();
     if(k!==path()||!nearGoal(k))return campaign();
     if(run)return runPanel();
     track('story');
+    if(!playing&&symbol==null&&!trip.state)return film.chapter(k,act);
     if(k===0)return sheet('Вместо сдачи',para('Амин протягивает узелок с чёрной шерстинкой. «Мне велели передать и молчать. Ну, один вопрос можно. Пока вон тот в маске не вернулся».')+
       list(b('askAmin0','Что значат знаки?'),b('askAmin1','Кто это принёс?')),'team','Свидетель · Амин');
-    if(k===2)return race(1);
+    if(k===2)return race(1,false,playing);
     if(k===3)return sheet('Три тайника',para('За вывеской висят три свёртка. Только один оставил человек из магазина. Какая нитка выдаёт его?')+
       list(...['Красный шёлк','Чёрная шерсть','Белый лён'].map((s,i)=>b('cache'+i,s)))+row(b('hintStory','Заглянуть в записи')),'team','У ворот башни');
     if(k===4)return sheet('Клеймо под маской',para('На изнанке проступила буква «М». Мадина сделала застёжку, но на выставке указали только Ахмеда. Расул спрятал работу, пока имя не вернут. Камиль уже сфотографировал изнанку.')+
@@ -707,7 +723,7 @@
       (run.joint?para(run.joint.key?'Ключ · 125 ✦ за первый проход, +60 ✦ быстрее 20 с, +35 ✦ за прыжок.':
         'Каждому '+(foot?missions.footPay[i]+30:jobs[i].reward+35)+' ✦. Без ошибок на обоих участках ещё 70 ✦. В финале решите, взять ли ещё 60 ✦.'+(!foot&&i===1?' Бегуну за прыжок +35 ✦.':'')):terms(i,foot,bumps))+(foot?para('Ошибки · '+misses):'')+row(b('cancel','Прервать'),b('close','Продолжить','main')));
   }
-  function race(i,foot=false){
+  function race(i,foot=false,fromStory=false){
     const route=foot?courses[i].route:jobRoutes[i],car=!foot&&!jobs[i].foot;
     travel(route[0],car);
     const finish=route[1],[x,z]=spots[finish];
@@ -715,7 +731,9 @@
     const marks=missions.challenge(i);
     run={i,foot,car,route,tasks:foot?courses[i].tasks:jobTasks[i],leg:0,finish,elapsed:0,bumps:0,
       marks,attempt:0,hold:0,misses:0};marker=null;
-    toast((car?'За рулём':'Пешком')+' · '+(cues[run.tasks[0]]||'До ворот быстрее 20 с'));
+    const start=()=>toast((car?'За рулём':'Пешком')+' · '+(cues[run.tasks[0]]||'До ворот быстрее 20 с'));
+    run.story=fromStory;
+    if(fromStory)start();else film.depart(i,foot,start);
   }
   function passLeg(){
     if(run.joint){
@@ -726,7 +744,8 @@
     }
     if(++run.leg===run.tasks.length)return finishRun();
     run.finish=run.route[run.leg+1];run.hold=0;run.near=false;run.jumped=false;
-    ping();toast((run.car?(run.i===2?'Команда в сборе':'Штатив в багажнике'):'Первая отметка ✓')+' · '+names[run.finish]);
+    ping();const target=run.finish;
+    film.handoff(run.i,run.foot,null,()=>toast('Дальше · '+names[target]));
   }
   function aim(){
     const [x,z]=spots[run.route[(run.joint?.n??run.leg)===0?2:1]];
@@ -791,12 +810,15 @@
       'Время +'+pay.speed+' ✦'+(j.cargo?' · Груз +'+pay.care+' ✦':'');
     $('notify').hidden=true;
     if(!foot&&i===1){
-      credit(total+(r.caught?35:0),(record?'Рекорд · ':'')+stamp(elapsed)+(pay.speed?' · Скорость +60':'')+(r.caught?' · Прыжок +35':''));return;
+      const earned=total+(r.caught?35:0);
+      data.silver+=earned;save();ping();
+      if(r.story)return film.progress(2,earned,stamp(elapsed)+' · тайник у ворот',()=>follow('story'));
+      return film.arrival(i,foot,earned,()=>toast('Ключ доставлен · '+stamp(elapsed)));
     }
     data.silver+=total;save();ping();
-    sheet((record?'Рекорд · ':'Финиш · ')+stamp(elapsed),para((foot?c.end:j.ending)+echo)+
+    film.arrival(i,foot,total,()=>sheet((record?'Рекорд · ':'Финиш · ')+stamp(elapsed),para((foot?c.end:j.ending)+echo)+
       '<div class="brief">'+badge('Всего +'+total+' ✦')+'<strong>Финиш +'+(foot?missions.footPay[i]:j.reward)+' ✦</strong><small>'+detail+'</small></div>'+
-      row(b('close','В село','main'),b((foot?'race':'job')+i,'Повторить'),b(echo?'people':'jobs',echo?'К знакомым':'Забеги')),'result','Кошелёк · '+wallet());
+      row(b('close','В село','main'),b((foot?'race':'job')+i,'Повторить'),b(echo?'people':'jobs',echo?'К знакомым':'Забеги')),'result','Кошелёк · '+wallet()),null,!foot&&bumps>2);
   }
   const upgrades=[['flooring','Ремонт первого этажа',1200],['upper','Обустроить второй этаж',5200],
     ['garden','Разбить огород',450],['cow','Купить корову',1350],['well','Навес над колодцем',680],['balcony','Мебель на террасу',980]];
@@ -902,9 +924,11 @@
           (!trip.state?b('followCase'+i,'Идти по стрелке · '+names[at],'main'):'')+b('travelClue'+n,'Перейти · '+names[at])))+
       row(b('board','Дневник'),crew.offer('case'+i,'Вместе')),'case','Улики · '+(ready?2:log.found?1:0)+'/2  /  '+missions.casePay(log)+' ✦');
   }
-  function profile(i){
+  function profile(i,direct=false){
     const r=residents[i];
     const t=i<3?memory.pending(i):null;
+    if(t&&direct&&nearby===i)return film.scene(i,t.title,[[1,t.text,'point']],{
+      tag:'История соседа',options:[...t.options.map(([label,pay],n)=>[label+(pay?' · '+pay+' ✦':''),()=>act('choice'+(i*2+n))]),['Ещё',()=>profile(i)]]});
     const storyIndex=t?stories.findIndex(a=>a.title===t.title):-1;
     sheet(r.name,(t?para('<b>'+t.title+'</b> · '+t.text)+list(...t.options.map(([name,pay],n)=>b('choice'+(i*2+n),name+(pay?' · '+pay+' ✦':'')))):'')+para(memory.status(i)+' · '+(r.p.log[0]||'Загляни на чай!'))+
       (storyIndex>=0?consult(storyIndex):'')+
@@ -977,7 +1001,8 @@
         {const payment=missions.orderPay(h,distance(16)<6)+(h.nextCommission||0);h.nextCommission=0;
         h.orders--;h.rep++;
         if(!h.orders&&!h.metal&&h.focus==='forge')h.focus='story';
-        close();credit(payment,'Серьги проданы · Репутация +1');return}
+        close();credit(payment,'Серьги проданы · Репутация +1');
+        return film.scene(3,'Парные серьги',[[0,'Поднеси к свету. Видишь, как сходится узор?','give','brooch'],[1,'Вот теперь пара. Обе забираю!','five']],{end:true,detail:'+'+payment+' ✦ · Репутация +1'})}
       case 'venture':{
         const [name,cost,placeId]=ventures[n];
         if(h.business.includes(n))return;
@@ -1000,15 +1025,15 @@
           const feedback=residents.map((r,i)=>r.p.score===old[i]?'':r.name+' '+(r.p.score>old[i]?'+':'')+(r.p.score-old[i])).filter(Boolean);
           save();ping();
           const who=answer.next??answer.other??j;
-          return sheet(answer.pay?'Сделка · +'+answer.pay+' ✦':'Соседи запомнят',para(answer.line)+
+          return film.scene(j,t.title,[[1,answer.line,residents[j].p.score<old[j]?'argue':'five']],{end:true,detail:[answer.pay?'+'+answer.pay+' ✦':'',...feedback].filter(Boolean).join(' · '),cta:'Что дальше?',after:()=>sheet(answer.pay?'Сделка · +'+answer.pay+' ✦':'Соседи запомнят',para(answer.line)+
             (answer.other!=null?para('<b>'+residents[answer.other].name+'</b> · '+residents[answer.other].p.log[0]):'')+
             para(feedback.join(' · ')||memory.status(j))+
             (!heard?para('Позже выяснилось · '+KubachiTurns.evidence[idx]):'')+
-            row(b('town-person'+who,answer.next!=null?'Продолжить · '+residents[who].name:'К соседу','main'),b('people','К знакомым')));
+            row(b('town-person'+who,answer.next!=null?'Продолжить · '+residents[who].name:'К соседу','main'),b('people','К знакомым')))});
         }
         return profile(j);
       }
-      case 'town-person':return profile(n);
+      case 'town-person':return profile(n,!opened);
       case 'greet':
         if(residents[n].p.lastTalk===h.day)return toast('Уже виделись сегодня. До завтра!');
         residents[n].p.lastTalk=h.day;friend(n,1,'Заговорили о свадьбе.');save();return profile(n);
@@ -1029,7 +1054,11 @@
         const k=missions.clues[mystery.i][n];
         if(!within({at:k,radius:5}))return casePage(mystery.i);
         if(!trip.state)track('case'+mystery.i);
-        mystery.log.found|=1<<n;return casePage(mystery.i);
+        const {log,i,plot}=mystery;
+        if(log.found&1<<n)return casePage(i);
+        log.found|=1<<n;save();
+        return film.scene((i?[5,2]:[1,0])[n],KubachiMystery.titles[i],[[0,n?'А как всё было по-твоему?':'Что здесь случилось?'],[1,plot.clues[n],'point']],
+          {tag:log.found===3?'Обе улики найдены':'Первая улика',cta:'В записи',after:()=>casePage(i)});
       }
       case 'solve':{
         const {log,i,plot}=mystery;
@@ -1042,7 +1071,7 @@
         if(h.focus==='case'+i)h.focus='story';
         const reward=missions.casePay(log);
         credit(reward,'Дело раскрыто');
-        return sheet('Дело раскрыто',para(plot.explain)+para('Награда <b>+'+reward+' ✦</b> · Ошибок '+log.mistakes)+row(b('board','Дневник'),b('diary1','Потратить','main')));
+        return film.scene(i?2:1,KubachiMystery.titles[i],[[1,plot.explain,'five']],{end:true,detail:'+'+reward+' ✦',cta:'Итог',after:()=>sheet('Дело раскрыто',para(plot.explain)+para('Награда <b>+'+reward+' ✦</b> · Ошибок '+log.mistakes)+row(b('board','Дневник'),b('diary1','Потратить','main')))});
       }
     }
   }
@@ -1065,7 +1094,7 @@
       return run.near&&['beat','memory','recall'].includes(task)?['trial',cues[task]]:['runPanel','Условия'];
     }
     if(marker==null&&(g?.at!=null||g?.page==='crew'&&crew.member()&&g.title!=='Жди передачу'&&g.title!=='Твой этап готов')&&within(g)&&p.action!=='dance'&&!inviteMenu&&!tricks&&!p.offer&&!p.prank)
-      return [g.action,g.page!=='crew'&&g.at==null?'К разгадке':g.title];
+      return [g.page==='campaign'&&!trip.state?'do'+path():g.action,g.page!=='crew'&&g.at==null?'К разгадке':g.title];
     if(dist(-6,-1)<4.25)return ['dance',p.action==='dance'?'Остановиться':'Танцевать'];
     if(keep.near(p))return ['ascend','Подняться на башню'];
     if(nearCar())return ['passenger','Пассажир'];
@@ -1153,8 +1182,10 @@
       world.label({x:spot[0],z:spot[1]}):null;
     pin.hidden=!xy||xy[0]<18||xy[0]>innerWidth-18||xy[1]<136||xy[1]>innerHeight-130;
     if(!pin.hidden)pin.style.transform='translate('+Math.round(xy[0])+'px,'+Math.round(xy[1])+'px) rotate(45deg)';
-    for(const node of [...$('tags').children])if(!peers.some(u=>u.pid===node.id.slice(4)))node.remove();
-    peers.forEach(u=>{
+    const guide=street.find(u=>u.pid==='missionGuide');
+    if(!guide)$('tag-missionGuide')?.remove();
+    for(const node of [...$('tags').children])if(node.id!=='tag-missionGuide'&&!peers.some(u=>u.pid===node.id.slice(4)))node.remove();
+    (guide?[...peers,guide]:peers).forEach(u=>{
       const id='tag-'+u.pid;
       let tag=$(id);
       if(!tag){tag=document.createElement('span');tag.id=id;$('tags').append(tag)}
@@ -1207,6 +1238,15 @@
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();act('cast'+(1+(selectedHero+(e.key==='ArrowRight'?0:3))%5));return}
       if(firstChoice&&e.key==='Escape')return;
     }
+    if(opened==='film'){
+      if(!e.repeat&&['Escape','Enter',' '].includes(e.key)){
+        e.preventDefault();
+        if(e.key==='Escape')film.input('skip');
+        else if(el.querySelector('[data-cue="grab"]'))film.input('grab');
+        else film.input('next');
+      }
+      return;
+    }
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
     const cmd={KeyE:p.car>=0||p.ride?'exit':'auto',KeyM:'map',KeyF:nextAction()[0],KeyJ:'board',Space:'jump',KeyR:'rescue',KeyV:'face'}[e.code];
@@ -1239,6 +1279,14 @@
         look:residents[i].look,profile:residents[i].profile,inside:0,speed:abs(cos(k))*hypot(X-x,Z-z)*.5/(8+i%4)},cars,dt);
       if(!npc.hit&&dist(npc.x,npc.z)<3.35)nearby=i;
       list.push(npc);
+    }
+    if(!opened&&!run&&!trip.state&&activeGoal()?.page==='campaign'){
+      const guide=film.approach(path());
+      if(guide){
+        const index=list.findIndex(u=>'v'+residents.find(r=>r.name===guide.name)?.i===u.pid);
+        if(index>=0)list.splice(index,1);
+        list.push(guide);
+      }
     }
     list.push(...motion.traffic(),...coffee.visitors());
     return list;
@@ -1486,6 +1534,7 @@
       case 'leave':trip.leave();close();return;
       case 'team':return team();
       case 'do':return step(n);
+      case 'playChapter':return step(n,undefined,true);
       case 'sign':return step(1,n);
       case 'endjoke':case 'endcover':if(path()===7&&nearGoal(7))return completeStep(7,id.slice(3));return campaign();
       case 'stop':return station(n);
@@ -1552,7 +1601,7 @@
         q.signature=n;save();return craft();
       case 'askAmin':
         if(path()!==0||!nearGoal(0))return campaign();
-        q.asked=n;completeStep(0);
+        q.asked=n;if(!trip.state)return completeStep(0);completeStep(0);
         return toast(n?'«Парень в чёрной шерстяной маске побежал под мост».':'«Знаки на воротах под мостом. Он их читал с конца!»',5100);
       case 'cache':
         if(path()!==3||!nearGoal(3))return campaign();
@@ -1583,12 +1632,20 @@
       case 'box':
         if(cargoId()||distance(0)>16)return cargo();
         if(trip.state)trip.send({cargo:n});else{h.cargo=n;h.due=h.day;h.boxMeters=0;save()}
-        track('cargo');close();inCar(true);return;
+        track('cargo');close();inCar(true);
+        if(!trip.state)return film.scene(0,'Ящик абрикосов',[[1,n===1?'К школе до четырёх! И не съешь по дороге.':'К отелю до шести. Только как я теперь детям в глаза посмотрю?','take','box'],[0,'Поехали. Ящик довезу лично.']],{tag:'Задание начато',cta:'За руль'});
+        return;
       case 'deliver':case 'handoff':{
         const k=cargoId();if(k<1||k>2||distance(k+3)>20)return cargo();
         if(id==='deliver'&&boxWorth(k,false)===90)return sheet('Позвать курьера?',para('Пробег не набран. Курьер отдаст тебе 90 ✦. Можно вернуться на дорогу и довезти ящик лично.')+row(b('handoff','Взять 90 ✦'),b('close','Ехать дальше','main')));
         if(trip.state)trip.send({cargo:k+2});
-        else{h.cargo=k+2;delivery(k,h.day!==h.due||h.hour>=(k===1?16:18))}
+        else{
+          const before=data.silver,late=h.day!==h.due||h.hour>=(k===1?16:18);
+          h.cargo=k+2;delivery(k,late);marker=null;
+          return film.scene(k===1?3:4,'Ящик абрикосов',[[0,'Заказ от Расула. Всё на месте?','give','box'],
+            [1,late?'Ох, к обеду не успели. Ладно, сварим компот.':k===1?'Дети ждали у окна. Физрук уже бежит за последним абрикосом!':'На десерт успели. Что я слышу про обещание школьникам?',late?'argue':'five']],
+            {end:true,detail:'+'+(data.silver-before)+' ✦ · Репутация '+(!late&&k===1?'+3':'−1')});
+        }
         marker=null;close();return;
       }
       default:return activity(id,n);
@@ -1597,7 +1654,7 @@
   for(const container of [play,el])container.onclick=e=>{const a=e.target.closest('[data-go]');if(a&&!a.disabled&&(e.detail===0||!['jump','sprint'].includes(a.dataset.go)))act(a.dataset.go)};
   const stories=[...memory.editions,...family.events.map(([title,text,a,b])=>({title,text,options:[[a],[b]]}))];
   stories.street=memory.street;
-  const crew=KubachiCrew({trip,p,h,data,q,html,para,list,row,b,card,badge,sheet,toast,ping,save,friend,
+  const crew=KubachiCrew({film,trip,p,h,data,q,html,para,list,row,b,card,badge,sheet,toast,ping,save,friend,
     names,missions,jobs,signs,travel,within,dance,stories,screen:()=>opened,close,stopDance:stopAction,
     beat:()=>circle.show('portrait'),
     engrave(g,side){
@@ -1680,6 +1737,7 @@
       const g=activeGoal();
       p.navigationGoal=spots[targetOf(g)];
       const clock=trip.clock(),pulse=music.beat();
+      if(opened==='film')film.frame(t,dt);
       world.draw(p,peers.concat(street),dt,clock,cam,music.choreography(clock,pulse),pulse);
       if(!opened)hud(g);
     }

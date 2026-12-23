@@ -249,3 +249,25 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 .sheet .seat:first-of-type{border:0}
 .sheet [data-go^="crew-"],.sheet [data-go="crewList"]{border-color:#ffdf9e7a;color:#ffe3a8}
 .sheet .brief+button[data-go^="pick-"],.sheet>button[data-go^="pick-"]{background:#ffe0a0;color:#212726}
+/* Dialogue shares the live viewport with the village. */
+#day[data-mode=film]{background:none;display:block;overflow:hidden;padding:0;pointer-events:auto}
+#day .take{position:absolute;inset:0;background:linear-gradient(#0b1118a8,transparent 24%,transparent 53%,#09131bcc 84%,#08101aeb);color:#fffaf2}
+.slate,.cue{position:absolute;left:50%;transform:translateX(-50%);width:min(92%,630px);text-shadow:0 2px 9px #0a151fee}
+.slate{top:var(--top);display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.slate small,.cue .speaker,.cue .pay{font-weight:800;color:#ffdda1;text-transform:uppercase;font-size:12px;letter-spacing:1.3px}
+.slate h2{font:600 clamp(23px,6.6vw,33px)/1.12 Georgia,serif;margin:4px 0 0;letter-spacing:-.6px}
+.cue{bottom:var(--bottom);animation:cue-in .26s ease-out}
+.cue .speaker{display:flex;align-items:center;gap:14px}
+.cue em{color:#fff9;font-style:normal;font-size:11px;letter-spacing:1px}
+.cue p{font-size:clamp(16px,4.5vw,20px);font-weight:650;line-height:1.32;margin:7px 0 15px;max-height:30vh;overflow:auto;touch-action:pan-y}
+.cue .pay{letter-spacing:.5px;margin-bottom:10px}
+.responses{display:flex;align-items:stretch;gap:7px;justify-content:flex-end}
+#day .take button{border-radius:25px;font-size:14px;padding:10px 15px;line-height:1.14;min-height:45px;text-shadow:none}
+#day .take button:not(.main){background:#16222bb3;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#day .slate button{font-size:12px;min-height:38px}
+.responses button:only-child{min-width:112px}
+.responses button:not(:only-child){flex:1;padding-inline:6px!important}
+.reach{height:10px;margin:18px 0 20px;border-radius:20px;background:linear-gradient(90deg,#eee6 30%,#ffd88b 30%,#ffd88b 70%,#eee6 70%);position:relative}
+.reach i{position:absolute;top:50%;width:6px;height:22px;background:white;border-radius:6px;box-shadow:0 1px 6px #111;transform:translate(-50%,-50%)}
+@keyframes cue-in{from{opacity:0;bottom:0}}
+@media(max-height:490px){.cue p{font-size:14px;margin:3px 0 5px;max-height:23vh}.slate h2{font-size:18px}.cue{bottom:6px}.slate{top:6px}.reach{margin:10px 0}}

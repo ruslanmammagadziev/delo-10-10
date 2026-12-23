@@ -251,6 +251,7 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
         const paid=!joint&&action(g.dance?'dance':'prank',hits);
         if(g.dance&&hits){town.earn();award('dance',hits);save();S.lastDance={hits}}
         if(joint&&win){goBack();return}
+        if(win&&paid&&ctx.onBeatResult?.(g.dance,hits))return;
         show('yard',false);
         message=(!win?'Ещё попытка? ':'Отлично! ')+hits+' из '+g.targets.length+(paid?' · +'+(g.dance?Math.min(90,hits*10):80)+' ✦':'');
         draw();

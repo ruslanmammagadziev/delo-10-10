@@ -1,6 +1,6 @@
 // Party journal. All membership, hand-offs and votes come from signed trip snapshots.
 window.KubachiCrew=function({trip,p,h,data,q,html,para,list,row,b,card,badge,sheet,toast,ping,save,friend,
-  names,missions,jobs,signs,travel,within,dance,beat,engrave,leg,screen,close,resetLeg,stopDance,stories}){
+  names,missions,jobs,signs,travel,within,dance,beat,engrave,leg,screen,close,resetLeg,stopDance,stories,film}){
   const {endings,evidence,family}=KubachiTurns;
   const finale=k=>endings[getIndex(k)+(k.startsWith('job')?11:0)];
   const r=()=>trip.state,book=()=>r()?.team;
@@ -233,8 +233,28 @@ window.KubachiCrew=function({trip,p,h,data,q,html,para,list,row,b,card,badge,she
       (k.startsWith('council')&&h.advice?.id===g.id?b('adviceNext'+i,'Выполнить решение · репутация +1','main'):'')+
       row(b('crewList','Ещё задание'),b('close','В село'));
   }
+  let played='';
+  function cut(g){
+    if(!g||!member(g)||!['live','done'].includes(g.status)||!film)return false;
+    const key=g.id+'/'+g.phase+'/'+g.status;
+    const replacing=screen()==='film'&&played.startsWith(g.id+'/');
+    if(key===played||(!replacing&&!['crew','friends','pitch',''].includes(screen()))||p.ride||p.hit||p.climb||p.action==='jump'||p.car>=0&&Math.abs(p.speed)>.8)return false;
+    if(g.status==='live'){
+      if(g.phase>0&&g.kind!=='story'&&goal().at!=null&&!within(goal()))return false;
+      if(g.kind==='story'&&g.phase>0){
+        if(!within(goal())||Object.hasOwn(g.marks,r().me))return false;
+        if(g.phase===1&&side(g)&&!Object.keys(g.marks).length)return false;
+      }
+    }
+    played=key;
+    const e=g.ledger.find(a=>a.id===g.id);
+    const paid=h.tripWallet?.[g.id]||(e?payout(g.kind,e.clean,e.errors,e.choice)+(e.catchers?.includes(r().me)?35:0):0);
+    film.team(g,paid,()=>{if(book()?.id===g.id)page()},r().me,title(g.kind),description(g.kind),stories);
+    return true;
+  }
   function page(){
     const g=book();if(!g||g.status==='cancel')return directory();
+    if(cut(g))return;
     const active=g.status==='live',joined=member(g),me=r().me;
     const team=g.members.map(id=>{
       const online=me===id||r().peers.some(u=>u.pid===id);
@@ -306,6 +326,10 @@ window.KubachiCrew=function({trip,p,h,data,q,html,para,list,row,b,card,badge,she
       }
       data.silver+=pay;save();ping();
       if(pay&&screen()!=='crew')toast('Дело завершено · +'+pay+' ✦ · Вместе → Итог',4500);
+    }
+    if(mine&&old?.id===g.id&&(old.status!==g.status||old.phase!==g.phase&&(g.kind==='story'&&g.phase===8||g.kind!=='story'&&g.phase>0))&&cut(g))return;
+    if(screen()==='film'&&old&&played.startsWith(old.id+'/')&&(g.id!==old.id||g.status==='cancel'||!mine)){
+      close();return;
     }
     if(screen()==='crew'||screen()==='pitch'||screen()==='friends'&&g.id!==old?.id)page();
   }

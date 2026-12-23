@@ -622,6 +622,7 @@ window.KubachiHighland=async function(canvas){
   function loadWedding(){
     return danceRequest??=landmark('circle').catch(e=>{danceRequest=null;retryAfter=Date.now()+3200;throw e});
   }
+  const frameStage=KubachiStage(T,scene);
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
     const interior=p.inside,stage=weddingNear(p.x,p.z),parked=!!p.ride,car=p.car>=0||parked;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
@@ -647,13 +648,17 @@ window.KubachiHighland=async function(canvas){
       const shown=f?.poses.get(q)||q;
       actor(shown,dt,shown.action==='dance'?danceClock:clock,interior);
     };
-    renderActor(p);
+    if(cam.shot&&!cam.shot.waiting){
+      actor(cam.shot.hero,dt,clock,interior);
+      actor(cam.shot.speaker,dt,clock,interior);
+      if(cam.shot.stunt)actor(cam.shot.stunt,dt,clock,interior);
+    }else renderActor(p);
     for(const u of peers)renderActor(u);
     if(f){
       for(const guest of f.cast)renderActor(guest);
       if(f.change)for(const q of f.cast)if(q.tap)shoulderTap(q.pid,q.tap.to,q.tap);
     }
-    for(const id of actors.keys())if(id!=='me'&&!peers.some(u=>u.pid===id)&&!f?.cast.some(u=>u.pid===id))remove(id);
+    for(const id of actors.keys())if(id!=='me'&&!(cam.shot&&id==='speaker'||cam.shot?.stunt&&id==='stunt')&&!peers.some(u=>u.pid===id)&&!f?.cast.some(u=>u.pid===id))remove(id);
     if(f)showDance(danceClock,f,p.floor);
     const sx=Math.round(x*.5)*2,sz=Math.round(z*.5)*2;
     warm.target.position.set(sx,y,sz);warm.position.set(sx-42,y+48,sz-32);
@@ -783,6 +788,7 @@ window.KubachiHighland=async function(canvas){
     if(!car&&!interior)KubachiTower.view(p,cam,camera,actors.get('me')?.o);
     scenery.stairOpen.value=p.climb?1:0;
     towerRig?.(p);
+    frameStage(cam.shot?.waiting?null:cam.shot,actors,camera,dt);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
