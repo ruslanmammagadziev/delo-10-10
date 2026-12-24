@@ -4,6 +4,16 @@ const finite=Number.isFinite;
 const xy=(x,z)=>finite(x)&&finite(z)&&x>=-2400&&x<=1600&&z>=-2400&&z<=1400;
 const tuple=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(v=>finite(v)&&Math.abs(v)<=4000);
 const round=x=>Math.round(x*100)/100;
+function finish(p,state){
+  if(p.damage&&typeof p.damage==='object'){
+    const d={};
+    for(const key of ['front','rear','left','right','fx','bx','lx','rx']){
+      const v=p.damage[key];if(finite(v)&&v>=0&&v<=1)d[key]=Math.round(v*1000)/1000;
+    }
+    if(Object.keys(d).length)state.damage=d;
+  }
+  if(Array.isArray(p.scars))state.scars=p.scars.slice(0,6).filter(a=>Array.isArray(a)&&a.length===3&&['front','rear','left','right','landing'].includes(a[0])&&Number.isInteger(a[1])&&a[1]>=0&&a[1]<=30&&Number.isInteger(a[2])&&a[2]>=0&&a[2]<=1000);
+}
 export function roadPose(p,state){
   const hits=[];
   const events=Array.isArray(p.incident)?p.incident.slice(0,8):[p.incident];
@@ -14,7 +24,14 @@ export function roadPose(p,state){
     hits.push({id:e.id,n:e.n,power:Math.min(25,Math.max(0,e.power)),x:round(e.x),z:round(e.z),a:round(e.a%6.283185)});
   }}
   if(hits.length)state.incident=Array.isArray(p.incident)?hits:hits[0];
-  if(state.car>=0&&Array.isArray(p.scars))state.scars=p.scars.slice(0,6).filter(a=>Array.isArray(a)&&a.length===3&&['front','rear','left','right','landing'].includes(a[0])&&Number.isInteger(a[1])&&a[1]>=0&&a[1]<=30&&Number.isInteger(a[2])&&a[2]>=0&&a[2]<=1000);
+  if(state.car>=0)finish(p,state);
+  const c=p.park;
+  if(c&&state.car<0&&!state.ride&&!state.inside&&xy(c.x,c.z)&&finite(c.a)&&Math.hypot(c.x-state.x,c.z-state.z)<66&&Number.isInteger(c.car)&&c.car>=0&&c.car<12){
+    const limit=(v,n)=>Number.isInteger(v)&&v>=0&&v<=n?v:0;
+    const slope=v=>finite(v)&&Math.abs(v)<.85?v:0;
+    state.park={car:c.car,x:round(c.x),z:round(c.z),a:c.a%6.283185,hood:c.hood===true,paint:limit(c.paint,6),livery:limit(c.livery,3),roadPitch:slope(c.roadPitch),roadRoll:slope(c.roadRoll)};
+    finish(c,state.park);
+  }
   const s=p.patrol;
   if(!s||state.ride||!Number.isInteger(s.level)||s.level<1||s.level>5||!Array.isArray(s.units)||s.units.length>4)return;
   const seen=new Set();

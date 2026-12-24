@@ -30,10 +30,14 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
   function setRoad(c,r){
     c.roadY=r.height;c.roadPitch=r.pitch;c.roadRoll=r.roll;
   }
-  function strike(c,amount,kind,nx=0,nz=0){
+  function strike(c,amount,kind,nx=0,nz=0,px,pz){
     if(c.hitDelay>0||amount<2.3)return;
     c.hitDelay=.42;
-    if(c===p)onDamage(kind,amount,nx*cos(c.a)+nz*sin(c.a),nz*cos(c.a)-nx*sin(c.a));
+    if(c===p){
+      const x=nx*cos(c.a)+nz*sin(c.a),z=nz*cos(c.a)-nx*sin(c.a);
+      const at=px==null?undefined:.5+(abs(z)>abs(x)?(px*cos(c.a)+pz*sin(c.a))/(models[c.car].length*1.24):(pz*cos(c.a)-px*sin(c.a))/(models[c.car].width*2));
+      onDamage(kind,amount,x,z,at);
+    }
     else if(c.lane)c.wait=clamp(.19*amount,.65,2.6);
   }
   function suspension(c,h){
@@ -357,7 +361,8 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       b.bank=clamp((bx*jz-bz*jx)*B.invm*.014,-.103,.103);
       if(impulse*A.invm>.41&&a.lane)a.wait=max(a.wait,.28);
       if(impulse*B.invm>.41&&b.lane)b.wait=max(b.wait,.28);
-      strike(a,impulse*A.invm,'car',nx,nz);strike(b,impulse*B.invm,'car',-nx,-nz);
+      strike(a,impulse*A.invm,'car',nx,nz,la*nx+touch*tx,la*nz+touch*tz);
+      strike(b,impulse*B.invm,'car',-nx,-nz,lb*nx-tb*tx,lb*nz-tb*tz);
     }
     const fix=min(.14,max(0,depth-.001));
     if(fix){

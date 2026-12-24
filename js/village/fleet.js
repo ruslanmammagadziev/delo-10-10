@@ -18,14 +18,30 @@ window.KubachiFleet=function(h,p,save,toast){
     log(r,'stop');
     toast('Двигатель заглох · открой капот');
   }
-  function hit(kind,power,x,z){
-    if(!own()||power<2.3)return;
-    const i=p.car,r=data(i),force=Math.min(30,power);
-    r.hits++;
+  // Retain the structural load even after small scuffs fall off the visual list.
+  function crush(r,zone,force,u){
+    if(zone==='landing'||force<4.5)return;
+    const d=r.damage||={},axis={front:'fx',rear:'bx',left:'lx',right:'rx'}[zone];
+    const load=Math.min(1,(force-3.8)/16);
+    if(load>(d[zone]||0)*.68||d[axis]==null)d[axis]=Math.round(u*1000)/1000;
+    d[zone]=Math.min(1,Math.round(((d[zone]||0)+load**1.26)*1000)/1000);
+  }
+  function damage(r){
+    if(r&&!r.damage&&r.scars.length)for(const [zone,power,j] of r.scars.slice().reverse())crush(r,zone,power,j/1000);
+    return r?.damage;
+  }
+  function hit(kind,power,x,z,at){
+    if((!own()&&!p.stolen)||p.car<0||power<2.3)return;
+    const i=p.car,r=p.stolen?(p.loanDamage||={scars:[]}):data(i),force=Math.min(30,power);
+    damage(r);
     const zone=kind==='landing'?'landing':Math.abs(z)>Math.abs(x)?(z>0?'right':'left'):x<0?'rear':'front';
-    const seed=Math.random();
+    const seed=Number.isFinite(at)?Math.min(.98,Math.max(.02,at)):.17+.66*Math.random();
+    crush(r,zone,force,seed);
+    p.impact={zone,power:force,speed:p.speed,stamp:performance.now()};
     r.scars.unshift([zone,Math.round(force),Math.round(seed*1000)]);
     r.scars.length=Math.min(6,r.scars.length);
+    if(p.stolen)return;
+    r.hits++;
     r.stress+=Math.max(2,force-1)*(kind==='landing'?1.15:1);
     h.wear[i]=Math.min(100,(h.wear[i]||0)+Math.max(1,Math.round(force*.65)));
     log(r,zone,Math.round(force*3.6));
@@ -61,7 +77,7 @@ window.KubachiFleet=function(h,p,save,toast){
     if(!full&&!r.fault)return;
     if(last?.i===i)last=null;
     const key=full?'body':r.fault;
-    if(full)r.scars=[];
+    if(full){r.scars=[];delete r.damage}
     h.wear[i]=full?0:Math.min(75,h.wear[i]||0);
     r.service=r.m;r.stress=0;r.repairs++;delete r.fault;delete r.seed;
     log(r,key);
@@ -74,5 +90,5 @@ window.KubachiFleet=function(h,p,save,toast){
       '<p>Износ '+(h.wear[i]||0)+'% · Удары '+r.hits+' · Ремонты '+r.repairs+'</p>'+
       (r.log.map(([m,k,v,day,hero,stamp])=>'<div class="odoEvent"><span>'+titles[k]+(k==='trip'?' · '+Number(v)+' м':'')+'<small>'+new Date(stamp).toLocaleDateString('ru-RU')+' · День '+Number(day)+' · '+(window.KubachiHeroes?.[hero]?.name||'Кубачи')+'</small></span><b>'+fmt(m)+'</b></div>').join('')||'<p>Здесь появятся записи о поездках, ударах и ремонтах.</p>');
   }
-  return {hit,data,history,service,step,fmt,broken:()=>own()&&!!data(p.car).fault,scars:()=>own()?data(p.car).scars:null};
+  return {hit,data,history,service,step,fmt,broken:()=>own()&&!!data(p.car).fault,damage:i=>damage(i!=null?data(i):own()?data(p.car):p.stolen?p.loanDamage:null),scars:()=>own()?data(p.car).scars:p.stolen?p.loanDamage?.scars:null};
 };

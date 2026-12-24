@@ -488,7 +488,7 @@ window.KubachiHighland=async function(canvas){
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver):coach(p.car,p.paint)):person(p.look,p.profile,p.hero),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint)):person(p.look,p.profile,p.hero),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
       if(p.police)item.patrol=patrolArt.decorate(o,model,p);
@@ -665,6 +665,8 @@ window.KubachiHighland=async function(canvas){
   }
   function walkFloor(x,z,ceiling){return surfaceAt(x,z,ceiling,false)}
   function walkCeiling(x,z,feet){return surfaceAt(x,z,feet+.25,true)}
+  let parkedCars=[];
+  function unpark(c){parkedCars=parkedCars.filter(q=>q!==c)}
   function footPass(p,x,z,y){
     return pass(p,x,z,y)&&walkCeiling(x,z,y)>y+1.68;
   }
@@ -690,6 +692,16 @@ window.KubachiHighland=async function(canvas){
     const l=dim?dim[1]/2000:radius,w=p.police==='tank'?1.23:dim?dim[2]/2000:radius;
     const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
+    for(const q of parkedCars){
+      if(p===q||p.pid===q.pid&&p.parked||Math.abs(x-q.x)>7||Math.abs(z-q.z)>7)continue;
+      const dims=atlas.garage[q.car],dx=x-q.x,dz=z-q.z;
+      const u=dx*cos(q.a)+dz*sin(q.a),v=dz*cos(q.a)-dx*sin(q.a);
+      const deck=q.roadY+Math.tan(q.roadPitch)*u-Math.tan(q.roadRoll)*v;
+      if(low>deck+dims[3]/1000||high<deck+.15)continue;
+      const a=(p.a||0)-q.a;
+      if(abs(u)<dims[1]/2000+(car?abs(cos(a))*l+abs(sin(a))*w:radius)&&
+         abs(v)<dims[2]/2000+(car?abs(sin(a))*l+abs(cos(a))*w:radius))return false;
+    }
     if(abs(x+6)<16&&abs(z+1)<16){
       const u=abs(.898794*(x+6)+.438371*(z+1)),v=.438371*(x+6)-.898794*(z+1);
       if(car){
@@ -737,6 +749,22 @@ window.KubachiHighland=async function(canvas){
   }
   const frameStage=KubachiStage(T,scene);
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
+    parkedCars=[];
+    if(!p.inside&&!p.detained){
+      if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<65)parkedCars.push(p.park);
+      for(const q of peers)if(q.park&&q.car<0&&hypot(q.park.x-p.x,q.park.z-p.z)<65){
+        const c=q.park,y=ground(c.x,c.z);
+        if(y!=null)parkedCars.push({...c,pid:'park-'+q.pid,parked:true,inside:0,speed:0,roadY:y,roadPitch:c.roadPitch||0,roadRoll:c.roadRoll||0});
+      }
+    }
+    if(parkedCars.length)peers=peers.concat(parkedCars);
+    // Preserve the live vehicle and its loose parts when ownership of the
+    // camera moves between the driver and a pedestrian.
+    if(p.park&&p.car<0&&actors.get('me')?.style?.startsWith('c')&&!actors.has('parked')){
+      actors.set('parked',actors.get('me'));actors.delete('me');
+    }else if(p.car>=0&&actors.has('parked')){
+      remove('me');actors.set('me',actors.get('parked'));actors.delete('parked');
+    }
     const interior=p.inside,stage=weddingNear(p.x,p.z),parked=!!p.ride,car=p.car>=0||parked;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
@@ -918,6 +946,7 @@ window.KubachiHighland=async function(canvas){
     scenery.stairOpen.value=p.climb?1:0;
     towerRig?.(p);
     frameStage(cam.shot?.waiting?null:cam.shot,actors,camera,dt);
+    if(cam.service&&p.park&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,p.park,dt,actors,atlas,ground);
     if(arrest?.active)arrest.view(camera);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
@@ -952,6 +981,6 @@ window.KubachiHighland=async function(canvas){
   }
   loadTower().catch(()=>setTimeout(()=>loadTower().catch(()=>{}),5000));
   landmark('road').catch(()=>setTimeout(()=>landmark('road'),5000));
-  return {set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  return {set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

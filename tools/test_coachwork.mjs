@@ -14,7 +14,7 @@ Object.assign(globalThis,{
   THREE:T,fflate:require('../js/vendor/fflate.min.js')
 });
 Object.defineProperty(globalThis,'performance',{value:{now:()=>now+=120}});
-for(const name of ['circle_scene','gait','hands','portrait','coachwork'])require('../js/village/'+name+'.js');
+for(const name of ['circle_scene','gait','hands','portrait','panel_damage','crash','hood','bumpers','coachwork'])require('../js/village/'+name+'.js');
 const packed=name=>gunzipSync(read(new URL('../site/highland/'+name+'.kz',import.meta.url)));
 function unpack(name){
   const b=packed(name),raw=KubachiCircleScene.unpack(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));

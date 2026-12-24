@@ -183,9 +183,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       transparent:windowPane,depthWrite:!windowPane
     });
     m.forceSinglePass=true;
-    m.customProgramCacheKey=()=>windowPane?'garage-glazing-1':'garage-enamel-1';
+    m.customProgramCacheKey=()=>(windowPane?'glass-':'paint-')+params.crash.id;
     m.onBeforeCompile=s=>{
-      const {panels,...uniforms}=params;Object.assign(s.uniforms,uniforms);
+      const {panels,crash,...uniforms}=params;Object.assign(s.uniforms,uniforms);
       s.vertexShader='attribute float coach; varying float part; varying vec3 hardpoint; uniform vec3 remount, pivot; uniform float inside;\n'+s.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\npart=coach;hardpoint=position;if(coach>=13.&&coach<30.){part=mod(coach,10.);vec3 w=position-pivot;if(coach>20.){w.x+=.055;w.y+=.024;}else if(coach<15.){w.z-=.005;}vec2 spun=mat2(.932,.362,-.362,.932)*w.xz;w.xz=spun;transformed=mix(position,pivot+w+remount,inside);}');
       s.fragmentShader=`
@@ -380,6 +380,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         outgoingLight+=accent*emit;
         #include <output_fragment>`);
       if(!windowPane)panels.apply(s,'coach<.5');
+      crash.shader(s,windowPane);
     };
     return m;
   }
@@ -979,7 +980,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const root=new T.Group(),shell=new T.Group();
     root.add(shell);
     const uniforms={
-      panels:KubachiPanels(T,L,W),markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
+      crash:KubachiCrash(T,n,L,W,H),panels:KubachiPanels(T,L,W),markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
       mirrorBox:{value:new T.Vector4(mount.y,mount.sideY,W*.5+.085,mount.h)},remount:{value:V()},pivot:{value:V(mount.x,mount.y,0)},
       livery:{value:0},paintColor:{value:new T.Color(parseInt(finish[paint]||'ffffff',16))},repaint:{value:paint>0?1:0},
       brake:{value:0},dark:{value:0},inside:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
@@ -990,6 +991,8 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       const o=new T.Mesh(geo,mat);o.castShadow=shadow;o.receiveShadow=true;parent.add(o);return o;
     }
     const hull=mesh(g.get(1),shell,[gloss,glass]);
+    const hood=window.KubachiHood?.(T,shell,n,paint,L,W,H,[hull]);
+    const bumpers=window.KubachiBumpers?.(T,shell,n,paint,L,W,H,[hull],scene,ground);
     mesh(wheelHousings(n,front,rear,F,R,W,r,width),shell,rubber,false);
     for(const s of [-1,1]){
       const h=s<0?[.725,.731,.749,.819,.75,.893,.907,.74,.71,.742][n]:[.548,.477,.464,.558,.478,.662,.599,.631,.557,.512][n];
@@ -1094,6 +1097,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       steerHands(steeringWheel.rotation.x,turn,t);
     }
     function animate(dt,speed,act,t,p){
+      uniforms.crash.update(p);
       uniforms.panels.update(p.scars);
       uniforms.livery.value=p.livery||0;
       uniforms.inside.value=0;uniforms.rearImage.value=uniforms.leftImage.value=uniforms.rightImage.value=sky;
@@ -1125,14 +1129,15 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       pin.position.x=seat+(van?.452:.603)-.101;
       pin.rotation.x=-2.1991+4.3982*clamp(abs(speed)*.0225,0,1);
       const distance=own||!camera?0:hypot(p.x-camera.position.x,p.z-camera.position.z);
-      const far=distance>(distant?19:23);
+      const far=!p.hood&&!p.damage?.front&&distance>(distant?19:23);
       if(far!==distant){
         distant=far;
         hull.geometry=far?roadLOD(g.get(1),18):g.get(1);
         for(const wh of wheels)wh.tyre.geometry=far?roadLOD(g.get(2),37):g.get(2);
         steeringWheel.visible=pin.visible=!far;
       }
-      const driver=distance<12;
+      hood?.update(p,dt);bumpers?.update(p,dt);
+      const driver=!p.parked&&distance<12;
       if(driver)drivePose(p.look??(p.paint||0)%6,p.hero||0,t);
       if(rider)rider.root.visible=driver;
       if(n===0&&(p.passengers||occupants.length))passengerSeats(p.passengers,driver,t);
@@ -1197,7 +1202,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       cam.fov=cam.aspect<1?85-1.85*portrait:65;cam.updateProjectionMatrix();
       capture(root,L,W,eye,abs(speedBefore)>.21,mount,cam,uniforms);
     }
-    return {root,animate,cockpit,dispose(){if(lastCar===root)lastCar=null;instrumentsPanel?.dispose();rider?.dispose?.();passengerSeats(null,false,0);gloss.dispose();glass.dispose()}};
+    return {root,animate,cockpit,dispose(){hood?.dispose();bumpers?.dispose();if(lastCar===root)lastCar=null;instrumentsPanel?.dispose();rider?.dispose?.();passengerSeats(null,false,0);gloss.dispose();glass.dispose()}};
   };
   vehicle.fitDriver=fitDriver;
   return vehicle;

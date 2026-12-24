@@ -29,6 +29,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     const crash=player.incident?.report();
     if(crash)packet.incident=crash;
     if(car>=0&&player.scars?.length)packet.scars=player.scars;
+    if(car>=0&&player.damage)packet.damage=player.damage;
+    if(player.park&&!ride&&car<0&&!inside){
+      const {x,z,a,car,paint,roadPitch,roadRoll,scars,damage,hood,livery}=player.park;
+      packet.park={x,z,a,car,paint,roadPitch,roadRoll,scars,damage,hood,livery};
+    }
     if(player.patrol&&!player.ride)packet.patrol=player.patrol;
     if(player.car>=0&&!player.ride)packet.travelSpeed=Math.round(Math.abs(player.speed||0)*10)/10;
     if(inside===10&&player.cafe){

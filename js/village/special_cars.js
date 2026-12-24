@@ -1,10 +1,10 @@
 // Two purpose-built silhouettes. Same metre / axle convention as the survey
 // cars, with separate rolling wheels and a tilting sprung shell.
-window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
+window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
   const ev=n===11,{PI,sin,cos,sqrt,abs,max,min}=Math;
   const V=(...a)=>new T.Vector3(...a),root=new T.Group(),shell=new T.Group();root.add(shell);
   const [,L,W,H,B,F,R,O,D]=KubachiSport.specs[n-10].slice(0,9).map(k=>k/1000);
-  const panels=KubachiPanels(T,L,W);
+  const panels=KubachiPanels(T,L,W),crash=KubachiCrash(T,n,L,W,H);
   const f=L/2-O,r=f-B,half=L*.5;
   const mat=(color,shine=12,light=0)=>new T.MeshPhongMaterial({color,side:T.DoubleSide,
     specular:shine>100?0x9299aa:shine>30?0x464950:0x171717,shininess:shine,emissive:light});
@@ -307,6 +307,14 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
     const pool=new T.PointLight(0x82c3ff,0,4);
     pool.position.y=.082;root.add(pool);root.userData.pool=pool;
   }
+  const parts=shell.children.filter(m=>m.isMesh&&m.material?.isMeshPhongMaterial&&m.material!==glass&&!m.position.lengthSq());
+  for(const mat of new Set([glass,...parts.map(m=>m.material)])){
+    const before=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+    mat.customProgramCacheKey=()=>key+'-crash-'+(mat===glass?'glass':'metal');
+    mat.onBeforeCompile=(s,r)=>{before.call(mat,s,r);crash.shader(s,mat===glass)};
+  }
+  const hood=window.KubachiHood?.(T,shell,n,paint,L,W,H,parts.filter(m=>m.material===body));
+  const bumpers=window.KubachiBumpers?.(T,shell,n,paint,L,W,H,parts,scene,ground);
   const plate=document.createElement('canvas');plate.width=384;plate.height=86;
   const ctx=plate.getContext('2d');ctx.fillStyle='#f6f6ed';ctx.fillRect(0,0,384,86);
   ctx.fillStyle='#17191d';ctx.font='bold 66px Arial';ctx.fillText(ev?'Т 011 ЕА':'А 505 РА',11,67);
@@ -330,6 +338,8 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
     steerHands=fitDriver?.(driver,column,.163,.02);
   }
   function animate(dt,speed,act,t,p){
+    crash.update(p);hood?.update(p,dt);bumpers?.update(p,dt);
+    if(driver)driver.root.visible=!p.parked;
     panels.update(p.scars);
     livery.value=p.livery||0;
     steerHands?.((p.turn||0)*.91,p.turn||0,t);
@@ -354,6 +364,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
     camera.fov=72;camera.updateProjectionMatrix();
   }
   return {root,animate,cockpit,dispose(){
+    hood?.dispose();bumpers?.dispose();
     if(driver){driver.root.removeFromParent();driver.dispose?.()}
     const mats=new Set();root.traverse(o=>{if(o.isMesh){o.geometry.dispose();mats.add(o.material)}});
     for(const m of mats){m.map?.dispose();m.dispose()}

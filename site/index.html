@@ -2700,6 +2700,781 @@ window.KubachiPanels=function(T,L,W){
 };
 </script>
 <script>
+// One fracture map for the fleet. The two channels encode fissures and
+// secondary chips. It is sampled in metres on each window, never in screen space.
+window.KubachiCrash=(()=>{
+  let spider;
+  function fracture(T){
+    if(spider)return spider;
+    const c=document.createElement('canvas');c.width=c.height=768;
+    const g=c.getContext('2d');let seed=7391;
+    const rnd=()=>((seed=Math.imul(seed,16807)>>>0)/4294967296);
+    g.fillStyle='#000';g.fillRect(0,0,768,768);g.translate(384,384);
+    function trace(a,b,w,ink){
+      const dx=b[0]-a[0],dy=b[1]-a[1];
+      g.lineWidth=w;g.strokeStyle=ink;g.beginPath();g.moveTo(...a);
+      const steps=Math.ceil(Math.hypot(dx,dy)/9);
+      for(let j=1;j<steps;j++){
+        const r=(rnd()-.5)*.069;
+        g.lineTo(a[0]+dx*j/steps+r*dy,a[1]+dy*j/steps-r*dx);
+      }
+      g.lineTo(...b);g.stroke();
+    }
+    const rays=[];
+    for(let i=0;i<31;i++){
+      let a=(i+rnd()*.78)*Math.PI*2/31;
+      const path=[[0,0]],end=i%3===1?6:2+Math.floor(5*rnd());
+      for(let j=1;j<=end;j++){
+        const r=[0,12,26,50,88,186,329][j]*(.8+rnd()*.33);
+        a+=(rnd()-.5)*.21;
+        const pt=[Math.cos(a)*r,Math.sin(a)*r];
+        trace(path[j-1],pt,2.45-.224*j,'#ff1010');
+        if(j>2&&rnd()<.71)trace(pt,[pt[0]+Math.cos(a+.53)*r*.45,pt[1]+Math.sin(a+.53)*r*.45],.94,'#b81010');
+        path.push(pt);
+      }
+      rays.push(path);
+    }
+    rays.forEach((ray,i)=>ray.forEach((pt,k)=>{
+      const q=rays[(i+1)%rays.length][k];
+      if(k&&q&&rnd()<1.11-k*.136)trace(pt,q,1.34,'#f73111');
+    }));
+    for(let j=0;j<1150;j++){
+      const a=rnd()*6.283,r=2+rnd()**2*57;
+      g.fillStyle=rnd()<.3?'#bbffdd':'#aa5722';g.fillRect(r*Math.cos(a),r*Math.sin(a),rnd()*3,rnd()*3);
+    }
+    spider=new T.CanvasTexture(c);spider.anisotropy=4;return spider;
+  }
+  return function(T,n,L,W,H){
+    const state={n,L,W,H,front:{value:0},rear:{value:0}};
+    const door={value:new T.Vector4()},impact={value:new T.Vector4()};
+    const fit={value:new T.Vector4(W*.5,H,L*.5,n)};
+    const atlas={value:null};
+    // X of front door, mid glass height, rear glass height, front glass height
+    const windows={value:new T.Vector4(...[
+      [.23,1.16,1.18,1.16],[.23,1.11,1.15,1.13],[.27,1.13,1.17,1.14],[.14,1.30,1.32,1.32],
+      [.29,1.16,1.23,1.155],[.49,1.52,1.52,1.54],[.27,1.34,1.35,1.35],[1.49,1.54,1.54,1.54],
+      [1.44,1.63,1.64,1.65],[.29,1.14,1.14,1.16],[.12,1.07,1.13,1.14],[.08,.99,1.04,1.05]
+    ][n])};
+    function update(p){
+      const d=p.damage;
+      const f=state.front.value=d?.front||0,r=state.rear.value=d?.rear||0;
+      door.value.set(d?.left||0,d?.right||0,d?.lx??.5,d?.rx??.5);
+      impact.value.set(f,r,d?.fx??.4,d?.bx??.55);
+      if(d&&!atlas.value)atlas.value=fracture(T);
+    }
+    function shader(s,glass){
+      Object.assign(s.uniforms,{impact,door,carFit:fit,panes:windows,fractures:atlas});
+      const common='uniform vec4 impact,door,carFit,panes;varying vec3 cabPoint,cabNormal;varying float fold;\n';
+      s.vertexShader=common+s.vertexShader.replace('#include <project_vertex>',`
+        cabPoint=position;cabNormal=normal;fold=0.;
+        float weight=position.z<0.?door.x:door.y;
+        if(weight>.001){
+          float u=position.z<0.?door.z:door.w;
+          float dx=position.x-panes.x-(u-.5)*.84;
+          float dy=position.y-panes.y*.616-.12*(u-.5);
+          float radius=length(vec2(dx,dy*1.6));
+          float arc=1.-smoothstep(.04,.66+weight*.23,radius);
+          float edge=exp(-abs(dy+.25*dx+.045*sin(dx*12.))*34.);
+          float side=smoothstep(carFit.x*.53,carFit.x*.82,abs(position.z));
+          float k=side*weight*arc;
+          float crease=k*(.141+.043*edge+.026*sin(21.*dy+dx*7.));
+          // Door cards are low-poly slabs, while the outer skin has much finer folds.
+          // Inset the entire lining, otherwise large triangles cut through the pressed skin.
+          float liner=${n<10&&!glass?'(coach==6.||coach==7.?1.:0.)':'0.'};
+          float inward=weight*.216*smoothstep(.48,.74,abs(position.z)/carFit.x);
+          transformed.z-=sign(position.z)*mix(crease,inward,liner);
+          transformed.x+=k*.018*sin(18.*dy);
+          transformed.y-=k*.022;
+          fold=k*(.25+dy*2.32+.28*edge+.21*sin(29.*dy+dx*8.));
+        }
+        #include <project_vertex>`);
+      const finish=glass?`
+        float lateral=abs(normalize(cabNormal).z);
+        bool side=lateral>.73&&abs(cabPoint.z)>.50*carFit.x;
+        bool front=cabPoint.x>0.;
+        float force=side?(cabPoint.z<0.?door.x:door.y):(front?impact.x:impact.y);
+        if(force>.245&&cabPoint.y>panes.y*.77){
+          float cx=panes.x+((cabPoint.z<0.?door.z:door.w)-.5)*.64;
+          float cz=((front?impact.z:impact.w)-.5)*carFit.x*1.12;
+          vec2 uv=side?vec2(cabPoint.x-cx,cabPoint.y-panes.y):vec2(cabPoint.z-cz,(cabPoint.y-(front?panes.w:panes.z))*1.43);
+          float radius=(.24+force*.93)*(side?.81:1.);
+          vec2 q=uv/radius;
+          vec2 lines=texture2D(fractures,q*.5+.5).rg;
+          float dist=length(q);
+          float crack=(lines.x*1.85+lines.y*.43)*(1.-smoothstep(.54,1.,dist));
+          if(!side&&front){
+            vec2 v=(uv-vec2(sign(cz+.001)*-.46,-.094))/.68;
+            crack+=smoothstep(.7,1.,force)*texture2D(fractures,vec2(.5)-v*.5).r*1.45*(1.-smoothstep(.37,.9,length(v)));
+          }
+          float a=atan(q.y,q.x);
+          float torn=dist+.052*sin(9.*a)+.025*sin(22.*a+1.5)+.021*cos(43.*a)+.017*sin(127.*a);
+          float hole=(force-.58)*(side?1.09:front?.04:1.15);
+          if(force>.63&&(side||!front)&&torn<hole)discard;
+          float rim=force>.63?1.-smoothstep(.0,.027,abs(torn-hole)):0.;
+          float splinter=clamp(crack+rim,.0,1.);
+          outgoingLight=mix(outgoingLight,vec3(.68,.85,.92),splinter);
+          diffuseColor.a=max(diffuseColor.a,splinter*.94);
+        }`:`
+        outgoingLight*=clamp(1.-fold,.34,1.52);`;
+      s.fragmentShader=common+'uniform sampler2D fractures;\n'+s.fragmentShader.replace('#include <output_fragment>',finish+'\n#include <output_fragment>');
+      if(!glass&&window.KubachiBumperShader)window.KubachiBumperShader(s,state);
+    }
+    return {update,shader,id:n};
+  };
+})();
+</script>
+<script>
+// Hinged front service panel. Cut the actual coachwork once, never the shared atlas.
+window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
+  const van=n===7,ev=n===11,half=L*.5;
+  const x0=van?2.145:half-[.96,.88,1.01,.84,1.06,.99,1.02,0,.52,1.01,1.27,1.08][n];
+  const y0=[.976,.94,.953,1.093,.999,1.205,1.11,1.31,1.267,.978,.93,.763][n];
+  const endY=[.927,.84,.86,1.034,.87,1.14,.95,1.31,1.095,.858,.751,.54][n];
+  const D=van?.423:half-(n===9?.176:ev?.174:.135)-x0,B=van?.51:W*(n>=10?.268:.32);
+  const planes=van?[[0,2.032,1],[0,2.218,-1],[1,y0,-1],[1,y0-D,1]]:[[0,x0,1],[0,x0+D,-1],[1,endY-.145,1]];
+  planes.push([2,-B,1],[2,B,-1]);
+  const cuts=[],owned=[],clamp=x=>Math.max(0,Math.min(1,x));
+  let pivot,engine,links,stiffener,phase=0,last=-1,strike=.5;
+  function make(parent,g,m){
+    const mesh=new T.Mesh(g,m);mesh.receiveShadow=mesh.castShadow=true;parent.add(mesh);owned.push(g);return mesh;
+  }
+  function cut(mesh){
+    const orig=mesh.geometry,attrs=orig.attributes,xyz=attrs.position.array,idx=orig.index.array;
+    const N=attrs.position.count,extra=[],moving=[],rest=[],base=new T.BufferGeometry();
+    function coord(i,k){return i<N?xyz[3*i+k]:extra[i-N].position[k]}
+    function mix(i,j,t){
+      const v={};
+      for(const [key,a] of Object.entries(attrs)){
+        const size=a.itemSize,u=v[key]=[];
+        for(let k=0;k<size;k++){
+          const s=i<N?a.array[size*i+k]:extra[i-N][key][k],e=j<N?a.array[size*j+k]:extra[j-N][key][k];
+          u[k]=s+(e-s)*t;
+        }
+      }
+      return extra.push(v)+N-1;
+    }
+    // Split long triangles so even a low-poly bonnet takes a folded crease.
+    function tri(i,j,k,depth=0){
+      if(depth<5){
+        const far=(i,j)=>Math.abs(coord(i,2)-coord(j,2))>.093||Math.abs(coord(i,van?1:0)-coord(j,van?1:0))>.067;
+        if(far(i,j)||far(j,k)||far(k,i)){
+          const a=mix(i,j,.5),b=mix(j,k,.5),c=mix(k,i,.5);
+          tri(i,a,c,depth+1);tri(a,j,b,depth+1);tri(c,b,k,depth+1);tri(a,b,c,depth+1);return;
+        }
+      }
+      moving.push(i,j,k);
+    }
+    const groups=orig.groups.length?orig.groups:[{start:0,count:idx.length,materialIndex:0}];
+    for(const group of groups){
+      const start=rest.length;
+      outer:for(let it=group.start;it<group.start+group.count;it+=3){
+        const i=idx[it],j=idx[it+1],k=idx[it+2];
+        if(group.materialIndex===1||(!van&&attrs.coach?.array[i]>=6)){rest.push(i,j,k);continue}
+        for(let a=0;a<planes.length;a++){
+          const f=planes[a],c=f[0],v=f[1],s=f[2];
+          if((xyz[3*i+c]-v)*s<0&&(xyz[3*j+c]-v)*s<0&&(xyz[3*k+c]-v)*s<0){
+            rest.push(i,j,k);continue outer;
+          }
+        }
+        let poly=[i,j,k];
+        for(const [c,v,s] of planes){
+          const keep=[],outside=[];
+          let prev=poly[poly.length-1],d=(coord(prev,c)-v)*s;
+          for(const u of poly){
+            const e=(coord(u,c)-v)*s;
+            if(d*e<0){
+              const b=mix(prev,u,d/(d-e));keep.push(b);outside.push(b);
+            }
+            if(e>=0)keep.push(u);
+            if(e<=0)outside.push(u);
+            d=e;prev=u;
+          }
+          if(outside.length>=3&&outside.some(id=>(coord(id,c)-v)*s<0))
+            for(let b=2;b<outside.length;b++)rest.push(outside[0],outside[b-1],outside[b]);
+          if(keep.length<3)continue outer;
+          poly=keep;
+        }
+        for(let a=2;a<poly.length;a++)tri(poly[0],poly[a-1],poly[a]);
+      }
+      if(orig.groups.length)base.addGroup(start,rest.length-start,group.materialIndex);
+    }
+    if(!moving.length)return;
+    const panel=new T.BufferGeometry(),unique=Array.from(new Set(moving)),map=new Map(unique.map((v,i)=>[v,i]));
+    for(const [key,a] of Object.entries(attrs)){
+      const s=a.itemSize,C=a.array.constructor,b=new C((N+extra.length)*s),v=new C(unique.length*s);
+      b.set(a.array);
+      for(let j=0;j<extra.length;j++)b.set(extra[j][key],(N+j)*s);
+      unique.forEach((id,k)=>{for(let j=0;j<s;j++)v[k*s+j]=b[id*s+j]});
+      base.setAttribute(key,new T.BufferAttribute(b,s,a.normalized));
+      panel.setAttribute(key,new T.BufferAttribute(v,s,a.normalized));
+    }
+    base.setIndex(rest);panel.setIndex(moving.map(v=>map.get(v)));
+    owned.push(base);
+    const surface=make(pivot,panel,Array.isArray(mesh.material)?mesh.material[0]:mesh.material);
+    surface.position.set(-x0,-y0,0);
+    const underside=new T.BufferGeometry();
+    underside.setAttribute('position',panel.attributes.position);
+    underside.setIndex(panel.index);underside.setAttribute('normal',panel.attributes.normal);
+    const inner=new T.MeshPhongMaterial({color:0x282b2e,side:T.DoubleSide,shininess:12});owned.push(inner);
+    const liner=make(pivot,underside,inner);
+    liner.position.set(-x0-(van?.012:0),-y0-(van?0:.012),0);
+    cuts.push({mesh,orig,base,panel,underside,points:panel.attributes.position.array.slice()});
+  }
+  function warp(d,t,w){
+    t=clamp(t);
+    const off=w-(strike-.5)*2;
+    const line=t-.63+.16*w+.062*Math.sin(w*7),ridge=Math.exp(-line*line*75);
+    const force=d*t*(1-.32*Math.min(1,off*off));
+    const dent=force*(.189*ridge+.062*t+.039*Math.sin(9*w+t*12))*(1-.3*w*w);
+    const fold=.128*force*t*(1-.25*w*w);
+    return [fold,dent,-.025*w*force*t];
+  }
+  function deform(d){
+    for(const {panel,underside,points:q} of [...cuts,stiffener]){
+      const attr=panel.attributes.position;
+      for(let i=0;i<q.length;i+=3){
+        const x=q[i],y=q[i+1],z=q[i+2];
+        if(!underside){
+          const [fold,dent,skew]=warp(d,x,2*z);
+          attr.setXYZ(i/3,x-fold/D,y+dent+(endY-y0)*fold/D,z+skew/(2*B));
+        }else{
+          const [fold,dent,skew]=warp(d,(van?y0-y:x-x0)/D,z/B);
+          attr.setXYZ(i/3,x+(van?dent:-fold),y+(van?fold:dent),z+skew);
+        }
+      }
+      attr.needsUpdate=true;
+      if(panel.attributes.normal.normalized)panel.deleteAttribute('normal');
+      panel.computeVertexNormals();
+      underside?.setAttribute('normal',panel.attributes.normal);
+      panel.computeBoundingSphere();underside?.computeBoundingSphere();
+    }
+  }
+
+  function batch(parent,build){
+    const cube=new T.BoxGeometry(),round=new T.SphereGeometry(1,18,12),pipe=new T.CylinderGeometry(1,1,1,14);
+      const pos=[],norm=[],tint=[],ind=[],v=new T.Vector3(),c=new T.Color();
+      const obj=new T.Object3D(),mat=new T.Matrix3();
+      function add(shape,col,x,y,z,w,h,d,a=0,b=0,r=0){
+        obj.position.set(x,y,z);obj.rotation.set(a,b,r);obj.scale.set(w,h,d);obj.updateMatrix();
+        const offset=pos.length/3,{position,normal}=shape.attributes;
+        mat.getNormalMatrix(obj.matrix);c.setHex(col);
+        for(let j=0;j<position.count;j++){
+          v.fromBufferAttribute(position,j).applyMatrix4(obj.matrix);
+          pos.push(v.x,v.y,v.z);
+          v.fromBufferAttribute(normal,j).applyNormalMatrix(mat);
+          norm.push(v.x,v.y,v.z);tint.push(c.r,c.g,c.b);
+        }
+        for(const j of shape.index.array)ind.push(offset+j);
+      }
+      const box=(...p)=>add(cube,...p),ball=(...p)=>add(round,...p),cyl=(...p)=>add(pipe,...p);
+      function rod(col,x,y,z,X,Y,Z,r){
+        const dx=X-x,dy=Y-y,dz=Z-z;
+        const length=Math.hypot(dx,dy,dz),q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx,dy,dz).normalize());
+        const a=new T.Euler().setFromQuaternion(q);
+        cyl(col,(x+X)/2,(y+Y)/2,(z+Z)/2,r,length,r,a.x,a.y,a.z);
+      }
+      build(box,ball,cyl,rod);
+      const g=new T.BufferGeometry();
+      for(const [name,a] of [['position',pos],['normal',norm],['color',tint]])g.setAttribute(name,new T.Float32BufferAttribute(a,3));
+      g.setIndex(ind);
+      const m=new T.MeshPhongMaterial({vertexColors:true,shininess:34,specular:0x414142});
+      owned.push(m);return make(parent,g,m);
+  }
+  function init(){
+    pivot=new T.Group();pivot.position.set(x0,y0,0);shell.add(pivot);
+    for(const mesh of bodyMeshes)cut(mesh);
+    const depth=van?.032:.055;
+    const steel=0xa5abb0,steel2=0x575d61,dark=0x191d21,black=0x0b0d10,red=0xd22d22,amber=0xffb213;
+    const orient=van?-Math.PI*.5:0;
+    function mount(group,x,y,z){
+      group.rotation.z=orient;group.position.set(x,y,z);group.updateMatrix();
+      group.matrix.multiply(new T.Matrix4().set(D,0,0,0,endY-y0,1,0,0,0,0,2*B,0,0,0,0,1));
+      group.matrixAutoUpdate=false;
+    }
+    engine=batch(shell,(box,ball,cyl,rod)=>{
+      // Scuttle, radiator surround, strut towers and bolted rubber seals.
+      box(black,.5,-.285,0,1.03,.13,1.03);
+      for(const d of [-1,1]){
+        box(0x25272b,.5,-.17,d*.494,1.04,.285,.065);
+        box(steel2,.5,-depth,d*.48,1,.039,.031);
+        rod(black,0,-depth+.015,d*.481,1,-depth+.015,d*.481,.012);
+        for(let i=1;i<6;i++)cyl(steel,i*.16,-depth+.028,d*.483,.009,.008,.009);
+        cyl(steel2,.18,-.154,d*.36,.099,.19,.089);
+        cyl(dark,.18,-.063,d*.36,.067,.02,.06);
+        cyl(steel,.18,-.048,d*.36,.028,.022,.026);
+        for(const x of [.12,.24])cyl(steel,x,-.052,d*.36,.009,.018,.009);
+      }
+      for(const x of [0,1]){
+        box(dark,x,-.155,0,.09,.257,1.03);
+        box(steel2,x,-.05,0,.065,.033,.99);
+        rod(black,x,-.033,-.5,x,-.033,.5,.012);
+      }
+      box(black,.892,-.122,0,.146,.17,.87);
+      for(let i=-24;i<=24;i++)box(steel2,.887,-.039,i*.017,.084,.01,.006);
+      box(dark,.957,-.043,0,.075,.022,.127);box(steel,.964,-.03,0,.043,.009,.053);
+      box(black,.965,-.024,0,.016,.004,.041);
+      // Battery with isolator, relay bank & expansion reservoir.
+      box(dark,.613,-.144,-.344,.307,.17,.21);
+      box(steel2,.61,-.059,-.344,.321,.029,.216);
+      box(black,.61,-.047,-.344,.296,.021,.202);
+      box(0xc9c5ad,.584,-.036,-.369,.137,.003,.076);
+      for(let i=0;i<5;i++)box(dark,.55+i*.014,-.033,-.37,.007,.004,.054);
+      for(const s of [-1,1]){
+        const x=.61+s*.103;
+        cyl(steel,x,-.035,-.283,.02,.023,.02);
+        rod(s===1?red:black,x,-.035,-.283,x+s*.09,-.12,-.204,.016);
+      }
+      box(red,.714,-.033,-.286,.072,.023,.06);
+      box(0xffd3ae,.714,-.019,-.286,.032,.004,.007);box(0xffd3ae,.714,-.019,-.286,.008,.004,.031);
+      box(dark,.396,-.124,-.374,.096,.15,.143);
+      for(let i=0;i<5;i++)box([red,amber,0x528ce1,0x427554,red][i],.396,-.052,-.423+i*.025,.049,.017,.015);
+      ball(0xb9ac87,.662,-.133,.36,.131,.084,.089);
+      box(0xd9d6bd,.662,-.105,.36,.203,.078,.152);
+      cyl(0x244183,.671,-.055,.36,.044,.03,.043);
+      for(let i=-2;i<=2;i++)box(0x5579b0,.671+i*.012,-.038,.36,.006,.006,.05);
+      rod(dark,.585,-.076,.361,.348,-.115,.287,.013);
+      // The Roadster has an inverter lid and twin insulated HV leads.
+      box(steel2,.43,-.19,0,.622,.218,.41);
+      if(ev){
+        box(steel,.43,-.11,0,.553,.091,.423);
+        for(let i=-10;i<=10;i++)box(0xc4c9cc,.416,-.059,i*.017,.473,.019,.008);
+        box(dark,.442,-.047,0,.313,.022,.193);
+        for(const s of [-1,1]){
+          const z=s*.113;
+          rod(0xff6507,.611,-.085,z,.77,-.045,z,.023);
+          rod(0xff6507,.77,-.045,z,.803,-.13,z*1.7,.022);
+          cyl(black,.638,-.064,z,.033,.023,.033);
+          rod(amber,.386,-.032,s*.05,.502,-.032,0,.006);
+        }
+        rod(amber,.386,-.032,-.05,.386,-.032,.05,.006);
+        box(amber,.437,-.033,0,.048,.005,.009);
+      }else{
+        // Raised valve cover, inlet runners, individual ignition coils and distributor wires.
+        box(dark,.44,-.107,-.04,.60,.102,.24);
+        box(n<4||van?steel2:0x32363a,.435,-.061,-.04,.549,.048,.197);
+        box(black,.434,-.034,-.04,.466,.009,.111);
+        for(const s of [-1,1]){
+          box(steel,.435,-.028,-.04+s*.067,.485,.009,.01);
+          for(let i=0;i<4;i++)cyl(steel,.226+i*.139,-.035,-.04+s*.085,.009,.009,.009);
+        }
+        const count=[4,4,4,4,4,8,6,4,4,6,6][n];
+        for(let i=0;i<count;i++){
+          const x=.215+i*.43/(count-1);
+          cyl(black,x,-.04,-.037,.024,.017,.023);
+          rod(n<4?0x863024:dark,x,-.033,-.037,x+.042,-.107,-.216,.009);
+          rod(steel,x,-.093,.05,x+.011,-.065,.148,.024);
+          rod(steel,x+.011,-.065,.148,x+.034,-.139,.214,.024);
+        }
+        cyl(dark,.222,-.031,-.044,.047,.022,.047);
+        box(amber,.222,-.019,-.044,.054,.007,.014);
+        rod(dark,.369,-.109,.242,.77,-.102,.242,.054);
+        for(let i=0;i<16;i++)rod(i%5?black:steel2,.406+i*.02,-.11,.242,.412+i*.02,-.11,.242,.058);
+        box(black,.316,-.155,.255,.202,.16,.212);
+        for(let i=0;i<7;i++)box(steel2,.244+i*.024,-.071,.252,.011,.012,.177);
+        rod(dark,.765,-.09,.24,.846,-.098,.071,.042);
+        cyl(amber,.805,-.079,-.129,.023,.023,.023);
+      }
+    });
+    mount(engine,x0,y0,0);
+    const ribs=batch(pivot,(box,ball,cyl,rod)=>{
+      for(const d of [-1,1]){
+        box(dark,.5,-.043,d*.429,.92,.032,.039);
+        rod(steel2,.101,-.065,.4*d,.775,-.062,.088*d,.023);
+        rod(dark,.089,-.063,.025*d,.707,-.058,.374*d,.02);
+        box(steel2,.069,-.062,.388*d,.114,.031,.046);
+        box(dark,.775,-.046,.213*d,.046,.041,.399);
+        cyl(steel,.077,-.081,.388*d,.013,.008,.013);
+        rod(steel,.91,-.038,.036*d,.91,-.084,.036*d,.008);
+      }
+      rod(steel,.91,-.084,-.036,.91,-.084,.036,.008);
+      box(0xb7b39e,.625,-.061,.348,.112,.011,.05);
+    });
+    mount(ribs,0,0,0);
+    stiffener={panel:ribs.geometry,points:ribs.geometry.attributes.position.array.slice()};
+    const cylinder=new T.CylinderGeometry(.008,.008,1,8),metal=new T.MeshPhongMaterial({color:0x94999f});
+    owned.push(metal);
+    links=[-1,1].map(d=>({rod:make(shell,cylinder,metal),a:new T.Vector3(.23,-.071,d*.444).applyMatrix4(engine.matrix),
+      b:new T.Vector3(.553,-.051,d*.428).applyMatrix4(ribs.matrix)}));
+  }
+  const up=new T.Vector3(0,1,0),tip=new T.Vector3();
+  function update(p,dt){
+    const d=clamp(p.damage?.front||0);
+    if(!pivot){
+      if(!d&&!p.hood)return;
+      init();
+    }
+    for(const c of cuts)c.mesh.geometry=c.base;
+    const fx=p.damage?.fx??.5;
+    if(last!==d||strike!==fx){
+      strike=fx;
+      if(last>0||d>0)deform(d);
+      last=d;
+    }
+    const next=clamp(phase+(p.hood?1:-1)*(dt||0)*1.31);
+    if(!next&&!d){dispose();return}
+    if(next===phase&&phase===1)return;
+    phase=next;
+    const t=phase*phase*(3-2*phase);
+    pivot.rotation.z=t*(van?1.55:1.17)+(d>.15?.015:0);
+    engine.visible=phase>0||d>.1;
+    for(const {rod,a,b} of links){
+      rod.visible=phase>.06;
+      if(!rod.visible)continue;
+      tip.copy(b).applyQuaternion(pivot.quaternion).add(pivot.position);
+      rod.position.lerpVectors(a,tip,.5);
+      rod.scale.y=tip.distanceTo(a);
+      rod.quaternion.setFromUnitVectors(up,tip.sub(a).normalize());
+    }
+  }
+  function dispose(){
+    if(!pivot)return;
+    for(const c of cuts)if(c.mesh.geometry===c.base)c.mesh.geometry=c.orig;
+    shell.remove(pivot,engine,...links.map(x=>x.rod));
+    for(const g of new Set(owned))g.dispose();
+    cuts.length=owned.length=0;pivot=engine=links=stiffener=null;last=-1;phase=0;
+  }
+  return {update,dispose};
+};
+
+</script>
+<script>
+// Faces below each model's lamp line detach at the joint before the wheel arch.
+// Use the same two planes on GPU and CPU, even when the hull switches to road LOD.
+(()=>{
+  const {abs,min,max,exp,sin}=Math;
+  const cuts=(n,L)=>[
+    L/2-[.29,.35,.35,.26,.41,.38,.44,.23,.39,.33,.34,.32][n],
+    [.47,.41,.40,.51,.41,.58,.52,.57,.49,.45,.52,.417][n],
+    L/2-[.34,.34,.42,.28,.44,.48,.45,.34,.35,.37,.45,.42][n],
+    [.50,.55,.57,.53,.58,.66,.66,.56,.49,.52,.529,.478][n]
+  ];
+  window.KubachiBumperShader=(shader,{n,L,front,rear})=>{
+    const s=shader;
+    if(s.uniforms.kBumperCut)return;
+    s.uniforms.kBumperCut={value:new Float32Array(cuts(n,L))};
+    s.uniforms.kFrontLoss=front;s.uniforms.kRearLoss=rear;
+    // Raw object coordinates precede panel dents. Keep uniform values out of
+    // the shader source so different models can share one program.
+    const main=/void\s+main\s*\(\s*\)\s*\{/;
+    const decl='varying vec2 kFascia;\n';
+    s.vertexShader=decl+s.vertexShader.replace(main,'$&\nkFascia=position.xy;');
+    s.fragmentShader=decl+'uniform vec4 kBumperCut;uniform float kFrontLoss,kRearLoss;\n'+s.fragmentShader.replace(main,`$&
+      if(kFrontLoss>=.82 && kFascia.x>kBumperCut.x && kFascia.y<kBumperCut.y)discard;
+      if(kRearLoss>=.82 && -kFascia.x>kBumperCut.z && kFascia.y<kBumperCut.w)discard;`);
+  };
+
+  window.KubachiBumpers=(T,shell,n,paint,L,W,H,meshes,scene,ground)=>{
+    const V=(...a)=>new T.Vector3(...a),limits=cuts(n,L);
+    const sides=[1,-1].map((d,i)=>({d,key:i?'rear':'front',x:limits[i*2],y:limits[i*2+1]}));
+    // Keep a reference to each full detail source. Do not mutate a shared
+    // geometry, group, normal, paint material or the vehicle's geometry slot.
+    const sources=meshes.map(m=>({g:m.geometry,m:Array.isArray(m.material)?m.material[0]:m.material}));
+    const paintCodes=[0,0x9b3130,0x415f7b,0x566747,0xbb9b61,0x303338,0x673451];
+    let first=true;
+    function batch(){
+      const xyz=[],rgb=[],normals=[];
+      function point(v){
+        xyz.push(v[0],v[1],v[2]);normals.push(v[3],v[4],v[5]);rgb.push(v[6],v[7],v[8]);
+      }
+      function box(hex,x,y,z,l,h,w,tilt=0){
+        const c=new T.Color(hex),g=new T.BoxGeometry(l,h,w).rotateX(tilt).translate(x,y,z);
+        const {position:p,normal:k}=g.attributes;
+        for(const i of g.index.array)point([p.getX(i),p.getY(i),p.getZ(i),k.getX(i),k.getY(i),k.getZ(i),c.r,c.g,c.b]);
+        g.dispose();
+      }
+      function finish(name,parent){
+        const g=new T.BufferGeometry();
+        for(const [key,data] of [['position',xyz],['normal',normals],['color',rgb]])
+          g.setAttribute(key,new T.Float32BufferAttribute(data,3));
+        const o=new T.Mesh(g,new T.MeshPhongMaterial({side:T.DoubleSide,vertexColors:true,specular:0x393838,shininess:37}));
+        o.name=name;o.castShadow=o.receiveShadow=true;parent.add(o);return o;
+      }
+      return {point,box,finish};
+    }
+    // Body-side parts exposed after separation: the absorber, two mounts,
+    // cooler fins at the front and an unpainted sill at the rear.
+    function reveal({d,x,y}){
+      const {box,finish}=batch(),w=W*.83,h=min(.25,y*.52),cy=y-h*.57;
+      box(0x141619,d*(x+.003),cy,0,.055,h*1.14,w);
+      box(0x1b1c1f,d*(x+.058),y-.017,0,.15,.034,w*.94);
+      if(d>0)for(let i=0;i<9;i++)box(0x48484a,d*(x+.04),y-.036-i*h*.1,0,.011,.006,w*.55);
+      box(0x343537,d*(x+.068),cy-.014,0,.066,.078,w*.95,-.014);
+      box(0x616064,d*(x+.104),cy+.016,0,.01,.01,w*.93,-.014);
+      box(0x1a1919,d*(x+.105),cy-.033,0,.01,.012,w*.91,-.014);
+      for(const side of [-1,1]){
+        const z=side*w*.32;
+        box(0x252627,d*(x+.067),cy,z,.108,.112,.128,side*.075);
+        box(0x525052,d*(x+.124),cy,z,.018,.097,.099,side*.075);
+        for(const a of [-1,1])box(0x161619,d*(x+.135),cy+a*.029,z,.008,.013,.067);
+        box(0x271e1a,d*(x+.055),cy,side*w*.47,.057,h*.88,.092,side*.16);
+      }
+      return finish('Exposed '+(d>0?'front':'rear')+' reinforcement',shell);
+    }
+    function clip(poly,k,edge,dir){
+      const out=[];
+      let a=poly.at(-1);
+      for(const b of poly){
+        if((a[k]>=edge)!==(b[k]>=edge)){
+          const t=(edge-a[k])/(b[k]-a[k]);
+          out.push(a.map((v,i)=>v+(b[i]-v)*t));
+        }
+        if((b[k]-edge)*dir>=0)out.push(b);
+        a=b;
+      }
+      return out;
+    }
+    // Slice only on a new break, retaining the real fascia, trim, grille,
+    // diffuser and the correct colour rather than spawning a proxy cuboid.
+    function detach(side,p){
+      const {x,y,d}=side,{point,box,finish}=batch();
+      const tint=new T.Color(paintCodes[paint]||0),center=V(d*(x+L/2)*.5,y-.116,0);
+      const across=p.damage?.[d>0?'fx':'bx']??.5;
+      const hand=abs(across-.5)>.065?Math.sign(across-.5):(sin(3.1*n+d+shell.position.y*11)>0?1:-1);
+      const crush=abs(across-.5)>.065?(across-.5)*W*.93:.24*hand;
+      for(const {g,m} of sources){
+        const {position:v,normal:k,color:c,coach:id}=g.attributes,idx=g.index?.array;
+        const cache=new Map();
+        const vertex=i=>{
+          const col=c?new T.Color(c.getX(i),c.getY(i),c.getZ(i)):m.color.clone();
+          const part=id?.getX(i);
+          if(part===0&&paint&&max(col.r,col.g,col.b)>.225)col.copy(tint);
+          col.multiplyScalar(part===0?.76:part===2?.57:.89);
+          return [v.getX(i),v.getY(i),v.getZ(i),k.getX(i),k.getY(i),k.getZ(i),col.r,col.g,col.b];
+        };
+        function bend(pt){
+          const z=pt[2],dent=exp(-21*(z-crush)**2);
+          pt[0]-=center.x+d*(.108*dent+.021*z*z);
+          pt[1]-=center.y+.034*dent-.049*z*hand;
+          if(dent>.44&&abs(pt[1]-.023*sin(26*z))<.006)pt[6]=pt[7]=pt[8]=.31;
+          return pt;
+        }
+        function emit(i){
+          let pt=cache.get(i);
+          if(!pt){pt=bend(vertex(i));cache.set(i,pt)}
+          point(pt);
+        }
+        for(let i=0,end=idx?.length??v.count;i<end;i+=3){
+          const a=idx?idx[i]:i,b=idx?idx[i+1]:i+1,c=idx?idx[i+2]:i+2;
+          if(v.getX(a)*d<=x&&v.getX(b)*d<=x&&v.getX(c)*d<=x)continue;
+          if(v.getY(a)>=y&&v.getY(b)>=y&&v.getY(c)>=y)continue;
+          if(v.getX(a)*d>=x&&v.getX(b)*d>=x&&v.getX(c)*d>=x&&
+             v.getY(a)<=y&&v.getY(b)<=y&&v.getY(c)<=y){
+            emit(a);emit(b);emit(c);continue;
+          }
+          let poly=clip([vertex(a),vertex(b),vertex(c)],0,d*x,d);
+          if(poly.length<3)continue;
+          poly=clip(poly,1,y,-1);
+          for(const pt of poly)bend(pt);
+          for(let j=2;j<poly.length;j++){point(poly[0]);point(poly[j-1]);point(poly[j])}
+        }
+      }
+      box(0x1d1e20,-d*.024,.025,0,.059,.074,W*.71,-hand*.049);
+      for(const s of [-1,1])box(0x373638,-d*.084,.02,s*W*.29,.102,.055,.08,-s*.14);
+      const o=side.piece=finish('Loose '+side.key+' bumper',scene);
+      shell.updateWorldMatrix(true,false);
+      o.position.copy(center).applyMatrix4(shell.matrixWorld);
+      shell.getWorldQuaternion(o.quaternion);
+      const impact=p.impact,force=min(28,max(6,impact?.power||abs(p.speed||0)));
+      const speed=impact?.speed??p.speed??0;
+      side.v=V(d*(1.33+.071*force)+max(-5,min(5,speed*.36)),1.6+.061*force,hand*(1.56+.077*force)).applyQuaternion(o.quaternion);
+      side.spin=V(hand*2.69,d*hand*3.35,-d*(4+.17*force)).applyQuaternion(o.quaternion);
+      side.age=0;side.floor=ground?.(o.position.x,o.position.z)??shell.getWorldPosition(V()).y;
+      const g=o.geometry;g.computeBoundingBox();const {min:A,max:B}=g.boundingBox;
+      side.feet=[];
+      for(const a of [A.x,B.x])for(const b of [A.y,B.y])for(const c of [A.z,B.z])side.feet.push(V(a,b,c));
+    }
+    const normal=V(),axis=V(),arm=V(),rot=new T.Quaternion(),temp=V(),impulse=V(),velocity=V();
+    function travel(q,dt){
+      const {piece:o,v,spin}=q,pos=o.position;
+      q.age+=dt;
+      if(q.age>24){remove(o);q.piece=null;return}
+      if(q.asleep)return;
+      // Terrain tangent is sampled at the loose part, never under the car.
+      // Short integration steps resolve end-first contacts even at low FPS.
+      const floor=ground?.(pos.x,pos.z)??q.floor;
+      const at=(x,z)=>ground?.(pos.x+x,pos.z+z)??floor;
+      normal.set(at(-.27,0)-at(.27,0),.54,at(0,-.27)-at(0,.27)).normalize();
+      const count=max(1,Math.ceil(dt*90)),h=dt/count,x0=pos.x,z0=pos.z;
+      for(let i=0;i<count;i++){
+        v.y-=9.81*h;
+        pos.addScaledVector(v,h);
+        const angle=spin.length();
+        if(angle>.0001){
+          axis.copy(spin).multiplyScalar(1/angle);
+          o.quaternion.premultiply(rot.setFromAxisAngle(axis,angle*h)).normalize();
+        }
+        let bottom=Infinity;
+        for(const point of q.feet){
+          temp.copy(point).applyQuaternion(o.quaternion);
+          const dist=temp.dot(normal);
+          if(dist<bottom){bottom=dist;arm.copy(temp)}
+        }
+        const depth=.008-bottom-normal.dot(temp.set(pos.x-x0,pos.y-floor,pos.z-z0));
+        if(depth<=0)continue;
+        pos.addScaledVector(normal,depth);
+        // Approximate inverse inertia in the contact direction. A corner
+        // strike turns into spin; a broadside landing loses energy quickly.
+        velocity.crossVectors(spin,arm).add(v);
+        const approach=velocity.dot(normal);
+        if(approach<0){
+          impulse.crossVectors(arm,normal);
+          const force=-approach*(approach< -1.25?1.31:1)/(1+4.9*impulse.lengthSq());
+          v.addScaledVector(normal,force);
+          spin.addScaledVector(impulse,4.9*force);
+          temp.copy(v).addScaledVector(normal,-v.dot(normal));
+          v.addScaledVector(temp,-min(1,force*.68/max(.001,temp.length())));
+          spin.multiplyScalar(exp(-h*6.5));
+        }
+        if(q.age>1.2&&spin.lengthSq()<.12&&v.lengthSq()<.085||q.age>8){
+          // The bounding corners are conservative while tumbling. At rest
+          // find the actual lowest vertex on the local tangent once, then
+          // sample the road at that point to seat the bent lip precisely.
+          const attr=o.geometry.attributes.position;
+          let support=Infinity;
+          for(let k=0;k<attr.count;k++){
+            temp.fromBufferAttribute(attr,k).applyQuaternion(o.quaternion);
+            const level=normal.dot(temp);
+            if(level<support){support=level;arm.copy(temp)}
+          }
+          const bottom=ground?.(pos.x+arm.x,pos.z+arm.z)??floor;
+          pos.y=bottom-arm.y+.004;
+          q.asleep=true;break;
+        }
+      }
+    }
+    function remove(o){
+      if(!o)return;
+      o.removeFromParent();o.geometry.dispose();o.material.dispose();
+    }
+    function clear(q){
+      remove(q.piece);remove(q.frame);
+      q.piece=q.frame=null;q.asleep=false;
+    }
+    function update(p,dt){
+      for(const q of sides){
+        const loss=p.damage?.[q.key]||0;
+        if(loss<.82){
+          if(q.frame)clear(q);
+          continue;
+        }
+        if(!q.frame){
+          q.frame=reveal(q);
+          // Restoring a save, changing cars or streaming in a damaged peer
+          // must not replay an accident.
+          if(!first&&scene)detach(q,p);
+        }
+        if(q.piece&&dt>0)travel(q,min(.12,dt));
+      }
+      first=false;
+    }
+    return {update,dispose(){sides.forEach(clear)}};
+  };
+})();
+
+</script>
+<script>
+// Vehicle remains in world space while the player moves independently.
+window.KubachiParking=function(world,p,h,fleet,cam,toast){
+  const {sin,cos,abs,hypot}=Math;
+  function coordinates(c,x,z){
+    const dx=x-c.x,dz=z-c.z;
+    return [dx*cos(c.a)+dz*sin(c.a),dz*cos(c.a)-dx*sin(c.a)];
+  }
+  function nearby(){
+    const c=p.park;
+    if(!c||p.inside||p.car>=0||p.ride||p.hit||p.climb||p.action||p.lift>.16)return false;
+    const [x,z]=coordinates(c,p.x,p.z),s=world.atlas.garage[c.car];
+    return abs(x)<s[1]/2000+1.45&&abs(z)<s[2]/2000+1.28&&abs((p.footY??world.ground(p.x,p.z))-c.roadY)<2;
+  }
+  function atNose(){
+    if(!nearby())return false;
+    const c=p.park,[x]=coordinates(c,p.x,p.z);
+    return x>world.atlas.garage[c.car][1]/2000-1.32;
+  }
+  function exit(){
+    if(p.car<0||p.ride||p.inside||p.hover||p.lift>.18)return;
+    const {x,z,a,car,look,hero,paint,stolen,livery,loanDamage}=p;
+    const s=world.atlas.garage[car],w=s[2]/2000,l=s[1]/2000;
+    const roadY=p.roadY??world.ground(x,z);
+    const c={pid:'parked',parked:true,x,z,a,car,look,hero,paint,livery,stolen,loanDamage,inside:0,speed:0,
+      roadY,roadPitch:p.roadPitch||0,roadRoll:p.roadRoll||0,damage:fleet.damage(),scars:fleet.scars()};
+    const walker={car:-1,inside:0,a,x,z};
+    function tryDoor(u,v){
+      const X=x+cos(a)*u-sin(a)*v,Z=z+sin(a)*u+cos(a)*v;
+      const base=world.ground(X,Z);
+      if(base==null)return;
+      const side=roadY+Math.tan(c.roadPitch)*u-Math.tan(c.roadRoll)*v;
+      const y=world.walkFloor(X,Z,side+.52);
+      if(y==null||abs(y-side)>1.03||!world.footPass(walker,X,Z,y))return;
+      return {x:X,z:Z,y,a:Math.atan2(z-Z,x-X)};
+    }
+    let spot;
+    for(const u of [.27,.76,-.37,l-.59,-l+.48])for(const side of [-1,1])
+      spot||=tryDoor(u,side*(w+.58));
+    for(const v of [0,-.65,.65])for(const side of [-1,1])
+      spot||=tryDoor(side*(l+.54),v);
+    if(!spot)return;
+    p.park=c;
+    return spot;
+  }
+  function forget(){
+    if(p.park)world.unpark?.(p.park);
+    p.park=null;cam.service=null;
+  }
+  function toggle(){
+    if(!nearby())return;
+    const c=p.park;
+    c.hood=!c.hood;
+    if(c.hood){
+      p.a=Math.atan2(c.z-p.z,c.x-p.x);
+      const [,v]=coordinates(c,p.x,p.z);
+      cam.service={car:c,x:p.x,z:p.z,side:v>0?-1:1,t:0};
+    }else if(cam.service)cam.service.closing=true;
+  }
+  function refresh(){
+    if(!p.park)return;
+    if(p.car>=0||p.ride){forget();return}
+    const c=p.park;
+    if(!c.stolen){
+      c.damage=fleet.damage(c.car);c.scars=fleet.data(c.car).scars;
+      c.paint=h.paint[c.car]??c.paint;c.livery=h.livery?.[c.car]||0;
+    }
+    if(cam.service&&(p.inside||hypot(p.x-cam.service.x,p.z-cam.service.z)>.1||p.action||p.hit))cam.service=null;
+  }
+  function action(){
+    if(!nearby())return;
+    const c=p.park;
+    if(!c.hood)return ['hoodOpen',c.car===7?'Открыть панель':'Открыть капот'];
+    if(!c.stolen&&fleet.data(c.car).fault)return ['bonnet','Ремонт'];
+    return ['hoodClose',c.car===7?'Закрыть панель':'Закрыть капот'];
+  }
+  return {exit,nearby,atNose,action,toggle,forget,refresh};
+};
+window.KubachiServiceView=function(camera,cam,c,dt,actors,atlas,ground){
+  const {cos,sin}=Math,{x,z,a,roadY,roadPitch,car}=c;
+  const s=atlas.garage[car],half=s[1]/2000;
+  const van=car===7,u=half-(van?.01:.51);
+  const cx=x+cos(a)*u,cz=z+sin(a)*u;
+  const y=roadY+u*Math.tan(roadPitch);
+  const k=cam.service;
+  k.t=Math.min(1,Math.max(0,k.t+dt*(k.closing?-1.49:1.94)));
+  if(!k.t&&k.closing){cam.service=null;return}
+  const l=k.t*k.t*(3-2*k.t);
+  const forward=van?1.61:1.54,offset=k.side*(van?.18:.86);
+  const dx=cos(a)*forward-sin(a)*offset,dz=sin(a)*forward+cos(a)*offset;
+  const end=camera.position.clone().set(cx+dx,Math.max((ground(cx+dx,cz+dz)??y)+.32,y+(van?.93:2.27+(s[3]*.001-1.44)*.42)),cz+dz);
+  const orient=camera.quaternion.clone(),old=camera.position.clone();
+  camera.position.copy(end);
+  camera.lookAt(cx,y+(van?1.05:.86+(s[3]*.001-1.44)*.37),cz);
+  camera.quaternion.slerp(orient,1-l);
+  camera.position.lerp(old,1-l);
+  camera.fov+=(camera.aspect<1?70-camera.fov:51-camera.fov)*l;
+  camera.updateProjectionMatrix();
+  const actor=actors.get('me');
+  if(actor&&l>.24)actor.o.visible=false;
+};
+</script>
+<script>
 // Distances come from the chassis solver, never differences between saved positions.
 window.KubachiFleet=function(h,p,save,toast){
   const records=h.motorLog||={};h.wear||={};
@@ -2720,14 +3495,30 @@ window.KubachiFleet=function(h,p,save,toast){
     log(r,'stop');
     toast('Двигатель заглох · открой капот');
   }
-  function hit(kind,power,x,z){
-    if(!own()||power<2.3)return;
-    const i=p.car,r=data(i),force=Math.min(30,power);
-    r.hits++;
+  // Retain the structural load even after small scuffs fall off the visual list.
+  function crush(r,zone,force,u){
+    if(zone==='landing'||force<4.5)return;
+    const d=r.damage||={},axis={front:'fx',rear:'bx',left:'lx',right:'rx'}[zone];
+    const load=Math.min(1,(force-3.8)/16);
+    if(load>(d[zone]||0)*.68||d[axis]==null)d[axis]=Math.round(u*1000)/1000;
+    d[zone]=Math.min(1,Math.round(((d[zone]||0)+load**1.26)*1000)/1000);
+  }
+  function damage(r){
+    if(r&&!r.damage&&r.scars.length)for(const [zone,power,j] of r.scars.slice().reverse())crush(r,zone,power,j/1000);
+    return r?.damage;
+  }
+  function hit(kind,power,x,z,at){
+    if((!own()&&!p.stolen)||p.car<0||power<2.3)return;
+    const i=p.car,r=p.stolen?(p.loanDamage||={scars:[]}):data(i),force=Math.min(30,power);
+    damage(r);
     const zone=kind==='landing'?'landing':Math.abs(z)>Math.abs(x)?(z>0?'right':'left'):x<0?'rear':'front';
-    const seed=Math.random();
+    const seed=Number.isFinite(at)?Math.min(.98,Math.max(.02,at)):.17+.66*Math.random();
+    crush(r,zone,force,seed);
+    p.impact={zone,power:force,speed:p.speed,stamp:performance.now()};
     r.scars.unshift([zone,Math.round(force),Math.round(seed*1000)]);
     r.scars.length=Math.min(6,r.scars.length);
+    if(p.stolen)return;
+    r.hits++;
     r.stress+=Math.max(2,force-1)*(kind==='landing'?1.15:1);
     h.wear[i]=Math.min(100,(h.wear[i]||0)+Math.max(1,Math.round(force*.65)));
     log(r,zone,Math.round(force*3.6));
@@ -2763,7 +3554,7 @@ window.KubachiFleet=function(h,p,save,toast){
     if(!full&&!r.fault)return;
     if(last?.i===i)last=null;
     const key=full?'body':r.fault;
-    if(full)r.scars=[];
+    if(full){r.scars=[];delete r.damage}
     h.wear[i]=full?0:Math.min(75,h.wear[i]||0);
     r.service=r.m;r.stress=0;r.repairs++;delete r.fault;delete r.seed;
     log(r,key);
@@ -2776,7 +3567,7 @@ window.KubachiFleet=function(h,p,save,toast){
       '<p>Износ '+(h.wear[i]||0)+'% · Удары '+r.hits+' · Ремонты '+r.repairs+'</p>'+
       (r.log.map(([m,k,v,day,hero,stamp])=>'<div class="odoEvent"><span>'+titles[k]+(k==='trip'?' · '+Number(v)+' м':'')+'<small>'+new Date(stamp).toLocaleDateString('ru-RU')+' · День '+Number(day)+' · '+(window.KubachiHeroes?.[hero]?.name||'Кубачи')+'</small></span><b>'+fmt(m)+'</b></div>').join('')||'<p>Здесь появятся записи о поездках, ударах и ремонтах.</p>');
   }
-  return {hit,data,history,service,step,fmt,broken:()=>own()&&!!data(p.car).fault,scars:()=>own()?data(p.car).scars:null};
+  return {hit,data,history,service,step,fmt,broken:()=>own()&&!!data(p.car).fault,damage:i=>damage(i!=null?data(i):own()?data(p.car):p.stolen?p.loanDamage:null),scars:()=>own()?data(p.car).scars:p.stolen?p.loanDamage?.scars:null};
 };
 </script>
 <script>
@@ -3429,9 +4220,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       transparent:windowPane,depthWrite:!windowPane
     });
     m.forceSinglePass=true;
-    m.customProgramCacheKey=()=>windowPane?'garage-glazing-1':'garage-enamel-1';
+    m.customProgramCacheKey=()=>(windowPane?'glass-':'paint-')+params.crash.id;
     m.onBeforeCompile=s=>{
-      const {panels,...uniforms}=params;Object.assign(s.uniforms,uniforms);
+      const {panels,crash,...uniforms}=params;Object.assign(s.uniforms,uniforms);
       s.vertexShader='attribute float coach; varying float part; varying vec3 hardpoint; uniform vec3 remount, pivot; uniform float inside;\n'+s.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\npart=coach;hardpoint=position;if(coach>=13.&&coach<30.){part=mod(coach,10.);vec3 w=position-pivot;if(coach>20.){w.x+=.055;w.y+=.024;}else if(coach<15.){w.z-=.005;}vec2 spun=mat2(.932,.362,-.362,.932)*w.xz;w.xz=spun;transformed=mix(position,pivot+w+remount,inside);}');
       s.fragmentShader=`
@@ -3626,6 +4417,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         outgoingLight+=accent*emit;
         #include <output_fragment>`);
       if(!windowPane)panels.apply(s,'coach<.5');
+      crash.shader(s,windowPane);
     };
     return m;
   }
@@ -4225,7 +5017,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const root=new T.Group(),shell=new T.Group();
     root.add(shell);
     const uniforms={
-      panels:KubachiPanels(T,L,W),markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
+      crash:KubachiCrash(T,n,L,W,H),panels:KubachiPanels(T,L,W),markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
       mirrorBox:{value:new T.Vector4(mount.y,mount.sideY,W*.5+.085,mount.h)},remount:{value:V()},pivot:{value:V(mount.x,mount.y,0)},
       livery:{value:0},paintColor:{value:new T.Color(parseInt(finish[paint]||'ffffff',16))},repaint:{value:paint>0?1:0},
       brake:{value:0},dark:{value:0},inside:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
@@ -4236,6 +5028,8 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       const o=new T.Mesh(geo,mat);o.castShadow=shadow;o.receiveShadow=true;parent.add(o);return o;
     }
     const hull=mesh(g.get(1),shell,[gloss,glass]);
+    const hood=window.KubachiHood?.(T,shell,n,paint,L,W,H,[hull]);
+    const bumpers=window.KubachiBumpers?.(T,shell,n,paint,L,W,H,[hull],scene,ground);
     mesh(wheelHousings(n,front,rear,F,R,W,r,width),shell,rubber,false);
     for(const s of [-1,1]){
       const h=s<0?[.725,.731,.749,.819,.75,.893,.907,.74,.71,.742][n]:[.548,.477,.464,.558,.478,.662,.599,.631,.557,.512][n];
@@ -4340,6 +5134,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       steerHands(steeringWheel.rotation.x,turn,t);
     }
     function animate(dt,speed,act,t,p){
+      uniforms.crash.update(p);
       uniforms.panels.update(p.scars);
       uniforms.livery.value=p.livery||0;
       uniforms.inside.value=0;uniforms.rearImage.value=uniforms.leftImage.value=uniforms.rightImage.value=sky;
@@ -4371,14 +5166,15 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       pin.position.x=seat+(van?.452:.603)-.101;
       pin.rotation.x=-2.1991+4.3982*clamp(abs(speed)*.0225,0,1);
       const distance=own||!camera?0:hypot(p.x-camera.position.x,p.z-camera.position.z);
-      const far=distance>(distant?19:23);
+      const far=!p.hood&&!p.damage?.front&&distance>(distant?19:23);
       if(far!==distant){
         distant=far;
         hull.geometry=far?roadLOD(g.get(1),18):g.get(1);
         for(const wh of wheels)wh.tyre.geometry=far?roadLOD(g.get(2),37):g.get(2);
         steeringWheel.visible=pin.visible=!far;
       }
-      const driver=distance<12;
+      hood?.update(p,dt);bumpers?.update(p,dt);
+      const driver=!p.parked&&distance<12;
       if(driver)drivePose(p.look??(p.paint||0)%6,p.hero||0,t);
       if(rider)rider.root.visible=driver;
       if(n===0&&(p.passengers||occupants.length))passengerSeats(p.passengers,driver,t);
@@ -4443,7 +5239,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       cam.fov=cam.aspect<1?85-1.85*portrait:65;cam.updateProjectionMatrix();
       capture(root,L,W,eye,abs(speedBefore)>.21,mount,cam,uniforms);
     }
-    return {root,animate,cockpit,dispose(){if(lastCar===root)lastCar=null;instrumentsPanel?.dispose();rider?.dispose?.();passengerSeats(null,false,0);gloss.dispose();glass.dispose()}};
+    return {root,animate,cockpit,dispose(){hood?.dispose();bumpers?.dispose();if(lastCar===root)lastCar=null;instrumentsPanel?.dispose();rider?.dispose?.();passengerSeats(null,false,0);gloss.dispose();glass.dispose()}};
   };
   vehicle.fitDriver=fitDriver;
   return vehicle;
@@ -4453,11 +5249,11 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
 <script>
 // Two purpose-built silhouettes. Same metre / axle convention as the survey
 // cars, with separate rolling wheels and a tilting sprung shell.
-window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
+window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
   const ev=n===11,{PI,sin,cos,sqrt,abs,max,min}=Math;
   const V=(...a)=>new T.Vector3(...a),root=new T.Group(),shell=new T.Group();root.add(shell);
   const [,L,W,H,B,F,R,O,D]=KubachiSport.specs[n-10].slice(0,9).map(k=>k/1000);
-  const panels=KubachiPanels(T,L,W);
+  const panels=KubachiPanels(T,L,W),crash=KubachiCrash(T,n,L,W,H);
   const f=L/2-O,r=f-B,half=L*.5;
   const mat=(color,shine=12,light=0)=>new T.MeshPhongMaterial({color,side:T.DoubleSide,
     specular:shine>100?0x9299aa:shine>30?0x464950:0x171717,shininess:shine,emissive:light});
@@ -4760,6 +5556,14 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
     const pool=new T.PointLight(0x82c3ff,0,4);
     pool.position.y=.082;root.add(pool);root.userData.pool=pool;
   }
+  const parts=shell.children.filter(m=>m.isMesh&&m.material?.isMeshPhongMaterial&&m.material!==glass&&!m.position.lengthSq());
+  for(const mat of new Set([glass,...parts.map(m=>m.material)])){
+    const before=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+    mat.customProgramCacheKey=()=>key+'-crash-'+(mat===glass?'glass':'metal');
+    mat.onBeforeCompile=(s,r)=>{before.call(mat,s,r);crash.shader(s,mat===glass)};
+  }
+  const hood=window.KubachiHood?.(T,shell,n,paint,L,W,H,parts.filter(m=>m.material===body));
+  const bumpers=window.KubachiBumpers?.(T,shell,n,paint,L,W,H,parts,scene,ground);
   const plate=document.createElement('canvas');plate.width=384;plate.height=86;
   const ctx=plate.getContext('2d');ctx.fillStyle='#f6f6ed';ctx.fillRect(0,0,384,86);
   ctx.fillStyle='#17191d';ctx.font='bold 66px Arial';ctx.fillText(ev?'Т 011 ЕА':'А 505 РА',11,67);
@@ -4783,6 +5587,8 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
     steerHands=fitDriver?.(driver,column,.163,.02);
   }
   function animate(dt,speed,act,t,p){
+    crash.update(p);hood?.update(p,dt);bumpers?.update(p,dt);
+    if(driver)driver.root.visible=!p.parked;
     panels.update(p.scars);
     livery.value=p.livery||0;
     steerHands?.((p.turn||0)*.91,p.turn||0,t);
@@ -4807,6 +5613,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
     camera.fov=72;camera.updateProjectionMatrix();
   }
   return {root,animate,cockpit,dispose(){
+    hood?.dispose();bumpers?.dispose();
     if(driver){driver.root.removeFromParent();driver.dispose?.()}
     const mats=new Set();root.traverse(o=>{if(o.isMesh){o.geometry.dispose();mats.add(o.material)}});
     for(const m of mats){m.map?.dispose();m.dispose()}
@@ -15360,7 +16167,7 @@ window.KubachiHighland=async function(canvas){
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver):coach(p.car,p.paint)):person(p.look,p.profile,p.hero),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint)):person(p.look,p.profile,p.hero),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
       if(p.police)item.patrol=patrolArt.decorate(o,model,p);
@@ -15537,6 +16344,8 @@ window.KubachiHighland=async function(canvas){
   }
   function walkFloor(x,z,ceiling){return surfaceAt(x,z,ceiling,false)}
   function walkCeiling(x,z,feet){return surfaceAt(x,z,feet+.25,true)}
+  let parkedCars=[];
+  function unpark(c){parkedCars=parkedCars.filter(q=>q!==c)}
   function footPass(p,x,z,y){
     return pass(p,x,z,y)&&walkCeiling(x,z,y)>y+1.68;
   }
@@ -15562,6 +16371,16 @@ window.KubachiHighland=async function(canvas){
     const l=dim?dim[1]/2000:radius,w=p.police==='tank'?1.23:dim?dim[2]/2000:radius;
     const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
+    for(const q of parkedCars){
+      if(p===q||p.pid===q.pid&&p.parked||Math.abs(x-q.x)>7||Math.abs(z-q.z)>7)continue;
+      const dims=atlas.garage[q.car],dx=x-q.x,dz=z-q.z;
+      const u=dx*cos(q.a)+dz*sin(q.a),v=dz*cos(q.a)-dx*sin(q.a);
+      const deck=q.roadY+Math.tan(q.roadPitch)*u-Math.tan(q.roadRoll)*v;
+      if(low>deck+dims[3]/1000||high<deck+.15)continue;
+      const a=(p.a||0)-q.a;
+      if(abs(u)<dims[1]/2000+(car?abs(cos(a))*l+abs(sin(a))*w:radius)&&
+         abs(v)<dims[2]/2000+(car?abs(sin(a))*l+abs(cos(a))*w:radius))return false;
+    }
     if(abs(x+6)<16&&abs(z+1)<16){
       const u=abs(.898794*(x+6)+.438371*(z+1)),v=.438371*(x+6)-.898794*(z+1);
       if(car){
@@ -15609,6 +16428,22 @@ window.KubachiHighland=async function(canvas){
   }
   const frameStage=KubachiStage(T,scene);
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
+    parkedCars=[];
+    if(!p.inside&&!p.detained){
+      if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<65)parkedCars.push(p.park);
+      for(const q of peers)if(q.park&&q.car<0&&hypot(q.park.x-p.x,q.park.z-p.z)<65){
+        const c=q.park,y=ground(c.x,c.z);
+        if(y!=null)parkedCars.push({...c,pid:'park-'+q.pid,parked:true,inside:0,speed:0,roadY:y,roadPitch:c.roadPitch||0,roadRoll:c.roadRoll||0});
+      }
+    }
+    if(parkedCars.length)peers=peers.concat(parkedCars);
+    // Preserve the live vehicle and its loose parts when ownership of the
+    // camera moves between the driver and a pedestrian.
+    if(p.park&&p.car<0&&actors.get('me')?.style?.startsWith('c')&&!actors.has('parked')){
+      actors.set('parked',actors.get('me'));actors.delete('me');
+    }else if(p.car>=0&&actors.has('parked')){
+      remove('me');actors.set('me',actors.get('parked'));actors.delete('parked');
+    }
     const interior=p.inside,stage=weddingNear(p.x,p.z),parked=!!p.ride,car=p.car>=0||parked;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
@@ -15790,6 +16625,7 @@ window.KubachiHighland=async function(canvas){
     scenery.stairOpen.value=p.climb?1:0;
     towerRig?.(p);
     frameStage(cam.shot?.waiting?null:cam.shot,actors,camera,dt);
+    if(cam.service&&p.park&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,p.park,dt,actors,atlas,ground);
     if(arrest?.active)arrest.view(camera);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
@@ -15824,7 +16660,7 @@ window.KubachiHighland=async function(canvas){
   }
   loadTower().catch(()=>setTimeout(()=>loadTower().catch(()=>{}),5000));
   landmark('road').catch(()=>setTimeout(()=>landmark('road'),5000));
-  return {set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  return {set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };
 
@@ -15861,6 +16697,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     const crash=player.incident?.report();
     if(crash)packet.incident=crash;
     if(car>=0&&player.scars?.length)packet.scars=player.scars;
+    if(car>=0&&player.damage)packet.damage=player.damage;
+    if(player.park&&!ride&&car<0&&!inside){
+      const {x,z,a,car,paint,roadPitch,roadRoll,scars,damage,hood,livery}=player.park;
+      packet.park={x,z,a,car,paint,roadPitch,roadRoll,scars,damage,hood,livery};
+    }
     if(player.patrol&&!player.ride)packet.patrol=player.patrol;
     if(player.car>=0&&!player.ride)packet.travelSpeed=Math.round(Math.abs(player.speed||0)*10)/10;
     if(inside===10&&player.cafe){
@@ -16068,10 +16909,14 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
   function setRoad(c,r){
     c.roadY=r.height;c.roadPitch=r.pitch;c.roadRoll=r.roll;
   }
-  function strike(c,amount,kind,nx=0,nz=0){
+  function strike(c,amount,kind,nx=0,nz=0,px,pz){
     if(c.hitDelay>0||amount<2.3)return;
     c.hitDelay=.42;
-    if(c===p)onDamage(kind,amount,nx*cos(c.a)+nz*sin(c.a),nz*cos(c.a)-nx*sin(c.a));
+    if(c===p){
+      const x=nx*cos(c.a)+nz*sin(c.a),z=nz*cos(c.a)-nx*sin(c.a);
+      const at=px==null?undefined:.5+(abs(z)>abs(x)?(px*cos(c.a)+pz*sin(c.a))/(models[c.car].length*1.24):(pz*cos(c.a)-px*sin(c.a))/(models[c.car].width*2));
+      onDamage(kind,amount,x,z,at);
+    }
     else if(c.lane)c.wait=clamp(.19*amount,.65,2.6);
   }
   function suspension(c,h){
@@ -16395,7 +17240,8 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       b.bank=clamp((bx*jz-bz*jx)*B.invm*.014,-.103,.103);
       if(impulse*A.invm>.41&&a.lane)a.wait=max(a.wait,.28);
       if(impulse*B.invm>.41&&b.lane)b.wait=max(b.wait,.28);
-      strike(a,impulse*A.invm,'car',nx,nz);strike(b,impulse*B.invm,'car',-nx,-nz);
+      strike(a,impulse*A.invm,'car',nx,nz,la*nx+touch*tx,la*nz+touch*tz);
+      strike(b,impulse*B.invm,'car',-nx,-nz,lb*nx-tb*tx,lb*nz-tb*tz);
     }
     const fix=min(.14,max(0,depth-.001));
     if(fix){
@@ -18958,10 +19804,11 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     p.action=p.duet=p.offer=p.pass='';p.prank=p.reply=null;tricks=inviteMenu=false;
   }
   const fleet=KubachiFleet(h,p,save,toast);
+  const park=KubachiParking(world,p,h,fleet,cam,toast);
   const engine={driving:true,onGround:true};
-  const motion=KubachiDriveMotion(world,p,(kind,severity,x,z)=>{
+  const motion=KubachiDriveMotion(world,p,(kind,severity,x,z,at)=>{
     window.EngineSound?.impact?.(kind,severity);
-    fleet.hit(kind,severity,x,z);
+    fleet.hit(kind,severity,x,z,at);
     if(run){run.bumps++;if(!run.foot&&jobs[run.i].cargo&&run.bumps<=5)toast('Удар −15 ✦ · За груз осталось '+(75-15*run.bumps)+' ✦')}
     ping();
   });
@@ -19026,7 +19873,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     if(run||!law.take(c,chaseDemo?startStars:shared&&trip.state?.chase?.escorts?.length?2:1)){toast('Подойди к двери медленной машины');return false}
     if(c===bait)bait=null;
     stopAction();reset();walk.reset();motion.reset();
-    p.stolen=true;p.car=c.car;p.paint=c.paint;p.x=c.x;p.z=c.z;p.speed=c.speed;
+    p.loanDamage=null;p.stolen=true;p.car=c.car;p.paint=c.paint;p.x=c.x;p.z=c.z;p.speed=c.speed;
     cam.driver=cam.show=false;cam.yaw=p.a=c.a;cam.pitch=.015;
     EngineSound.setKind([2,4,5,6].includes(p.car)?'cabrio':'sedan');EngineSound.preload(EngineSound.kind);
     selectedCar=null;lastHUD='';trip.send();ping();return true;
@@ -19044,6 +19891,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   }
   let checkParking=false;
   function place(x,z,a,surface){
+    park.forget();
     if(run){run=null;toast('Перемещение прервало испытание')}
     p.climb=null;cam.survey=cam.zoom=cam.hill=false;
     checkParking=p.car>=0;
@@ -19089,6 +19937,25 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   function inCar(on){
     if(p.hit||p.climb||keep.roof(p)||cam.survey)return;
     if(p.hover){toast('Сначала посади машину на дорогу');return}
+    if(!on&&p.car>=0&&!p.ride){
+      if(p.lift>.18)return toast('Дождись приземления');
+      const out=park.exit();
+      if(!out)return toast('Нет места у дверей · переставь машину');
+      stopAction();reset();motion.reset();walk.reset(out.y);cam.driver=false;
+      Object.assign(p,{x:out.x,z:out.z,a:out.a,car:-1,stolen:false,scars:null,damage:null,ride:'',patrol:null});
+      cam.yaw=out.a;cam.pitch=.03;cam.walkY=null;cam.show=false;
+      checkParking=false;trip.send();lastHUD='';return;
+    }
+    if(on&&park.nearby()&&(p.park.stolen||h.auto===p.park.car)){
+      const c=p.park;
+      if(c.hood)return toast('Сначала закрой '+(c.car===7?'панель':'капот'));
+      stopAction();reset();motion.reset();walk.reset();cam.driver=false;
+      Object.assign(p,{x:c.x,z:c.z,a:c.a,car:c.car,paint:c.paint,stolen:c.stolen,loanDamage:c.loanDamage,ride:'',scars:c.scars,damage:c.damage});
+      cam.yaw=c.a;cam.pitch=.015;park.forget();world.orderCar(p.car);
+      EngineSound.setKind([2,4,5,6].includes(p.car)?'cabrio':'sedan');EngineSound.preload(EngineSound.kind);
+      checkParking=false;trip.send();lastHUD='';return;
+    }
+    if(on)park.forget();
     motion.reset();walk.reset();
     cam.driver=false;
     if(on&&(distance(16)<5||p.inside)){travel(13);return}
@@ -19800,12 +20667,18 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   }
   const carImage=i=>'<img src="highland/fleet/show'+i+'.webp" alt="">';
   function openHood(){
-    const i=h.auto,r=fleet.data(i);
+    const i=p.park&&!p.park.stolen&&park.nearby()?p.park.car:h.auto,r=fleet.data(i);
     if(!r.fault)return garage();
     if(p.stolen||p.ride||p.hover)return toast('Сначала выйди из машины');
     if(convoy.open()&&convoy.member()||law.rank())return toast('Сначала закончи погоню');
+    if(p.car>=0){
+      close();inCar(false);
+      if(park.nearby())toast('Теперь открой '+(i===7?'панель':'капот'));
+      return;
+    }
+    if(park.nearby()&&!p.park.hood){close();park.toggle();trip.send();return}
     close();opened='bonnet';play.hidden=true;$('tags').hidden=true;
-    const end=()=>{cleanup=null;close();if(p.car<0)garage()};
+    const end=()=>{cleanup=null;close();if(!park.nearby())garage()};
     const scene=KubachiBonnet({car:i,paint:h.paint[i]||0,fault:r.fault,seed:r.seed,
       onClose:end,onFixed(){fleet.service(i,false);end();toast('Двигатель снова работает');ping()}});
     cleanup=()=>scene?.close();tg.back(()=>scene.close());
@@ -20078,6 +20951,8 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     const i=closest();
     const invitation=convoy.prompt();
     if(invitation&&!p.inside&&!p.ride&&p.car<0)return invitation;
+    const service=park.action();
+    if(!run&&service)return service;
     selectedCar=run||p.car>=0?null:law.nearby();
     if(selectedCar)return ['steal','Угнать · '+cars[selectedCar.car]];
     if(p.climb)return ['finishClimb',p.climb.dir>0?'Сразу наверх':'Сразу вниз'];
@@ -20138,7 +21013,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     const inviteBar=yard?(invitationPanel()||prankPanel()):'';
     const panoramic=p.climb||cam.survey;
     const spare=!run&&!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
-    const id=[...act,fleet.broken(),r?.chase?.rev,convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
+    const id=[...act,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.innerHTML='<header>'+(chaseDemo?
@@ -20151,13 +21026,13 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
         (p.inside===10?'<div id="quick">'+b('cafeTale','Истории')+b('outside','На улицу')+'</div>':panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):(g?.at===15?b('campaign','К старту'):b('stop2','На башню'))+b('travel13','К свадьбе'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.heroName||partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:'')+
         '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button>'+
         '<div id="look">'+round('face','Повернуть камеру','look')+'</div>'+
-        (drive&&!convoy.guest()?'<div id="wheel">'+(fleet.broken()?b('bonnet','Капот','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+(p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+(convoy.mixed()?b('cover','На меня','main'):p.ride?'':b('rescue','На дорогу'))+(p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):b('exit','Выйти','main'))+'</div>':'')+
+        (drive&&!convoy.guest()?'<div id="wheel">'+(fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+(p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+(convoy.mixed()?b('cover','На меня','main'):p.ride?'':b('rescue','На дорогу'))+(p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):b('exit','Выйти','main'))+'</div>':'')+
         '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',r.chase.decoy?'След оставлен':'Ложный след','main',!!r.chase.decoy)+'</div>':b('friends','Вместе в машине'):drive?
         '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
         '<div id="pad">'+b(...act,'main')+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+'</div>':
-        '<div id="stick"><i></i></div><div id="pad">'+b(...act,'main')+'<div class="rack">'+(p.inside?'':sprintButton())+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-6,-1)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
+        '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose',p.park.car===7?'Закрыть панель':'Закрыть капот'):'')+b(...act,'main')+'<div class="rack">'+(p.inside?'':sprintButton())+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-6,-1)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
       showHolds();
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
@@ -20398,7 +21273,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       for(const peer of peers)if(peer.car>=0&&!peer.ride&&trip.state.chase.members.includes(peer.pid)&&dist(peer.x,peer.z)<6)
         motion.impact(p,{...peer,speed:peer.travelSpeed||0,sway:0,spin:0,wait:0});
     }
-    p.scars=fleet.scars();
+    p.scars=fleet.scars();p.damage=fleet.damage();
     p.incident.step(dt,peers);
     if(hauling){
       h.boxMeters+=clamp(before-distance(h.cargo+3),0,abs(p.speed)*dt+.015);
@@ -20584,6 +21459,12 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   function act(id){
     if(custody.active)return;
     if(id==='cover')return convoy.cover();
+    if(id==='hoodOpen'||id==='hoodClose'){
+      if(park.nearby()&&!!p.park.hood!==(id==='hoodOpen')){
+        reset();park.toggle();$('notify').hidden=true;trip.send();lastHUD='';
+      }
+      return;
+    }
     if(id?.startsWith('convoy'))return convoy.act(id);
     if(convoy.member()&&convoy.open()&&/^(auto|passenger|exit|steal|job|drive|enter|travel|race|rideNow|party|towerDrive|yardDrive|heroGo|meet|visit|crew|dance|campaign|ascend|start|select)/.test(id))return convoy.panel();
     if(law.rank()&&(/^(travel|hill|scenario|teslaStart|teslaRoad|resume|rideNow|host|ascend|tripJoin|drive|yard|party|race|job|visit|gate|terrace|well|join|accept|meet|loft|family-|crew|portrait|watch|dance|campaign|cargo)/.test(id)||
@@ -20697,7 +21578,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
         play.querySelector('[data-go="sprint"]')?.setAttribute('aria-pressed',String(sprint));
         return;
       case 'jump':if(p.climb||cam.survey)return;if(p.action==='dance')stopAction();cam.show=false;if(walk.jump()){if(run&&distance(run.finish)<9)run.jumped=true;if(run?.called&&abs(p.speed)>2.5)run.keyJump=true;trip.send()}return;
-      case 'face':cam.show=false;if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
+      case 'face':if(cam.service){cam.service=null;return}cam.show=false;if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
       case 'rescue':return rescue();
       case 'cancel':run=null;close();return;
       case 'campaign':return campaign();
@@ -20847,6 +21728,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       if(h.hour>=24)morning();
       if(t-savedAt>35000){savedAt=t;save()}
     }
+    park.refresh();
     p.hour=h.hour;hearYard();if(!p.incident.active())socialDance(t);
     if(opened==='heroes')gallery.show(KubachiHeroes[selectedHero].look,fullFigure,turn,dt,selectedHero);
     else if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
