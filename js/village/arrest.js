@@ -123,7 +123,7 @@ window.KubachiArrest=function(T,world,player){
     l.wrist.quaternion.slerp(behind?fore.invert().multiply(grip):grip,k);
     l.tailor();
   }
-  function start(stars,fine,stolen,done,spectator=false,subject=player){
+  function start(stars,fine,stolen,done,spectator=false,subject=player,demo=false){
     if(s)return;
     const {x,z,a,car,hero,look,profile}=subject;
     const spec=world.atlas.garage[car],driving=car>=0&&!!spec;
@@ -171,10 +171,10 @@ window.KubachiArrest=function(T,world,player){
       [3.69,cop,driving?'Повернитесь. Руки за спину.':'Без резких движений.'],
       [5.67,role,'А предупреждением обойдёмся?'],
       [7.29,cop,stolen?'На чужой машине? Уже хозяин звонил.':'За вами полсела бежало!'],
-      [9.64,cop,charge+' — '+fine+' ✦.']
+      [9.64,cop,demo?charge+' — '+(stars*40)+' ✦. Без списания.':fine?charge+' — '+fine+' ✦.':stolen?'Машина вернётся хозяину. На этот раз без штрафа.':'На этот раз обойдёмся предупреждением.']
     ];
     s={subject,driving,seat,width,height,mark,origin,a,startU,...lane,officer,heroActor,stars,done,el,
-      t:driving?0:1.501,stolen,dialogue,face:el.querySelector('strong'),words:el.querySelector('p'),card,button,fine,spectator};
+      t:driving?0:1.501,stolen,dialogue,face:el.querySelector('strong'),words:el.querySelector('p'),card,button,fine,spectator,demo};
     step(0);
   }
   function skip(){
@@ -196,7 +196,7 @@ window.KubachiArrest=function(T,world,player){
       s.card.classList.toggle('reply',line[1]!=='Инспектор');
       if(t>=9.64){
         s.card.classList.add('fine');
-        s.face.textContent=s.spectator?'Штраф водителя':'Штраф';
+        s.face.textContent=s.demo?'Штраф на стенде':!s.fine?'Предупреждение':s.spectator?'Штраф водителя':'Штраф';
         s.button.textContent='Продолжить ›';
       }
     }

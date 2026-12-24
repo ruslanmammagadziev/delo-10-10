@@ -116,7 +116,7 @@
       p.stolen=p.detained=false;p.car=-1;p.speed=p.lift=0;
       play.hidden=$('tags').hidden=false;lastHUD='';detained=null;
       walk.reset();motion.reset();trip.send();
-    },viewer,detained);
+    },viewer,detained,!!testDrive);
   }
   const law=KubachiPursuit(world,p,motion,toast,stars=>arrestScene(stars,Math.min(data.silver,stars*40)));
   p.incident=KubachiWeddingIncident(world,p,(npc,car)=>{
