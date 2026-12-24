@@ -63,6 +63,12 @@ window.KubachiHighland=async function(canvas){
         const x=pos[a]+ox,z=pos[a+2]+oz,y=pos[a+1]+oy;
         const u=pos[b]-pos[a],w=pos[b+2]-pos[a+2],r=pos[c]-pos[a],s=pos[c+2]-pos[a+2];
         const h=pos[b+1]-pos[a+1],k=pos[c+1]-pos[a+1],det=u*s-r*w;
+        // The tower road includes individual paving stones. A stone at the
+        // uphill bumper can be higher than the axle centre on a slope.
+        // Only omit the decorative skin where all three corners follow the
+        // actual ground. Walls, pipes and overhanging structures stay solid.
+        if(site==='road'&&abs(y-ground(x,z))<.09&&
+          abs(y+h-ground(x+u,z+w))<.09&&abs(y+k-ground(x+r,z+s))<.09)continue;
         const rise=Math.max(0,h,k)-Math.min(0,h,k);
         // Keep the seam between a sloping roof and a wall watertight.
         // A face too steep to stand on must still block the hull.
@@ -367,10 +373,55 @@ window.KubachiHighland=async function(canvas){
   painter.fillStyle=fade;painter.fillRect(0,0,96,96);
   const blob=new T.MeshBasicMaterial({map:new T.CanvasTexture(contact),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   const plane=new T.PlaneGeometry(1,1);plane.rotateX(-PI/2);
-  const actors=new Map();
+  // Single draw call for drifting gravel. Emit at the rear contact patches,
+  // leave particles in world space and let each plume expand and fade.
+  const trailCount=48,trailGeo=new T.BufferGeometry();
+  const centers=new T.BufferAttribute(new Float32Array(trailCount*3),3);
+  const ages=new T.BufferAttribute(new Float32Array(trailCount).fill(1),1);
+  trailGeo.setAttribute('position',centers);trailGeo.setAttribute('age',ages);
+  const dustCloud=new T.Points(trailGeo,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`
+      attribute float age;varying float life;
+      void main(){
+        life=age;
+        vec4 q=modelViewMatrix*vec4(position+vec3(.35, .98, -.2)*age,1.);
+        gl_Position=projectionMatrix*q;
+        gl_PointSize=clamp((250.+age*850.)/max(.25,-q.z),1.,160.);
+      }`,
+    fragmentShader:`
+      varying float life;
+      void main(){
+        vec2 v=gl_PointCoord-.5;
+        float edge=1.-smoothstep(.03,.49,length(v));
+        gl_FragColor=vec4(.77,.67,.51,edge*(1.-life)*.54);
+      }`
+  }));
+  dustCloud.frustumCulled=false;dustCloud.visible=false;scene.add(dustCloud);
+  let particle=0,emitIn=0;
+  function driftTrail(p,dt){
+    if(!p.drifting&&!dustCloud.visible)return;
+    let live=false;
+    for(let i=0;i<trailCount;i++){
+      const age=Math.min(1,ages.getX(i)+dt*1.32);
+      ages.setX(i,age);live||=age<1;
+    }
+    if(p.drifting&&p.car>=0&&!p.inside&&p.lift<.1&&(emitIn-=dt)<=0){
+      emitIn=.039;
+      const [,L,,,,,W,O]=atlas.garage[p.car],rear=(L*.5-O-atlas.garage[p.car][4])*.001;
+      for(const side of [-1,1]){
+        const w=side*W*.0005+.08*sin(particle*13);
+        centers.setXYZ(particle,p.x+rear*cos(p.a)-w*sin(p.a),p.roadY+.13,p.z+rear*sin(p.a)+w*cos(p.a));
+        ages.setX(particle,0);particle=(particle+1)%trailCount;
+      }
+      live=true;centers.needsUpdate=true;
+    }
+    ages.needsUpdate=true;dustCloud.visible=live&&!p.inside;
+  }
+  const actors=new Map(),patrolArt=KubachiPatrolArt(T,scene);
   function remove(id){
     const actor=actors.get(id);
-    if(actor){actor.o.removeFromParent();actor.model.dispose?.();actors.delete(id)}
+    if(actor){actor.patrol?.dispose?.();actor.o.removeFromParent();actor.model.dispose?.();actors.delete(id)}
   }
   function floorY(x,z){
     if(hypot(x+6,z+1)<6.75)return .454;
@@ -380,14 +431,16 @@ window.KubachiHighland=async function(canvas){
     const id=p.pid||'me',car=p.car>=0;
     if(p.ride||p.inside!==inside||p.storyOnly){remove(id);return}
     if(car)orderCar(p.car);
-    if(car&&!cars.has(p.car)&&p.pid?.startsWith('lane'))return;
-    const ready=car&&cars.has(p.car),style=(ready?'c'+p.car+'-'+p.paint:'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
+    if(car&&!cars.has(p.car)&&(p.police||p.pid?.startsWith('lane')))return;
+    const ready=car&&cars.has(p.car),style=(p.police||'')+(ready?'c'+p.car+'-'+p.paint:'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
       const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver):coach(p.car,p.paint)):person(p.look,p.profile,p.hero),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
-      shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};actors.set(id,item);
+      shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
+      if(p.police)item.patrol=patrolArt.decorate(o,model,p);
+      actors.set(id,item);
     }
     const {model,o}=item;
     o.visible=true;
@@ -413,6 +466,7 @@ window.KubachiHighland=async function(canvas){
       o.children[0].visible=!(p.lift>.025);
     }
     model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p);
+    item.patrol?.(dt,p);
     if(!car){
       if(p.acknowledge){
         model.head.rotateY(-.76*p.acknowledge);model.head.rotateZ(-.132*abs(p.acknowledge));
@@ -573,7 +627,7 @@ window.KubachiHighland=async function(canvas){
         scenery.rockSurface(x,z,base)-scenery.rockSurface(p.x,p.z,ground(p.x,p.z)??base)>.49)return false;
     const car=p.car>=0,dim=car?atlas.garage[p.car]:null;
     const radius=feet==null?.233:.18;
-    const l=dim?dim[1]/2000:radius,w=dim?dim[2]/2000:radius;
+    const l=dim?dim[1]/2000:radius,w=p.police==='tank'?1.23:dim?dim[2]/2000:radius;
     const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
     if(abs(x+6)<16&&abs(z+1)<16){
@@ -654,6 +708,7 @@ window.KubachiHighland=async function(canvas){
       if(cam.shot.stunt)actor(cam.shot.stunt,dt,clock,interior);
     }else renderActor(p);
     for(const u of peers)renderActor(u);
+    patrolArt.update(p,dt);driftTrail(p,dt);
     if(f){
       for(const guest of f.cast)renderActor(guest);
       if(f.change)for(const q of f.cast)if(q.tap)shoulderTap(q.pid,q.tap.to,q.tap);
@@ -681,7 +736,12 @@ window.KubachiHighland=async function(canvas){
     const arcade=approach(old[0],old[1],old[3]*PI/180);
     const cafe=approach(...KubachiCafe.approach);
     const scenic=tower+plaza+cafe,portrait=clamp(1.32-camera.aspect,0,1);
-    const dist=car?6.29:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
+    // Raise the boom before a following van can obscure the player's car.
+    const chase=car&&p.wanted&&!cam.driver&&!p.hover;
+    const closeTail=car&&peers.some(c=>c.car>=0&&!c.ride&&
+      hypot(c.x-x,c.z-z)<10&&(c.x-x)*dx+(c.z-z)*dz<0&&abs((c.z-z)*dx-(c.x-x)*dz)<2.4);
+    cam.liftTail=(cam.liftTail||0)+((closeTail?1:0)-(cam.liftTail||0))*(1-Math.exp(-dt*8));
+    const dist=car?6.29+(chase?1.3:0)+cam.liftTail*.8:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
     if(!interior&&!stage){
@@ -713,12 +773,13 @@ window.KubachiHighland=async function(canvas){
     const backX=x-dx*arm,backZ=z-dz*arm;
     const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
+    if(car)camera.position.y+=(chase?.65:0)+cam.liftTail*3.2;
     if(Number.isFinite(roofSlope))camera.position.y=Math.min(camera.position.y,y+1.51+roofSlope*arm);
     // Keep the sign in frame on the angled approach from the bazaar road.
     const cafePan=sin(KubachiCafe.approach[2]-yaw);
     const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02);
     camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
-    camera.fov=(camera.aspect<1?(stage?76:69):58)+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
+    camera.fov=(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
       const deck=proximity(plot.points.terrace);

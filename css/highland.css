@@ -69,6 +69,17 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 #duets .names button{font-size:clamp(12px,3.55vw,14px);padding:5px 2px;gap:5px;border-radius:15px}
 #duets i{width:10px;height:10px;border-radius:50%;border:1px solid #fff8}
 #duets~#hudbot{visibility:hidden}
+#play #wheel{max-width:calc(100% - 30px);right:max(16px,env(safe-area-inset-right));gap:6px}
+#play #wheel button{flex:none;padding:0 clamp(7px,3vw,16px);height:48px;border-radius:18px;font-size:14px}
+#play #wheel [data-hold=h]{order:5;width:clamp(52px,19vw,80px);background:linear-gradient(150deg,#a64e2c88,#211f20dc);border-color:#ffd6a680;color:#fff6dd}
+#play [data-hold].held,#play.skid #wheel [data-hold=h],#play #wheel [data-hold=h].held{background:#ffcf86;color:#15191e;box-shadow:0 0 16px #ffba5766;transform:translateY(2px)}
+#play #wanted{position:absolute;top:calc(var(--top) + 114px);right:14px;display:grid;justify-items:end;gap:0;background:#0b1824c7;padding:6px 13px;border-radius:15px;font-variant-numeric:tabular-nums}
+#wanted span{letter-spacing:3px;color:#ffce79;line-height:20px;font-size:17px}
+#wanted small{font-size:11px}
+#play #wanted.caught{background:#701e21dc;border-color:#ff998b}
+@media(max-width:370px){#play #wheel button{padding:0 8px;font-size:13px}#play #wheel{gap:4px}}
+@media(max-height:520px){#play #wanted{top:var(--top);left:50%;right:auto;transform:translateX(-50%)}}
+
 #jest{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--top) + 54px);width:max-content;max-width:98%;display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:32px;background:#101924ab;backdrop-filter:blur(12px);color:#fff;font-size:13px}
 #jest:has([data-go="keepProp"]){flex-wrap:wrap;justify-content:center;border-radius:20px;max-width:94%}
 #jest:has([data-go="keepProp"]) strong{max-width:none;width:100%;text-align:center;padding:5px}

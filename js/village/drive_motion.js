@@ -25,7 +25,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     c.sway=c.spin=c.vy=c.shock=c.dip=c.bank=c.pitchKick=c.pitchRate=0;c.airY=undefined;
     c.roadY=c.roadPitch=c.roadRoll=undefined;
     c.flightPitch=c.flightRoll=c.rollRate=c.lift=c.airTime=c.hitDelay=0;
-    c.turn=0;c.supported=false;c.hover=false;c.descend=false;
+    c.turn=0;c.handbrake=c.drifting=false;c.supported=false;c.hover=false;c.descend=false;
   }
   function setRoad(c,r){
     c.roadY=r.height;c.roadPitch=r.pitch;c.roadRoll=r.roll;
@@ -219,6 +219,21 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       if(strain<.2)return;
       strain=0;
       const a=c.a+(gas<0?PI:0);
+      // A newly streamed wall or rock can overlap a corner that was clear
+      // at touchdown. A slide cannot start from inside a solid. Separate
+      // by the least possible distance, only on a loaded, invalid pose.
+      // Never apply this to a valid car nosing up against a wall.
+      if(!world.pass(c,c.x,c.z)){
+        for(const radius of [.02,.04,.075,.12,.18,.26]){
+          for(let i=0;i<16;i++){
+            const dir=a+i*PI/8;
+            const x=c.x+radius*cos(dir),z=c.z+radius*sin(dir);
+            if(world.ground(x,z)==null||!world.pass(c,x,z))continue;
+            c.x=x;c.z=z;c.spin=c.sway=0;
+            return;
+          }
+        }
+      }
       function room(angle,length){
         const x=cos(angle),z=sin(angle);
         for(let i=1;i<=6;i++){
@@ -228,7 +243,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       }
       if(room(a,.64)||room(a+PI,.64))return;
       const side=steer<0?-1:1;
-      for(const turn of [.33,.65,.96,1.22,1.48]){
+      for(const turn of [.33,.65,.96,1.22,1.48,PI/2,1.85,2.12]){
         const right=a+turn*side,left=a-turn*side;
         const dir=room(right,.4)?right:room(left,.4)?left:null;
         if(dir==null)continue;
@@ -244,12 +259,22 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     if(c.roadY==null){const r=surface(c);if(r){setRoad(c,r);c.vy=c.speed*Math.tan(r.pitch)}}
     suspension(c,h);
     const flying=c.airY!=null&&!c.supported;
+    c.drifting=false;
     if(!flying||c.hover){
-      c.turn+=(steer-c.turn)*(1-exp(-h*10));
-      const steerRate=c.turn*(c.hover?1.12:clamp(c.speed*.72,-1.58,1.58)/(1+abs(c.speed)*.052));
-      if(abs(steerRate)>.0001)rotate(c,c.a+h*steerRate);
-      c.sway-=clamp(c.sway,-h*7.7,h*7.7);
-      c.sway*=exp(-1.16*h);
+      c.turn+=(steer-c.turn)*(1-exp(-h*(steer?12:22)));
+      const skid=c.handbrake&&!c.hover&&c.speed>3.2;
+      const rate=c.turn*(c.hover?1.12:clamp(c.speed*.72,-1.58,1.58)/(1+abs(c.speed)*.052));
+      // With the rear axle locked, yaw the body faster than the velocity vector.
+      if(skid){
+        const [x,z]=velocity(c);
+        if(rotate(c,c.a+rate*h*1.62))setVelocity(c,x,z);
+        c.sway*=exp(-1.38*h);
+      }else{
+        if(abs(rate)>.0001)rotate(c,c.a+h*rate);
+        c.sway-=clamp(c.sway,-h*7.7,h*7.7);
+        c.sway*=exp(-1.16*h);
+      }
+      c.drifting=skid&&abs(c.sway)>1.15;
     }
     let [vx,vz]=velocity(c);
     if(abs(c.spin)>.0001){
@@ -276,8 +301,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
   }
   // Oriented rectangles in the ground plane, with vertical overlap checked
   // separately so a jump above another car does not hit its invisible roof.
+  const tank=models[7]&&{...models[7],width:1.23,invm:1/9700,invi:12/(9700*(4.36**2+2.46**2))};
+  const hull=c=>c.police==='tank'?tank:models[c.car];
   function impact(a,b){
-    const A=models[a.car],B=models[b.car];
+    const A=hull(a),B=hull(b);
     const x=b.x-a.x,z=b.z-a.z;
     if(!A||!B||x*x+z*z>(A.length+B.length+.74)**2)return 0;
     const ya=a.airY??a.roadY??world.ground(a.x,a.z);
@@ -360,11 +387,13 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     const t=Date.now()/1000;
     for(let i=active.length-1;i>=0;i--){
       const c=active[i],d=hypot(c.x-p.x,c.z-p.z);
+      if(c.police)continue;
       if(d>87||d>35&&(c.stalled>2||c.finished)||!world.ready(c.x,c.z)){
         active.splice(i,1);lastSeen.set(c.id,clock+9);
       }
     }
-    if(active.length>=3)return;
+    let slots=3-active.filter(c=>!c.police).length;
+    if(slots<=0)return;
     const candidates=[];
     for(const lane of lanes){
       const {id,x0,z0,x1,z1,speed,points}=lane;
@@ -385,7 +414,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       if(world.orderCar?.(c.car)===false)continue;
       const {lane}=c,m=spawn(lane.id,c.x,c.z,c.a,c.car,lane.speed);
       m.lane=lane;m.waypoint=c.i+1;
-      if(active.length>=3)break;
+      if(--slots<=0)break;
     }
   }
   // Brake for the player on foot only if the two paths share the same
@@ -420,6 +449,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
   function follow(c,h){
     const lane=c.lane,drivers=active;
     if(c.airY!=null&&!c.supported)return 0;
+    if(c.police){
+      const order=c.order;
+      c.speed+=clamp((order?.speed||0)-c.speed,-8*h,(c.police==='tank'?2.8:6.8)*h);
+      return order?.steer||0;
+    }
     if(!lane){
       c.speed-=clamp(c.speed,-h*2.1,h*2.1);
       return 0;
@@ -448,12 +482,14 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     c.speed+=clamp(speed-c.speed,-5.2*h,2.69*h);
     return clamp(yaw*2.24,-1,1);
   }
-  function step(dt,gas=0,steering=0,motor=0,wear=0){
+  function step(dt,gas=0,steering=0,motor=0,wear=0,brake=false){
     if(!dt||p.inside)return;
     clock+=dt;scanIn-=dt;
     if(scanIn<=0){scanIn=.42;scan()}
     const driver=p.car>=0&&!p.ride;
     if(driver&&p.vy==null)groundCar(p);
+    p.ramDelay=max(0,(p.ramDelay||0)-dt);
+    p.handbrake=driver&&brake&&!p.hover;
     if(driver)p.sweepFrom={x:p.x,z:p.z,a:p.a,y:p.airY??p.roadY};
     const top=((p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006));
     let peak=driver?hypot(p.speed,p.sway):0;
@@ -467,7 +503,8 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
           const thrust=gas*(gas*p.speed<0?14:(p.car===11?12.1:p.car===10?9.2:6.8)+motor);
           const slope=p.hover?0:sin(p.roadPitch||0)*3.2;
           p.speed+=h*(thrust-p.speed*.12-slope);
-          if(!gas)p.speed-=clamp(p.speed,-4*h,4*h);
+          if(p.handbrake)p.speed-=clamp(p.speed,-h*3.4,h*3.4);
+          else if(!gas)p.speed-=clamp(p.speed,-4*h,4*h);
           // Impacts can carry the vehicle above the power-limited speed.
           if(p.speed>top)p.speed=max(top,p.speed-h*9);
           if(p.speed< -6)p.speed=min(-6,p.speed+h*13);
@@ -475,11 +512,17 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
         move(p,h,steering,gas);
       }
       for(const c of active){
-        if(c.lane||c.speed||c.sway||c.spin||c.airY!=null||c.dip||c.shock||c.pitchKick||c.pitchRate)move(c,h,follow(c,h));
+        if(c.police||c.lane||c.speed||c.sway||c.spin||c.airY!=null||c.dip||c.shock||c.pitchKick||c.pitchRate)move(c,h,follow(c,h));
         else if(c.hitDelay>0)c.hitDelay=max(0,c.hitDelay-h);
       }
       for(let j=0;j<active.length;j++){
-        if(driver)impact(p,active[j]);
+        if(driver){
+          const other=active[j],dx=other.x-p.x,dz=other.z-p.z;
+          const approach=p.speed*(dx*cos(p.a)+dz*sin(p.a));
+          const hit=impact(p,other);
+          if(hit>6&&gas&&gas*(dx*cos(p.a)+dz*sin(p.a))>0&&approach>4*hypot(dx,dz)&&!p.ramDelay)other.onRam?.(hit);
+          if(hit>2)p.ramDelay=.75;
+        }
         for(let k=0;k<j;k++)impact(active[j],active[k]);
       }
     }
@@ -487,5 +530,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
   function reset(){
     groundCar(p);scanIn=0;strain=0;slip=null;
   }
-  return {step,reset,toggleFlight,traffic:()=>active,spawn,impact,surface};
+  function remove(c){
+    const i=active.indexOf(c);if(i<0)return false;
+    active.splice(i,1);
+    if(c.lane)lastSeen.set(c.id,clock+45);
+    return true;
+  }
+  return {step,reset,remove,toggleFlight,traffic:()=>active,spawn,impact,surface};
 };

@@ -195,7 +195,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         uniform vec2 wings;
         uniform vec4 mirrorBox;
         uniform vec3 paintColor;
-        uniform float repaint, inside, brake, dark, reverseOn, signalL, signalR;
+        uniform float livery, repaint, inside, brake, dark, reverseOn, signalL, signalR;
         uniform vec4 arches;
         float dust(vec2 st){return fract(52.982*fract(dot(st,vec2(.06711,.00583))));}
       `+s.fragmentShader.replace('#include <normal_fragment_begin>',
@@ -230,6 +230,13 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           float spray=(1.-smoothstep(.10,.75,local.y))*(.36+.64*(1.-smoothstep(.0,.47,wheel))) * (.40+.60*grit);
           float trim=smoothstep(.19,.25,max(tint.r,max(tint.g,tint.b)));
           tint=mix(tint,paintColor,repaint*trim);
+          if(livery>.5&&local.y>.42){
+            float width=abs(abs(local.z)-.125);
+            float band=1.-smoothstep(.079,.086,width);
+            float pin=1.-smoothstep(.004,.009,abs(width-.101));
+            vec3 ink=livery<1.5?vec3(.93,.86,.69):livery<2.5?vec3(.023,.027,.035):vec3(.72,.265,.068);
+            tint=mix(tint,ink,max(band,pin)*trim);
+          }
           float cobalt=1.-smoothstep(.16,.84,local.y);
           material.diffuseColor=mix(tint*(.79-.2*cobalt),vec3(.42,.32,.21),spray*.39);
           float rolloff=smoothstep(.42,.84,abs(local.z))*(1.-smoothstep(.88,1.04,local.y));
@@ -973,7 +980,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const uniforms={
       markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
       mirrorBox:{value:new T.Vector4(mount.y,mount.sideY,W*.5+.085,mount.h)},remount:{value:V()},pivot:{value:V(mount.x,mount.y,0)},
-      paintColor:{value:new T.Color(parseInt(finish[paint]||'ffffff',16))},repaint:{value:paint>0?1:0},
+      livery:{value:0},paintColor:{value:new T.Color(parseInt(finish[paint]||'ffffff',16))},repaint:{value:paint>0?1:0},
       brake:{value:0},dark:{value:0},inside:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
       arches:{value:new T.Vector4(front,rear,r,width)}
     };
@@ -1050,6 +1057,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       steerHands(steeringWheel.rotation.x,turn,t);
     }
     function animate(dt,speed,act,t,p){
+      uniforms.livery.value=p.livery||0;
       uniforms.inside.value=0;uniforms.rearImage.value=uniforms.leftImage.value=uniforms.rightImage.value=sky;
       step=dt;instrumentsPanel?.hide();
       const own=!p.pid;

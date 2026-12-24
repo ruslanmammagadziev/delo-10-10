@@ -12,10 +12,23 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
   const glass=mat(0x182331,155),pearl=mat(0xcbdfee,73,0x6b87a6),led=mat(0xffedcf,90,0xe7f1ff);
   const lens=mat(0x9a050b,101,0x420000),stop=mat(0xd50b12,84,0xdd0509),gold=mat(0xc6933f,55);
   glass.transparent=true;glass.opacity=.38;glass.specular.setHex(0x505866);glass.depthWrite=false;
+  const livery={value:0};
   // Clearcoat sky band and a softer reflection of the mountain horizon.
   for(const [m,k] of [[body,.23],[glass,.144],[trim,.13],[silver,.41]]){
     m.customProgramCacheKey=()=> 'kubachi-finish-'+k;
-    m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <output_fragment>',`
+    m.onBeforeCompile=s=>{
+      if(m===body){
+        s.uniforms.livery=livery;
+        s.vertexShader='varying vec3 coachPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncoachPoint=position;');
+        s.fragmentShader='varying vec3 coachPoint;uniform float livery;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          if(livery>.5&&coachPoint.y>.42){
+            float w=abs(abs(coachPoint.z)-.125);
+            float mask=1.-min(smoothstep(.079,.086,w),smoothstep(.004,.009,abs(w-.101)));
+            diffuseColor.rgb=mix(diffuseColor.rgb,livery<1.5?vec3(.93,.86,.69):livery<2.5?vec3(.023,.027,.035):vec3(.72,.265,.068),mask);
+          }`);
+      }
+      s.fragmentShader=s.fragmentShader.replace('#include <output_fragment>',`
       vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
       float ridge=.09*sin(ray.x*13.)+.055*cos(ray.z*21.)+.035*sin(ray.x*36.);
       float sky=smoothstep(ridge-.134,ridge+.091,ray.y);
@@ -315,6 +328,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver){
     steerHands=fitDriver?.(driver,column,.163,.02);
   }
   function animate(dt,speed,act,t,p){
+    livery.value=p.livery||0;
     steerHands?.((p.turn||0)*.91,p.turn||0,t);
     if(driver?.head)driver.head.rotation.y=-(p.turn||0)*.21;
     for(const {hub,spin,front} of wheels){

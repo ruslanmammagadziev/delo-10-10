@@ -1,6 +1,6 @@
 // Local residents use the same car dimensions and ground heights as the driver.
 // Resolve only a real contact, including a glancing corner or a reversing car.
-window.KubachiPedestrians=function(world,onHit){
+window.KubachiPedestrians=function(world,onHit,onFall){
   const {cos,sin,min,max,hypot,abs,atan2,exp,ceil,PI}=Math;
   const memory=new Map(),clamp=(x,a,b)=>min(b,max(a,x));
   function contact(c,u,dt,ox=u.x,oz=u.z){
@@ -66,6 +66,7 @@ window.KubachiPedestrians=function(world,onHit){
     const to=forward?atan2(vz,vx)+k.side*.31:back?u.a:atan2(-vz,-vx);
     u.hit={age:0,fall,forward,side:k.side,vx,vz,up:fall?min(4,f*(forward?.181:.32)):0,from:u.a,to};
     u.speed=0;if(!upgrade)onHit?.(u,c,k.power);
+    if(fall)onFall?.(u,c,k.power);
   }
   // Player displacement uses the same tread and head clearance as walking.
   // Neither the impulse nor a recovering animation may push a player through
@@ -143,8 +144,8 @@ window.KubachiPedestrians=function(world,onHit){
     p.a=h.from+atan2(sin(h.to-h.from),cos(h.to-h.from))*min(1,h.age*6);
     if(h.age>=(h.fall?3.35:.84)&&!p.lift)delete p.hit;
   }
-  function resident(walk,cars,dt){
-    let u=memory.get(walk.pid);
+  function resident(walk,cars,dt,live=false){
+    let u=live?walk:memory.get(walk.pid);
     if(!u){u={...walk};memory.set(walk.pid,u)}
     if(dt<=0)return u;
     const ox=u.x,oz=u.z;

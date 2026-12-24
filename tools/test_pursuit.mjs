@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {readFileSync as file} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import vm from 'node:vm';
+
+const game={};
+for(const name of ['drive_motion','pursuit','pedestrian_impact']){
+  vm.compileFunction(file('js/village/'+name+'.js','utf8'),['window'])(game);
+}
+const {garage}=JSON.parse(gunzipSync(file('site/highland/atlas.kz')));
+function scene(){
+  const p={car:0,a:0,x:0,z:0,speed:0};
+  const world={ground:()=>0,ready:()=>true,orderCar:()=>true,pass:()=>true,atlas:{routes:[],garage}};
+  const motion=game.KubachiDriveMotion(world,p);
+  let caught=0;
+  const law=game.KubachiPursuit(world,p,motion,()=>{},stars=>caught=stars);
+  const feet=game.KubachiPedestrians(world,()=>{},(u,c)=>{if(c===p)law.raise('hit')});
+  function tick(dt,gas=0){
+    law.step(dt);motion.step(dt,gas);
+    for(const u of law.actors())feet.resident(u,[p,...motion.traffic()],dt,true);
+  }
+  motion.reset();
+  return {law,motion,p,tick,get caught(){return caught}};
+}
+for(const fps of [15,30,60,120]){
+  const dt=1/fps;
+  const {p,motion,law}=scene();
+  p.speed=15;
+  let peak=0;
+  for(let i=0;i<fps*.65;i++){
+    motion.step(dt,0,1,0,0,true);peak=Math.max(peak,Math.abs(p.sway));
+  }
+  assert(peak>4&&p.drifting);
+  for(let i=0;i<fps*2;i++)motion.step(dt,1);
+  assert(!p.drifting&&Math.abs(p.sway)<.01&&Math.abs(p.turn)<.001);
+  p.car=-1;
+  const c=motion.spawn(100,p.x,p.z+1.8,0,3,9);
+  assert(!law.take(c),'cannot take a fast car');
+  c.speed=0;c.police='uaz';assert(!law.take(c));delete c.police;
+  assert(!law.take({...c}),'cannot take remote vehicles');
+  assert(law.take(c));assert(!law.take(c));assert.equal(law.rank(),1);
+  assert(!motion.traffic().includes(c));
+  for(let stars=1;stars<=5;stars++){
+    const a=scene();a.law.raise('test',stars);
+    for(let i=0;i<fps*9&&!a.caught;i++)a.tick(dt);
+    assert.equal(a.caught,stars,'stationary driver penalized for patrol impact');
+    assert.equal(a.law.rank(),0);
+    assert(!a.motion.traffic().some(c=>c.police));
+    const b=scene();b.law.raise('test',stars);
+    for(let i=0;i<fps*2.4;i++)b.tick(dt);
+    assert.equal(!!b.p.chopper,stars>=4);
+    assert.equal(b.motion.traffic().some(c=>c.police==='tank'),stars===5);
+    b.p.inside=1;
+    for(let i=0;i<fps*12+1;i++)b.tick(dt);
+    assert.equal(b.law.rank(),0);assert(!b.p.chopper);
+  }
+}
+console.log('Pursuit OK · steering recovery, drift, theft, patrols, capture and escape at 15–120 fps');

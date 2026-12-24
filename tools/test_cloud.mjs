@@ -26,6 +26,7 @@ async function boot(profile){
 const telegram=readFileSync(new URL('../js/village/telegram.js',import.meta.url),'utf8');
 for(const [search,hash] of [
   ['?tgWebAppStartParam=tesla','#tgWebAppData=test-a'],
+  ['?tgWebAppStartParam=chase','#tgWebAppData=test-b'],
   ['','#tgWebAppData=start_param%3Dtesla']
 ]){
   const window={};

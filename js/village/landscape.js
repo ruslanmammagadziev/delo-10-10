@@ -1855,6 +1855,19 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     if(key!=='road'&&key!=='tower')return;
     const o=g.children[0];if(!o?.geometry)return;
     const x=g.position.x,z=g.position.z,h=g.position.y;
+    if(key==='road'){
+      // Raise the gas pipe and extend both uprights over the sloping lane.
+      // The index is built afterwards, so tall vans see the same clearance.
+      const pos=o.geometry.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const Y=pos.getY(i)+h;
+        if(Y<.08||Y>.26)continue;
+        const X=pos.getX(i)+x,Z=pos.getZ(i)+z;
+        if(Math.hypot(X-34.2,Z-33.32)<.16||Math.hypot(X-30.59,Z-39.87)<.16)
+          pos.setY(i,pos.getY(i)+1.36);
+      }
+      pos.needsUpdate=true;o.geometry.computeBoundingSphere();
+    }
     const shoots=new Map();
     prune(o.geometry,(u,y,v,r,b,a)=>{
       // The short ochre cones were the stalks of the original solid hedge.

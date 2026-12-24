@@ -1,0 +1,180 @@
+// Local pursuit. Patrol vehicles take part in the same collision simulation
+// as traffic. No borrowed car or transient pursuit state enters the garage.
+window.KubachiPursuit=function(world,p,motion,notify,caught){
+  const {abs,hypot,sin,cos,atan2,PI,min,max}=Math;
+  const clamp=(x,a,b)=>max(a,min(b,x)),wrap=a=>atan2(sin(a),cos(a));
+  const distance=q=>hypot(p.x-q.x,p.z-q.z);
+  const titles=['','Пеший патруль','УАЗ на хвосте','Перехват','Вертолёт','Танк'];
+  const units=[],trail=[],bystanders=[];
+  let level=0,hidden=0,arrest=0,seen=0,next=0,time=0,lastRam=-10,dispatch=0,nearest='',serial=0;
+  const rank=()=>level;
+  function raise(reason,minimum=1){
+    level=min(max(level+1,minimum),5);hidden=seen=0;next=0;
+    if(level>=2)world.orderCar(7);
+    notify(reason+' · розыск '+level+' ★');
+  }
+  function clear(){
+    for(const c of units)if(c.car>=0)motion.remove(c);
+    units.length=trail.length=bystanders.length=0;
+    level=hidden=arrest=seen=next=dispatch=0;lastRam=-10;nearest='';p.chopper=null;
+  }
+  function canTake(c){
+    if(!c||c.police||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
+       c.lift>.16||abs(c.speed)>6.7||!motion.traffic().includes(c))return false;
+    const dx=p.x-c.x,dz=p.z-c.z,car=world.atlas.garage[c.car];
+    if(abs(dx*cos(c.a)+dz*sin(c.a))>car[1]/2000+.85||
+       abs(dz*cos(c.a)-dx*sin(c.a))>car[2]/2000+1.35)return false;
+    if(abs((p.footY??world.ground(p.x,p.z))-(c.roadY??world.ground(c.x,c.z)))>1.18)return false;
+    for(let i=1;i<=4;i++)if(!world.pass(p,p.x-dx*i/5,p.z-dz*i/5))return false;
+    return true;
+  }
+  function nearby(){
+    let best;
+    for(const car of motion.traffic())if(canTake(car)&&(!best||distance(car)<distance(best)))best=car;
+    return best;
+  }
+  function take(car,minimum=1){
+    if(!canTake(car)||!motion.remove(car))return false;
+    const a=atan2(car.z-p.z,car.x-p.x);
+    bystanders.push({pid:'owner'+(++serial),look:2,car:-1,x:p.x,z:p.z,a,inside:0,speed:0,life:6,action:'talk'});
+    raise('Угон',minimum);
+    return true;
+  }
+  function roadblock(c){
+    if(c.police||c.onRam)return;
+    c.onRam=()=>{if(time-lastRam>4){lastRam=time;raise('Опасное столкновение')}};
+  }
+  function spawn(type,index){
+    const foot=type==='officer',tank=type==='tank',car=foot?-1:7;
+    if(!foot&&!world.orderCar(7))return;
+    const range=foot?13:tank?19:index===2?24:19;
+    for(const offset of [0,.36,-.36,.86,-.86,1.46,-1.46,2.19,-2.19,PI]){
+      const direction=p.a+(foot?.23:tank?-.09:index===2?(level===5?1.28:.12):PI)+offset;
+      for(const r of [range,range*.72,range*1.4]){
+        const x=p.x+r*cos(direction),z=p.z+r*sin(direction),a=wrap(direction+PI);
+        if(!world.ready(x,z)||!world.pass({x,z,a,car,police:type},x,z)||
+           units.some(u=>hypot(u.x-x,u.z-z)<6)||motion.traffic().some(u=>hypot(u.x-x,u.z-z)<5))continue;
+        if(!foot&&![1.5,3,5].every(d=>world.pass({x,z,a,car,police:type},x+d*cos(a),z+d*sin(a))))continue;
+        const id=++serial;
+        const unit=foot?{x,z,a,car,inside:0,speed:0}:motion.spawn(5000+id,x,z,a,car,tank?2:5);
+        Object.assign(unit,{police:type,pid:'patrol'+id,index,look:2,paint:0,age:0,stuck:0,reverse:0,nav:0,
+          onRam:()=>{if(time-lastRam>3){lastRam=time;raise('Таран патруля')}}});
+        units.push(unit);return;
+      }
+    }
+  }
+  function dispatchUnits(dt){
+    next-=dt;
+    if(next>0||p.inside||p.climb)return;
+    next=.65;
+    for(const i of (level===5?[3,0,1,2]:level===1?[0]:level===2?[1,0]:[1,0,2])){
+      if(!units.some(c=>c.index===i)){
+        const size=units.length;
+        spawn(['officer','uaz','uaz','tank'][i],i);
+        if(units.length>size)return;
+      }
+    }
+  }
+  function clearPath(c,x,z,maxLength){
+    const d=hypot(x-c.x,z-c.z)||.01,n=Math.ceil(min(d,maxLength)/.78);
+    for(let j=1;j<=n;j++){
+      const f=j/n*min(1,maxLength/d);
+      if(!world.pass(c,c.x+(x-c.x)*f,c.z+(z-c.z)*f))return false;
+    }
+    return true;
+  }
+  function steer(c,dt,d){
+    const foot=c.car<0,tank=c.police==='tank';
+    c.nav-=dt;
+    if(c.nav<=0){
+      c.nav=.17;
+      let x=p.x,z=p.z;
+      if(!clearPath(c,x,z,11)){
+        // Follow the last reachable bend instead of turning into a house.
+        for(let i=trail.length-1;i>=0;i-=2){
+          const q=trail[i],len=hypot(q.x-c.x,q.z-c.z);
+          if(len>16||len<2.2||!clearPath(c,q.x,q.z,len))continue;
+          x=q.x;z=q.z;break;
+        }
+      }else if(!foot&&d>8){
+        const lead=clamp(d*.038,0,c.index===2?1.05:.48)*p.speed;
+        x+=cos(p.a)*lead;z+=sin(p.a)*lead;
+      }
+      c.bearing=atan2(z-c.z,x-c.x);
+      const range=foot?1.2:3;
+      for(const off of [0,.54,-.54,1,-1,1.58,-1.58,2.2,-2.2]){
+        const a=c.bearing+off;
+        if(clearPath(c,c.x+range*cos(a),c.z+range*sin(a),range)){c.bearing=a;break}
+      }
+      c.visible=d<36&&clearPath({...c,car:-1},p.x,p.z,d);
+    }
+    if(foot){
+      c.a=c.bearing;c.speed=d>(p.car>=0?2.25:1.05)?5.5:0;
+      const x=c.x+dt*c.speed*cos(c.a),z=c.z+dt*c.speed*sin(c.a);
+      if(world.pass(c,x,z)){c.x=x;c.z=z}else c.speed=0;
+      return;
+    }
+    const turn=wrap(c.bearing-c.a);
+    c.stuck=abs(c.speed)<.72&&d>5?c.stuck+dt:0;
+    if(c.stuck>.75){c.stuck=0;c.reverse=1.22}
+    c.reverse=max(0,c.reverse-dt);
+    const goal=min(tank?11:21,Math.sqrt(max(0,d-(p.car>=0?4.35:2.8))*11)+abs(p.speed)*.75)*clamp(1-.34*abs(turn),.32,1);
+    c.order={steer:clamp(turn*1.75,-1,1)*(c.reverse?-1:1),speed:c.reverse?-4.4:d<(p.car>=0?4.6:3.1)?0:goal};
+  }
+  function step(dt){
+    time+=dt;
+    for(const c of motion.traffic())roadblock(c);
+    for(let i=bystanders.length-1;i>=0;i--){
+      const b=bystanders[i];b.a=atan2(p.z-b.z,p.x-b.x);
+      if((b.life-=dt)<=0||distance(b)>38)bystanders.splice(i,1);
+    }
+    if(!level)return;
+    if(!trail.length||distance(trail.at(-1))>1.45){
+      trail.push({x:p.x,z:p.z});if(trail.length>42)trail.shift();
+    }
+    dispatchUnits(dt);
+    let watched=false,close=false,closest=Infinity;
+    for(let i=units.length-1;i>=0;i--){
+      const c=units[i],d=distance(c);
+      c.age+=dt;
+      if(d>97||!world.ready(c.x,c.z)){
+        units.splice(i,1);if(c.car>=0)motion.remove(c);
+        // Losing a patrol buys a head start, don't teleport it back.
+        next=max(next,13);continue;
+      }
+      if(p.inside||c.hit){c.speed=0;continue}
+      steer(c,dt,d);
+      const dy=abs((p.airY??p.roadY??p.footY??world.ground(p.x,p.z))-(c.airY??world.ground(c.x,c.z)));
+      if(dy>3.8||!c.visible)continue;
+      if(d<closest){closest=d;nearest=c.police==='officer'?'Полицейский':c.police==='tank'?'Танк':'УАЗ'}
+      if(d<(c.car<0?24:35))watched=true;
+      if(d<(c.car<0?(p.car<0?1.8:3.25):(p.car<0?3.65:5.8))&&abs(p.speed)<2.2&&dy<1.8)close=true;
+    }
+    if(level>=4&&!p.inside){
+      const heli=p.chopper??={x:p.x+26*cos(p.a+.12),z:p.z+26*sin(p.a+.12),y:(world.ground(p.x,p.z)||0)+10,a:p.a+PI};
+      const x=p.x+19*cos(p.a+.12)-heli.x,z=p.z+19*sin(p.a+.12)-heli.z,d=hypot(x,z);
+      const t=min(1,dt*15/(d||1));
+      heli.x+=x*t;heli.z+=z*t;heli.a=atan2(p.z-heli.z,p.x-heli.x);
+      const floor=max(world.ground(heli.x,heli.z)??-500,p.airY??world.ground(p.x,p.z)??0);
+      heli.y+=(floor+7.8+1.4*sin(time)-heli.y)*min(1,dt*2);
+      // Searchlight can retain the trail for a while, but never arrest a player alone.
+      if(distance(heli)<23&&time%16<9&&hidden<1.5)watched=true;
+    }else p.chopper=null;
+    dispatch=closest;
+    arrest=clamp(arrest+(close?dt:-dt*2.4),0,2.6);
+    if(arrest>=2.6){
+      const stars=level;clear();caught(stars);return;
+    }
+    if(watched){hidden=0;seen+=dt}
+    else hidden+=dt;
+    if(seen>20&&level<5)raise('Вызвали подкрепление');
+    if(hidden>=12){clear();notify('Погоня окончена · ты ушёл от патруля')}
+  }
+  function actors(){return [...bystanders,...units.filter(c=>c.car<0)]}
+  function label(){
+    if(arrest>0)return 'Задержание · '+Math.ceil(arrest*100/2.6)+'%';
+    if(hidden>.75)return 'Скрыться · '+Math.ceil(12-hidden)+' с';
+    return dispatch&&dispatch<36?nearest+' · '+Math.ceil(dispatch)+' м':titles[level];
+  }
+  return {step,nearby,take,raise,rank,actors,label,clear,get arrest(){return arrest}};
+};
