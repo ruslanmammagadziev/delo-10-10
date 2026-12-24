@@ -102,7 +102,7 @@
       const d=hypot(x,z,1.2,Math.max(0,(p.footY??p.airY??0)-2));
       return {d,pan:(z*cos(cam.yaw)-x*sin(cam.yaw))/d};
     });
-    music.update(chapter?.song?0:Math.min(...speakers.map(s=>s.d)),!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden),chapter?.song?null:speakers);
+    music.update(chapter?.song?0:Math.min(...speakers.map(s=>s.d)),!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||!loaded),chapter?.song?null:speakers);
   }
   let checkParking=false;
   function place(x,z,a,surface){
@@ -1238,6 +1238,7 @@
   canvas.onlostpointercapture=()=>drag=null;
   addEventListener('blur',reset);
   addEventListener('keydown',e=>{
+    if(!loaded)return;
     if(opened==='heroes'){
       if(el.querySelector('dialog[open]'))return;
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();act('cast'+(1+(selectedHero+(e.key==='ArrowRight'?0:3))%5));return}
@@ -1755,7 +1756,15 @@
       world.draw(p,peers.concat(street),dt,clock,cam,music.choreography(clock,pulse),pulse);
       if(!opened)hud(g);
     }
-    if(!loaded){loaded=true;$('boot').remove()}
+    // Keep streaming the starting district until the first playable frame.
+    // Then suspend the simulation and GPU while the viewer finishes the intro.
+    if(!loaded&&(!loading||opened)){
+      KubachiIntro.ready(()=>{
+        loaded=true;last=performance.now();
+        requestAnimationFrame(frame);
+      });
+      return;
+    }
     requestAnimationFrame(frame);
   }
   EngineSound.setMuted(!!h.quiet);hearYard();
@@ -1784,7 +1793,11 @@
   else if(!tg.param&&trip.remembered())toast('Вместе → Вернуться к друзьям',5000);
   }
   // A direct wedding, map or friend link should still open its destination.
-  if(h.hero==null&&!tg.param&&!invite)startChooser(true);
+  if(h.hero==null&&!tg.param&&!invite){
+    // The hero gallery does not render the square, so prefetch its crowd explicitly.
+    world.loadWedding().catch(()=>{});
+    startChooser(true);
+  }
   else startGame();
   addEventListener('visibilitychange',()=>{
     reset();hearYard();
@@ -1794,6 +1807,5 @@
   requestAnimationFrame(frame);
 })().catch(e=>{
   console.error(e);
-  const boot=document.getElementById('boot');
-  if(boot){boot.innerHTML='<div>Не удалось открыть село.<br>Проверь сеть и поддержку WebGL.<p></p><button>Повторить</button></div>';boot.querySelector('button').onclick=()=>location.reload()}
+  KubachiIntro.fail();
 });

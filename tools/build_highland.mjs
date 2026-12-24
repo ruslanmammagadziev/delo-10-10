@@ -25,10 +25,18 @@ ${['atlas','people','d7_7','rooms','../circle/square'].map(k=>'<link rel="preloa
       const link=document.createElement('link');link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';link.href='circle/circle.kz?v=15';document.head.append(link);
     }
   })();
-</script><style>${css}</style></head><body><canvas id="land"></canvas>
+</script><style>${css}</style></head><body><div id="game" inert><canvas id="land"></canvas>
 <section id="arrival" hidden><div><span class="over">Кубачи</span><h2></h2><progress max="100"></progress><p></p><button hidden>На площадь</button></div></section>
 <div id="tags"></div><main id="play" hidden></main><div id="day" hidden></div><div id="notify" hidden role="status"></div>
-<section id="boot"><div><i>✧</i><h1>Кубачи</h1><small>Дагестан &nbsp; / &nbsp; 1 700 м</small></div><p>Поднимаемся к площади…</p></section>
+</div>
+<section id="boot" aria-label="Заставка Кубачи">
+  <video src="highland/kubachi-start-v2.mp4" poster="highland/kubachi-start-v2.webp" autoplay muted playsinline webkit-playsinline preload="auto" disablepictureinpicture aria-label="Кубачи"></video>
+  <button id="introAudio" aria-label="Включить звук"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></button>
+  <button id="introPlay" hidden>Смотреть ролик</button>
+  <button id="introSkip" hidden>Пропустить<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3v10l8-5zM12 3h2v10h-2z"/></svg></button>
+  <p role="status" hidden>Загружаем село…</p><button id="introRetry" hidden>Повторить</button>
+</section>
+${js('village/intro')}
 ${js('vendor/three.min')+js('vendor/fflate.min')+js('engine_sound')+modules.map(f=>js('village/'+f)).join('\n')}
 <script>for(const s of document.scripts)if(s.textContent.length>16000)s.textContent='';</script></body></html>`;
   write(out,html);console.log(out,html.length);
