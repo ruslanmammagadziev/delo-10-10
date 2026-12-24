@@ -333,12 +333,13 @@ window.KubachiHands=function(T,library,exposed){
 
   function festivalCloth(clock){
     const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-    mat.customProgramCacheKey=()=>'festival-tailor';
+    mat.customProgramCacheKey=()=>'festival-tailor-reaction';
     mat.onBeforeCompile=s=>{
       s.uniforms.celebration=clock;
       s.vertexShader=`
         attribute vec3 cut;
         attribute vec4 beat;
+        attribute float rush;
         uniform float celebration;
         varying vec3 stitch;
         varying vec3 panel;
@@ -364,7 +365,15 @@ window.KubachiHands=function(T,library,exposed){
         }
         // Bend from the hips, leaving the soles planted.
         float lean=beat.z*smoothstep(-1.05,-.35,position.y);
-        transformed.xy+=vec2(lean,-.44*lean);`);
+        transformed.xy+=vec2(lean,-.44*lean);
+        if(rush>.001){
+          float stride=sin(celebration*.92+beat.x*14.);
+          float foot=1.-smoothstep(-1.42,-.80,position.y);
+          float lead=clamp(position.z*9.,-1.,1.)*stride;
+          transformed.x+=.17*lead*foot*rush;
+          transformed.y+=.092*max(0.,lead)*foot*rush;
+          transformed.z+=.059*stride*(1.-foot)*rush;
+        }`);
       s.fragmentShader='varying vec3 stitch; varying vec3 panel; varying float mill;\n'+s.fragmentShader
         .replace('#include <color_fragment>',`
         #include <color_fragment>
@@ -432,6 +441,7 @@ window.KubachiHands=function(T,library,exposed){
       dummy.position.set(g.x,g.y,g.z);dummy.rotation.set(0,-g.a,0);dummy.scale.setScalar(g.s);dummy.updateMatrix();
       shift.makeTranslation(g.seated?.405:.029,g.seated?-1.095:-1.471,0);
       shadows.setMatrixAt(j,dummy.matrix.multiply(shift));
+      g.contactIndex=j;
     }
     for(const g of people){
       const key=(g.female?1:0)+(g.clap?2:0)+(g.seated?4+2*g.plan:0);
@@ -444,6 +454,7 @@ window.KubachiHands=function(T,library,exposed){
         const shape=costume(female,clap,seated,near,set[0].plan);
         const pulse=new T.InstancedBufferAttribute(new Float32Array(set.length*4),4);
         pulse.setUsage(T.DynamicDrawUsage);shape.setAttribute('beat',pulse);
+        shape.setAttribute('rush',new T.InstancedBufferAttribute(new Float32Array(set.length),1).setUsage(T.DynamicDrawUsage));
         const mesh=new T.InstancedMesh(shape,finish,set.length);
         mesh.name='Wedding tailoring';mesh.visible=false;mesh.frustumCulled=false;
         mesh.castShadow=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -458,16 +469,25 @@ window.KubachiHands=function(T,library,exposed){
       batches.push({set,pair});
     }
     return ()=>{
+      let changed=false;
+      for(const g of people)if(g.shock||g.evacuated||g.shifted){
+        shift.makeTranslation(g.seated?.405:.029,g.seated?-1.095:-1.471,0);
+        if(g.evacuated)shift.makeScale(0,0,0);
+        shadows.setMatrixAt(g.contactIndex,dummy.matrix.copy(g.worldMatrix).multiply(shift));
+        changed=true;g.shifted=!!(g.shock||g.evacuated);
+      }
+      if(changed)shadows.instanceMatrix.needsUpdate=true;
       for(const {set,pair} of batches){
         for(const mesh of pair)mesh.count=0;
         for(const g of set)if(g.visible){
           const mesh=pair[g.distance<5.1*5.1?0:1],idx=mesh.count++;
           mesh.geometry.attributes.beat.setXYZW(idx,g.phase,.5+.5*sin(g.phase*19.114),g.lean,g.cheer);
+          mesh.geometry.attributes.rush.setX(idx,g.rush||0);
           mesh.setMatrixAt(idx,g.worldMatrix);mesh.setColorAt(idx,g.dye);
         }
         for(const mesh of pair){
           mesh.visible=mesh.count>0;
-          if(mesh.visible)mesh.geometry.attributes.beat.needsUpdate=mesh.instanceColor.needsUpdate=mesh.instanceMatrix.needsUpdate=true;
+          if(mesh.visible)mesh.geometry.attributes.rush.needsUpdate=mesh.geometry.attributes.beat.needsUpdate=mesh.instanceColor.needsUpdate=mesh.instanceMatrix.needsUpdate=true;
         }
       }
     };
@@ -608,7 +628,7 @@ window.KubachiHands=function(T,library,exposed){
         const dx=center.x-camera.position.x,dz=center.z-camera.position.z;
         g.distance=dx*dx+dz*dz;
         const wave=.5+.5*cos(theta*.5-g.phase*2.9);
-        g.cheer=g.seated?0:cheer*(.26+.74*wave);
+        g.cheer=g.seated?0:g.shock>.01?g.shock*(.93+.31*wave):cheer*(.26+.74*wave);
         g.lean=g.seated?0:.011*(1+sin(theta*.25+g.phase*3))+.138*g.cheer-(g.flinch||0);
         if(g.flinch)g.flinch*=.914;
         g.visible=!g.evacuated&&g.distance<900&&(!camera.isPerspectiveCamera||frustum.planes.every(p=>p.distanceToPoint(center)>-.993*g.s));

@@ -5,22 +5,26 @@ const xy=(x,z)=>finite(x)&&finite(z)&&x>=-2400&&x<=1600&&z>=-2400&&z<=1400;
 const tuple=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(v=>finite(v)&&Math.abs(v)<=4000);
 const round=x=>Math.round(x*100)/100;
 export function roadPose(p,state){
-  const e=p.incident;
+  const hits=[];
+  const events=Array.isArray(p.incident)?p.incident.slice(0,8):[p.incident];
+  for(const e of events){
   if(state.car>=0&&!state.inside&&!state.ride&&e&&typeof e.id==='string'&&/^(guest[0-5]|paltar[01]|crowd\d{1,3})$/.test(e.id)
     &&xy(e.x,e.z)&&Math.hypot(e.x+6,e.z+1)<18&&Math.hypot(e.x-state.x,e.z-state.z)<110
     &&finite(e.a)&&finite(e.power)&&Number.isInteger(e.n)&&e.n>0&&e.n<=2147483647){
-    state.incident={id:e.id,n:e.n,power:Math.min(25,Math.max(0,e.power)),x:round(e.x),z:round(e.z),a:round(e.a%6.283185)};
-  }
+    hits.push({id:e.id,n:e.n,power:Math.min(25,Math.max(0,e.power)),x:round(e.x),z:round(e.z),a:round(e.a%6.283185)});
+  }}
+  if(hits.length)state.incident=Array.isArray(p.incident)?hits:hits[0];
+  if(state.car>=0&&Array.isArray(p.scars))state.scars=p.scars.slice(0,6).filter(a=>Array.isArray(a)&&a.length===3&&['front','rear','left','right','landing'].includes(a[0])&&Number.isInteger(a[1])&&a[1]>=0&&a[1]<=30&&Number.isInteger(a[2])&&a[2]>=0&&a[2]<=1000);
   const s=p.patrol;
   if(!s||state.ride||!Number.isInteger(s.level)||s.level<1||s.level>5||!Array.isArray(s.units)||s.units.length>4)return;
   const seen=new Set();
   for(const u of s.units){
-    if(!tuple(u,6)||![0,1,2,3].includes(u[0])||seen.has(u[0])||Math.hypot(u[1]-state.x,u[2]-state.z)>115||Math.abs(u[4])>55)return;
+    if(!tuple(u,6)||![0,1,2,3].includes(u[0])||seen.has(u[0])||!xy(u[1],u[2])||Math.hypot(u[1]-state.x,u[2]-state.z)>(s.target?650:115)||Math.abs(u[4])>55)return;
     seen.add(u[0]);
   }
   const timer=(v,limit)=>finite(v)?round(Math.min(limit,Math.max(0,v))):0;
-  state.patrol={level:s.level,hidden:timer(s.hidden,12),arrest:timer(s.arrest,2.6),diversion:timer(s.diversion,3.2),
-    units:s.units.map(u=>u.map(round)),heli:s.level>=4&&tuple(s.heli,7)&&Math.hypot(s.heli[0]-state.x,s.heli[2]-state.z)<200?s.heli.map(round):null};
+  state.patrol={level:s.level,...(typeof s.target==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s.target)?{target:s.target}:{}),hidden:timer(s.hidden,12),arrest:timer(s.arrest,2.6),diversion:timer(s.diversion,3.2),
+    units:s.units.map(u=>u.map(round)),heli:s.level>=4&&tuple(s.heli,7)&&Math.hypot(s.heli[0]-state.x,s.heli[2]-state.z)<650?s.heli.map(round):null};
 }
 export const ongoing=g=>g&&['invite','live'].includes(g.phase);
 export function visibleChase(row,now){
@@ -32,25 +36,34 @@ export function visibleChase(row,now){
   const members=g.members.filter(pid=>players.some(v=>v.pid===pid));
   if(!members.includes(g.driver)||g.phase==='invite'&&now-g.at>300000||g.phase==='live'&&members.length<2)
     return {...g,phase:'cancel',members};
-  return {...g,members};
+  return {...g,members,escorts:(g.escorts||[]).filter(k=>members.includes(k))};
 }
 function change(row,id,event,now,nonce){
   const {players,owner}=row,seat=players[id],all=Object.values(players);
   const me=seat.pid,g=visibleChase(row,now);
   if(event.action==='open'){
     if(ongoing(g)||seat.inside||seat.ride||seat.patrol||['live','invite'].includes(players[owner].team?.status))return;
-    return {id:nonce(),driver:me,members:[me],phase:'invite',at:now};
+    return {id:nonce(),driver:me,members:[me],escorts:[],phase:'invite',at:now};
   }
   if(!ongoing(g)||event.id!==g.id)return;
   const driving=g.driver===me,participates=g.members.includes(me);
+  g.escorts=(g.escorts||[]).filter(k=>g.members.includes(k));
   if(event.action==='leave'&&participates){
-    g.members=g.members.filter(k=>k!==me);
+    g.members=g.members.filter(k=>k!==me);g.escorts=g.escorts.filter(k=>k!==me);
     if(driving||g.phase==='live'&&g.members.length<2)g.phase='cancel';
   }else if(g.phase==='invite'&&event.action==='join'&&!participates&&!seat.inside&&!seat.patrol&&!seat.ride){
     g.members.push(me);
+    if(event.own===true)g.escorts.push(me);
   }else if(g.phase==='invite'&&event.action==='go'&&driving&&g.members.length>=2){
-    if(!g.members.every(pid=>all.some(u=>u.pid===pid&&!u.inside&&u.car===-1&&!u.ride&&now-u.at<6500&&Math.hypot(u.x-59.596,u.z+17.549)<4.6)))return;
+    if(!g.members.every(pid=>all.some(u=>u.pid===pid&&!u.inside&&(g.escorts.includes(pid)?u.car>=0&&!u.flight:u.car===-1)&&!u.ride&&now-u.at<6500&&Math.hypot(u.x-59.596,u.z+17.549)<(g.escorts.includes(pid)?29:4.6))))return;
     g.phase='live';g.at=now;
+  }else if(g.phase==='live'&&event.action==='offence'&&participates&&g.escorts.includes(me)&&seat.car>=0&&now-(g.offence||0)>1900){
+    g.offence=now;
+  }else if(g.phase==='live'&&event.action==='cover'&&participates&&(driving||g.escorts.includes(me))&&seat.car>=0&&!seat.ride&&!seat.flight){
+    const host=all.find(u=>u.pid===g.driver);
+    if(!host?.patrol||!g.escorts.length||(g.calls?.[me]||0)>now-9000||host.patrol.target===me)return;
+    if(!host.patrol.units.some(u=>(u[0]===1||u[0]===2)&&Math.hypot(u[1]-seat.x,u[2]-seat.z)<35))return;
+    g.calls={...g.calls,[me]:now};g.cover={pid:me,at:now};
   }else if(g.phase==='live'&&event.action==='decoy'&&participates&&!driving&&!g.decoy&&seat.ride===g.driver){
     g.decoy=me;
   }else if(g.phase==='live'&&driving&&['escape','caught','cancel'].includes(event.action)){
@@ -58,7 +71,8 @@ function change(row,id,event,now,nonce){
     if(g.phase==='caught'){
       g.fine=Number.isInteger(event.fine)?Math.min(200,Math.max(0,event.fine)):0;
       g.stars=Number.isInteger(event.stars)?Math.min(5,Math.max(1,event.stars)):1;
-      g.car=seat.car;g.paint=seat.paint;g.x=seat.x;g.z=seat.z;g.a=seat.a;
+      const subject=g.escorts.includes(event.target)?all.find(u=>u.pid===event.target):seat;
+      g.target=subject.pid;g.car=subject.car;g.paint=subject.paint;g.x=subject.x;g.z=subject.z;g.a=subject.a;
     }
   }else return;
   return g;

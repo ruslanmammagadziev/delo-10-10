@@ -185,7 +185,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     m.forceSinglePass=true;
     m.customProgramCacheKey=()=>windowPane?'garage-glazing-1':'garage-enamel-1';
     m.onBeforeCompile=s=>{
-      Object.assign(s.uniforms,params);
+      const {panels,...uniforms}=params;Object.assign(s.uniforms,uniforms);
       s.vertexShader='attribute float coach; varying float part; varying vec3 hardpoint; uniform vec3 remount, pivot; uniform float inside;\n'+s.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\npart=coach;hardpoint=position;if(coach>=13.&&coach<30.){part=mod(coach,10.);vec3 w=position-pivot;if(coach>20.){w.x+=.055;w.y+=.024;}else if(coach<15.){w.z-=.005;}vec2 spun=mat2(.932,.362,-.362,.932)*w.xz;w.xz=spun;transformed=mix(position,pivot+w+remount,inside);}');
       s.fragmentShader=`
@@ -379,6 +379,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         }else if(kind==7.)outgoingLight+=inside*tint*.23;
         outgoingLight+=accent*emit;
         #include <output_fragment>`);
+      if(!windowPane)panels.apply(s,'coach<.5');
     };
     return m;
   }
@@ -978,7 +979,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const root=new T.Group(),shell=new T.Group();
     root.add(shell);
     const uniforms={
-      markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
+      panels:KubachiPanels(T,L,W),markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
       mirrorBox:{value:new T.Vector4(mount.y,mount.sideY,W*.5+.085,mount.h)},remount:{value:V()},pivot:{value:V(mount.x,mount.y,0)},
       livery:{value:0},paintColor:{value:new T.Color(parseInt(finish[paint]||'ffffff',16))},repaint:{value:paint>0?1:0},
       brake:{value:0},dark:{value:0},inside:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
@@ -1093,6 +1094,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       steerHands(steeringWheel.rotation.x,turn,t);
     }
     function animate(dt,speed,act,t,p){
+      uniforms.panels.update(p.scars);
       uniforms.livery.value=p.livery||0;
       uniforms.inside.value=0;uniforms.rearImage.value=uniforms.leftImage.value=uniforms.rightImage.value=sky;
       step=dt;instrumentsPanel?.hide();

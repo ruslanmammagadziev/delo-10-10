@@ -300,7 +300,9 @@ window.KubachiHighland=async function(canvas){
       near.length=0;used.fill(0);
       for(const row of rows.values())row.batch.count=0;
       for(const a of people){
-        if(g.userData.audience?.[a.num]?.evacuated)continue;
+        const person=g.userData.audience?.[a.num];
+        if(person?.evacuated)continue;
+        if(person){a.world.x=-6-person.x;a.world.z=-1-person.z}
         const d=camera.position.distanceToSquared(a.world);
         if(d>900||view.planes.some(p=>p.distanceToPoint(a.world)<-.19))continue;
         a.range=d*(a.detailed?.88:1);near.push(a);
@@ -335,7 +337,7 @@ window.KubachiHighland=async function(canvas){
         root.rotation.set(.02*sin(beat*.93),o.rotation.y+.094*sin(beat),.026*cos(beat*2.32)+o.rotation.z,'YXZ');
         expression.blink=clamp(1-Math.abs(blink-.117)*10,0,1);
         iris.visible=expression.blink<.85;
-        expression.gx=.061*sin(beat*.85);expression.gy=-.035;expression.smile=clamp(.65+.3*cos(beat)+.34*(f?.reaction||0),0,1);
+        expression.gx=.061*sin(beat*.85);expression.gy=-.035;expression.smile=f?.incident?0:clamp(.65+.3*cos(beat)+.34*(f?.reaction||0),0,1);
       }
       for(let i=0;i<pool.length;i++)for(let j=used[i];j<pool[i].length;j++)pool[i][j].root.visible=false;
       for(const row of rows.values()){
@@ -668,6 +670,13 @@ window.KubachiHighland=async function(canvas){
   }
   function pass(p,x,z,feet){
     if(x< -2199||x>1399||z< -2199||z>1199||p.inside)return false;
+    // Guests already occupy those rows, so the visitor's aisle constraint
+    // must not trap them when stepping aside or falling. Keep the same
+    // physical tables, stage and columns that stop a vehicle.
+    if(p.weddingGuest){
+      return abs(.898794*(x+6)+.438371*(z+1))<=8.74&&abs(.438371*(x+6)-.898794*(z+1))<=8.27&&
+        !KubachiWeddingIncident.wall(x,z,0,.148,.148,.454,2.11);
+    }
 
     const base=ground(x,z);if(base==null)return false;
     if(feet==null&&estate&&abs(x-plot.x)<20&&abs(z-plot.z)<20&&hypot(x-p.x,z-p.z)<1.5){
@@ -792,7 +801,10 @@ window.KubachiHighland=async function(canvas){
     const closeTail=car&&peers.some(c=>c.car>=0&&!c.ride&&
       hypot(c.x-x,c.z-z)<10&&(c.x-x)*dx+(c.z-z)*dz<0&&abs((c.z-z)*dx-(c.x-x)*dz)<2.4);
     cam.liftTail=(cam.liftTail||0)+((closeTail?1:0)-(cam.liftTail||0))*(1-Math.exp(-dt*8));
-    const dist=car?6.29+(chase?1.3:0)+cam.liftTail*.8:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
+    const van=chase&&peers.some(c=>c.police&&c.car>=0&&hypot(c.x-x,c.z-z)<10.3&&
+      (c.x-x)*dx+(c.z-z)*dz<0&&abs((c.z-z)*dx-(c.x-x)*dz)<2.6);
+    cam.tailVan=(cam.tailVan||0)+((van?1:0)-(cam.tailVan||0))*(1-Math.exp(-dt*(van?12:4)));
+    const dist=car?6.29+(chase?1.3:0)+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
     if(!interior&&!stage){
@@ -824,7 +836,7 @@ window.KubachiHighland=async function(canvas){
     const backX=x-dx*arm,backZ=z-dz*arm;
     const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
-    if(car)camera.position.y+=(chase?.65:0)+cam.liftTail*3.2;
+    if(car)camera.position.y+=(chase?.65:0)+cam.liftTail*3.2+cam.tailVan*3.1;
     if(car&&wedding&&!interior&&follow<2.4){
       // The chase boom must pass below the garlands, even with a UAZ behind it.
       const proximity=clamp((17-hypot(x+6,z+1))/5,0,1);

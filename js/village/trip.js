@@ -28,6 +28,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
     const crash=player.incident?.report();
     if(crash)packet.incident=crash;
+    if(car>=0&&player.scars?.length)packet.scars=player.scars;
     if(player.patrol&&!player.ride)packet.patrol=player.patrol;
     if(player.car>=0&&!player.ride)packet.travelSpeed=Math.round(Math.abs(player.speed||0)*10)/10;
     if(inside===10&&player.cafe){
@@ -181,7 +182,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     if(g&&(g.phase==='live'||g.phase==='escape')){
       const find=id=>id===state.me?player:view.get(id);
       const driver=find(g.driver);
-      if(driver?.car===0)driver.passengers=g.members.slice(1).map(id=>{
+      if(driver?.car===0)driver.passengers=g.members.slice(1).filter(id=>!g.escorts?.includes(id)).map(id=>{
         const u=find(id);
         return u&&(g.phase==='live'||u.ride===g.driver)?{look:u.look,hero:u.hero}:null;
       });

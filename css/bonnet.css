@@ -1,0 +1,27 @@
+#bonnet{position:fixed;inset:0;z-index:118;touch-action:none;isolation:isolate;background:#101212;color:#fffdf2;overflow:hidden}
+#bonnet canvas{width:100%;height:100%;touch-action:none;display:block;cursor:pointer}
+#bonnet header,#bonnet footer{position:absolute;display:flex;align-items:center;left:0;right:0;z-index:1;gap:12px;padding-inline:18px}
+#bonnet header{top:0;padding-top:var(--top,16px);padding-bottom:13px;background:linear-gradient(#111517 25%,#111517bf 66%,transparent)}
+#bonnet header button{background:#111518ab;border:1px solid #ffffff38;border-radius:50%;width:46px;height:46px;padding:0;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#bonnet header button:last-child{margin-left:auto}
+#bonnet header svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;fill:none}
+#bonnet header b{font:800 20px/1.18 Nunito,sans-serif;display:block}
+#bonnet header small,#bonnet footer small{font:800 10px/1.6 Nunito,sans-serif;letter-spacing:.162em;text-transform:uppercase;color:#edce98}
+#bonnet footer{justify-content:center;gap:clamp(20px,9vw,63px);bottom:0;padding-bottom:var(--bottom,18px);padding-top:12px;background:linear-gradient(transparent,#101316ed 29%,#111417 72%);font-variant-numeric:tabular-nums}
+#bonnet [data-part=start]{border:none;padding:0;min-height:0;width:84px;height:84px;border-radius:50%;line-height:1.08;letter-spacing:.072em;font-size:14px;
+  color:#ffe9de;background:radial-gradient(circle at 46% 31%,#c54832,#862813 58%,#46130e 61%,#221615 64%,#989287 66%,#c2bbaa 69%,#383d3b 71%);
+  box-shadow:inset 0 1px 2px #fff9,0 3px 1px #0009,0 0 0 4px #101211,0 5px 8px #000a;text-shadow:0 1px 2px #381006}
+#bonnet [data-part=start]:active,#bonnet.cranking [data-part=start]{transform:translateY(2px);filter:brightness(1.3)}
+#bonnet .bn-meter,#bonnet .bn-warn{width:65px;display:grid;justify-items:center}
+#bonnet output{font:700 24px/1.15 monospace;letter-spacing:-.03em}
+#bonnet .bn-warn svg{width:36px;height:28px;stroke:#f3b454;stroke-linejoin:round;stroke-width:1.7;fill:none;filter:drop-shadow(0 0 5px #ef922e95)}
+#bonnet.running output{color:#9ddbbd}
+#bonnet.running .bn-warn{opacity:.17}
+#bonnet.cranking:not(.running) .bn-warn svg{stroke:#fa6c4a}
+@media(max-height:520px) and (min-aspect-ratio:1/1){
+ #bonnet header,#bonnet footer{background:none;top:auto;bottom:var(--bottom,8px);padding:0;left:9px;right:auto;display:grid}
+ #bonnet header{top:var(--top,9px);bottom:auto;max-width:24vw}
+ #bonnet header b{font-size:15px}
+ #bonnet header button:last-child{margin-left:0}
+ #bonnet footer{left:auto;right:13px;gap:14px;justify-items:center}
+}

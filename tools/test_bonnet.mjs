@@ -1,0 +1,82 @@
+// node tools/test_bonnet.mjs
+// Run the real scene, including hit tests, input cancellation and starter, against
+// a small canvas adapter. Reject invalid CSS colours like CanvasGradient does.
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import assert from 'node:assert/strict';
+
+const script=readFileSync(new URL('../js/village/bonnet.js',import.meta.url),'utf8');
+const noop=()=>{};
+const gradient=()=>({addColorStop(pos,color){
+  assert.ok(pos>=0&&pos<=1);
+  assert.match(color,/^#[0-9a-f]{3,8}$/i);
+}});
+const painter=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},{
+  get:(obj,name)=>obj[name]||noop
+});
+const window={addEventListener:noop,removeEventListener:noop};
+let frame,clock=0;
+function advance(ms){
+  for(let i=0;i<ms/25;i++){
+    clock+=25;
+    const next=frame;frame=undefined;next?.(clock);
+  }
+}
+function open(fault,seed=13,car=0){
+  const nodes={},results=[];
+  const element=()=>({
+    setPointerCapture:noop,getContext:()=>painter,setAttribute:noop,remove:noop,
+    classList:{toggle:noop},clientWidth:393,clientHeight:750,
+    getBoundingClientRect:()=>({bottom:72,top:636}),
+    querySelector:key=>nodes[key]??=element()
+  });
+  const document={createElement:element,body:{append:noop}};
+  runInNewContext(script,{window,document,devicePixelRatio:2,
+    requestAnimationFrame(fn){frame=fn;return 1},cancelAnimationFrame(){frame=undefined}});
+  const api=window.KubachiBonnet({fault,car,seed,onClose:()=>results.push('close'),onFixed:()=>results.push('fixed')});
+  advance(150);
+  const canvas=nodes.canvas;
+  const press=(x,y,X=x,Y=y,cancel=false)=>{
+    const e={pointerId:1,preventDefault:noop,button:0,clientX:x,clientY:y};
+    canvas.onpointerdown(e);
+    Object.assign(e,{clientX:X,clientY:Y});
+    canvas.onpointermove(e);
+    if(cancel)canvas.onpointercancel(e);else canvas.onpointerup(e);
+    advance(430);
+  };
+  const start=()=>{nodes['[data-part=start]'].onclick();advance(1730)};
+  return {press,start,results,close:api.close};
+}
+
+for(const seed of [0,1,291491307,45103137,103,4567,291491303,6434130,2147483647,4294967295]){
+  const scene=open('battery',seed);
+  scene.start();assert.deepEqual(scene.results,[]);
+  scene.close();scene.close();assert.deepEqual(scene.results,['close']);
+}
+
+for(const fault of ['fuse','belt','battery','coolant']){
+  const {press,start,results,close}=open(fault,13,fault==='coolant'?11:0);
+  switch(fault){
+    case 'fuse':
+      press(100,233);press(232,293);
+      press(196,455,232,293); // 15 A does not fit this 10 A slot.
+      start();assert.deepEqual(results,[]);
+      press(110,459,232,293);break;
+    case 'belt':
+      press(113,500);press(182,331,186,445,true);
+      start();assert.deepEqual(results,[]);
+      press(182,331,186,445);break;
+    case 'battery':
+      press(268,215);press(117,363,89,259);
+      press(88,304);press(88,304);
+      start();assert.deepEqual(results,[]);
+      press(88,304);break;
+    case 'coolant':
+      press(288,483);press(124,239);press(310,390);advance(1450);
+      start();assert.deepEqual(results,[]);
+      press(233,233);break;
+  }
+  start();close();
+  assert.deepEqual(results,['fixed'],fault);
+}
+console.log('Bonnet OK: all 4 repairs, failed starts, cancellation, 10 seeds and one-shot completion');

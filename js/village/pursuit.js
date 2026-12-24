@@ -26,6 +26,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   function clear(){
     for(const c of units)if(c.car>=0)motion.remove(c);
+    target='';changeAt=lock=0;
     units.length=trail.length=bystanders.length=0;
     level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;nearest='';p.chopper=null;
   }
@@ -134,7 +135,62 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     const goal=min(tank?9:c.index===2?15.3:14.6,Math.sqrt(max(0,d-(p.car>=0?4.35:2.8))*11)+abs(p.speed)*.75)*clamp(1-.34*abs(turn),.32,1);
     c.order={steer:clamp(turn*1.75,-1,1)*(c.reverse?-1:1),speed:diversion>0?1.5:c.reverse?-4.4:d<(p.car>=0?4.6:3.1)?0:goal};
   }
+  const driver=p;
+  let target='',lock=0,changeAt=0,crew=[],lead='',call=0;
+  function chaseTeam(peers,g,me){
+    lead=me||'';
+    crew=g?.phase==='live'&&g.driver===lead?peers.filter(q=>g.escorts?.includes(q.pid)&&q.car>=0&&!q.ride&&!q.inside).map(q=>({...q,speed:q.travelSpeed||0,airY:q.lift>0?(world.ground(q.x,q.z)||0)+q.lift:undefined})):[];
+    if(!level)return;
+    const focus=target||lead;
+    const signal=g?.cover;
+    const fresh=signal&&signal.at>call;
+    const allies=[driver,...crew];
+    const idOf=q=>q===driver?lead:q.pid;
+    const nearby=(u,q,d)=>u.police==='uaz'&&hypot(u.x-q.x,u.z-q.z)<d&&
+      abs((u.roadY??world.ground(u.x,u.z))-(q.airY??world.ground(q.x,q.z)))<2.6+.48*hypot(u.x-q.x,u.z-q.z);
+    function engage(q,seconds,cut){
+      const rescue=arrest>.05;
+      target=q===driver?'':q.pid;lock=time+seconds;changeAt=time;
+      hidden=arrest=diversion=sweep=0;trail.length=0;
+      lastSeen.x=q.x;lastSeen.z=q.z;
+      for(const u of units){u.nav=0;u.reverse=0;u.stuck=0}
+      notify((rescue?'Задержание сорвано! ':cut?'УАЗ подрезан! ':'')+(q===driver?'Патруль за тобой':'Цель патруля · '+(q.heroName||q.name||'друг')));
+    }
+    if(fresh){
+      call=signal.at;
+      const bait=allies.find(q=>idOf(q)===signal.pid);
+      if(bait&&idOf(bait)!==focus&&units.some(u=>nearby(u,bait,38))){
+        engage(bait,7,false);
+      }
+    }
+    for(const u of units){
+      if(u.police!=='uaz')continue;
+      for(const q of allies){
+        if(!nearby(u,q,9))continue;
+        const dx=q.x-u.x,dz=q.z-u.z,along=cos(u.a)*dx+sin(u.a)*dz,side=cos(u.a)*dz-sin(u.a)*dx;
+        const crossing=along>0&&along<7.7&&abs(side)<2.95&&abs(q.speed*sin(q.a-u.a))>1.8;
+        let hit=0;
+        if(q!==driver&&hypot(dx,dz)<5.8){
+          // The host resolves the interceptor's impulse. The second driver
+          // applies the reciprocal impulse against its local patrol replica.
+          hit=motion.impact(u,{...q,spin:0,sway:0,wait:0});
+        }
+        if(idOf(q)===(target||lead)||time-changeAt<1.1&&!arrest)continue;
+        if((crossing||hit>2.2)&&abs(q.speed)>2){
+          u.speed*=.39;u.spin=clamp((u.spin||0)+(side<0?.6:-.6),-2,2);
+          engage(q,5,true);
+        }
+      }
+    }
+    const chosen=crew.find(q=>q.pid===target);
+    if(target&&(!chosen||time>=lock&&!arrest&&units.some(u=>nearby(u,driver,24)&&clearPath({...u,car:-1},driver.x,driver.z,25))))engage(driver,3,false);
+  }
   function step(dt){
+    const quarry=crew.find(q=>q.pid===target);
+    if(quarry){quarry.chopper=driver.chopper;p=quarry}
+    try{advance(dt)}finally{if(quarry)driver.chopper=quarry.chopper;p=driver}
+  }
+  function advance(dt){
     time+=dt;
     for(const c of motion.traffic())roadblock(c);
     for(let i=bystanders.length-1;i>=0;i--){
@@ -181,7 +237,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     dispatch=closest;
     arrest=clamp(arrest+(close?dt:-dt*2.4),0,2.6);
     if(arrest>=2.6){
-      const stars=level;clear();caught(stars);return;
+      const stars=level,who=target;clear();caught(stars,who);return;
     }
     if(watched)hidden=0;
     else hidden+=dt;
@@ -189,16 +245,17 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   function actors(){return [...bystanders,...units.filter(c=>c.car<0)]}
   function label(){
-    if(arrest>0)return 'Задержание · '+Math.ceil(arrest*100/2.6)+'%';
+    if(arrest>0)return (target?'Ловят друга · ':'Задержание · ')+Math.ceil(arrest*100/2.6)+'%';
     if(hidden>.75)return 'Скрыться · '+Math.ceil(12-hidden)+' с';
+    if(target)return 'Друг отвлекает УАЗ';
     return dispatch&&dispatch<36?nearest+' · '+Math.ceil(dispatch)+' м':titles[level];
   }
   function snapshot(){
     if(!level)return;
     const h=p.chopper;
     const encode=c=>[c.index,c.x,c.z,c.a,c.speed,c.hit?.age??-1];
-    return {level,hidden,arrest,diversion,units:units.map(encode),
+    return {level,hidden,arrest,diversion,target:target||lead,units:units.map(encode),
       heli:h?[h.x,h.y,h.z,h.a,h.tx,h.ty,h.tz]:null};
   }
-  return {step,distract,snapshot,nearby,take,raise,rank,actors,label,clear,get arrest(){return arrest}};
+  return {step,chaseTeam,distract,snapshot,nearby,take,raise,rank,actors,label,clear,get arrest(){return arrest}};
 };
