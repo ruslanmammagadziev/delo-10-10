@@ -1,3 +1,4 @@
+import {convoy,expireConvoy,roadPose,visibleChase,ongoing} from './chase.mjs';
 import {coordinate} from './crew.mjs';
 // The invitation is a bearer capability. Live snapshots never disclose Telegram IDs,
 // private saves, or the invitation itself. A trip lives at most two hours.
@@ -77,6 +78,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     if(table&&reply&&story&&p.cafe.seen===story)state.cafe.seen=story;
     if(table&&drink&&Number.isFinite(p.cafe.sip)&&p.cafe.sip>0&&p.cafe.sip<=7200)state.cafe.sip=p.cafe.sip;
   }
+  roadPose(p,state);
   const raw=JSON.stringify(state);
   let row;
   if(op==='tripOpen'){
@@ -110,7 +112,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const driving=state.car>=0&&!state.ride&&!state.inside&&!state.flight;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'cafe' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'cafe' - 'patrol' - 'incident' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
         ARRAY[owner,'freight'],to_jsonb(coalesce((players->owner->>'freight')::float,0::float)+
         CASE WHEN cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
           AND NOT ((players->${id}::text) ? 'flight') THEN (
@@ -131,11 +133,13 @@ export async function trip(sql,{id,name},q,check,nonce){
       cargo=CASE WHEN players->owner->'team'->>'kind'='box' AND players->owner->'team'->>'status' IN ('invite','live') THEN cargo WHEN (cargo=0 AND ${cargo} IN (1,2)) OR (cargo IN (1,2) AND cargo+2=${cargo}) THEN ${cargo}::int ELSE cargo END
       WHERE room=${room} AND expires>now() AND players ? ${id} RETURNING *`;
   }
-  if(row&&op==='tripSync'&&q.team)row=await coordinate(sql,row,id,q.team,now,nonce);
+  if(row)row=await expireConvoy(sql,row,id,now);
+  if(row&&op==='tripSync'&&q.chase)row=await convoy(sql,row,id,q.chase,now,nonce);
+  if(row&&op==='tripSync'&&q.team&&!ongoing(visibleChase(row,now)))row=await coordinate(sql,row,id,q.team,now,nonce);
   if(!row)closed();
   const mine=row.owner===id;
   return {room:row.room,mine,invite:mine?row.invite:undefined,me:row.players[id].pid,
-    team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
+    chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
-      .map(([uid,{team,...v}])=>({...v,host:row.owner===uid}))};
+      .map(([uid,{team,chase,...v}])=>({...v,host:row.owner===uid}))};
 }

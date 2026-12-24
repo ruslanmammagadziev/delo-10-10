@@ -26,6 +26,9 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
+    const crash=player.incident?.report();
+    if(crash)packet.incident=crash;
+    if(player.patrol&&!player.ride)packet.patrol=player.patrol;
     if(player.car>=0&&!player.ride)packet.travelSpeed=Math.round(Math.abs(player.speed||0)*10)/10;
     if(inside===10&&player.cafe){
       const {table,drink,round,reply}=player.cafe;
@@ -86,7 +89,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(!old&&previous)toast(p.name+' теперь с нами');
     }
     for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid))view.delete(pid);
-    if(!previous||r.team?.rev!==previous.team?.rev||r.stage!==previous.stage||r.ending!==previous.ending||r.cargo!==previous.cargo||r.peers.length!==previous.peers.length)onChange(r,previous);
+    if(!previous||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
+      r.chase?.members.length!==previous.chase?.members.length||r.team?.rev!==previous.team?.rev||r.stage!==previous.stage||r.ending!==previous.ending||r.cargo!==previous.cargo||r.peers.length!==previous.peers.length)onChange(r,previous);
   }
   function cancel(){
     const old=room;
@@ -106,6 +110,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       errors=0;
       if(event===sent)event={};
       accept(r,t);
+      if(sent.chase&&sent.chase.action==='go'&&r.chase?.phase==='invite')toast('Пусть все подойдут к машине и подтвердят посадку');
       if(sent.team&&sent.team.rev===r.team?.rev&&!String(sent.team.value).startsWith('dance'))toast('Проверь роль и место задания. Попробуй ещё раз.');
       if(sent.stage&&r.stage<sent.stage&&sent.stage!==7)toast('Подойди к месту задания и повтори');
     }catch(e){
@@ -119,7 +124,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
         busy=false;
         const motion=player.speed||player.ride||player.action||state?.peers.some(p=>p.run||p.action);
         const inAir=player.hit||player.lift>.02||player.action==='jump'||state?.peers.some(p=>p.flight||p.reaction||p.walk?.[1]>.02);
-        schedule(errors?Math.min(9000,1200*errors):kick?0:state?.peers.length?Math.max(60,(inAir?165:motion?325:920)-(Date.now()-t)):1800);kick=false;
+        schedule(errors?Math.min(9000,1200*errors):kick?0:state?.peers.length?Math.max(60,(state.chase?.phase==='live'||player.patrol||state.peers.some(u=>u.patrol||u.incident)?155:state.chase?.phase==='invite'?390:inAir?165:motion?325:920)-(Date.now()-t)):1800);kick=false;
       }
     }
   }
@@ -170,12 +175,23 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
         }else if(u.lift<.009)u.lift=0;
       }
     }
+    // The room's seat order is the same on every screen, including after escape.
+    const g=state?.chase;
+    player.passengers=null;
+    if(g&&(g.phase==='live'||g.phase==='escape')){
+      const find=id=>id===state.me?player:view.get(id);
+      const driver=find(g.driver);
+      if(driver?.car===0)driver.passengers=g.members.slice(1).map(id=>{
+        const u=find(id);
+        return u&&(g.phase==='live'||u.ride===g.driver)?{look:u.look,hero:u.hero}:null;
+      });
+    }
     return list;
   }
   function link(){return state?.invite?'https://t.me/delo1010_bot/delo?startapp=trip_'+state.invite:''}
   function share(){
     if(!link())return;
-    const url='https://t.me/share/url?'+new URLSearchParams({url:link(),text:player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
+    const url='https://t.me/share/url?'+new URLSearchParams({url:link(),text:state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }

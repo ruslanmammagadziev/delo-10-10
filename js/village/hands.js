@@ -611,7 +611,7 @@ window.KubachiHands=function(T,library,exposed){
         g.cheer=g.seated?0:cheer*(.26+.74*wave);
         g.lean=g.seated?0:.011*(1+sin(theta*.25+g.phase*3))+.138*g.cheer-(g.flinch||0);
         if(g.flinch)g.flinch*=.914;
-        g.visible=g.distance<900&&(!camera.isPerspectiveCamera||frustum.planes.every(p=>p.distanceToPoint(center)>-.993*g.s));
+        g.visible=!g.evacuated&&g.distance<900&&(!camera.isPerspectiveCamera||frustum.planes.every(p=>p.distanceToPoint(center)>-.993*g.s));
       }
       outfits();
       for(const {side,set,meshes} of batches){

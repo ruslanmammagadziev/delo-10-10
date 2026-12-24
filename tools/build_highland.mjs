@@ -9,9 +9,9 @@ export function buildHighland(out,fonts){
   const js=f=>'<script>\n'+safe(read('js/'+f+'.js')
     .replace('KUBACHI_SQUARE_META',()=>JSON.stringify(meta)).replace('KUBACHI_SQUARE_INLINE','null').replace(/\.(kz|webp)\?v=1[234]\b/g,'.$1?v=15'))+'\n</script>';
   const css=[...new Set(fonts.split('\n').filter(l=>l.includes('Nunito')&&l.includes('weight: 800')))].join('\n')+
-    [read('css/circle.css'),read('css/highland.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
+    [read('css/circle.css'),read('css/highland.css'),read('css/arrest.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
       (match,side)=>'max('+match+',var(--kubachi-'+side+',0px))');
-  const modules=['telegram','cloud','circle_scene','circle','memory','family','mystery','engraving','courier','coachwork','special_cars','gait','hands','feast','portrait','markharai_sign','markharai','coffee','landscape','sky','light','solids','family_estate','estate_site','footing','yard_music','paltars','wedding_floor','pavilion','skyline','tower','stage','patrol_art','highland','trip','drive_motion','pursuit','pedestrian_impact','missions','turns','crew','encounters','journey'];
+  const modules=['telegram','cloud','circle_scene','circle','memory','family','mystery','engraving','courier','coachwork','special_cars','gait','hands','feast','portrait','markharai_sign','markharai','coffee','landscape','sky','light','solids','family_estate','estate_site','footing','yard_music','paltars','wedding_floor','pavilion','skyline','tower','stage','patrol_art','highland','trip','drive_motion','pursuit','convoy','arrest','pedestrian_impact','wedding_incident','missions','turns','crew','encounters','journey'];
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:,"><meta name="theme-color" content="#22231f"><title>Кубачи · Вместе в горах</title>

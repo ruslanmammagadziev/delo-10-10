@@ -1233,6 +1233,7 @@ window.KubachiPortraits=function(T,library,loader){
     if(who){i=who.look;family=who.profile}
     i=clamp(i|0,0,5);family=clamp(family|0,0,5);
     const w=[0,1,3].includes(i),root=new T.Group(),body=newGroup(root);
+    root.userData.passengerRig=true;
     root.scale.setScalar(who?.height??(w?.987:1.058));
     const {gown,base}=outfit(body,i,w,hero),face=head(body,i,family,hero),skull=face.root;
     skull.position.set(w?.004:.013,w?.619:hero===2?.631:hero===4?.624:.611,0);skull.scale.setScalar(w?.966:1.015);

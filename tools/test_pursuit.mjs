@@ -33,6 +33,13 @@ for(const fps of [15,30,60,120]){
   assert(peak>4&&p.drifting);
   for(let i=0;i<fps*2;i++)motion.step(dt,1);
   assert(!p.drifting&&Math.abs(p.sway)<.01&&Math.abs(p.turn)<.001);
+  const visible=scene();
+  visible.p.speed=5;
+  visible.law.raise('impact');visible.law.raise('impact');
+  for(let i=0;i<fps*43;i++)visible.law.step(dt);
+  assert.equal(visible.law.rank(),1,'no new crime for remaining visible or a duplicate impact');
+  visible.law.raise('impact');
+  assert.equal(visible.law.rank(),2,'new offence after cooldown');
   p.car=-1;
   const c=motion.spawn(100,p.x,p.z+1.8,0,3,9);
   assert(!law.take(c),'cannot take a fast car');
@@ -50,6 +57,16 @@ for(const fps of [15,30,60,120]){
     for(let i=0;i<fps*2.4;i++)b.tick(dt);
     assert.equal(!!b.p.chopper,stars>=4);
     assert.equal(b.motion.traffic().some(c=>c.police==='tank'),stars===5);
+    const away=scene();
+    away.law.raise('test',stars);
+    for(let i=0;i<fps;i++)away.tick(dt);
+    away.p.x+=165; // beyond the entire squad's tracking radius
+    for(let i=0;i<fps*13;i++){
+      away.tick(dt);
+      assert(!away.law.snapshot()?.units.length,'no fresh patrol on top of a fleeing driver');
+    }
+    assert.equal(away.law.rank(),0);
+    assert.equal(away.caught,0);
     b.p.inside=1;
     for(let i=0;i<fps*12+1;i++)b.tick(dt);
     assert.equal(b.law.rank(),0);assert(!b.p.chopper);

@@ -308,13 +308,13 @@ window.KubachiPatrolArt=function(T,scene){
     place(craft,new T.Mesh(round,new T.MeshBasicMaterial({color:0xfff7cf})),1.026,-1.204,0).scale.set(.179,.116,.179);
     const dir=new T.Vector3(),down=new T.Vector3(0,-1,0),q=new T.Quaternion();
     return (p,dt,t)=>{
-      const c=p.chopper;
+      const c=p.chopper||p.convoyHeli;
       craft.visible=!!c&&!p.inside;
       if(!craft.visible)return;
       craft.position.set(c.x,c.y+.136*sin(t*2.3),c.z);
       craft.rotation.set(.052*sin(t),-c.a,-.062,'YXZ');
       rotor.rotation.y+=dt*31;tail.rotation.z+=dt*48;
-      dir.set(p.x,p.airY??p.roadY??p.footY??c.y-15,p.z).sub(craft.position);
+      dir.set(c.tx??p.x,c.ty??p.airY??p.roadY??p.footY??c.y-15,c.tz??p.z).sub(craft.position);
       dir.applyQuaternion(q.copy(craft.quaternion).invert()).sub(beam.position);
       beam.scale.y=Math.max(.1,dir.length());
       beam.quaternion.setFromUnitVectors(down,dir.normalize());
@@ -323,7 +323,7 @@ window.KubachiPatrolArt=function(T,scene){
   let fly,clock=0;
   function update(p,dt){
     target=p;clock+=dt;
-    if(p.chopper&&!fly)fly=helicopter();
+    if((p.chopper||p.convoyHeli)&&!fly)fly=helicopter();
     fly?.(p,dt,clock);
     const frame=Math.floor(clock*11)%8;
     if(halo){

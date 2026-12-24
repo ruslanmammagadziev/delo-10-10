@@ -1023,6 +1023,42 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const size=[0,3,7,8,9].includes(n)?.18:.169;
     const tube=[0,3,7].includes(n)?.016:.0205;
     let steerHands;
+    // Passengers of the shared 2107 use the same outfits as on foot.
+    const occupants=[];
+    function passengerSeats(roster,near,t){
+      for(let i=0;i<3;i++){
+        const u=roster?.[i],key=u&&[u.look,u.hero].join(':');
+        let item=occupants[i];
+        if(item&&item.key!==key){
+          item.root.removeFromParent();item.dispose?.();item=occupants[i]=null;
+        }
+        if(!u)continue;
+        if(!item&&near){
+          item=person(u.look||0,0,u.hero||0);
+          if(!item?.body||!item.limbs){item?.dispose?.();continue}
+          item.key=key;occupants[i]=item;
+          const side=i===1?-1:1;
+          item.root.position.set(seat-(i?.81:.013),eye-(i?.693:.638),side*(i?.343:.39));
+          item.body.position.set(0,0,0);item.body.rotation.set(0,0,.025);
+          for(const o of item.body.children)if(o.isMesh){
+            if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+            if(o.geometry.boundingBox.min.y<-.23&&!item.limbs.some(l=>l.arm===o))o.visible=false;
+          }
+          const belt=seatBelt();belt.scale.z=-side;item.body.add(belt);
+          for(const {d,arm,hand,wrist,thigh,shin,foot,tailor} of item.limbs){
+            if(thigh&&shin&&foot)thigh.visible=shin.visible=foot.visible=false;
+            arm.rotation.set(-.105*d,0,.22);
+            hand.rotation.set(0,.21*d,1.19);wrist.rotation.set(0,.22*d,-.27);tailor?.();
+          }
+          shell.add(item.root);
+        }
+        if(item){
+          item.root.visible=near;
+          const head=item.head?.root||item.head;
+          if(near&&head?.rotation)head.rotation.set(.018*sin(t*1.73+i),.093*sin(t*.86+i)-turn*.15,-.04);
+        }
+      }
+    }
     function sit(id,hero){
       if(!person||(id===lookId&&hero===heroId))return;
       if(rider){rider.root.removeFromParent();rider.dispose?.()}
@@ -1097,6 +1133,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       const driver=distance<12;
       if(driver)drivePose(p.look??(p.paint||0)%6,p.hero||0,t);
       if(rider)rider.root.visible=driver;
+      if(n===0&&(p.passengers||occupants.length))passengerSeats(p.passengers,driver,t);
       if(!far&&root.parent){
         // Project each contact patch onto the same triangle sampled for the road.
         // Keep the body roll separate from unsprung wheel height and steering.
@@ -1158,7 +1195,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       cam.fov=cam.aspect<1?85-1.85*portrait:65;cam.updateProjectionMatrix();
       capture(root,L,W,eye,abs(speedBefore)>.21,mount,cam,uniforms);
     }
-    return {root,animate,cockpit,dispose(){if(lastCar===root)lastCar=null;instrumentsPanel?.dispose();rider?.dispose?.();gloss.dispose();glass.dispose()}};
+    return {root,animate,cockpit,dispose(){if(lastCar===root)lastCar=null;instrumentsPanel?.dispose();rider?.dispose?.();passengerSeats(null,false,0);gloss.dispose();glass.dispose()}};
   };
   vehicle.fitDriver=fitDriver;
   return vehicle;
