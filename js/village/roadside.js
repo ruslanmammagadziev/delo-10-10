@@ -1,5 +1,6 @@
 // One physical collision starts one encounter. Never force accidents in free roam.
-window.KubachiRoadside=function(world,p,motion,say){
+window.KubachiRoadside=function(world,p,motion,say,voice){
+  const lines=window.KubachiRoadLines;
   const {min,max,cos,sin,atan2,hypot}=Math;
   let scene=null,pending=false,serial=0;
   const near=(a,b)=>hypot(a.x-b.x,a.z-b.z);
@@ -7,7 +8,7 @@ window.KubachiRoadside=function(world,p,motion,say){
     if(scene)scene.cars.forEach((c,i)=>{
       c.parked=c.dispute=false;c.wait=i?.95:.08;
     });
-    scene=null;pending=false;
+    scene=null;pending=false;voice?.stop('crash');
   }
   function contact(a,b,power){
     if(scene||!a.lane||!b.lane||power<1.65)return;
@@ -16,7 +17,12 @@ window.KubachiRoadside=function(world,p,motion,say){
     const rear=cos(a.a-b.a)>.55;
     const cars=rear&&along>0?[b,a]:[a,b];
     const n=++serial;
-    scene={cars,people:[],age:0,t:0,phase:'brake',heated:power>4.6||n%3===0,n,rear,line:-1};
+    for(const [i,c] of cars.entries())if(c.look==null||[0,1,3].includes(c.look))c.look=i?4:2;
+    scene={cars,people:[],age:0,t:0,phase:'brake',variant:(n-1)%3,heated:power>4.6||n%3===0,n,rear,line:-1};
+    if(near(a,p)<23){
+      voice?.warm('blue',lines.opening[scene.variant][0]);
+      voice?.warm('gold',lines.opening[scene.variant][1]);
+    }
     for(const c of cars){
       c.dispute=true;c.wait=0;
       const other=c===a?b:a,dx=other.x-c.x,dz=other.z-c.z;
@@ -71,13 +77,51 @@ window.KubachiRoadside=function(world,p,motion,say){
   function text(s,t){if(within(s))say(t,2600)}
   function prompt(){
     const s=scene;
-    return s&&p.car<0&&!p.ride&&!p.inside&&!p.hit&&s.phase==='talk'&&s.t<8&&!s.peace&&
-      s.people.some(q=>near(p,q)<6)?['mediate',s.heated?'Разнять':'Вмешаться']:null;
+    return s&&p.car<0&&!p.ride&&!p.inside&&!p.hit&&s.phase==='talk'&&!s.result&&
+      s.people.some(q=>near(p,q)<6.3)?['mediate',s.heated?'Разнять':'Вмешаться']:null;
   }
-  function mediate(){
+  function mediate(index){
+    const s=scene;
     if(!prompt())return;
-    scene.peace=true;scene.t=8.01;
-    text(scene,'Вы · Давайте спокойно. Я видел, как всё было.');
+    if(index==null){s.choosing=!s.choosing;s.left=13;return}
+    if(!s.choosing||!Number.isInteger(index)||!lines.choices[index])return;
+    s.choosing=false;s.result=lines.endings[index];s.line=-1;s.peace=true;
+    speak(s,2,lines.choices[index][1]);
+  }
+  function speak(s,who,words){
+    s.who=who;s.t=0;s.pending=false;
+    const car=s.cars[who];
+    const label=who===2?(p.heroName||'Вы'):(['Семёрка','Хэтчбек','Приора','Нива'][car.car]||'Водитель');
+    const hint=label+' · '+words;
+    s.delay=Math.max(2.5,words.length*.061);
+    if(!within(s))return;
+    if(!voice){text(s,hint);return}
+    const token=++s.token;
+    const fallback=()=>{if(s===scene&&s.token===token){s.pending=false;text(s,hint)}};
+    s.pending=true;
+    const ok=voice.speak(who===2?voice.hero():who?'gold':'blue',words,{
+      group:'crash',background:true,fallback,
+      cancel:()=>{if(s.token===token)s.pending=false},
+      start:seconds=>{
+        if(s!==scene||s.token!==token)return;
+        s.t=0;s.delay=seconds+.11;
+        if(voice.captions())say(hint,seconds*1000);
+      },
+      end:()=>{if(s.token===token)s.pending=false}
+    });
+    if(!ok){s.pending=false;return}
+  }
+  function next(s){
+    const opening=lines.opening[s.variant];
+    if(!s.result&&s.line+1===opening.length){
+      s.result=lines.endings[s.heated?3:4];s.line=-1;
+    }
+    const words=(s.result||opening)[++s.line];
+    if(!words){
+      for(const q of s.people)delete q.argument;
+      s.phase='return';s.t=0;return;
+    }
+    speak(s,s.line%2,words);
   }
   function demo(){
     end();
@@ -95,16 +139,29 @@ window.KubachiRoadside=function(world,p,motion,say){
       c.look=c.paint;c.lane={points,speed:i?5:5.6};c.waypoint=i?1:3;
     }
     lead.wait=2.2;tail.distracted=1.12;
-    text({cars:[lead]},'Смотри, он же не тормозит!');
+    if(voice){
+      const words='Эй, полегче! Тут люди вообще-то!';
+      const fallback=()=>text({cars:[lead]},words);
+      voice.speak('blue',words,{group:'crash',background:true,fallback,start:()=>{if(voice.captions())fallback()}});
+    }
   }
   function step(dt){
     if(pending)stage();
     const s=scene;if(!s||dt<=0)return;
     s.age+=dt;s.t+=dt;
-    if(s.age>32||!s.cars.every(c=>motion.traffic().includes(c))||s.people.some(q=>q.hit)||s.cars.some(c=>near(c,p)>68))return end();
+    if(s.age>54||!s.cars.every(c=>motion.traffic().includes(c))||s.people.some(q=>q.hit)||s.cars.some(c=>near(c,p)>68))return end();
     if(s.phase==='brake'){
       if(s.t<.52||s.cars.some(c=>Math.abs(c.speed)>.16))return;
-      if(!leave(s)){text(s,'«Давай к обочине. Тут всю улицу перекроем!»');return end()}
+      if(!leave(s)){
+        end();
+        const words='Да ты на бампер посмотри!';
+        if(within(s)){
+          const fallback=()=>text(s,words);
+          if(voice)voice.speak('blue',words,{group:'crash',background:true,fallback,start:()=>{if(voice.captions())fallback()}});
+          else fallback();
+        }
+        return;
+      }
       s.phase='out';s.t=0;
     }
     const [a,b]=s.people;
@@ -113,34 +170,23 @@ window.KubachiRoadside=function(world,p,motion,say){
       const reached=walk(a,a[key],dt),other=s.t>.31&&walk(b,b[key],dt);
       if(!reached||!other)return;
       if(back)return end();
-      s.phase='talk';s.t=0;
+      s.phase='talk';s.t=0;s.token=0;s.delay=0;
       a.a=atan2(b.z-a.z,b.x-a.x);b.a=a.a+Math.PI;
     }
-    const t=s.t;
-    const line=t<2.65?0:t<5.35?1:t<8?2:t<10.7?3:4;
-    if(line!==s.line){
-      s.line=line;
-      const words=[
-        s.rear?'Ты куда смотрел? У меня багажник теперь в салоне!':'Куда режешь поворот? Тут и так двоим тесно!',
-        s.rear?'А ты чего встал? Хоть бы аварийкой мигнул!':'Я уже на обочине! Ты моё зеркало видел?',
-        s.heated?'Руки убери! Ты ещё и толкаться будешь?':'Смотри, вся краска на твоём бампере.',
-        s.peace?'':'Всё, остынь. Давай посмотрим, что помяли.',
-        s.peace?'Спасибо. Вечером к мастеру, ремонт за мой счёт.':s.heated?'Прости, погорячился. Поехали к мастеру, я плачу.':'Договорились. Обменялись номерами, вечером к мастеру.'
-      ];
-      const speaker=s.cars[line===4?1:line%2];
-      const names=['Семёрка','Хэтчбек','Приора','Нива'];
-      if(words[line])text(s,(names[speaker.car]||'Водитель')+' · '+words[line]);
+    if(s.choosing&&(!prompt()||(s.left-=dt)<=0))s.choosing=false;
+    if(!s.pending&&!s.choosing&&s.t>=s.delay){
+      next(s);
+      if(s.phase!=='talk')return;
     }
-    const shove=!s.peace&&s.heated&&t>5.32&&t<6.6?sin((t-5.32)*Math.PI/1.28)**2:0;
+    const shove=s.result&&s.heated&&!s.peace&&s.line===0&&s.t<1.28?sin(s.t*Math.PI/1.28)**2:0;
     for(const [i,q] of s.people.entries()){
       const l=i?-.13*shove:.54*shove;
       q.x=q.spot.x+l*cos(q.a);q.z=q.spot.z+l*sin(q.a);
-      q.argument={beat:t,active:(line===4?1:line%2)===i,shove:i?-shove:shove,settled:t>=8};
-    }
-    if(t>13.7){
-      for(const q of s.people)delete q.argument;
-      s.phase='return';s.t=0;
+      const face=s.who===2?p:s.people[1-i];
+      const diff=atan2(face.z-q.z,face.x-q.x)-q.a;
+      q.a+=atan2(sin(diff),cos(diff))*min(1,dt*6);
+      q.argument={beat:s.age,active:s.who===i&&s.t<s.delay,shove:i?-shove:shove,settled:!!s.result};
     }
   }
-  return {contact,step,actors:()=>scene?.people||[],demo,prompt,mediate,end};
+  return {contact,step,actors:()=>scene?.people||[],demo,prompt,mediate,end,get choosing(){return !!scene?.choosing}};
 };

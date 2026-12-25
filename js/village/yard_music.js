@@ -53,7 +53,7 @@ window.KubachiYardMusic=function(roomSeconds){
       else if(e.name!=='AbortError')retryAt=performance.now()+5000;
     }).finally(()=>{pending=false});
   }
-  function update(d,muted,hidden,stacks){
+  function update(d,muted,hidden,stacks,speaking=false){
     distance=d;quiet=muted;covered=hidden;
     const active=unlocked&&!hidden&&!quiet&&!document.hidden;
     if(!audio){
@@ -61,7 +61,7 @@ window.KubachiYardMusic=function(roomSeconds){
       prepare();
     }
     const near=Math.max(0,Math.min(1,(53-d)/47));
-    const gain=active ? .46*near*near*(3-2*near) : 0;
+    const gain=active ? .46*near*near*(3-2*near)*(speaking?.24:1) : 0;
     if(ctx){
       const now=ctx.currentTime;
       if(gain)for(const [i,{amp,pan}] of speakers.entries()){

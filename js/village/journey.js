@@ -64,13 +64,16 @@
   const row=(...a)=>'<div class="row">'+a.join('')+'</div>',list=(...a)=>'<div class="list">'+a.join('')+'</div>';
   const wallet=()=>'<b>'+data.silver+' ✦</b>',para=x=>'<p>'+x+'</p>';
   function reset(){EngineSound.stop();keys.clear();touches.clear();driveKeys.clear();showHolds();touchX=touchY=0;drag=null;p.speed=p.turn=0;if($('stick'))$('stick').firstChild.style.transform=''}
-  function close(){
+  function close(next){
     if(S.circle)partner=null;
+    if(opened==='cafeTale'&&next!=='cafeTale')voice.stop('cafe');
+    if(opened==='heroes')voice.stop('cast');
+    if(opened==='family')voice.stop('family');
     tricks=inviteMenu=false;cleanup?.();cleanup=null;S.circle?.cleanup();opened='';el.innerHTML='';el.hidden=true;play.hidden=false;
     $('tags').hidden=false;reset();lastHUD='';tg.back(null);
   }
   function panel(id,content){
-    close();opened=id;el.hidden=false;play.hidden=true;$('tags').hidden=true;
+    close(id);opened=id;el.hidden=false;play.hidden=true;$('tags').hidden=true;
     el.dataset.mode=id==='circle'?id:'sheet';el.innerHTML=content;tg.back(close);
   }
   function sheet(title,content,id='sheet',over='Кубачи  /  '+wallet()){
@@ -96,12 +99,19 @@
     if(run){run.bumps++;if(!run.foot&&jobs[run.i].cargo&&run.bumps<=5)toast('Удар −15 ✦ · За груз осталось '+(75-15*run.bumps)+' ✦')}
     ping();
   },(a,b,speed)=>roadside.contact(a,b,speed));
-  const roadside=KubachiRoadside(world,p,motion,(msg,ms)=>{if(!law.rank()&&!run)toast(msg,ms)});
-  const inspector=KubachiInspector(()=>h.quiet);
+  const voice=KubachiVoices(p,h);
+  function spoken(role,text,group='street'){
+    const fallback=()=>toast(text);
+    if(voice.captions())fallback();
+    voice.speak(role,text,{group,fallback});
+  }
+  const roadside=KubachiRoadside(world,p,motion,(msg,ms)=>{if(!law.rank()&&!run)toast(msg,ms)},voice);
+  const inspector=KubachiInspector(()=>h.quiet,voice);
   const custody=world.arrest=KubachiArrest(T,world,p,inspector);
   let detained;
   function arrestScene(stars,fine,subject){
     if(custody.active)return;
+    voice.stop();
     const viewer=!!subject,seized=viewer||p.stolen;
     if(opened)close();
     detained=subject||p;
@@ -124,8 +134,11 @@
   }
   const caughtHere=stars=>arrestScene(stars,Math.min(data.silver,stars*40));
   function report(text,ms,cue){
-    if(cue)inspector.play(cue);
-    else inspector.warm();
+    if(cue){
+      voice.stop();
+      inspector.play(cue,()=>toast(text,ms));
+      if(!voice.captions())return;
+    }else inspector.warm();
     toast(text,ms);
   }
   const law=KubachiPursuit(world,p,motion,report,(stars,target)=>{
@@ -134,7 +147,11 @@
   });
   p.incident=KubachiWeddingIncident(world,p,(npc,car)=>{
     if(car===p&& !custody.active)law.raise('Наезд на свадьбе');
-  },toast);
+  },line=>{
+    const words=line.match(/«(.+)»/)?.[1];
+    if(!words||law.rank()||inspector.speaking)return toast(line);
+    voice.speak('mask',words,{group:'joke',fallback:()=>toast(line),start:()=>{if(voice.captions())toast(line)}});
+  });
   function demoMenu(){
     if(!chaseDemo)return;
     sheet('Выбери погоню',para('Нажми «Угнать» у двери. Чтобы уйти, продержись 12 секунд вне поля зрения. Не стой рядом с патрулём.')+
@@ -157,7 +174,7 @@
     place(x-1.84*sin(a),z+1.84*cos(a),a-PI/2);
     world.orderCar(0);
     bait=motion.spawn(8001,x,z,a,0);bait.paint=1;
-    toast('«Я за хлебом. Даже не думай!»',2500);
+    spoken('blue',KubachiRoadLines.owner);
   }
   function steal(shared=false){
     const c=shared?bait:selectedCar;
@@ -178,7 +195,7 @@
       const d=hypot(x,z,1.2,Math.max(0,(p.footY??p.airY??0)-2));
       return {d,pan:(z*cos(cam.yaw)-x*sin(cam.yaw))/d};
     });
-    music.update(chapter?.song?0:Math.min(...speakers.map(s=>s.d)),!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers);
+    music.update(chapter?.song?0:Math.min(...speakers.map(s=>s.d)),!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking);
   }
   let checkParking=false;
   function place(x,z,a,surface){
@@ -341,20 +358,20 @@
     const key=i<3?'square'+i:'dancer'+(i-3);
     return {key,name,i,p:memory.bind(key,i),look:[2,4,5,1,2,0,4,3,2][i],profile:[2,3,1,5,4,2,1,4,5][i]};
   });
-  const film=KubachiEncounters({p,cam,world,h,q,tg,close,el,ping,residents,missions:KubachiMissions,spots,html,
+  const film=KubachiEncounters({p,cam,world,h,q,voice,tg,close,el,ping,residents,missions:KubachiMissions,spots,html,
     get jobs(){return KubachiCourier.jobs},
     open(dispose){
       close();opened='film';cleanup=dispose;el.hidden=false;el.dataset.mode='film';
       play.hidden=true;$('tags').hidden=true;$('notify').hidden=true;
     }
   });
-  const coffee=KubachiCoffee.game({p,h,data,trip,residents,b,html,row,list,para,sheet,close,toast,save,friend,ping,cam});
+  const coffee=KubachiCoffee.game({p,h,voice,data,trip,residents,b,html,row,list,para,sheet,close,toast,save,friend,ping,cam,el});
   const cast=[4,3,6,5,2,7].map(i=>residents[i]);
   p.floor=KubachiWeddingFloor(cast);
-  const family=KubachiFamily({data,town:{memory,visits:{all:residents},consult,album:()=>(
+  const family=KubachiFamily({data,voice,town:{memory,visits:{all:residents},consult,album:()=>(
       trip.state?row(b('album','Семейные дела с друзьями')):h.album?row(b('album','Семейный альбом')):'')},btn:b,row,panel:(id,body)=>sheet('',body,id),wallet,save,ping,craft,
     dance:r=>{partner=r;travel(16);circle.show('yard')},walk:close,toast});
-  const circle=KubachiCircle({ctx,people:{neighbor:i=>{const r=residents[i%residents.length],a=world.person(r.look,r.profile);return {root:a.root,anim:a.rig.anim,dispose:a.dispose}}},story,data,el,save,ping,panel,
+  const circle=KubachiCircle({ctx,voice,people:{neighbor:i=>{const r=residents[i%residents.length],a=world.person(r.look,r.profile);return {root:a.root,anim:a.rig.anim,dispose:a.dispose}}},story,data,el,save,ping,panel,
     award:(type,n)=>{if(type==='dance'&&partner){if(family.complete(n)){partner=null;toast('Свадьба состоялась! Угощение −120 ✦ · Кольца дома')}}},town:{earn(){}},tg,goBack:close});
   ctx.onChapter=id=>{
     const index=({yard:16,guests:16,final:16,portrait:16,road:15,tower:2,arch:17})[id]??0;
@@ -440,7 +457,7 @@
     ['У тебя настоящий!','Бросить копию','Спрятать розы','Из копии вылетели лепестки с номерами гостей. Первый танец достался повару.','Под лентой записка невесты. «Не бросайте, я сама ловила три года».'],
     ['Нижний ярус из губки!','Пальтару в маску','Спасти верх','Крем попал на маску. Под ним оказался ещё один пальтар.','Верхний ярус цел. Внутри лежит ключ от холодильника с настоящим тортом.']
   ];
-  let lastJoke;
+  let lastJoke,heardPass;
   function prankPanel(){
     const j=world.floorFrame?.joke;
     if(tricks&&!j)return '<div id="duets"><div class="bar">Что задумали пальтары?'+b('tricks','×')+'</div>'+
@@ -463,13 +480,14 @@
     tricks=inviteMenu=false;skipBeat=null;
     if(p.action!=='dance')dance();
     if(p.action!=='dance')return;
+    spoken('mask',['Сыграем? Только маску мою не трогай!','Эй, куда пошли? Танцевать кто будет?','Поймай сначала, потом поговорим!'][kind]);
     cam.show=true;p.prank={kind,at:Math.ceil(music.beat()),pass:false};trip.send();
   }
   function replyToJoke(action){
     const j=world.floorFrame?.joke;
     if(!j||!nearCircle(p))return;
     if(action==='skipJoke'){
-      skipBeat=j.at;p.prank=p.reply=null;
+      skipBeat=j.at;p.prank=p.reply=null;voice.stop('joke');
     }else if(action==='toss'&&j.host===p&&p.prank&&j.age<7){
       p.prank.pass=true;
     }else if(action==='playAlong'&&j.age<7&&!j.friend){
@@ -510,6 +528,9 @@
     p.me=trip.state?.me;
     if(p.prank||p.reply){
       const clock=music.beat(),j=world.floorFrame?.joke;
+      if(j?.pass&&j.friend===p&&j.at!==heardPass&&j.age<12.4){
+        heardPass=j.at;voice.speak('mask',gags[j.kind][0],{group:'joke',background:true});
+      }
       if(j?.pass&&j.age>=15&&j.at!==lastJoke&&(j.host===p||j.friend===p)){
         lastJoke=j.at;
         if(j.bounce||j.save){
@@ -519,7 +540,9 @@
             h.gagDay[j.kind]=h.day;data.silver+=40;
             friend(j.save?3:2,1,line);ping();save();
           }
-          toast(line+(paid?' · +40 ✦ · '+(j.save?'Мадина':'Камиль')+' +1':''),5100);
+          const reward=paid?'+40 ✦ · '+(j.save?'Мадина':'Камиль')+' +1':'';
+          const fallback=()=>toast(line+(paid?' · '+reward:''),5100);
+          voice.speak('mask',line,{group:'joke',fallback,start:()=>{if(voice.captions())fallback();else if(paid)toast(reward)}});
         }else toast('Пас ушёл к пальтару. Напарнику нужно выбрать ответ до броска.');
       }
       if(p.prank&&clock-p.prank.at>=19)p.prank=null;
@@ -900,7 +923,7 @@
     if(run.keyJump&&!run.caught&&p.lift>.15){run.caught=true;ping();toast('Ключ пойман · на финише ещё 35 ✦')}
     const near=distance(run.finish)<(drive?13:run.foot?5:9);
     if(!run.foot&&run.i===1&&!run.called&&distance(2)<42){
-      run.called=true;toast('«Лови ключ!» · Прыгни на бегу до ворот за +35 ✦');
+      run.called=true;voice.speak('keeper','Лови ключ!');toast('Прыгни на бегу до ворот за +35 ✦');
     }
     if(!near){
       if(run.near&&task!=='pass'&&task!=='park'){run.misses++;toast('Покинул отметку · премия за точность потеряна')}
@@ -941,6 +964,7 @@
   function settings(){
     sheet('Настройки',para('Джойстик до упора — бег. Сдвинь немного, чтобы идти. Проведи пальцем по экрану, чтобы оглядеться.')+
       para('WASD · движение, Shift · шаг, E · машина, F · действие, M · карта, R · вернуться на дорогу, пробел · прыжок.')+
+      row(b('subtitles','Субтитры · '+(h.subtitles?'вкл':'выкл')),b('voices','Послушать героев'))+
       row(b('audio','Звук · '+(h.quiet?'выкл':'вкл')),b('quality','Тени · '+(world.renderer.shadowMap.enabled?'вкл':'выкл')),b('rescueNow','Вернуть на дорогу'))+
       '<p data-cloud>'+cloud.label+'</p>'+(cloud.conflict?row(b('server','С сервера'),b('local','С устройства')):'')+
       '<small>Кубачи · 13 / Модели KubachiSquare · WebGL</small>');
@@ -1076,7 +1100,9 @@
     const i=h.auto;
     if(p.hover&&['rideNow','select','purchase'].includes(id))return toast('Сначала посади машину на дорогу');
     switch(id.replace(/\d+$/,'')){
-      case 'audio':h.quiet=!h.quiet;if(h.quiet)inspector.stop();EngineSound.setMuted(h.quiet);hearYard();if(!h.quiet)music.unlock();save();return settings();
+      case 'subtitles':h.subtitles=!h.subtitles;save();return settings();
+      case 'voices':return startChooser();
+      case 'audio':h.quiet=!h.quiet;if(h.quiet){inspector.stop();voice.stop()}EngineSound.setMuted(h.quiet);hearYard();if(!h.quiet)music.unlock();save();return settings();
       case 'quality':world.renderer.shadowMap.enabled=!world.renderer.shadowMap.enabled;return settings();
       case 'rescueNow':close();return rescue();
       case 'local':case 'server':return cloud.resolve(id==='local');
@@ -1085,7 +1111,8 @@
       case 'zoomLook':return dressing(previewIndex,!fullFigure);
       case 'facePick':return chooseLook(n);
       case 'heroes':return startChooser();
-      case 'cast':turn=.16;return chooseHero(n,firstChoice);
+      case 'cast':turn=.16;chooseHero(n,firstChoice);return voice.preview(n);
+      case 'listen':return h.quiet?toast('Включи звук в настройках'):voice.preview(selectedHero);
       case 'heroZoom':fullFigure=!fullFigure;return chooseHero(selectedHero,firstChoice);
       case 'rename':return editHeroName();
       case 'heroGo':
@@ -1197,12 +1224,12 @@
       case 'town-person':return profile(n,!opened);
       case 'greet':
         if(residents[n].p.lastTalk===h.day)return toast('Уже виделись сегодня. До завтра!');
-        residents[n].p.lastTalk=h.day;friend(n,1,'Заговорили о свадьбе.');save();return profile(n);
+        residents[n].p.lastTalk=h.day;friend(n,1,'Заговорили о свадьбе.');save();profile(n);return spoken(n,KubachiSpeech.greetings[n]);
       case 'town-invite':case 'invite':case 'visit':{
         const mine=id.startsWith('invite')||id.startsWith('town-');
         const field=mine?'invited':'host',person=residents[n];
         if(!person.p[field]){person.p[field]=true;friend(n,1,'Пили чай вместе.');save()}
-        enterHouse(mine?3:14);h.guest=n;toast(person.name+' · «А вот и чай!»');return;
+        enterHouse(mine?3:14);h.guest=n;spoken(n,'А вот и чай!');return;
       }
       case 'case':answer=[];return casePage(n);
       case 'clue':{
@@ -1310,7 +1337,7 @@
     const inviteBar=yard?(invitationPanel()||prankPanel()):'';
     const panoramic=p.climb||cam.survey;
     const spare=!run&&!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
-    const id=[...act,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
+    const id=[...act,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.innerHTML='<header>'+(chaseDemo?
@@ -1321,6 +1348,7 @@
         '<button data-go="friends" class="friends" aria-label="Вместе">'+icon('people')+(r?'<b>'+(r.peers.length+1)+'</b>':'<span>Вместе</span>')+'</button>')+'</header>'+
         '<button id="task" data-go="'+page+'"><span id="bearing">↑</span><span><strong id="distance"></strong>'+title+'</span></button><div id="objective" hidden></div>'+
         (p.inside===10?'<div id="quick">'+b('cafeTale','Истории')+b('outside','На улицу')+'</div>':panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):(g?.at===15?b('campaign','К старту'):b('stop2','На башню'))+b('travel13','К свадьбе'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.heroName||partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:'')+
+        (roadside.choosing?'<div id="road-talk" class="glass" role="group" aria-label="Что ответить водителям"><strong>Что ответить?</strong>'+KubachiRoadLines.choices.map(([label,line],i)=>b('replyDriver'+i,'<b>'+label+'</b><span>'+line+'</span>')).join('')+b('mediate','Не вмешиваться')+'</div>':'')+
         '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button>'+
         '<div id="look">'+round('face','Повернуть камеру','look')+'</div>'+
         (drive&&!convoy.guest()?'<div id="wheel">'+(fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+(p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+(convoy.mixed()?b('cover','На меня','main'):p.ride?'':b('rescue','На дорогу'))+(p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):b('exit','Выйти','main'))+'</div>':'')+
@@ -1329,7 +1357,7 @@
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
         '<div id="pad">'+b(...act,'main')+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+'</div>':
-        '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose',p.park.car===7?'Закрыть панель':'Закрыть капот'):'')+b(...act,'main')+'<div class="rack">'+(p.inside?'':sprintButton())+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-6,-1)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
+        '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose',p.park.car===7?'Закрыть панель':'Закрыть капот'):'')+(roadside.choosing?'':b(...act,'main'))+'<div class="rack">'+(p.inside?'':sprintButton())+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-6,-1)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
       showHolds();
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
@@ -1723,7 +1751,7 @@
         '<span>'+html(displayName(index))+'</span><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.8 5.4l3.8 3.8M3 21l4.7-1L20.4 7.3a2.7 2.7 0 0 0-3.8-3.8L3.9 16.2Z"/></svg>'+
         '</button></h2><p>'+hero.title+'</p></div>'+
       '<div class="cast-strip" aria-label="Герои">'+portraits+'</div>'+
-      b('heroGo',welcome?'Войти в село':'Выбрать героя','main')+'</div>');
+      row(b('listen','▶ Голос'),b('heroGo',welcome?'Войти в село':'Выбрать героя','main'))+'</div>');
     el.dataset.mode='heroes';
     const view=el.querySelector('.cast-drag');
     let lastX;
@@ -1761,6 +1789,7 @@
   }
   function act(id){
     if(custody.active)return;
+    if(/^replyDriver[0-2]$/.test(id))return roadside.mediate(Number(id.at(-1)));
     if(id==='mediate')return roadside.mediate();
     if(id==='cover')return convoy.cover();
     if(id==='hoodOpen'||id==='hoodClose'){

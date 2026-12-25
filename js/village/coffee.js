@@ -39,7 +39,7 @@ window.KubachiCoffee=(()=>{
       seat(u,others.filter(v=>id(v)<id(u)).length);
     }
   }
-  function game({p,h,data,trip,residents,b,html,row,list,para,sheet,close,toast,save,friend,ping,cam}){
+  function game({p,h,voice,data,trip,residents,b,html,row,list,para,sheet,close,toast,save,friend,ping,cam,el}){
     let served=0,returnYaw=0,next=0,announced=0,storyTime=0;
     const seen=new Map();
     const now=()=>trip.songTime()??Date.now()/1000;
@@ -131,19 +131,29 @@ window.KubachiCoffee=(()=>{
       }
       return true;
     }
-    function tale(){
+    function tale(update=false){
       if(!round())start();
       const c=p.cafe,r=round(),[title,lead,a,b2]=story(r);
       const answered=c.round===r&&c.reply;
       const replies=c.table?seated().filter(u=>u.cafe.round===r&&u.cafe.reply):[];
       lastTable=signature();
       const i=(r-1)%tickets.length,duo=c.table&&seated().length,ok=receipt(r);
-      sheet(title,para(lead)+
-        (answered?para([a,b2][c.reply-1][1]):row(b('cafePick'+(r*10+1),a[0]),b('cafePick'+(r*10+2),b2[0])))+
+      const words=answered?[a,b2][c.reply-1][1]:lead;
+      const keep=update&&el?.querySelector('[data-narration]')?.textContent===words;
+      sheet(title,(voice&&!voice.captions()?row(b('cafeTale','↻  Айшат · повторить')):'')+'<p data-narration>'+words+'</p>'+
+        (answered?'':row(b('cafePick'+(r*10+1),a[0]),b('cafePick'+(r*10+2),b2[0])))+
         replies.map(u=>para(name(u)+' · '+[a,b2][u.cafe.reply-1][0])).join('')+
         (!duo?'':ok?para('<b>Общий чек</b> · '+tickets[i][2]+'<br>Чашек в подарок · '+(h.cups||0)):para('На обороте · '+tickets[i][0]+'<br>'+(replies.length?tickets[i][1]:'Сверьте ответы за столом. Общий чек даёт каждому чашку раз в день.'))+
           (answered?row(b('cafeSwap','Сменить ответ · '+[b2,a][c.reply-1][0])):''))+
         (answered?row(b('close','К столику'),b('cafeNext',waiting(r)?'Печатаем чек…':'Ещё история','main',waiting(r))):''),'cafeTale');
+      if(voice){
+        const show=hidden=>{
+          const node=el.querySelector('[data-narration]');
+          if(node?.textContent===words)node.hidden=hidden;
+        };
+        if(keep){show(!voice.captions()&&voice.busy==='cafe');return}
+        voice.speak(5,words,{group:'cafe',start:()=>show(!voice.captions()),fallback:()=>show(false),cancel:()=>show(false)});
+      }
     }
     function pick(n){
       const r=Math.floor(n/10),choice=n%10,c=p.cafe;
@@ -202,7 +212,7 @@ window.KubachiCoffee=(()=>{
         if(opened==='coffeeMenu')menu();
       }
       if(p.sitting&&lastTable!==signature()){
-        if(opened==='cafeTale')tale();
+        if(opened==='cafeTale')tale(true);
         else{lastTable=signature();receipt(round())}
       }
       if(!opened&&p.sitting){

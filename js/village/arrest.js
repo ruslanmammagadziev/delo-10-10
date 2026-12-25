@@ -174,12 +174,13 @@ window.KubachiArrest=function(T,world,player,voice){
       [9.64,cop,demo?charge+' — '+(stars*40)+' ✦. Без списания.':fine?charge+' — '+fine+' ✦.':stolen?'Машина вернётся хозяину. На этот раз без штрафа.':'На этот раз обойдёмся предупреждением.']
     ];
     s={subject,driving,seat,width,height,mark,origin,a,startU,...lane,officer,heroActor,stars,done,el,
-      t:0,stolen,dialogue,face:el.querySelector('strong'),words:el.querySelector('p'),card,button,fine,spectator,demo};
+      t:0,charge,stolen,dialogue,face:el.querySelector('strong'),words:el.querySelector('p'),card,button,fine,spectator,demo};
+    voice?.voices?.warm(voice.voices.hero(hero),dialogue[1][2]);
     step(0);
   }
   function skip(){
     if(!s)return;
-    const old=s;s=null;voice?.stop();
+    const old=s;s=null;voice?.stop();voice?.voices?.stop('arrest');
     old.door?.remove();old.cuffs?.remove();old.el.remove();
     if(old.source)old.source.visible=true;
     if(old.camera&&old.fov!=null){old.camera.fov=old.fov;old.camera.updateProjectionMatrix()}
@@ -187,14 +188,23 @@ window.KubachiArrest=function(T,world,player,voice){
   }
   function step(dt){
     if(!s)return;
-    s.t+=dt;
+    const speech=voice?.voices;
+    const edge=s.dialogue.find(line=>line[0]>s.t)?.[0]??13.1;
+    s.t=(speech?.busy==='arrest'||voice?.speaking)?Math.min(edge-.001,s.t+dt):s.t+dt;
     const {t,a,side,mark,v,startU,heroActor:h,officer:c,driving}=s;
     if(t>=13.1)return skip();
     const line=s.dialogue.filter(d=>d[0]<=t).at(-1);
     if(s.line!==line){
-      if(line[0]===0)voice?.play(driving?'exit':'stop');
-      if(line[0]===7.29)voice?.play(s.stolen?'owner':'tea');
       s.line=line;s.face.textContent=line[1];s.words.textContent=line[2];
+      const fallback=()=>{if(s?.line===line)s.card.hidden=false};
+      s.card.hidden=!!speech&&!speech.captions()&&t<9.64;
+      if(line[0]===0)voice?.play(driving?'exit':'stop',fallback);
+      else if(line[0]===7.29)voice?.play(s.stolen?'owner':'tea',fallback);
+      else if(speech){
+        const role=line[1]==='Инспектор'?'cop':speech.hero(h.hero);
+        const words=t>=9.64&&(s.demo||s.fine)?s.charge+' выпишем штраф.':line[2];
+        speech.speak(role,words,{group:'arrest',fallback,cancel:fallback});
+      }
       s.card.classList.toggle('reply',line[1]!=='Инспектор');
       if(t>=9.64){
         s.card.classList.add('fine');

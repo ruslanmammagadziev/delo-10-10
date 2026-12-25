@@ -1,5 +1,5 @@
 // Семейная линия связана с карточками жителей, лавкой, башней и танцем во дворе.
-window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,dance,walk,toast}){
+window.KubachiFamily=function({data,voice,town,btn,row,panel,wallet,save,ping,craft,dance,walk,toast}){
   const f=data.family||={orders:0,history:[],generation:1};
   const person=key=>town.visits.all.find(r=>r.key===key);
   const dancers=town.visits.all.filter(r=>/^dancer[0-5]$/.test(r.key)&&!r.child);
@@ -27,6 +27,8 @@ window.KubachiFamily=function({data,town,btn,row,panel,wallet,save,ping,craft,da
       '<div class="town-line">О чём говорят соседи</div><p>'+rumor()+'</p>'+
       (f.history.length?f.history.map(s=>'<p class="recall">'+s+'</p>').join(''):'<p>Слухи доходят и до мастерской. Иногда стоит узнать, как всё было.</p>')+
       (f.mark&&f.orders>=3&&f.married?row(ticket('legacy','Передать клеймо следующему поколению')):'<p>Для передачи семейного дела нужны клеймо, три заказа и свадьба.</p>'));
+    const quote=rumor().match(/«([^»]+)»/)?.[1]||'На площади спорят, кто видел всё первым.';
+    voice?.speak(7,/[.!?]$/.test(quote)?quote:quote+'.',{group:'family'});
   }
   function rumor(){
     if(f.event!=null)return 'На площади спорят, кто видел всё первым. '+events[f.event][0]+'.';

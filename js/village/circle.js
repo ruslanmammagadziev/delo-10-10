@@ -47,7 +47,7 @@ window.KubachiStory=function(data,friend,commit){
     get count(){return steps().filter(a=>a[2]).length}};
 };
 
-window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,town,tg,goBack}){
+window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,award,town,tg,goBack}){
   const {S}=ctx,{q,action}=story;
   const $=s=>el.querySelector(s);
   const b=(id,label,hot=false,off=false)=>'<button data-go="circle-'+id+'"'+(hot?' class="lead"':'')+(off?' disabled':'')+'>'+label+'</button>';
@@ -57,6 +57,7 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
   const places={square:'Базарная площадь',doors:'У магазинов',arch:'Каменный мост',food:'Продукты',gifts:'Лавка',silver:'Кубачинское серебро',road:'Старое село',tower:'Акайла-кала',yard:'Свадебный двор',guests:'У скамьи',portrait:'Пальтары',show:'В кругу',final:'Первый день'};
   let stage,view,sound,ready=false,game,attempt='',message='',history=[],muted=false,pending=false;
   function cleanup(){
+    voice?.stop('circle');
     game=null;S.circle=null;view?.dispose();view=null;music(false);history=[];
     window.removeEventListener('keydown',key,true);document.removeEventListener('visibilitychange',visibility);
   }
@@ -147,6 +148,9 @@ window.KubachiCircle=function({ctx,people,story,data,el,save,ping,panel,award,to
       pan.onpointermove=pan.onpointerup=pan.onpointercancel=e=>view?.drag(e);
       tg?.back(back);
     }else if(remember&&stage!==id){history.push(stage);if(history.length>12)history.shift()}
+    voice?.stop('circle');
+    if(id==='portrait')voice?.speak('mask','Попробуй повторить!',{group:'circle'});
+    if(id==='arch'&&q.found)voice?.speak('mask','Кто последний до башни, тот моет посуду!',{group:'circle'});
     stage=id;game=null;message=attempt='';pending=false;ctx.onChapter?.(id);
     ctx.V.weddingSong?.pause();
     music(['yard','final','portrait','guests'].includes(stage));

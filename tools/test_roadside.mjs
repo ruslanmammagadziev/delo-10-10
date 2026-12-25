@@ -4,10 +4,11 @@ import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import {roadPose} from '../server/chase.mjs';
 const game={}, {routes,garage}=JSON.parse(gunzipSync(file('site/highland/atlas.kz')));
-for(const name of ['drive_motion','roadside','pursuit'])
+for(const name of ['drive_motion','road_lines','roadside','pursuit'])
   compileFunction(file('js/village/'+name+'.js','utf8'),['window'])(game);
 
-for(const fps of [15,30,60,120])for(const peace of [false,true]){
+for(const fps of [15,30,60,120])for(const reply of [-1,0,1,2]){
+  const peace=reply>=0;
   const dt=1/fps,p={car:-1,x:52.15,z:19.28,a:1.57};
   let barrier=false;
   const w={atlas:{routes:[],garage},ground:()=>0,ready:()=>true,orderCar:()=>true,pass:(c,x,z)=>!barrier||z<6||z>7};
@@ -25,10 +26,13 @@ for(const fps of [15,30,60,120])for(const peace of [false,true]){
       assert(m.traffic().every(c=>c.parked&&!law.nearby()));
       saw=true;
     }
-    if(story.prompt()&&peace&&!asked){story.mediate();asked=true}
+    if(story.prompt()&&peace&&!asked){story.mediate();assert(story.choosing);story.mediate(reply);asked=true}
   }
   assert(saw&&asked===peace);
-  assert.equal(lines.some(s=>s.includes('Вечером к мастеру')),peace);
+  if(peace){
+    assert(lines.some(t=>t.includes(game.KubachiRoadLines.choices[reply][1])));
+    for(const t of game.KubachiRoadLines.endings[reply])assert(lines.some(line=>line.includes(t)));
+  }
   assert.equal(lines.some(s=>s.includes('Руки убери')), !peace);
   assert(!story.actors().length&&m.traffic().every(c=>!c.parked&&!c.dispute&&c.x>60));
   if(peace)continue;

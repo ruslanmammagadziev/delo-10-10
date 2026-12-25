@@ -1,6 +1,6 @@
 // Local staging and dialogue. Only the ordinary quest actions can grant an item,
 // advance a room or change a relationship. Replaying a shot cannot do any of these.
-window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residents,missions,spots,jobs,html}){
+window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residents,missions,spots,jobs,html,voice}){
   const {PI,cos,sin,abs,hypot}=Math;
   const names=['Амин','Хранительница','Пальтар','Тренер','Фотограф'];
   const guest=id=>typeof id==='number'?residents[id]:
@@ -40,7 +40,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     }
     return pair;
   }
-  function reset(){current=null;cam.shot=null}
+  function reset(){voice?.stop('scene');current=null;cam.shot=null}
   function finish(callback){
     if(!current)return;
     close();callback?.();
@@ -68,7 +68,24 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     el.querySelector('.take').onclick=e=>{
       const a=e.target.closest('[data-cue]');if(a)input(a.dataset.cue);
     };
+    s.read=null;
+    if(voice&&!shot.waiting)readLine(s);
     if(ending)ping();
+  }
+  function readLine(s){
+    const i=s.i,[who,text]=s.lines[i],node=el.querySelector('.cue p');
+    const role=who?s.id:voice.hero();
+    const same=()=>current===s&&s.i===i;
+    const show=()=>{if(same()){node.hidden=false;s.hold=false;s.start=performance.now()}};
+    s.read=i;s.hold=true;
+    node.hidden=!voice.captions()&&!document.hidden;
+    voice.speak(role,text,{group:'scene',
+      start:()=>{if(same())node.hidden= !voice.captions()},
+      cancel:show,fallback:show,
+      end:()=>{if(same()){s.hold=false;if(!s.challenge)s.duration=performance.now()-s.start+240}}
+    });
+    const next=s.lines[i+1];
+    if(next)voice.warm(next[0]?s.id:voice.hero(),next[1]);
   }
   function input(cmd){
     const s=current;if(!s)return;
@@ -79,6 +96,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     }
     if(cmd==='grab'){
       if(!s.challenge||s.won)return;
+      voice?.stop('scene');el.querySelector('p').hidden=false;
       if(abs(s.cursor-.5)>.205){
         el.querySelector('p').textContent='Чуть мимо! Ещё раз, когда метка окажется на золоте.';
         return;
@@ -114,6 +132,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       if(!view){finish(s.after);return}
       Object.assign(shot,view,{waiting:false});s.start=t;
     }
+    if(voice&&s.read!==s.i)readLine(s);
     const age=Math.max(0,t-s.start);
     shot.age+=dt;shot.t=age/1000;
     if(s.stunt&&Number.isFinite(shot.entry)&&s.i>0&&!p.inside){
@@ -128,7 +147,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     if(s.challenge&&!s.won){
       s.cursor=.5-.49*cos(age*.00335);
       el.querySelector('.reach i').style.left=s.cursor*100+'%';
-    }else if(s.won?age>1450:age>s.duration&&s.i+1<s.lines.length)input('next');
+    }else if(s.won?age>1450:!s.hold&&age>s.duration&&s.i+1<s.lines.length)input('next');
   }
   function approach(stage){
     if(witness[stage]==null||p.inside||p.car>=0||p.ride||p.climb||stage>4)return;
@@ -293,6 +312,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       k==='box'?g.choice?'Вы даже про мою долю не забыли!':'На второй адрес тоже отправили? Вот это я понимаю.':
       k.startsWith('case')?g.choice?'Уже в газете! Утром весь базар будет читать.':'Спасибо, что не продали историю газете.':
       k.startsWith('family')?KubachiTurns.family[i][6]:'Вы обсудили всё. Последнее слово за тем, кто попросил совета.';
+    if(k.startsWith('council'))description=stories[i].text;
     scene(witnessId,title,done?[[1,reply,k.startsWith('council')?'point':'five']]:[[1,description,'point'],[0,side?'Проверю вторую версию. Потом сверимся.':'Дай минутку. Позову своих.']],opts);
   }
   return {scene,chapter,progress,ending,depart,arrival,handoff,team,frame,input,approach};

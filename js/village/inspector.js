@@ -1,6 +1,6 @@
 // One mono audio sprite. A chase only sends an allowlisted cue ID.
 // Reuse the engine's unlocked AudioContext on mobile.
-window.KubachiInspector=function(muted){
+window.KubachiInspector=function(muted,voices){
   const clips={
     first:[.03,3.84],turn:[4.19,7.98],run:[8.42,12.19],lost:[12.53,16.28],
     found:[16.65,20.46],car:[20.79,24.58],foot:[24.95,28.82],help:[29.22,32.86],
@@ -24,12 +24,13 @@ window.KubachiInspector=function(muted){
     ticket++;
     if(source){source.stop();source.disconnect();source=null}
   }
-  async function play(key){
-    if(!Object.hasOwn(clips,key)||document.hidden||muted())return;
+  async function play(key,fallback){
+    if(!Object.hasOwn(clips,key)||document.hidden||muted())return fallback?.();
     stop();warm();
     const id=ticket,start=performance.now();
     if(!buffer)await loading;
-    if(!buffer||ticket!==id||muted()||document.hidden||context.state!=='running'||performance.now()-start>1600)return;
+    if(ticket!==id)return;
+    if(!buffer||muted()||document.hidden||context.state!=='running'||performance.now()-start>1600)return fallback?.();
     const [from,end]=clips[key],s=context.createBufferSource(),amp=context.createGain();
     s.buffer=buffer;source=s;
     amp.gain.value=.85;
@@ -39,5 +40,5 @@ window.KubachiInspector=function(muted){
     s.start(0,from,end-from);
   }
   addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
-  return {warm,stop,play};
+  return {warm,stop,play,voices,get speaking(){return !!source}};
 };
