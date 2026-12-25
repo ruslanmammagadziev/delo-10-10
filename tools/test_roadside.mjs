@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import {roadPose} from '../server/chase.mjs';
 const game={}, {routes,garage}=JSON.parse(gunzipSync(file('site/highland/atlas.kz')));
-for(const name of ['drive_motion','road_lines','roadside','pursuit'])
+for(const name of ['drive_motion','road_lines','roadside','town','pursuit'])
   compileFunction(file('js/village/'+name+'.js','utf8'),['window'])(game);
 
 for(const fps of [15,30,60,120])for(const reply of [-1,0,1,2]){
@@ -43,19 +43,19 @@ for(const fps of [15,30,60,120])for(const reply of [-1,0,1,2]){
   tick(1.25);
   const packet={car:0,x:0,z:0};
   roadPose({patrol:law.snapshot()},packet);
-  assert.equal(packet.patrol.cue,'first');
+  assert.equal(packet.patrol.cue,'idle');
   const fake={car:0,x:0,z:0};
   roadPose({patrol:{...law.snapshot(),cue:'unknown'}},fake);
   assert(!fake.patrol.cue);
   const calls=[];
   const peer=game.KubachiPursuit(w,p,m,(s,t,id)=>calls.push(id),()=>{});
   peer.listen(packet.patrol);peer.listen(packet.patrol);
-  assert.deepEqual(calls,['first']);
+  assert.deepEqual(calls,['idle']);
   barrier=true;p.z=19;
   tick(6);
   const car=m.traffic().find(c=>c.police==='uaz');
   assert(car.seek&&car.tz<6&&law.snapshot().hidden>5);
-  assert.deepEqual(clips,['first','lost']);
+  assert.deepEqual(clips,['idle','lost']);
   assert(law.label().includes('Ищут'));
   tick(7);assert.equal(law.rank(),0);
 }

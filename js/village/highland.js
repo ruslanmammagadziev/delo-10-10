@@ -483,7 +483,7 @@ window.KubachiHighland=async function(canvas){
     const id=p.pid||'me',car=p.car>=0;
     if(p.ride||p.inside!==inside||p.storyOnly){remove(id);return}
     if(car)orderCar(p.car);
-    if(car&&!cars.has(p.car)&&(p.police||p.pid?.startsWith('lane')))return;
+    if(car&&!cars.has(p.car)&&(p.police||p.patrolRide||p.pid?.startsWith('lane')))return;
     const badge=p.police||(p.stolen&&p.car===7&&p.patrolRide?'uaz':'');
     const ready=car&&cars.has(p.car),style=badge+(ready?'c'+p.car+'-'+p.paint:'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
     let item=actors.get(id);

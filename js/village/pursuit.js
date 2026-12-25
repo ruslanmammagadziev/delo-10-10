@@ -30,7 +30,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     }
     target='';changeAt=lock=0;said=0;cue=priority='';spoke=lastCut=-20;lost=false;strip=null;cool=0;
     units.length=trail.length=0;
-    level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;nearest='';p.chopper=null;
+    level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;hold=0;recent.length=0;nearest='';p.chopper=null;
   }
   function canTake(c){
     if(!c||c.police&&!(c.police==='uaz'&&(beat.includes(c)||units.includes(c)))||c.dispute||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
@@ -61,11 +61,11 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         regular.idle=true;regular.nav=0;beat.push(regular);
       }
       units.push(Object.assign(witness,{police:'officer',index:0,nav:0,age:0,stuck:0,reverse:0,action:'',displaced:true}));
-      raise('Угон патрульного УАЗа',max(4,minimum));priority=owner?'siren':'theft';
+      raise('Угон патрульного УАЗа',max(4,minimum));priority=owner?'':'theft';
     }else{
       bystanders.push(witness);raise('Угон',minimum);
     }
-    hold=time+(owner?1.32:0);
+    hold=time+(owner?3.65:0);
     return true;
   }
   function roadblock(c){
@@ -285,7 +285,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     c.order={steer:clamp(turn*1.75,-1,1)*(c.reverse?-1:1),speed:c.reverse?-3.3:goal};
   }
   const bank=window.KubachiTown?.radio||{first:['Стой!'],lost:['Где машина?']};
-  const calls={},cursors={};
+  const calls={},cursors={},recent=[];
   for(const [k,lines] of Object.entries(bank))lines.forEach((txt,i)=>calls[k+(i||'')]=txt);
   let spoke=-20,lost=false,cue='',remoteCue='',remoteAt=-10,said=0,lastCut=-10,priority='',hold=0;
   function listen(remote){
@@ -296,34 +296,59 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     remoteAt=performance.now()/1000;
     notify('Инспектор · '+calls[remoteCue],3890,remoteCue);
   }
-  function bark(key){
-    if(!bank[key]||time-spoke<4.6||time<hold)return false;
-    const i=cursors[key]??(world.atlas.roads?.length?Math.floor(Math.random()*bank[key].length):0);
-    cursors[key]=(i+1)%bank[key].length;
-    cue=key+(i||'');spoke=time;said++;notify('Инспектор · '+calls[cue],3890,cue);
-    return true;
+  // Rotate within the event, then try another compatible event. Never fill
+  // a silence with a command meant for a different vehicle or an old pursuit.
+  function bark(...keys){
+    if(time-spoke<4.6||time<hold)return false;
+    for(const key of keys){
+      const n=bank[key]?.length;
+      if(!n)continue;
+      const start=cursors[key]??0;
+      for(let j=0;j<n;j++){
+        const i=(start+j)%n,id=key+(i||'');
+        if(recent.includes(id))continue;
+        cursors[key]=(i+1)%n;
+        cue=id;recent.push(id);if(recent.length>6)recent.shift();
+        spoke=time;said++;notify('Инспектор · '+calls[cue],3890,cue);
+        return true;
+      }
+    }
+    return false;
   }
   function radio(watched,close){
-    if(p.inside||time<hold||time-spoke<4.6)return;
-    if(priority==='strip'&&(!strip||strip.age>1.48))priority='';
-    if(priority){bark(priority);priority='';return}
-    if(!units.length)return;
+    const car=p.car>=0,speed=abs(p.speed||0),moving=speed>1.1;
+    if(!units.length||p.inside||time<hold||time-spoke<4.6)return;
+    const event=priority;priority='';
     if(!watched){
       if(hidden>1.6&&!lost&&said){lost=true;bark('lost')}
       return;
     }
-    if(!said){if(time-crimeAt>.82)bark('first');return}
-    if(lost){lost=false;return bark('found')}
-    if(time-lastRam<3)return bark('ram');
-    if(time-lastCut<3)return bark('turn');
     if(close)return;
-    if(time-spoke<6.2+(said%4)*.61)return;
-    if(p.car<0)return bark('foot');
-    if(p.patrolRide&&said%4===1)return bark('siren');
-    if(level>2&&said%6===2)return bark('help');
-    if(abs(p.speed)<2&&said%3===2)return bark('slow');
-    if(p.flatMask&&said%4===1)return bark('flat');
-    bark(said%2&&!p.flatMask?'run':'car');
+    if(car&&event==='flat'&&p.flatMask&&bark('flat'))return;
+    if(car&&event==='strip'&&strip?.age<1.12&&moving&&bark('strip'))return;
+    if(car&&event==='theft'&&p.patrolRide&&bark('theft'))return;
+    if(lost){lost=false;if(bark('found'))return}
+    if(car&&time-crimeAt<4.2&&time-crimeAt>.32){
+      if(crimeKind==='Наезд на свадьбе'&&bark('wedding'))return;
+      if(crimeKind==='Наезд'&&bark('people'))return;
+    }
+    if(car&&time-lastRam<3&&bark('ram'))return;
+    if(car&&time-lastCut<3&&bark('turn'))return;
+    if(!said&&time-crimeAt<.82)return;
+    if(said&&time-spoke<6.2+(said%4)*.61)return;
+    if(!car){
+      if(!moving)return bark('idle');
+      return speed<3||!(said%3)?bark('walk','idle'):bark('foot','walk');
+    }
+    if(!moving)return bark('idle','slow');
+    if(p.patrolRide&&(!said||said%4===1)&&bark('siren'))return;
+    if(!said)return speed>11?bark('run','first'):bark('first');
+    if(p.flatMask&&said%3===1&&bark('flat'))return;
+    if(level>2&&said%5===2&&bark('help'))return;
+    if(speed>11&&p.roadPitch<-.095&&p.speed>0&&!p.flatMask&&bark('slope'))return;
+    if(speed>10&&!p.flatMask&&said%2&&bark('run'))return;
+    if(speed<3&&said%2&&bark('slow'))return;
+    return said%2?bark('car','drive','first'):bark('drive','first','car');
   }
   // A throw has a visible wind-up, travels from the officer to the verge
   // and only punctures the swept contact patches after touching the road.

@@ -22,6 +22,31 @@ for(const [id,lines] of Object.entries(owners))for(const l of lines)hear(id,l);
 for(let i=1;i<=5;i++)for(const l of hero)hear('h'+i,l);
 for(const [i,lines] of street.entries())for(const l of [...lines,...yard[i]||[]])hear(i,l);
 for(const [id,...lines] of Object.values(shops))for(const l of lines)hear(id,l);
+// Each response is spoken by the chosen character, including shop questions.
+for(const [id,lines] of Object.entries(KubachiTown.speech)){
+  for(const text of Object.values(lines))hear(id,text);
+  for(let i=0;i<street.length;i++)for(const party of [false,true]){
+    const seen=new Set(),pool=[...party?yard[i]||[]:[],...street[i]];
+    let shot;
+    const chat=KubachiConversation({scene:(who,title,script,extra)=>{shot={script,extra}}},()=>{},()=>id);
+    chat(i,party);
+    for(let j=0;j<pool.length;j+=2){
+      assert.equal(shot.script.at(-1)[1],pool[j]);
+      assert(!seen.has(pool[j]));seen.add(pool[j]);
+      const [prompt,accept]=shot.extra.options[0];
+      accept();
+      assert.equal(shot.script[0][1],prompt);
+      assert.equal(shot.script[1][1],pool[j+1]);
+      shot.extra.options[0][1]();
+    }
+  }
+}
+assert.equal(new Set(Object.values(radio).flat()).size,Object.values(radio).flat().length);
+for(const [group,lines] of Object.entries(radio))for(let i=0;i<lines.length;i++){
+  const cue=group+(i||''),packet={x:0,z:0,car:7};
+  roadPose({patrol:{level:3,units:[],cue}},packet);
+  assert.equal(packet.patrol.cue,cue);
+}
 console.log(takes.size,'voiced variants,',files.size,'indexed files');
 const {garage}=JSON.parse(gunzipSync(read('site/highland/atlas.kz')));
 const setup=()=>{
@@ -64,6 +89,29 @@ const setup=()=>{
   assert.deepEqual(packet.patrol.trap,s);assert.equal(packet.patrol.cue,'car8');
 }
 
+// The first call must match what the patrol sees at that instant.
+for(const [car,speed,group] of [[-1,0,'idle'],[-1,2,'walk'],[-1,6,'walk'],[7,0,'idle'],[7,7,'siren'],[0,7,'first'],[0,17,'run']]){
+  const {law,p,lines}=setup();
+  Object.assign(p,{car,speed,patrolRide:car===7});
+  law.raise('test',2);
+  for(let j=0;j<80;j++)law.step(1/30);
+  assert.equal(lines[0],group,'car '+car+' speed '+speed);
+}
+{
+  const {law,p,lines}=setup();
+  law.raise('test',2);
+  for(let j=0;j<90;j++)law.step(1/30);
+  p.car=-1;p.speed=6;
+  for(let j=0;j<900;j++)law.step(1/30);
+  assert(lines.length>2);
+  assert(lines.slice(1).every(x=>/^(walk|foot)/.test(x)),lines);
+}
+for(const [incident,expected] of [['Наезд','people'],['Наезд на свадьбе','wedding']]){
+  const {law,lines}=setup();
+  law.raise(incident,2);
+  for(let j=0;j<60;j++)law.step(1/30);
+  assert.equal(lines[0],expected);
+}
 // An approaching driver encounters a physical officer already on patrol.
 // A strip cast from the verge must span the driving lane before impact.
 for(const fps of [15,30,60,120]){

@@ -57,6 +57,7 @@ for(const {id,batch,wav,entries} of rows){
   }
   for(const [i,q] of entries.entries()){
     // Keep the original timing boundaries on either side of rejected takes.
+    if(q.skip)continue;
     if(batch.startsWith('town')&&(
       /^townh[1-5]$/.test(batch)&&(i===entries.length-1||i===entries.length-3)||
       ({townstop:[2,14],townblue:[1,4],towngold:[4],townradio0:[4,9],townradio1:[2,15],townfix0:[0,8,9]})[batch]?.includes(i)
@@ -77,6 +78,14 @@ for(const {id,batch,wav,entries} of rows){
     if(span+duration>24)flush();
     const data=Buffer.from(wavdata.subarray(start*2,end*2));
     const pcm=new Int16Array(data.buffer,data.byteOffset,data.length/2);
+    // Match short calls from different sessions while retaining the
+    // dynamics within each line. Avoid amplifying the spaces between words.
+    if(batch.startsWith('townk')){
+      let sum=0,n=0,high=1;
+      for(const x of pcm)if(Math.abs(x)>320){sum+=x*x;n++;high=Math.max(high,Math.abs(x))}
+      const gain=Math.min(3.2,25500/high,2680/Math.sqrt(sum/Math.max(n,1)));
+      if(n)for(let j=0;j<pcm.length;j++)pcm[j]=Math.round(pcm[j]*gain);
+    }
     let peak=0;
     for(let j=0;j<pcm.length;j++){
       peak=Math.max(peak,Math.abs(pcm[j]));

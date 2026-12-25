@@ -255,14 +255,27 @@ window.KubachiArrest=function(T,world,player,voice){
     button.onclick=skip;
     const card=el.querySelector('.stop-line');
     const role=spectator?'Водитель':'Вы',cop='Инспектор',charge=stolen?'За угон':stars>=4?'За погоню и опасную езду':'За опасную езду';
-    const {arrest,stop,hero:responses}=KubachiTown,variant=take++%3;
-    const reply=k=>!hero||hero===1?arrest[k][variant]:responses[[1,2,0][k]];
+    const {arrest,stop,hero:responses,speech}=KubachiTown,variant=take++%3;
+    const self=speech['h'+(hero||1)]||speech.h1;
+    const patrol=subject.car===7&&subject.patrolRide;
+    const exit=variant===1?responses[driving?1:2]:driving?self.leave:self.halt;
+    // Pair the inspector's answer with the actual request. The Paltar offers
+    // a dance and the elders speak for themselves, even in a stolen car.
+    const personal=variant!==1;
+    const request=personal?self.mercy:responses[0];
+    let answer=patrol?stop[5][(take-1)%2]:stolen?stop[4][(take-1)%2]:stop[3][variant];
+    if(personal){
+      if(hero===5)answer=stop[6][variant===0?2:3];
+      else if(hero===3||hero===4)answer=patrol?stop[5][0]:stop[6][hero-3];
+      else if(!hero||hero===1)answer=stolen&&!patrol?stop[4][0]:stop[3][3];
+      else if(!stolen&&!patrol)answer=stop[3][1];
+    }
     const dialogue=[
       [0,cop,stop[driving?0:1][variant]],
-      [2.41,role,reply(driving?0:1)],
+      [2.41,role,exit],
       [3.69,cop,stop[2][variant]],
-      [5.97,role,reply(2)],
-      [7.49,cop,stolen?stop[4][(take-1)%2]:stop[3][variant]],
+      [5.97,role,request],
+      [7.49,cop,answer],
       [9.64,cop,demo?charge+' — '+(stars*40)+' ✦. Без списания.':fine?charge+' — '+fine+' ✦.':stolen?'Машина вернётся хозяину. На этот раз без штрафа.':'На этот раз обойдёмся предупреждением.']
     ];
     s={subject,driving,seat,width,height,mark,origin,a,startU,...lane,officer,heroActor,stars,done,el,
@@ -295,7 +308,7 @@ window.KubachiArrest=function(T,world,player,voice){
       s.card.hidden=!!speech&&!speech.captions()&&t<9.64;
       if(speech){
         const role=line[1]==='Инспектор'?'cop':speech.hero(h.hero);
-        const words=t>=9.64&&(s.demo||s.fine)?s.charge+' выпишем штраф.':line[2];
+        const words=t<9.64?line[2]:s.demo||s.fine?s.charge+' выпишем штраф.':'На этот раз обойдёмся предупреждением.';
         speech.speak(role,words,{group:'arrest',pid:role==='cop'?'stopPolice':'stopHero',fallback,cancel:fallback});
       }
       s.card.classList.toggle('reply',line[1]!=='Инспектор');

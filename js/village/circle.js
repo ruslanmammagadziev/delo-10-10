@@ -115,11 +115,12 @@ window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,aw
   const visits={};
   let exchange=null;
   function converse(id){
-    const {hero,shops}=KubachiTown;
+    const {speech,shops}=KubachiTown;
+    const hero=speech[voice.hero()]||speech.h1;
     if(id==='ask'){
-      const [who,...tales]=shops[stage],j=(visits[stage]||0)%2*2;
+      const [who,...tales]=shops[stage],j=(visits[stage]||0)*2%tales.length;
       visits[stage]=(visits[stage]||0)+1;
-      exchange={who,part:0,lines:[hero[6],tales[j],null,tales[j+1],hero[7]]};
+      exchange={who,part:0,lines:[hero[stage],tales[j],null,tales[j+1],hero.bye]};
     }else if(!exchange)return;
     else if(id==='thanks')exchange.part=4;
     else exchange.part+=exchange.part===1?2:1;
