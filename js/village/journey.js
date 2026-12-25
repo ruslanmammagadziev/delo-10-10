@@ -33,7 +33,7 @@
   // Start on the shoulder with a clear run past the corner on the tower road.
   spots.push([54.73,44.56,-2.58],[-8.1,.25,2.65-PI],[-12.32,20.42,2],[-500,850,-.76],[-571,-293,-1.124]);
   spots[13]=[-10.3,7.81,-64*PI/180];
-  const cars=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ','Газель','Mercedes W124','Alfa Romeo Giulia','Tesla Roadster'];
+  const cars=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ-469','Газель','Mercedes W124','Alfa Romeo Giulia','Tesla Roadster'];
   const price=[0,2400,3800,3600,8400,12600,13900,2900,5200,6700,68000,250000];
   const customName=value=>{
     if(typeof value!=='string')return '';
@@ -276,7 +276,7 @@
     }
     if(on&&park.nearby()&&(p.park.stolen||h.auto===p.park.car)){
       const c=p.park;
-      if(c.hood)return toast('Сначала закрой '+(c.car===7?'панель':'капот'));
+      if(c.hood)return toast('Сначала закрой капот');
       stopAction();reset();motion.reset();walk.reset();cam.driver=false;
       Object.assign(p,{x:c.x,z:c.z,a:c.a,car:c.car,paint:c.paint,stolen:c.stolen,flatMask:c.flatMask||0,patrolRide:c.patrolRide,loanDamage:c.loanDamage,ride:'',scars:c.scars,damage:c.damage});
       cam.yaw=c.a;cam.pitch=.015;park.forget();world.orderCar(p.car);
@@ -1013,7 +1013,7 @@
     if(convoy.open()&&convoy.member()||law.rank())return toast('Сначала закончи погоню');
     if(p.car>=0){
       close();inCar(false);
-      if(park.nearby())toast('Теперь открой '+(i===7?'панель':'капот'));
+      if(park.nearby())toast('Теперь открой капот');
       return;
     }
     if(park.nearby()&&!p.park.hood){close();park.toggle();trip.send();return}
@@ -1311,7 +1311,7 @@
     const service=park.action();
     if(!run&&service)return service;
     selectedCar=run||p.car>=0?null:law.nearby();
-    if(selectedCar)return ['steal',selectedCar.police?'Угнать УАЗ · ★★★★':'Угнать · '+cars[selectedCar.car]];
+    if(selectedCar)return ['steal',selectedCar.police?'Угнать УАЗ-469 · ★★★★':'Угнать · '+cars[selectedCar.car]];
     if(p.climb)return ['finishClimb',p.climb.dir>0?'Сразу наверх':'Сразу вниз'];
     if(cam.survey)return ['stopView',cam.hill?'К герою':'На площадку'];
     if(keep.roof(p))return ['panorama','Панорама'];
@@ -1393,7 +1393,7 @@
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
         '<div id="pad">'+b(...act,'main')+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+'</div>':
-        '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose',p.park.car===7?'Закрыть панель':'Закрыть капот'):'')+(roadside.choosing?'':b(...act,'main'))+'<div class="rack">'+(p.inside?'':sprintButton())+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-6,-1)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
+        '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose','Закрыть капот'):'')+(roadside.choosing?'':b(...act,'main'))+'<div class="rack">'+(p.inside?'':sprintButton())+(keep.roof(p)?b('descend','Вниз'):p.inside?b('roomAction','Дела'):dist(-6,-1)<4.25?b('party','Свадьба'):round('auto','За руль','auto'))+round('jump','Прыжок','jump')+'</div></div>')+'</div>';
       showHolds();
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }

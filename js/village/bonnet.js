@@ -6,7 +6,7 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
   let rnd=2166136261;
   for(const c of String(seed))rnd=Math.imul(rnd^c.charCodeAt(0),16777619)>>>0;
   const random=()=>((rnd=Math.imul(1664525,rnd)+1013904223>>>0)/4294967296);
-  const models=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ','Газель','Mercedes W124','Giulia','Roadster'];
+  const models=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ-469','Газель','Mercedes W124','Giulia','Roadster'];
   const lacquer=['#a42f28','#314b61','#575849','#3f514d','#ddd3b4','#53443e','#303339','#878a73','#beb69f','#6c6972','#b72229','#d1d3da'][car];
   const body=['','#a43e39','#485b73','#5c6c4c','#bd9762','#343638','#7c455e'][paint]||lacquer||'#87322c';
   const locations={fuse:[199,277],battery:[538,277],belt:[199,750],coolant:[538,750]};

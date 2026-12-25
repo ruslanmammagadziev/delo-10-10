@@ -70,28 +70,28 @@ window.KubachiParking=function(world,p,h,fleet,cam,toast){
     if(!nearby())return;
     const c=p.park;
     if(c.flatMask)return ['tyres','Заменить шины'];
-    if(!c.hood)return ['hoodOpen',c.car===7?'Открыть панель':'Открыть капот'];
+    if(!c.hood)return ['hoodOpen','Открыть капот'];
     if(!c.stolen&&fleet.data(c.car).fault)return ['bonnet','Ремонт'];
-    return ['hoodClose',c.car===7?'Закрыть панель':'Закрыть капот'];
+    return ['hoodClose','Закрыть капот'];
   }
   return {exit,nearby,atNose,action,toggle,forget,refresh};
 };
 window.KubachiServiceView=function(camera,cam,c,dt,actors,atlas,ground){
   const {cos,sin}=Math,{x,z,a,roadY,roadPitch,car}=c;
   const s=atlas.garage[car],half=s[1]/2000;
-  const van=car===7,u=half-(van?.01:.51);
+  const u=half-.51;
   const cx=x+cos(a)*u,cz=z+sin(a)*u;
   const y=roadY+u*Math.tan(roadPitch);
   const k=cam.service;
   k.t=Math.min(1,Math.max(0,k.t+dt*(k.closing?-1.49:1.94)));
   if(!k.t&&k.closing){cam.service=null;return}
   const l=k.t*k.t*(3-2*k.t);
-  const forward=van?1.61:1.54,offset=k.side*(van?.18:.86);
+  const forward=1.54,offset=k.side*.86;
   const dx=cos(a)*forward-sin(a)*offset,dz=sin(a)*forward+cos(a)*offset;
-  const end=camera.position.clone().set(cx+dx,Math.max((ground(cx+dx,cz+dz)??y)+.32,y+(van?.93:2.27+(s[3]*.001-1.44)*.42)),cz+dz);
+  const end=camera.position.clone().set(cx+dx,Math.max((ground(cx+dx,cz+dz)??y)+.32,y+(2.27+(s[3]*.001-1.44)*.42)),cz+dz);
   const orient=camera.quaternion.clone(),old=camera.position.clone();
   camera.position.copy(end);
-  camera.lookAt(cx,y+(van?1.05:.86+(s[3]*.001-1.44)*.37),cz);
+  camera.lookAt(cx,y+(.86+(s[3]*.001-1.44)*.37),cz);
   camera.quaternion.slerp(orient,1-l);
   camera.position.lerp(old,1-l);
   camera.fov+=(camera.aspect<1?70-camera.fov:51-camera.fov)*l;

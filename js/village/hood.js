@@ -1,11 +1,11 @@
 // Hinged front service panel. Cut the actual coachwork once, never the shared atlas.
 window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
-  const van=n===7,ev=n===11,half=L*.5;
-  const x0=van?2.145:half-[.96,.88,1.01,.84,1.06,.99,1.02,0,.52,1.01,1.27,1.08][n];
-  const y0=[.976,.94,.953,1.093,.999,1.205,1.11,1.31,1.267,.978,.93,.763][n];
-  const endY=[.927,.84,.86,1.034,.87,1.14,.95,1.31,1.095,.858,.751,.54][n];
-  const D=van?.423:half-(n===9?.176:ev?.174:.135)-x0,B=van?.51:W*(n>=10?.268:.32);
-  const planes=van?[[0,2.032,1],[0,2.218,-1],[1,y0,-1],[1,y0-D,1]]:[[0,x0,1],[0,x0+D,-1],[1,endY-.145,1]];
+  const ev=n===11,half=L*.5;
+  const x0=half-[.96,.88,1.01,.84,1.06,.99,1.02,1.198,.52,1.01,1.27,1.08][n];
+  const y0=[.976,.94,.953,1.093,.999,1.205,1.11,1.278,1.267,.978,.93,.763][n];
+  const endY=[.927,.84,.86,1.034,.87,1.14,.95,1.174,1.095,.858,.751,.54][n];
+  const D=half-(n===9?.176:ev?.174:.135)-x0,B=n===7?.71:W*(n>=10?.268:.32);
+  const planes=[[0,x0,1],[0,x0+D,-1],[1,endY-.145,1]];
   planes.push([2,-B,1],[2,B,-1]);
   const cuts=[],owned=[],clamp=x=>Math.max(0,Math.min(1,x));
   let pivot,engine,links,stiffener,phase=0,last=-1,strike=.5;
@@ -30,7 +30,7 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
     // Split long triangles so even a low-poly bonnet takes a folded crease.
     function tri(i,j,k,depth=0){
       if(depth<5){
-        const far=(i,j)=>Math.abs(coord(i,2)-coord(j,2))>.093||Math.abs(coord(i,van?1:0)-coord(j,van?1:0))>.067;
+        const far=(i,j)=>Math.abs(coord(i,2)-coord(j,2))>.093||Math.abs(coord(i,0)-coord(j,0))>.067;
         if(far(i,j)||far(j,k)||far(k,i)){
           const a=mix(i,j,.5),b=mix(j,k,.5),c=mix(k,i,.5);
           tri(i,a,c,depth+1);tri(a,j,b,depth+1);tri(c,b,k,depth+1);tri(a,b,c,depth+1);return;
@@ -43,7 +43,11 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
       const start=rest.length;
       outer:for(let it=group.start;it<group.start+group.count;it+=3){
         const i=idx[it],j=idx[it+1],k=idx[it+2];
-        if(group.materialIndex===1||(!van&&attrs.coach?.array[i]>=6)){rest.push(i,j,k);continue}
+        // The 469 has a separate rolled lid above fixed wings and radiator.
+        if(n===7){
+          (attrs.coach.array[i]===30||attrs.coach.array[i]===36?moving:rest).push(i,j,k);continue;
+        }
+        if(group.materialIndex===1||attrs.coach?.array[i]>=6){rest.push(i,j,k);continue}
         for(let a=0;a<planes.length;a++){
           const f=planes[a],c=f[0],v=f[1],s=f[2];
           if((xyz[3*i+c]-v)*s<0&&(xyz[3*j+c]-v)*s<0&&(xyz[3*k+c]-v)*s<0){
@@ -91,7 +95,7 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
     underside.setIndex(panel.index);underside.setAttribute('normal',panel.attributes.normal);
     const inner=new T.MeshPhongMaterial({color:0x282b2e,side:T.DoubleSide,shininess:12});owned.push(inner);
     const liner=make(pivot,underside,inner);
-    liner.position.set(-x0-(van?.012:0),-y0-(van?0:.012),0);
+    liner.position.set(-x0,-y0-.012,0);
     cuts.push({mesh,orig,base,panel,underside,points:panel.attributes.position.array.slice()});
   }
   function warp(d,t,w){
@@ -112,8 +116,8 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
           const [fold,dent,skew]=warp(d,x,2*z);
           attr.setXYZ(i/3,x-fold/D,y+dent+(endY-y0)*fold/D,z+skew/(2*B));
         }else{
-          const [fold,dent,skew]=warp(d,(van?y0-y:x-x0)/D,z/B);
-          attr.setXYZ(i/3,x+(van?dent:-fold),y+(van?fold:dent),z+skew);
+          const [fold,dent,skew]=warp(d,(x-x0)/D,z/B);
+          attr.setXYZ(i/3,x-fold,y+dent,z+skew);
         }
       }
       attr.needsUpdate=true;
@@ -157,12 +161,13 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
   function init(){
     pivot=new T.Group();pivot.position.set(x0,y0,0);shell.add(pivot);
     for(const mesh of bodyMeshes)cut(mesh);
-    const depth=van?.032:.055;
+    const depth=.055;
     const steel=0xa5abb0,steel2=0x575d61,dark=0x191d21,black=0x0b0d10,red=0xd22d22,amber=0xffb213;
-    const orient=van?-Math.PI*.5:0;
     function mount(group,x,y,z){
-      group.rotation.z=orient;group.position.set(x,y,z);group.updateMatrix();
-      group.matrix.multiply(new T.Matrix4().set(D,0,0,0,endY-y0,1,0,0,0,0,2*B,0,0,0,0,1));
+      group.position.set(x,y,z);group.updateMatrix();
+      // The inset engine bay stops behind the upright 469 grille and lamp cups.
+      const inset=n===7&&group===engine;
+      group.matrix.multiply(new T.Matrix4().set(inset?.955:D,0,0,0,endY-y0,1,0,0,0,0,inset?1.216:2*B,0,0,0,0,1));
       group.matrixAutoUpdate=false;
     }
     engine=batch(shell,(box,ball,cyl,rod)=>{
@@ -225,7 +230,7 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
       }else{
         // Raised valve cover, inlet runners, individual ignition coils and distributor wires.
         box(dark,.44,-.107,-.04,.60,.102,.24);
-        box(n<4||van?steel2:0x32363a,.435,-.061,-.04,.549,.048,.197);
+        box(n<4?steel2:0x32363a,.435,-.061,-.04,.549,.048,.197);
         box(black,.434,-.034,-.04,.466,.009,.111);
         for(const s of [-1,1]){
           box(steel,.435,-.028,-.04+s*.067,.485,.009,.01);
@@ -263,7 +268,7 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
       rod(steel,.91,-.084,-.036,.91,-.084,.036,.008);
       box(0xb7b39e,.625,-.061,.348,.112,.011,.05);
     });
-    mount(ribs,0,0,0);
+    mount(ribs,0,n===7?-.033:0,0);
     stiffener={panel:ribs.geometry,points:ribs.geometry.attributes.position.array.slice()};
     const cylinder=new T.CylinderGeometry(.008,.008,1,8),metal=new T.MeshPhongMaterial({color:0x94999f});
     owned.push(metal);
@@ -289,7 +294,7 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
     if(next===phase&&phase===1)return;
     phase=next;
     const t=phase*phase*(3-2*phase);
-    pivot.rotation.z=t*(van?1.55:1.17)+(d>.15?.015:0);
+    pivot.rotation.z=t*1.17+(d>.15?.015:0);
     engine.visible=phase>0||d>.1;
     for(const {rod,a,b} of links){
       rod.visible=phase>.06;

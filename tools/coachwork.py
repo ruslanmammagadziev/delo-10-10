@@ -60,6 +60,8 @@ for key in [row[0]+'Steer' for row in garage]+['DialPin']:
 payload=base64.b64encode(zlib.compress(stream,9)[2:-4]).decode()
 source=Path('js/village/coachwork.js')
 s=source.read_text(encoding='utf8')
+# tools/uaz469.cjs owns the soft top, wheels, patrol body and steering mesh.
+table[7]=json.loads(s.split('const spans=',1)[1].split(';',1)[0])[7]
 s=s[:s.index('  // GENERATED')]+('  // GENERATED from Tour, Polish, Linings. See tools/coachwork.py.\n'
   +'  const spans='+json.dumps(table,separators=(',',':'))+';\n'
   +'  const dashboardIndex='+json.dumps(shared,separators=(',',':'))+';\n'

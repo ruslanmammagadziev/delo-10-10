@@ -3,6 +3,7 @@ python tools/export_highland.py /path/to/KubachiSquare  (numpy, Pillow)
 All world coordinates are metres east, up, south. See circle_scene.js for decoder.
 """
 from pathlib import Path
+import subprocess
 import sys,struct,json,zlib,gzip,math
 import numpy as np
 from highland_skin import complexion
@@ -124,3 +125,5 @@ while p<len(data):
         ix=(j[:,None]+[0,a,1,a,a+1,1]).ravel()
     peaks[1].append((v[:,[0,2,1]]*.01,v[:,[3,5,4]],col,ix))
 pack('ridge',peaks)
+# Slot seven no longer uses the Tour van. Bake the mobile 469 variants last.
+subprocess.run(['node','tools/uaz469.cjs'],check=True)

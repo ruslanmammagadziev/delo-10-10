@@ -20,7 +20,7 @@ window.KubachiHighland=async function(canvas){
   const dome=KubachiSky(T,22600);scene.add(dome);
   const lighting=KubachiLight(T,renderer);
   async function fetchData(key,json=false){
-    const res=await fetch('highland/'+key+'.kz?v=13');
+    const res=await fetch('highland/'+key+'.kz?v='+(key==='auto7'||key==='atlas'?'469a':'15'));
     if(!res.ok)throw Error('Не загрузился участок '+key);
     let bytes=await res.arrayBuffer();
     if(new Uint8Array(bytes)[0]===31){
@@ -489,7 +489,7 @@ window.KubachiHighland=async function(canvas){
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint)):person(p.look,p.profile,p.hero,p.knitter),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint,badge==='uaz')):person(p.look,p.profile,p.hero,p.knitter),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
       if(badge)item.patrol=patrolArt.decorate(o,model,{...p,police:badge});

@@ -16,7 +16,7 @@ export function buildHighland(out,fonts){
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:,"><meta name="theme-color" content="#22231f"><title>Кубачи · Вместе в горах</title>
 <script async src="https://telegram.org/js/telegram-web-app.js?65" onload="window.KubachiTG?.attach()"></script>
-${['atlas','people','d7_7','rooms','../circle/square'].map(k=>'<link rel="preload" as="fetch" crossorigin="anonymous" href="highland/'+k+'.kz?v=15">').join('')}
+${['atlas','people','d7_7','rooms','../circle/square'].map(k=>'<link rel="preload" as="fetch" crossorigin="anonymous" href="highland/'+k+'.kz?v='+(k==='atlas'?'469a':'15')+'">').join('')}
 <script>
   (()=>{
     const a=new URLSearchParams(location.search),b=new URLSearchParams(location.hash.slice(1));

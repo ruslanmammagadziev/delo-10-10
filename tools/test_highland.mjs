@@ -37,7 +37,7 @@ for(const f of readdirSync(out)){
 }
 assert(files.has('skyline.kz'));
 for(let i=0;i<12;i++)for(let j=0;j<12;j++)assert(files.get('d'+i+'_'+j+'.kz').has(4));
-for(let i=0;i<10;i++)assert.deepEqual([...files.get('auto'+i+'.kz')].sort(),[1,2]);
+for(let i=0;i<10;i++)assert.deepEqual([...files.get('auto'+i+'.kz')].sort(),i===7?[1,2,3,4]:[1,2]);
 const actors=files.get('people.kz');
 assert(actors.has(1)&&actors.has(2),'Left/right anatomical palm source missing');
 for(let j=0;j<6;j++)for(const key of [100,110,120])assert(actors.has(key+j),'Incomplete face '+j);

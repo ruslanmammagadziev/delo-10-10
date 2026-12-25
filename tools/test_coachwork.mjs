@@ -69,6 +69,23 @@ for(let n=0;n<garage.garage.length;n++){
   const model=unpack('auto'+n);
   cars.set(n,model);
   const car=vehicle(n,0),cam=new T.PerspectiveCamera();
+  if(n===7){
+    assert.deepEqual(garage.garage[n].slice(0,5),['UAZ-469',4025,1785,2015,2380]);
+    const patrol=vehicle(n,0,true),body=c=>c.root.children[0].children[0];
+    assert.equal(body(car).geometry,model.get(1));
+    assert.equal(body(patrol).geometry,model.get(3));
+    const kinds=id=>model.get(id).attributes.coach.array;
+    for(const id of [1,3]){
+      assert(kinds(id).includes(30),'469 bonnet must lift independently');
+      assert.equal(kinds(id).includes(35),id===1,'Canvas belongs on the civilian 469');
+      assert(kinds(id).includes(5),'Missing window glass');
+    }
+    assert(kinds(3).filter(k=>k===5).length>kinds(1).filter(k=>k===5).length,'Patrol quarter windows');
+    patrol.animate(.016,9,'',.5,{pid:'patrol',x:45,z:3,turn:0,look:2});
+    patrol.animate(.016,9,'',.5,{pid:'patrol',x:5,z:3,turn:0,look:2});
+    assert.equal(body(patrol).geometry,model.get(3),'Road LOD must restore the hardtop');
+    patrol.dispose();
+  }
   const column=car.root.children[0].children.find(o=>o.isGroup&&Math.abs(o.rotation.z+.314)<.001);
   const radius=[0,3,7,8,9].includes(n)?.18:.169,tube=[0,3,7].includes(n)?.016:.0205;
   assert(column);

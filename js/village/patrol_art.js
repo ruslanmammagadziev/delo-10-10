@@ -44,7 +44,7 @@ window.KubachiPatrolArt=function(T,scene){
       const canvas=document.createElement('canvas');canvas.width=512;canvas.height=84;
       const ctx=canvas.getContext('2d');
       ctx.fillStyle='#0d499e';ctx.fillRect(0,0,512,84);
-      ctx.fillStyle='white';ctx.textAlign='center';ctx.font='bold 68px Arial';ctx.fillText('П О Л И Ц И Я',256,67,474);
+      ctx.fillStyle='white';ctx.textAlign='center';ctx.font='bold 68px Arial';ctx.fillText('П О Л',111,67,189);ctx.fillText('И Ц И Я',365,67,252);
       const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
       plaque=new T.MeshBasicMaterial({map,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-6});
     }
@@ -75,10 +75,10 @@ window.KubachiPatrolArt=function(T,scene){
       for(const s of sides)place(root,new T.Sprite(halo[i]),x+s*.12,y+.018,(i-.5)*span*1.46).scale.set(.88,.61,1);
     }
   }
-  function van(model){
+  function patrol469(model){
     const shell=model.root.children[0],body=shell.children[0].material[0];
     const original=body.onBeforeCompile;
-    body.customProgramCacheKey=()=> 'patrol-bukhanka-3';
+    body.customProgramCacheKey=()=> 'patrol-469-1';
     body.onBeforeCompile=shader=>{
       original(shader);
       shader.uniforms.paintColor.value.setHex(0xecefe9);shader.uniforms.repaint.value=1;
@@ -86,28 +86,33 @@ window.KubachiPatrolArt=function(T,scene){
       // Put the decal directly on the enamel, preserving window cutouts,
       // pressed panel seams, door handles, arches and the factory lighting.
       shader.fragmentShader='uniform sampler2D badge;\n'+shader.fragmentShader.replace('float cobalt=',`
-        float flank=abs(local.z)>.735?1.:0.;
-        float back=local.x<-1.89?1.:0.;
+        float flank=abs(local.z)>.732&&local.x<1.843?1.:0.;
+        float back=local.x<-1.87?1.:0.;
         if(trim>.25&&(flank+back)>.5){
-          float h=abs(local.y-1.036);
+          float h=abs(local.y-.992);
           float feather=clamp(fwidth(h)*.85,.003,.065);
-          tint=mix(tint,vec3(.019,.16,.53),1.-smoothstep(.179-feather,.179+feather,h));
-          tint=mix(tint,vec3(.006,.064,.36),1.-smoothstep(.155-feather,.155+feather,h));
-          float u=flank>.5?(local.x+.53)*sign(local.z):local.z;
-          vec2 uvLabel=vec2(u,local.y-1.09)/(back>.5?vec2(1.20,.21):vec2(1.45,.16))+.5;
-          if(all(greaterThan(uvLabel,vec2(0.)))&&all(lessThan(uvLabel,vec2(1.))))
+          tint=mix(tint,vec3(.019,.16,.53),1.-smoothstep(.111-feather,.111+feather,h));
+          tint=mix(tint,vec3(.006,.064,.36),1.-smoothstep(.093-feather,.093+feather,h));
+          float u=(local.x+.16)*sign(local.z)-.086;
+          vec2 uvLabel=vec2(u,local.y-.998)/vec2(1.215,.154)+.5;
+          if(back<.5&&all(greaterThan(uvLabel,vec2(0.)))&&all(lessThan(uvLabel,vec2(1.))))
             tint=texture2D(badge,uvLabel).rgb;
         }
         float cobalt=`);
     };
     batch(shell,'patrol-rack',(box,ball,cyl,rod)=>{
-      box(black,.89,2.123,0,.251,.06,1.28);
-      for(const s of sides)box(steel,.89,2.053,.48*s,.13,.142,.075);
-      box(silver,.89,2.151,0,.237,.023,1.25);
-      box(white,.89,2.215,0,.235,.114,.18);
-      rod(black,-.55,2.028,.44,-.83,2.69,.44,.011);
+      for(const s of sides){
+        box(steel,.056,2.017,.62*s,.138,.119,.052);
+        box(black,.056,1.968,.62*s,.18,.024,.128);
+        rod(black,.056,2.052,.63*s,.055,1.932,.773*s,.013);
+      }
+      box(black,.056,2.078,0,.238,.044,1.278);
+      box(silver,.056,2.105,0,.231,.016,1.25);
+      box(white,.056,2.164,0,.23,.112,.175);
+      for(let i=-2;i<=2;i++)box(black,.173,2.162+i*.014,0,.01,.008,.137);
+      rod(black,-1.436,1.99,.514,-1.604,2.689,.515,.006);
     });
-    lights(shell,.89,2.219,.62);
+    lights(shell,.056,2.17,.613);
   }
   function uniform(model){
     // Use dedicated fabric on this instance, leaving cached villagers unchanged.
@@ -360,7 +365,7 @@ window.KubachiPatrolArt=function(T,scene){
   }
   function decorate(o,model,p){
     if(p.police==='officer')return uniform(model);
-    if(p.police==='uaz')van(model);
+    if(p.police==='uaz')patrol469(model);
     if(p.police==='tank')return armor(o,model);
   }
   return {decorate,update};
