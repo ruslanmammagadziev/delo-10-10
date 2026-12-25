@@ -1,7 +1,7 @@
 // SI units. X points east, Z points south, positive heading turns right.
 // The hull follows two axles until contact is lost. Controls act through
 // the tyres, so changing input mid-jump cannot change the path of the car.
-window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
+window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   const {abs,hypot,sin,cos,atan2,min,max,exp,PI}=Math;
   const clamp=(v,lo,hi)=>max(lo,min(v,hi)),angle=v=>atan2(sin(v),cos(v));
   const G=9.81, masses=[1075,1005,1110,1285,1570,2585,2110,1920,2200,1450,1580,2020];
@@ -418,7 +418,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       // An unstreamed model must never become an invisible roadblock.
       if(world.orderCar?.(c.car)===false)continue;
       const {lane}=c,m=spawn(lane.id,c.x,c.z,c.a,c.car,lane.speed);
-      m.lane=lane;m.waypoint=c.i+1;
+      m.lane=lane;m.waypoint=c.i+1;m.look=[2,4,5,1,0,3][lane.id%6];
       if(--slots<=0)break;
     }
   }
@@ -451,8 +451,132 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     const gap=max(0,room-1.04);
     return gap<.045?0:min(speed,Math.sqrt(2*4.55*gap),gap*2.18);
   }
+  // The atlas stores both directions on a shared centreline. Project onto it
+  // before adding a lane offset, so a car never keeps steering into the verge.
+  function path(c,dist=0){
+    const points=c.lane.points;
+    let i=c.waypoint;
+    while(i<points.length){
+      const [x,z]=points[i-1],end=points[i],dx=end[0]-x,dz=end[1]-z,len=hypot(dx,dz);
+      if(len<.01){i++;continue}
+      const u=dx/len,v=dz/len;
+      const s=(i===c.waypoint?((c.x-x)*u+(c.z-z)*v):0)+dist;
+      if(s<=len||i===points.length-1)return {x:x+u*s,z:z+v*s,u,v};
+      dist=s-len;i++;
+    }
+  }
+  function roomAt(c,d,right){
+    const q=path(c,d);
+    if(!q)return false;
+    const {u,v}=q,x=q.x-v*right,z=q.z+u*right;
+    const mid=world.ground(q.x,q.z),side=world.ground(x,z);
+    return side!=null&&mid!=null&&abs(side-mid)<.2+abs(right)*.33&&
+      world.pass({car:c.car,x,z,a:atan2(v,u),inside:0},x,z);
+  }
+  function shoulder(c,d,want){
+    for(const w of [want,1,.65,.32]){
+      if(w>want||!roomAt(c,d,w)||!roomAt(c,d*.5,w))continue;
+      return w;
+    }
+    return 0;
+  }
+  let think=0;
+  function plan(){
+    const cars=active.filter(c=>c.lane&&!c.finished&&!c.dispute);
+    for(const c of cars){
+      c.limit=c.lane.speed;c.offset=0;c.back=false;
+      c.encounter=null;
+    }
+    const nearby=p.car>=0&&!p.ride?[...active,p]:active;
+    for(const c of cars){
+      const q=path(c);
+      if(!q)continue;
+      for(const b of nearby){
+        if(b===c||b.lift>1.2||b.car<0)continue;
+        const x=b.x-c.x,z=b.z-c.z,d=hypot(x,z);
+        if(d>44)continue;
+        const along=x*q.u+z*q.v,side=z*q.u-x*q.v;
+        const r=b.lane&&!b.finished?path(b):null,U=r?.u??cos(b.a),V=r?.v??sin(b.a);
+        const dir=U*q.u+V*q.v,cross=q.u*V-q.v*U;
+        const A=hull(c),B=hull(b),width=A.width+B.width+.53;
+        const opposite=r&&(c.lane.id^1)===b.lane.id&&
+          hypot(c.lane.points[0][0]-b.lane.points.at(-1)[0],c.lane.points[0][1]-b.lane.points.at(-1)[1])<5;
+        if(along< -5||!opposite&&abs(side)>4.6+d*.35)continue;
+        if(opposite||dir<-.62&&abs(side)<4.4+d*.23){
+          // A committed meeting survives the near-side blind spot and the
+          // rear axle clearing the other car. Each driver keeps to their right.
+          if(c.encounter&&c.encounter.d<d)continue;
+          c.encounter={b,d};
+          const reach=clamp(along*.5,1.6,12);
+          const wish=max(1.28,width*.56);
+          const mine=shoulder(c,reach,wish);
+          const theirs=r&&!b.dispute?shoulder(b,reach,wish):0;
+          const centreGap=(q.x-b.x)*-q.v+(q.z-b.z)*q.u;
+          let w=mine;
+          if(mine+theirs<width&&centreGap<width){
+            // A wall on just one side: use a little more of the open shoulder.
+            const extra=width-theirs+.19;
+            if(extra<=2.6&&roomAt(c,reach,extra)&&roomAt(c,reach*.5,extra))w=extra;
+            else if(!(r&&roomAt(b,reach,width-mine+.19)&&roomAt(b,reach*.5,width-mine+.19))){
+              // At a pinch point only one vehicle enters. The other pulls
+              // over at the mouth and holds until the passing car clears.
+              const wait=!r||b.dispute||c.id>b.id;
+              if(wait&&along>0){
+                if(!c.bay||c.bay.b!==b){
+                  let stop=0,shift=0;
+                  for(let k=min(7,reach);k>=-10;k-=1){
+                    if(!roomAt(c,k,wish)||!roomAt(c,k+6.2,wish))continue;
+                    stop=k;shift=roomAt(c,k,width+.25)&&roomAt(c,k+4,width+.25)?width+.25:wish;
+                    if(shift===wish&&k>0)continue;
+                    break;
+                  }
+                  c.bay={b,x:c.x+q.u*stop,z:c.z+q.v*stop,shift};
+                }
+                const bay=c.bay,left=(bay.x-c.x)*q.u+(bay.z-c.z)*q.v;
+                w=bay.shift;
+                if(left<-.35&&w&&roomAt(c,-1,0)&&!nearby.some(t=>t!==c&&t!==b&&hypot(t.x-c.x,t.z-c.z)<7)){
+                  c.back=true;c.limit=-min(2,-left*1.4);
+                }else c.limit=min(c.limit,max(0,left*1.65));
+              }else c.limit=min(c.limit,3.25);
+            }
+          }
+          c.offset=w;
+          if(c.bay?.b===b&&along>-4.9){
+            c.offset=c.bay.shift;
+            if(along<=.1)c.limit=0;
+            else if(!c.back)c.limit=min(c.limit,max(0,((c.bay.x-c.x)*q.u+(c.bay.z-c.z)*q.v)*1.65));
+          }
+          if(along>0)c.limit=min(c.limit,4.6);
+        }else if(dir>.62){
+          if(along<=0||abs(side)>width+.35)continue;
+          const gap=along-A.length-B.length-1.25;
+          c.limit=min(c.limit,max(0,.88*gap+.57*max(0,b.speed)));
+        }else if(abs(cross)>.1){
+          // Intersection reservation. Estimate arrival and clearance times,
+          // break near ties by priority on the right then by stable route id.
+          const s=along-side*dir/cross,t=-side/cross;
+          if(s<-.4||t< -B.length-1||s>23||t>23)continue;
+          const ta=s/max(2.2,c.lane.speed),tb=t/max(2.2,b.lane?.speed||b.speed);
+          if(abs(ta-tb)>2.55)continue;
+          if(!b.lane||t<2||ta>tb+.7||abs(ta-tb)<=.7&&(side>0||side===0&&c.id>b.id))
+            c.limit=min(c.limit,max(0,(s-A.length-B.width-1.45)*1.18));
+        }
+      }
+      if(!c.encounter||c.encounter.b!==c.bay?.b)c.bay=null;
+      // Check the swept approach before committing to the outside of a bend.
+      const reach=clamp(3+c.speed*.78,3,7.5);
+      if(!c.back&&(!c.bay||c.limit>1)){
+        const safe=w=>roomAt(c,reach,w)&&roomAt(c,reach*.55,w);
+        if(!safe(c.offset)){
+          const gap=[.85,.42,0,-.45,-.9,-1.3].find(safe);
+          c.offset=gap??0;
+          c.limit=min(c.limit,gap==null?.85:3.2);
+        }
+      }
+    }
+  }
   function follow(c,h){
-    const lane=c.lane,drivers=active;
+    const lane=c.lane;
     if(c.airY!=null&&!c.supported)return 0;
     if(c.police){
       const order=c.order;
@@ -463,36 +587,52 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       c.speed-=clamp(c.speed,-h*2.1,h*2.1);
       return 0;
     }
-    if(c.wait>0||c.finished){
+    if(c.distracted>0&&!c.dispute){c.distracted-=h;return 0}
+    if(c.wait>0||c.finished||c.dispute){
       c.wait=max(0,c.wait-h);
-      c.speed-=clamp(c.speed,-h*4.9,h*4.9);
+      c.speed-=clamp(c.speed,-h*(c.dispute?8:4.9),h*4.9);
       return 0;
     }
-    let target=lane.points[c.waypoint];
-    while(target&&hypot(target[0]-c.x,target[1]-c.z)<2.72)target=lane.points[++c.waypoint];
-    if(!target){c.finished=true;return 0}
-    const yaw=angle(atan2(target[1]-c.z,target[0]-c.x)-c.a);
-    let speed=lane.speed*clamp(1-.52*abs(yaw),.42,1);
-    // A driver may brake for a slow vehicle in its own lane, never move
-    // either object sideways or override the human player's throttle.
-    for(let i=-1;i<drivers.length;i++){
-      const b=i<0?p:drivers[i];
-      if(b===c||b.car<0||b.ride||b.lift>1.3)continue;
-      const x=b.x-c.x,z=b.z-c.z,d=x*cos(c.a)+z*sin(c.a),side=abs(z*cos(c.a)-x*sin(c.a));
-      if(d<=0||d>12||side>1.47||cos(c.a-b.a)<.34)continue;
-      const room=d-models[c.car].length-models[b.car].length-.89;
-      speed=min(speed,max(0,room*.86+max(0,b.speed)*.72));
+    const points=lane.points;
+    while(c.waypoint<points.length){
+      const end=points[c.waypoint],prev=points[c.waypoint-1];
+      if((end[0]-prev[0])*(end[0]-c.x)+(end[1]-prev[1])*(end[1]-c.z)>.04)break;
+      c.waypoint++;
     }
-    speed=yieldToWalker(c,h,speed);
-    c.speed+=clamp(speed-c.speed,-5.2*h,2.69*h);
-    return clamp(yaw*2.24,-1,1);
+    if(c.waypoint>=points.length){c.finished=true;return 0}
+    const back=c.back;
+    const q=path(c,back?-2.65:clamp(2.6+c.speed*.25,2.6,4.55)),offset=c.offset||0;
+    const yaw=angle(atan2(q.z+offset*q.u-c.z,q.x-offset*q.v-c.x)-c.a-(back?PI:0));
+    let speed=min(c.limit??lane.speed,lane.speed*clamp(1-.65*abs(yaw),.36,1));
+    // Final distance check uses the actual orientation of both bodies, not
+    // the nominal lane. Do not touch the human player's steering or throttle.
+    for(let i=-1;i<active.length;i++){
+      const b=i<0?p:active[i];
+      if(b===c||b.car<0||b.ride||b.lift>1.3)continue;
+      const x=b.x-c.x,z=b.z-c.z;
+      if(abs(x)>13||abs(z)>13)continue;
+      const d=(x*cos(c.a)+z*sin(c.a))*(back?-1:1),side=abs(z*cos(c.a)-x*sin(c.a));
+      if(d<=0)continue;
+      const dir=cos(b.a-c.a),v=abs(sin(b.a-c.a)),A=hull(c),B=hull(b);
+      if(dir<-.65&&d<1.25&&side>A.width+B.width+.02)continue;
+      if(side>A.width+B.width*abs(dir)+B.length*v+.16)continue;
+      let gap=d-A.length-B.length*abs(dir)-B.width*v-.48;
+      if(!back&&dir<-.62&&c.encounter?.b===b)gap*=.88;
+      if(back)speed=max(speed,-max(0,gap));
+      else speed=min(speed,max(0,gap*1.32+max(0,b.speed*dir)*.62));
+    }
+    speed=back?speed:yieldToWalker(c,h,speed);
+    c.speed+=clamp(speed-c.speed,-6.85*h,2.69*h);
+    return clamp(yaw*2.24,-1,1)*(back?-1:1);
   }
+
   function step(dt,gas=0,steering=0,motor=0,wear=0,brake=false){
     if(!dt||p.inside)return 0;
     let rolled=0;
     if(p.engineDead){gas=0;steering=0;brake=true}
     clock+=dt;scanIn-=dt;
     if(scanIn<=0){scanIn=.42;scan()}
+    think-=dt;if(think<=0){think=.1;plan()}
     const driver=p.car>=0&&!p.ride;
     if(driver&&p.vy==null)groundCar(p);
     p.ramDelay=max(0,(p.ramDelay||0)-dt);
@@ -536,7 +676,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
           if(hit>6&&gas&&gas*(dx*cos(p.a)+dz*sin(p.a))>0&&approach>4*hypot(dx,dz)&&!p.ramDelay)other.onRam?.(hit);
           if(hit>2)p.ramDelay=.75;
         }
-        for(let k=0;k<j;k++)impact(active[j],active[k]);
+        for(let k=0;k<j;k++){
+          const a=active[j],b=active[k],closing=impact(a,b);
+          if(closing>0&&a.lane&&b.lane&&!a.dispute&&!b.dispute)onCrash(a,b,closing);
+        }
       }
     }
     return rolled;

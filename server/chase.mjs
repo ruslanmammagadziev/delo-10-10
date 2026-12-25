@@ -40,7 +40,8 @@ export function roadPose(p,state){
     seen.add(u[0]);
   }
   const timer=(v,limit)=>finite(v)?round(Math.min(limit,Math.max(0,v))):0;
-  state.patrol={level:s.level,...(typeof s.target==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s.target)?{target:s.target}:{}),hidden:timer(s.hidden,12),arrest:timer(s.arrest,2.6),diversion:timer(s.diversion,3.2),
+  const voice=['first','turn','run','lost','found','car','foot','help','slow','ram'].includes(s.cue)?{cue:s.cue}:{};
+  state.patrol={level:s.level,...voice,...(typeof s.target==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s.target)?{target:s.target}:{}),hidden:timer(s.hidden,12),arrest:timer(s.arrest,2.6),diversion:timer(s.diversion,3.2),
     units:s.units.map(u=>u.map(round)),heli:s.level>=4&&tuple(s.heli,7)&&Math.hypot(s.heli[0]-state.x,s.heli[2]-state.z)<650?s.heli.map(round):null};
 }
 export const ongoing=g=>g&&['invite','live'].includes(g.phase);

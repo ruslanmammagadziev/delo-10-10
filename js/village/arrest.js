@@ -1,6 +1,6 @@
 // The stop is staged in the actual road frame. The player's transform, car,
 // inventory and the host's economic transaction are owned by journey.js.
-window.KubachiArrest=function(T,world,player){
+window.KubachiArrest=function(T,world,player,voice){
   const {PI,cos,sin,hypot,abs,min,max}=Math;
   const V=(...a)=>new T.Vector3(...a),clamp=(v,l=0,h=1)=>max(l,min(h,v));
   const smooth=(a,b,x)=>{const f=clamp((x-a)/(b-a));return f*f*(3-2*f)};
@@ -74,9 +74,9 @@ window.KubachiArrest=function(T,world,player){
         shader.vertexShader='varying vec3 doorP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndoorP=position;');
         shader.fragmentShader='varying vec3 doorP; uniform vec4 doorBox;\n'+shader.fragmentShader.replace('void main() {',`void main() {
           float lip=max(0.,doorP.y-doorBox.z+.453);
-          bool door=doorP.x>doorBox.x-1.04&&doorP.x<doorBox.x-lip*.57&&
+          bool inDoorPanel=doorP.x>doorBox.x-1.04&&doorP.x<doorBox.x-lip*.57&&
             doorP.y>doorBox.w&&doorP.y<doorBox.z&&doorP.z*sign(doorBox.y)>abs(doorBox.y)-.201-lip*.26;
-          if(${flap?'!':''}door)discard;`);
+          if(${flap?'!':''}inDoorPanel)discard;`);
       };
       mats.set(id,m);return m;
     }
@@ -166,20 +166,20 @@ window.KubachiArrest=function(T,world,player){
     const card=el.querySelector('.stop-line');
     const role=spectator?'Водитель':'Вы',cop='Инспектор',charge=stolen?'За угон':stars>=4?'За погоню и опасную езду':'За опасную езду';
     const dialogue=[
-      [0,cop,driving?'Мотор глушим. Медленно выходим.':'Стойте. Руки за спину.'],
+      [0,cop,driving?'Всё, гонщик, глуши! Выходи давай.':'Всё, земляк. Руки за спину.'],
       [2.41,role,driving?'Я уже выхожу!':'Всё, стою.'],
-      [3.69,cop,driving?'Повернитесь. Руки за спину.':'Без резких движений.'],
+      [3.69,cop,driving?'Повернись, руки за спину.':'Давай спокойно, без рывков.'],
       [5.67,role,'А предупреждением обойдёмся?'],
-      [7.29,cop,stolen?'На чужой машине? Уже хозяин звонил.':'За вами полсела бежало!'],
+      [7.29,cop,stolen?'Хозяин уже три раза звонил!':'Ага, ты ещё чай попроси!'],
       [9.64,cop,demo?charge+' — '+(stars*40)+' ✦. Без списания.':fine?charge+' — '+fine+' ✦.':stolen?'Машина вернётся хозяину. На этот раз без штрафа.':'На этот раз обойдёмся предупреждением.']
     ];
     s={subject,driving,seat,width,height,mark,origin,a,startU,...lane,officer,heroActor,stars,done,el,
-      t:driving?0:1.501,stolen,dialogue,face:el.querySelector('strong'),words:el.querySelector('p'),card,button,fine,spectator,demo};
+      t:0,stolen,dialogue,face:el.querySelector('strong'),words:el.querySelector('p'),card,button,fine,spectator,demo};
     step(0);
   }
   function skip(){
     if(!s)return;
-    const old=s;s=null;
+    const old=s;s=null;voice?.stop();
     old.door?.remove();old.cuffs?.remove();old.el.remove();
     if(old.source)old.source.visible=true;
     if(old.camera&&old.fov!=null){old.camera.fov=old.fov;old.camera.updateProjectionMatrix()}
@@ -192,6 +192,8 @@ window.KubachiArrest=function(T,world,player){
     if(t>=13.1)return skip();
     const line=s.dialogue.filter(d=>d[0]<=t).at(-1);
     if(s.line!==line){
+      if(line[0]===0)voice?.play(driving?'exit':'stop');
+      if(line[0]===7.29)voice?.play(s.stolen?'owner':'tea');
       s.line=line;s.face.textContent=line[1];s.words.textContent=line[2];
       s.card.classList.toggle('reply',line[1]!=='Инспектор');
       if(t>=9.64){

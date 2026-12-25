@@ -1140,7 +1140,7 @@ SOFTWARE.
     return { awake: !!awake, src: awake ? (awake.type === 'rec' ? 'rec' : 'synth') : null, rec: Lk ? Lk.st : (REC[kind] ? 'idle' : 'none'), rate: [+M.rl.toFixed(3), +M.rh.toFixed(3)], mix: +M.mix.toFixed(3), kind, rpm: Math.round(M.rpm), gear: M.gear, start: +Math.min(9, M.startT).toFixed(2), load: +M.load.toFixed(2), on: +M.on.toFixed(2), vol: +M.vol.toFixed(4), cut: Math.round(M.cut), freq: +M.freq.toFixed(2), noise: +M.nv.toFixed(4), dem: +M.dem.toFixed(2), wind: +M.wv.toFixed(4), duck: performance.now() < M.duckT ? M.duckK : 1, driving: M.driving, muted: soundOff(), ctx: awake ? awake.ac.state : ownAC ? ownAC.state : null, gain: awake ? +awake.out.gain.value.toFixed(4) : 0, dk: awake ? +awake.dk.gain.value.toFixed(3) : 1 };
   }
 
-  window.EngineSound = { setKind, update, park, preload, ready, duck, impact, stop, setMuted, debug, meter, KINDS, REC, get kind() { return kind; } };
+  window.EngineSound = { context:()=>output()?.ac, setKind, update, park, preload, ready, duck, impact, stop, setMuted, debug, meter, KINDS, REC, get kind() { return kind; } };
 })();
 
 </script><script>
@@ -8212,6 +8212,20 @@ window.KubachiPortraits=function(T,library,loader){
           (w?.236:.263)*relax*step+fold*walkWeight+.431*crouch+(front?.612:1.027)*up+.319*fall+.623*land);
         wrist.rotation.set(.029*d,(.02+.21*pace)*d+.092*turn*d,-.014-.148*pace+idle-.039*up+.07*fall);
         if(action==='wave'&&d===1){arm.rotation.x=-1.76;hand.rotation.x=-1.24+sin(time*8)*.37}
+        if(actor?.argument){
+          const {active,beat,shove,settled}=actor.argument;
+          const push=Math.max(0,shove),guard=Math.max(0,-shove);
+          const stress=active?(settled?.31:.77):.16;
+          const flick=stress*(.62+.35*sin(beat*6+d*.95));
+          arm.rotation.z+=flick*.88*(1-push)+push*1.51+guard*.57;
+          arm.rotation.x-=d*(flick*.41*(1-push)+.13*guard);
+          hand.rotation.z+=flick*.85*(1-push)+guard*.74;
+          wrist.rotation.y+=d*flick*.96;
+          if(d===1){
+            body.rotation.z-=.22*push-.21*guard;
+            skull.rotation.z+=.055*stress*sin(beat*7);
+          }
+        }
         hands.pose(palm,dt,time,phase,pace,stride,action);
         if(w&&!(action==='wave'&&d===1))clearDress(stride,pace);
         tailor();
@@ -16880,7 +16894,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
 // SI units. X points east, Z points south, positive heading turns right.
 // The hull follows two axles until contact is lost. Controls act through
 // the tyres, so changing input mid-jump cannot change the path of the car.
-window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
+window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   const {abs,hypot,sin,cos,atan2,min,max,exp,PI}=Math;
   const clamp=(v,lo,hi)=>max(lo,min(v,hi)),angle=v=>atan2(sin(v),cos(v));
   const G=9.81, masses=[1075,1005,1110,1285,1570,2585,2110,1920,2200,1450,1580,2020];
@@ -17297,7 +17311,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       // An unstreamed model must never become an invisible roadblock.
       if(world.orderCar?.(c.car)===false)continue;
       const {lane}=c,m=spawn(lane.id,c.x,c.z,c.a,c.car,lane.speed);
-      m.lane=lane;m.waypoint=c.i+1;
+      m.lane=lane;m.waypoint=c.i+1;m.look=[2,4,5,1,0,3][lane.id%6];
       if(--slots<=0)break;
     }
   }
@@ -17330,8 +17344,132 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
     const gap=max(0,room-1.04);
     return gap<.045?0:min(speed,Math.sqrt(2*4.55*gap),gap*2.18);
   }
+  // The atlas stores both directions on a shared centreline. Project onto it
+  // before adding a lane offset, so a car never keeps steering into the verge.
+  function path(c,dist=0){
+    const points=c.lane.points;
+    let i=c.waypoint;
+    while(i<points.length){
+      const [x,z]=points[i-1],end=points[i],dx=end[0]-x,dz=end[1]-z,len=hypot(dx,dz);
+      if(len<.01){i++;continue}
+      const u=dx/len,v=dz/len;
+      const s=(i===c.waypoint?((c.x-x)*u+(c.z-z)*v):0)+dist;
+      if(s<=len||i===points.length-1)return {x:x+u*s,z:z+v*s,u,v};
+      dist=s-len;i++;
+    }
+  }
+  function roomAt(c,d,right){
+    const q=path(c,d);
+    if(!q)return false;
+    const {u,v}=q,x=q.x-v*right,z=q.z+u*right;
+    const mid=world.ground(q.x,q.z),side=world.ground(x,z);
+    return side!=null&&mid!=null&&abs(side-mid)<.2+abs(right)*.33&&
+      world.pass({car:c.car,x,z,a:atan2(v,u),inside:0},x,z);
+  }
+  function shoulder(c,d,want){
+    for(const w of [want,1,.65,.32]){
+      if(w>want||!roomAt(c,d,w)||!roomAt(c,d*.5,w))continue;
+      return w;
+    }
+    return 0;
+  }
+  let think=0;
+  function plan(){
+    const cars=active.filter(c=>c.lane&&!c.finished&&!c.dispute);
+    for(const c of cars){
+      c.limit=c.lane.speed;c.offset=0;c.back=false;
+      c.encounter=null;
+    }
+    const nearby=p.car>=0&&!p.ride?[...active,p]:active;
+    for(const c of cars){
+      const q=path(c);
+      if(!q)continue;
+      for(const b of nearby){
+        if(b===c||b.lift>1.2||b.car<0)continue;
+        const x=b.x-c.x,z=b.z-c.z,d=hypot(x,z);
+        if(d>44)continue;
+        const along=x*q.u+z*q.v,side=z*q.u-x*q.v;
+        const r=b.lane&&!b.finished?path(b):null,U=r?.u??cos(b.a),V=r?.v??sin(b.a);
+        const dir=U*q.u+V*q.v,cross=q.u*V-q.v*U;
+        const A=hull(c),B=hull(b),width=A.width+B.width+.53;
+        const opposite=r&&(c.lane.id^1)===b.lane.id&&
+          hypot(c.lane.points[0][0]-b.lane.points.at(-1)[0],c.lane.points[0][1]-b.lane.points.at(-1)[1])<5;
+        if(along< -5||!opposite&&abs(side)>4.6+d*.35)continue;
+        if(opposite||dir<-.62&&abs(side)<4.4+d*.23){
+          // A committed meeting survives the near-side blind spot and the
+          // rear axle clearing the other car. Each driver keeps to their right.
+          if(c.encounter&&c.encounter.d<d)continue;
+          c.encounter={b,d};
+          const reach=clamp(along*.5,1.6,12);
+          const wish=max(1.28,width*.56);
+          const mine=shoulder(c,reach,wish);
+          const theirs=r&&!b.dispute?shoulder(b,reach,wish):0;
+          const centreGap=(q.x-b.x)*-q.v+(q.z-b.z)*q.u;
+          let w=mine;
+          if(mine+theirs<width&&centreGap<width){
+            // A wall on just one side: use a little more of the open shoulder.
+            const extra=width-theirs+.19;
+            if(extra<=2.6&&roomAt(c,reach,extra)&&roomAt(c,reach*.5,extra))w=extra;
+            else if(!(r&&roomAt(b,reach,width-mine+.19)&&roomAt(b,reach*.5,width-mine+.19))){
+              // At a pinch point only one vehicle enters. The other pulls
+              // over at the mouth and holds until the passing car clears.
+              const wait=!r||b.dispute||c.id>b.id;
+              if(wait&&along>0){
+                if(!c.bay||c.bay.b!==b){
+                  let stop=0,shift=0;
+                  for(let k=min(7,reach);k>=-10;k-=1){
+                    if(!roomAt(c,k,wish)||!roomAt(c,k+6.2,wish))continue;
+                    stop=k;shift=roomAt(c,k,width+.25)&&roomAt(c,k+4,width+.25)?width+.25:wish;
+                    if(shift===wish&&k>0)continue;
+                    break;
+                  }
+                  c.bay={b,x:c.x+q.u*stop,z:c.z+q.v*stop,shift};
+                }
+                const bay=c.bay,left=(bay.x-c.x)*q.u+(bay.z-c.z)*q.v;
+                w=bay.shift;
+                if(left<-.35&&w&&roomAt(c,-1,0)&&!nearby.some(t=>t!==c&&t!==b&&hypot(t.x-c.x,t.z-c.z)<7)){
+                  c.back=true;c.limit=-min(2,-left*1.4);
+                }else c.limit=min(c.limit,max(0,left*1.65));
+              }else c.limit=min(c.limit,3.25);
+            }
+          }
+          c.offset=w;
+          if(c.bay?.b===b&&along>-4.9){
+            c.offset=c.bay.shift;
+            if(along<=.1)c.limit=0;
+            else if(!c.back)c.limit=min(c.limit,max(0,((c.bay.x-c.x)*q.u+(c.bay.z-c.z)*q.v)*1.65));
+          }
+          if(along>0)c.limit=min(c.limit,4.6);
+        }else if(dir>.62){
+          if(along<=0||abs(side)>width+.35)continue;
+          const gap=along-A.length-B.length-1.25;
+          c.limit=min(c.limit,max(0,.88*gap+.57*max(0,b.speed)));
+        }else if(abs(cross)>.1){
+          // Intersection reservation. Estimate arrival and clearance times,
+          // break near ties by priority on the right then by stable route id.
+          const s=along-side*dir/cross,t=-side/cross;
+          if(s<-.4||t< -B.length-1||s>23||t>23)continue;
+          const ta=s/max(2.2,c.lane.speed),tb=t/max(2.2,b.lane?.speed||b.speed);
+          if(abs(ta-tb)>2.55)continue;
+          if(!b.lane||t<2||ta>tb+.7||abs(ta-tb)<=.7&&(side>0||side===0&&c.id>b.id))
+            c.limit=min(c.limit,max(0,(s-A.length-B.width-1.45)*1.18));
+        }
+      }
+      if(!c.encounter||c.encounter.b!==c.bay?.b)c.bay=null;
+      // Check the swept approach before committing to the outside of a bend.
+      const reach=clamp(3+c.speed*.78,3,7.5);
+      if(!c.back&&(!c.bay||c.limit>1)){
+        const safe=w=>roomAt(c,reach,w)&&roomAt(c,reach*.55,w);
+        if(!safe(c.offset)){
+          const gap=[.85,.42,0,-.45,-.9,-1.3].find(safe);
+          c.offset=gap??0;
+          c.limit=min(c.limit,gap==null?.85:3.2);
+        }
+      }
+    }
+  }
   function follow(c,h){
-    const lane=c.lane,drivers=active;
+    const lane=c.lane;
     if(c.airY!=null&&!c.supported)return 0;
     if(c.police){
       const order=c.order;
@@ -17342,36 +17480,52 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
       c.speed-=clamp(c.speed,-h*2.1,h*2.1);
       return 0;
     }
-    if(c.wait>0||c.finished){
+    if(c.distracted>0&&!c.dispute){c.distracted-=h;return 0}
+    if(c.wait>0||c.finished||c.dispute){
       c.wait=max(0,c.wait-h);
-      c.speed-=clamp(c.speed,-h*4.9,h*4.9);
+      c.speed-=clamp(c.speed,-h*(c.dispute?8:4.9),h*4.9);
       return 0;
     }
-    let target=lane.points[c.waypoint];
-    while(target&&hypot(target[0]-c.x,target[1]-c.z)<2.72)target=lane.points[++c.waypoint];
-    if(!target){c.finished=true;return 0}
-    const yaw=angle(atan2(target[1]-c.z,target[0]-c.x)-c.a);
-    let speed=lane.speed*clamp(1-.52*abs(yaw),.42,1);
-    // A driver may brake for a slow vehicle in its own lane, never move
-    // either object sideways or override the human player's throttle.
-    for(let i=-1;i<drivers.length;i++){
-      const b=i<0?p:drivers[i];
-      if(b===c||b.car<0||b.ride||b.lift>1.3)continue;
-      const x=b.x-c.x,z=b.z-c.z,d=x*cos(c.a)+z*sin(c.a),side=abs(z*cos(c.a)-x*sin(c.a));
-      if(d<=0||d>12||side>1.47||cos(c.a-b.a)<.34)continue;
-      const room=d-models[c.car].length-models[b.car].length-.89;
-      speed=min(speed,max(0,room*.86+max(0,b.speed)*.72));
+    const points=lane.points;
+    while(c.waypoint<points.length){
+      const end=points[c.waypoint],prev=points[c.waypoint-1];
+      if((end[0]-prev[0])*(end[0]-c.x)+(end[1]-prev[1])*(end[1]-c.z)>.04)break;
+      c.waypoint++;
     }
-    speed=yieldToWalker(c,h,speed);
-    c.speed+=clamp(speed-c.speed,-5.2*h,2.69*h);
-    return clamp(yaw*2.24,-1,1);
+    if(c.waypoint>=points.length){c.finished=true;return 0}
+    const back=c.back;
+    const q=path(c,back?-2.65:clamp(2.6+c.speed*.25,2.6,4.55)),offset=c.offset||0;
+    const yaw=angle(atan2(q.z+offset*q.u-c.z,q.x-offset*q.v-c.x)-c.a-(back?PI:0));
+    let speed=min(c.limit??lane.speed,lane.speed*clamp(1-.65*abs(yaw),.36,1));
+    // Final distance check uses the actual orientation of both bodies, not
+    // the nominal lane. Do not touch the human player's steering or throttle.
+    for(let i=-1;i<active.length;i++){
+      const b=i<0?p:active[i];
+      if(b===c||b.car<0||b.ride||b.lift>1.3)continue;
+      const x=b.x-c.x,z=b.z-c.z;
+      if(abs(x)>13||abs(z)>13)continue;
+      const d=(x*cos(c.a)+z*sin(c.a))*(back?-1:1),side=abs(z*cos(c.a)-x*sin(c.a));
+      if(d<=0)continue;
+      const dir=cos(b.a-c.a),v=abs(sin(b.a-c.a)),A=hull(c),B=hull(b);
+      if(dir<-.65&&d<1.25&&side>A.width+B.width+.02)continue;
+      if(side>A.width+B.width*abs(dir)+B.length*v+.16)continue;
+      let gap=d-A.length-B.length*abs(dir)-B.width*v-.48;
+      if(!back&&dir<-.62&&c.encounter?.b===b)gap*=.88;
+      if(back)speed=max(speed,-max(0,gap));
+      else speed=min(speed,max(0,gap*1.32+max(0,b.speed*dir)*.62));
+    }
+    speed=back?speed:yieldToWalker(c,h,speed);
+    c.speed+=clamp(speed-c.speed,-6.85*h,2.69*h);
+    return clamp(yaw*2.24,-1,1)*(back?-1:1);
   }
+
   function step(dt,gas=0,steering=0,motor=0,wear=0,brake=false){
     if(!dt||p.inside)return 0;
     let rolled=0;
     if(p.engineDead){gas=0;steering=0;brake=true}
     clock+=dt;scanIn-=dt;
     if(scanIn<=0){scanIn=.42;scan()}
+    think-=dt;if(think<=0){think=.1;plan()}
     const driver=p.car>=0&&!p.ride;
     if(driver&&p.vy==null)groundCar(p);
     p.ramDelay=max(0,(p.ramDelay||0)-dt);
@@ -17415,7 +17569,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
           if(hit>6&&gas&&gas*(dx*cos(p.a)+dz*sin(p.a))>0&&approach>4*hypot(dx,dz)&&!p.ramDelay)other.onRam?.(hit);
           if(hit>2)p.ramDelay=.75;
         }
-        for(let k=0;k<j;k++)impact(active[j],active[k]);
+        for(let k=0;k<j;k++){
+          const a=active[j],b=active[k],closing=impact(a,b);
+          if(closing>0&&a.lane&&b.lane&&!a.dispute&&!b.dispute)onCrash(a,b,closing);
+        }
       }
     }
     return rolled;
@@ -17432,6 +17589,200 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{}){
   return {step,reset,remove,toggleFlight,traffic:()=>active,spawn,impact,surface};
 };
 
+</script>
+<script>
+// One physical collision starts one encounter. Never force accidents in free roam.
+window.KubachiRoadside=function(world,p,motion,say){
+  const {min,max,cos,sin,atan2,hypot}=Math;
+  let scene=null,pending=false,serial=0;
+  const near=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+  function end(){
+    if(scene)scene.cars.forEach((c,i)=>{
+      c.parked=c.dispute=false;c.wait=i?.95:.08;
+    });
+    scene=null;pending=false;
+  }
+  function contact(a,b,power){
+    if(scene||!a.lane||!b.lane||power<1.65)return;
+    if(near(a,p)<22)window.EngineSound?.impact?.('car',power*min(1,9/max(1,near(a,p))));
+    const along=(b.x-a.x)*cos(a.a)+(b.z-a.z)*sin(a.a);
+    const rear=cos(a.a-b.a)>.55;
+    const cars=rear&&along>0?[b,a]:[a,b];
+    const n=++serial;
+    scene={cars,people:[],age:0,t:0,phase:'brake',heated:power>4.6||n%3===0,n,rear,line:-1};
+    for(const c of cars){
+      c.dispute=true;c.wait=0;
+      const other=c===a?b:a,dx=other.x-c.x,dz=other.z-c.z;
+      const u=dx*cos(c.a)+dz*sin(c.a),v=dz*cos(c.a)-dx*sin(c.a);
+      const zone=Math.abs(u)>Math.abs(v)?u>0?'front':'rear':v>0?'right':'left';
+      c.scars=[[zone,Math.round(power),480]];
+      c.damage={...c.damage,[zone]:min(.88,power*.068)};
+    }
+  }
+  // Both drivers choose the same free verge. Reach it from a door, then
+  // walk along the cars to inspect the contact point, retracing on return.
+  function leave(s){
+    const [a,b]=s.cars,d=near(a,b)||1,u=(a.x-b.x)/d,v=(a.z-b.z)/d;
+    const X=(a.x+b.x)*.5,Z=(a.z+b.z)*.5;
+    const first=(p.z-Z)*u-(p.x-X)*v<0?-1:1;
+    for(const side of [first,-first]){
+      const people=s.cars.map((c,i)=>{
+        const k=i?-1:1,shift=side*1.54;
+        const tx=X+k*u*.69-v*shift,tz=Z+k*v*.69+u*shift;
+        const sign=(tz-c.z)*cos(c.a)-(tx-c.x)*sin(c.a)<0?-1:1;
+        const w=sign*(world.atlas.garage[c.car][2]/2000+.49);
+        const x=c.x-sin(c.a)*w+.23*cos(c.a),z=c.z+cos(c.a)*w+.23*sin(c.a);
+        const q={pid:'driver'+s.n+'_'+i,x,z,a:atan2(tz-z,tx-x),car:-1,inside:0,speed:0,
+          look:c.look??c.paint%6,door:{x,z},spot:{x:tx,z:tz}};
+        for(let j=0;j<=7;j++){
+          const xx=x+(tx-x)*j/7,zz=z+(tz-z)*j/7;
+          if(!world.pass(q,xx,zz))return;
+          for(const r of s.cars){
+            const dx=xx-r.x,dz=zz-r.z,m=world.atlas.garage[r.car];
+            if(Math.abs(dx*cos(r.a)+dz*sin(r.a))<m[1]/2000+.12&&
+              Math.abs(dz*cos(r.a)-dx*sin(r.a))<m[2]/2000+.12)return;
+          }
+        }
+        return q;
+      });
+      if(!people.every(Boolean))continue;
+      s.people=people;
+      s.cars.forEach(c=>c.parked=true);
+      return true;
+    }
+    return false;
+  }
+  function walk(q,to,dt){
+    if(q.hit||q.bump)return false;
+    const d=near(q,to);
+    if(d<.065){q.speed=0;return true}
+    const a=atan2(to.z-q.z,to.x-q.x),l=min(d,dt*1.56);
+    q.a=a;q.speed=l/dt;
+    q.x+=l*cos(a);q.z+=l*sin(a);return false;
+  }
+  const within=s=>!p.inside&&s.cars.some(c=>near(c,p)<19);
+  function text(s,t){if(within(s))say(t,2600)}
+  function prompt(){
+    const s=scene;
+    return s&&p.car<0&&!p.ride&&!p.inside&&!p.hit&&s.phase==='talk'&&s.t<8&&!s.peace&&
+      s.people.some(q=>near(p,q)<6)?['mediate',s.heated?'Разнять':'Вмешаться']:null;
+  }
+  function mediate(){
+    if(!prompt())return;
+    scene.peace=true;scene.t=8.01;
+    text(scene,'Вы · Давайте спокойно. Я видел, как всё было.');
+  }
+  function demo(){
+    end();
+    for(const c of [...motion.traffic()])if(!c.police&&near(c,{x:50,z:24})<28)motion.remove(c);
+    pending=true;world.orderCar(0);world.orderCar(3);
+  }
+  function stage(){
+    if(!world.ready(51,24)||!world.orderCar(0)||!world.orderCar(3))return;
+    pending=false;
+    const points=[[36,24.3],[47,24.1],[51,23.9],[55,23.65],[59,23.1],...world.atlas.routes[30].slice(16)];
+    const lead=motion.spawn(8100,52.3,23.82,-.052,0,0);
+    const tail=motion.spawn(8101,42.1,24.35,-.052,3,7.2);
+    lead.paint=2;tail.paint=4;
+    for(const [i,c] of [lead,tail].entries()){
+      c.look=c.paint;c.lane={points,speed:i?5:5.6};c.waypoint=i?1:3;
+    }
+    lead.wait=2.2;tail.distracted=1.12;
+    text({cars:[lead]},'Смотри, он же не тормозит!');
+  }
+  function step(dt){
+    if(pending)stage();
+    const s=scene;if(!s||dt<=0)return;
+    s.age+=dt;s.t+=dt;
+    if(s.age>32||!s.cars.every(c=>motion.traffic().includes(c))||s.people.some(q=>q.hit)||s.cars.some(c=>near(c,p)>68))return end();
+    if(s.phase==='brake'){
+      if(s.t<.52||s.cars.some(c=>Math.abs(c.speed)>.16))return;
+      if(!leave(s)){text(s,'«Давай к обочине. Тут всю улицу перекроем!»');return end()}
+      s.phase='out';s.t=0;
+    }
+    const [a,b]=s.people;
+    if(s.phase==='out'||s.phase==='return'){
+      const back=s.phase==='return',key=back?'door':'spot';
+      const reached=walk(a,a[key],dt),other=s.t>.31&&walk(b,b[key],dt);
+      if(!reached||!other)return;
+      if(back)return end();
+      s.phase='talk';s.t=0;
+      a.a=atan2(b.z-a.z,b.x-a.x);b.a=a.a+Math.PI;
+    }
+    const t=s.t;
+    const line=t<2.65?0:t<5.35?1:t<8?2:t<10.7?3:4;
+    if(line!==s.line){
+      s.line=line;
+      const words=[
+        s.rear?'Ты куда смотрел? У меня багажник теперь в салоне!':'Куда режешь поворот? Тут и так двоим тесно!',
+        s.rear?'А ты чего встал? Хоть бы аварийкой мигнул!':'Я уже на обочине! Ты моё зеркало видел?',
+        s.heated?'Руки убери! Ты ещё и толкаться будешь?':'Смотри, вся краска на твоём бампере.',
+        s.peace?'':'Всё, остынь. Давай посмотрим, что помяли.',
+        s.peace?'Спасибо. Вечером к мастеру, ремонт за мой счёт.':s.heated?'Прости, погорячился. Поехали к мастеру, я плачу.':'Договорились. Обменялись номерами, вечером к мастеру.'
+      ];
+      const speaker=s.cars[line===4?1:line%2];
+      const names=['Семёрка','Хэтчбек','Приора','Нива'];
+      if(words[line])text(s,(names[speaker.car]||'Водитель')+' · '+words[line]);
+    }
+    const shove=!s.peace&&s.heated&&t>5.32&&t<6.6?sin((t-5.32)*Math.PI/1.28)**2:0;
+    for(const [i,q] of s.people.entries()){
+      const l=i?-.13*shove:.54*shove;
+      q.x=q.spot.x+l*cos(q.a);q.z=q.spot.z+l*sin(q.a);
+      q.argument={beat:t,active:(line===4?1:line%2)===i,shove:i?-shove:shove,settled:t>=8};
+    }
+    if(t>13.7){
+      for(const q of s.people)delete q.argument;
+      s.phase='return';s.t=0;
+    }
+  }
+  return {contact,step,actors:()=>scene?.people||[],demo,prompt,mediate,end};
+};
+
+</script>
+<script>
+// One mono audio sprite. A chase only sends an allowlisted cue ID.
+// Reuse the engine's unlocked AudioContext on mobile.
+window.KubachiInspector=function(muted){
+  const clips={
+    first:[.03,3.84],turn:[4.19,7.98],run:[8.42,12.19],lost:[12.53,16.28],
+    found:[16.65,20.46],car:[20.79,24.58],foot:[24.95,28.82],help:[29.22,32.86],
+    slow:[33.25,37.06],ram:[37.53,41.21],exit:[41.7,44.02],stop:[44.75,47.04],
+    owner:[47.84,49.99],tea:[50.59,53.07]
+  };
+  let buffer,loading,source,ticket=0,context;
+  function unlock(){
+    if(!muted()&&!document.hidden&&context?.state!=='running')context=window.EngineSound?.context?.();
+  }
+  for(const name of ['pointerdown','keydown','touchend'])addEventListener(name,unlock,{passive:true,capture:true});
+  function warm(){
+    if(muted()||document.hidden)return;
+    unlock();
+    if(!context||loading||buffer)return;
+    loading=fetch('audio/inspector.8b1882.mp3').then(r=>{
+      if(!r.ok)throw Error('inspector');return r.arrayBuffer();
+    }).then(data=>context.decodeAudioData(data)).then(b=>buffer=b).catch(()=>{}).finally(()=>loading=null);
+  }
+  function stop(){
+    ticket++;
+    if(source){source.stop();source.disconnect();source=null}
+  }
+  async function play(key){
+    if(!Object.hasOwn(clips,key)||document.hidden||muted())return;
+    stop();warm();
+    const id=ticket,start=performance.now();
+    if(!buffer)await loading;
+    if(!buffer||ticket!==id||muted()||document.hidden||context.state!=='running'||performance.now()-start>1600)return;
+    const [from,end]=clips[key],s=context.createBufferSource(),amp=context.createGain();
+    s.buffer=buffer;source=s;
+    amp.gain.value=.85;
+    s.connect(amp);amp.connect(context.destination);
+    s.onended=()=>{if(source===s)source=null;s.disconnect();amp.disconnect()};
+    window.EngineSound.duck(.29,Math.min(end-from,3));
+    s.start(0,from,end-from);
+  }
+  addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  return {warm,stop,play};
+};
 </script>
 <script>
 // The driver simulates patrols and shares a bounded snapshot. Patrol vehicles take part in the same collision simulation
@@ -17462,12 +17813,12 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   function clear(){
     for(const c of units)if(c.car>=0)motion.remove(c);
-    target='';changeAt=lock=0;
+    target='';changeAt=lock=0;heard.clear();spoke=-20;lost=false;
     units.length=trail.length=bystanders.length=0;
     level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;nearest='';p.chopper=null;
   }
   function canTake(c){
-    if(!c||c.police||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
+    if(!c||c.police||c.dispute||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
        c.lift>.16||abs(c.speed)>6.7||!motion.traffic().includes(c))return false;
     const dx=p.x-c.x,dz=p.z-c.z,car=world.atlas.garage[c.car];
     if(abs(dx*cos(c.a)+dz*sin(c.a))>car[1]/2000+.85||
@@ -17499,10 +17850,18 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     for(const offset of [0,.36,-.36,.86,-.86,1.46,-1.46,2.19,-2.19,PI]){
       const direction=p.a+(foot?.23:tank?-.09:index===2?(level===5?1.28:.12):PI)+offset;
       for(const r of [range,range*.72,range*1.4]){
-        const x=p.x+r*cos(direction),z=p.z+r*sin(direction),a=wrap(direction+PI);
+        const bx=p.x+r*cos(direction),bz=p.z+r*sin(direction);
+        const point=approach(bx,bz,foot);
+        if(!foot&&world.atlas.roads?.length&&!point)continue;
+        const {x,z,a}=point||{x:bx,z:bz,a:wrap(direction+PI)};
+        const dist=hypot(x-p.x,z-p.z);
+        if(dist<(foot?9:14)||dist>(foot?19:29))continue;
         if(!world.ready(x,z)||!world.pass({x,z,a,car,police:type},x,z)||
            units.some(u=>hypot(u.x-x,u.z-z)<6)||motion.traffic().some(u=>hypot(u.x-x,u.z-z)<5))continue;
         if(!foot&&![1.5,3,5].every(d=>world.pass({x,z,a,car,police:type},x+d*cos(a),z+d*sin(a))))continue;
+        // Don't place a roadblock directly in a moving driver's braking path.
+        if(index===2&&p.car>=0&&(x-p.x)*cos(p.a)+(z-p.z)*sin(p.a)>0&&
+           abs((z-p.z)*cos(p.a)-(x-p.x)*sin(p.a))<2.8)continue;
         const id=++serial;
         const unit=foot?{x,z,a,car,inside:0,speed:0}:motion.spawn(5000+id,x,z,a,car,tank?2:5);
         Object.assign(unit,{police:type,pid:'patrol'+id,index,look:2,paint:0,age:0,stuck:0,reverse:0,nav:0,
@@ -17513,7 +17872,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   function dispatchUnits(dt){
     next-=dt;
-    if(next>0||p.inside||p.climb||hidden>.75&&units.length)return;
+    if(next>0||p.inside||p.climb||hidden>.75)return;
     next=.65;
     for(const i of (level===5?[3,0,1,2]:level===1?[0]:level===2?[1,0]:[1,0,2])){
       if(!units.some(c=>c.index===i)){
@@ -17531,46 +17890,169 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     }
     return true;
   }
+  // Project a dispatch point onto a real road instead of materialising
+  // a van crosswise in a courtyard. Pedestrians use the near verge.
+  function approach(x,z,foot){
+    let best=Infinity,out;
+    for(const [x0,z0,x1,z1] of world.atlas.roads||[]){
+      const dx=x1-x0,dz=z1-z0,l=hypot(dx,dz);
+      if(!l)continue;
+      const u=dx/l,v=dz/l,s=clamp((x-x0)*u+(z-z0)*v,0,l);
+      const X=x0+u*s,Z=z0+v*s,r=hypot(X-x,Z-z);
+      if(r>=best||r>10)continue;
+      const dir=(p.x-X)*u+(p.z-Z)*v<0?-1:1,w=(foot?1.85:.42)*dir;
+      best=r;out={x:X-w*v,z:Z+w*u,a:atan2(dir*v,dir*u)};
+    }
+    return out;
+  }
   function steer(c,dt,d){
     const foot=c.car<0,tank=c.police==='tank';
     c.nav-=dt;
-    if(c.nav<=0){
-      c.nav=.17;
-      // Once sight is lost, search the last visible bend. Never track through houses.
-      const search=hidden>.55||diversion>0;
+    if(c.nav<=0||c.visible&&hypot(p.x-c.seenX,p.z-c.seenZ)>1.35){
+      c.nav=.16;
+      // A patrol can share a sighting. An unseen target never contributes
+      // its current coordinates, heading or speed to the search path.
+      const facing=(p.x-c.x)*cos(c.a)+(p.z-c.z)*sin(c.a);
+      c.visible=d<36&&(d<7||facing>-.18*d)&&clearPath({...c,car:-1},p.x,p.z,d);
+      if(c.visible){c.seenX=p.x;c.seenZ=p.z;c.sighted=time}
+      const search=(!c.visible||diversion>0);
       let x=search?lastSeen.x:p.x,z=search?lastSeen.z:p.z;
-      if(!clearPath(c,x,z,11)){
-        // Follow the last reachable bend instead of turning into a house.
+      if(!clearPath(c,x,z,14)){
         for(let i=trail.length-1;i>=0;i-=2){
           const q=trail[i],len=hypot(q.x-c.x,q.z-c.z);
-          if(len>16||len<2.2||!clearPath(c,q.x,q.z,len))continue;
+          if(len>17||len<2.3||!clearPath(c,q.x,q.z,len))continue;
           x=q.x;z=q.z;break;
         }
       }else if(!search&&!foot&&d>8){
-        const lead=clamp(d*.038,0,c.index===2?1.05:.48)*p.speed;
-        x+=cos(p.a)*lead;z+=sin(p.a)*lead;
+        // Lead unit follows, second car closes the outside instead of
+        // both aiming at the player's rear axle.
+        const lead=clamp(d*.038,0,c.index===2?1.05:.38)*p.speed;
+        const side=c.index===2?2.45:0;
+        const X=x+cos(p.a)*lead-sin(p.a)*side,Z=z+sin(p.a)*lead+cos(p.a)*side;
+        if(clearPath(c,X,Z,11)){x=X;z=Z}
       }
-      c.bearing=atan2(z-c.z,x-c.x);
-      const range=foot?1.2:3;
-      for(const off of [0,.54,-.54,1,-1,1.58,-1.58,2.2,-2.2]){
-        const a=c.bearing+off;
-        if(clearPath(c,c.x+range*cos(a),c.z+range*sin(a),range)){c.bearing=a;break}
+      c.seek=search;c.tx=x;c.tz=z;
+      const bearing=atan2(z-c.z,x-c.x);
+      const range=foot?1.5:clamp(3.7+c.speed*.46,3.7,10);
+      let best=Infinity;
+      c.bearing=bearing;c.room=0;
+      for(const off of [0,.39,-.39,.83,-.83,1.4,-1.4,2.1,-2.1]){
+        const a=bearing+off;
+        const probe=foot?c:{...c,a};
+        const x=c.x+range*cos(a),z=c.z+range*sin(a);
+        const score=abs(off)+.38*abs(wrap(a-c.a));
+        if(score>=best||!clearPath(probe,x,z,range))continue;
+        best=score;c.bearing=a;c.room=range;
+        if(off===0)break;
       }
-      c.visible=d<36&&clearPath({...c,car:-1},p.x,p.z,d);
     }
+    const range=hypot(c.tx-c.x,c.tz-c.z);
+    const along=(c.x-p.x)*cos(p.a)+(c.z-p.z)*sin(p.a);
+    const side=(c.z-p.z)*cos(p.a)-(c.x-p.x)*sin(p.a);
+    const incoming=!c.seek&&p.car>=0&&p.speed>1.55&&along>-.6&&along<max(13,2.3*p.speed);
     if(foot){
-      c.a=c.bearing;c.speed=diversion>0?0:d>(p.car>=0?2.25:1.05)?5.5:0;
+      if(incoming&&abs(side)<3.3){
+        // An officer waves from the verge instead of running into a bonnet.
+        if(!c.evade){
+          c.evade=side<0?-1:1;
+          if(!clearPath(c,c.x-1.4*c.evade*sin(p.a),c.z+1.4*c.evade*cos(p.a),1.4))c.evade*=-1;
+        }
+        const vx=-sin(p.a)*c.evade,vz=cos(p.a)*c.evade;
+        c.speed=clamp((2.5-side*c.evade)*4.4,0,4.95);
+        const x=c.x+vx*dt*c.speed,z=c.z+vz*dt*c.speed;
+        c.a=c.speed>.75?atan2(vz,vx):atan2(p.z-c.z,p.x-c.x);
+        if(world.pass(c,x,z)){c.x=x;c.z=z}else c.speed=0;
+        return;
+      }
+      c.evade=0;
+      const stop=c.seek?.75:p.car>=0?2.63:1.23;
+      if(range<=stop&&c.seek)c.bearing+=dt*1.2;
+      c.a+=clamp(wrap(c.bearing-c.a),-dt*6,dt*6);
+      c.speed=diversion>0?0:clamp((range-stop)*3.2,0,c.seek?3.6:5.5);
       const x=c.x+dt*c.speed*cos(c.a),z=c.z+dt*c.speed*sin(c.a);
-      if(world.pass(c,x,z)){c.x=x;c.z=z}else c.speed=0;
+      if(world.pass(c,x,z)&&!motion.traffic().some(b=>hypot(x-b.x,z-b.z)<2.48)){
+        c.x=x;c.z=z;
+      }else c.speed=0;
       return;
     }
+    const oncoming=incoming&&cos(p.a-c.a)<-.32;
+    if(oncoming){
+      const flank=(side<0?-1:1)*max(2.8,abs(side));
+      const x=p.x-flank*sin(p.a),z=p.z+flank*cos(p.a);
+      c.bearing=atan2(z-c.z,x-c.x);
+    }
     const turn=wrap(c.bearing-c.a);
-    c.stuck=abs(c.speed)<.72&&d>5?c.stuck+dt:0;
-    if(c.stuck>.75){c.stuck=0;c.reverse=1.22}
-    c.reverse=max(0,c.reverse-dt);
-    const goal=min(tank?9:c.index===2?15.3:14.6,Math.sqrt(max(0,d-(p.car>=0?4.35:2.8))*11)+abs(p.speed)*.75)*clamp(1-.34*abs(turn),.32,1);
-    c.order={steer:clamp(turn*1.75,-1,1)*(c.reverse?-1:1),speed:diversion>0?1.5:c.reverse?-4.4:d<(p.car>=0?4.6:3.1)?0:goal};
+    const stop=c.seek?1.75:p.car>=0?5.07:3.28;
+    const follow=!c.seek?max(0,p.speed*cos(p.a-c.a)):0;
+    const gap=range-stop;
+    let goal=min(tank?8.6:c.index===2?15.3:14.6,
+      Math.sqrt(max(0,follow*follow+max(0,gap)*10)),max(0,gap*1.48+follow))*
+      clamp(1-.52*abs(turn),.21,1);
+    if(oncoming)goal=min(goal,max(0,(along-8)*.7),5.6);
+    if(!c.room)goal=min(goal,1.1);
+    if(c.seek)goal=min(goal,6.3);
+    if(diversion>0)goal=min(goal,1.5);
+    let waiting=false,rear=true;
+    for(const b of motion.traffic()){
+      if(b===c)continue;
+      const dx=b.x-c.x,dz=b.z-c.z,along=dx*cos(c.a)+dz*sin(c.a),side=dz*cos(c.a)-dx*sin(c.a);
+      if(abs(side)>2.28)continue;
+      if(along<=0&&along>-8)rear=false;
+      if(along<=0||along>15)continue;
+      const relative=cos(b.a-c.a);
+      if(relative<-.58&&c.index<(b.index??Infinity)&&b.police)continue;
+      const cap=max(0,(along-5.4)*1.26+max(0,b.speed*relative)*.57);
+      if(cap<goal){goal=cap;waiting=true}
+    }
+    c.stuck=abs(c.speed)<.72&&gap>1&&!waiting&&!oncoming?c.stuck+dt:0;
+    if(c.stuck>.85&&rear&&clearPath(c,c.x-3*cos(c.a),c.z-3*sin(c.a),3)){
+      c.stuck=0;c.reverse=1.06;
+    }
+    c.reverse=rear&&gap>1?max(0,c.reverse-dt):0;
+    c.order={steer:clamp(turn*1.75,-1,1)*(c.reverse?-1:1),speed:c.reverse?-3.3:goal};
   }
+  const calls={
+    first:'Эй, хайван, куда собрался? Сюда иди!',
+    turn:'Ва, ты ещё и подрезаешь? А ну в сторону!',
+    run:'Куда летишь, брат? На свадьбу и без тебя успеют!',
+    lost:'Ва, куда он делся? За поворотом глянь!',
+    found:'Ага, вот ты где! Думал, я тебя не замечу?',
+    car:'Ты газ отпусти! У меня бензин не казённый!',
+    foot:'Эй, чемпион! Давай пешком обратно!',
+    help:'Второй экипаж, зайдите с другой стороны!',
+    slow:'Ну всё, приехали. Давай, выходи!',
+    ram:'Куда прёшь, хайван? УАЗ-то за что?'
+  };
+  let spoke=-20,heard=new Set(),lost=false,cue='',remoteCue='',remoteAt=-10;
+  function listen(remote){
+    if(!remote?.cue){remoteCue='';return}
+    if(remoteCue===remote.cue||!Object.hasOwn(calls,remote.cue))return;
+    remoteCue=remote.cue;
+    if(performance.now()/1000-remoteAt<4.1)return;
+    remoteAt=performance.now()/1000;
+    notify('Инспектор · '+calls[remoteCue],3890,remoteCue);
+  }
+  function bark(key){
+    if(heard.has(key)||time-spoke<4.6)return;
+    heard.add(key);cue=key;spoke=time;notify('Инспектор · '+calls[key],3890,key);
+  }
+  function radio(watched,close){
+    if(p.inside||!units.length)return;
+    if(!watched){
+      if(hidden>1.6){lost=true;if(hidden<7&&heard.size)bark('lost')}
+      return;
+    }
+    if(!heard.size){if(time-crimeAt>.82)bark('first');return}
+    if(lost&&time-spoke>=4.6){lost=false;return bark('found')}
+    if(time-lastRam<3)return bark('ram');
+    if(close&&p.car>=0)return bark('slow');
+    if(target||time-changeAt<2&&changeAt>0)return bark('turn');
+    if(level>2&&!heard.has('help'))return bark('help');
+    if(time-spoke<8||!heard.size)return;
+    if(p.car<0)return bark('foot');
+    bark(heard.has('run')?'car':'run');
+  }
+
   const driver=p;
   let target='',lock=0,changeAt=0,crew=[],lead='',call=0;
   function chaseTeam(peers,g,me){
@@ -17635,11 +18117,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     }
     if(!level)return;
     diversion=max(0,diversion-dt);
-    if(hidden<.1&&(!trail.length||distance(trail.at(-1))>1.45)){
-      trail.push({x:p.x,z:p.z});if(trail.length>42)trail.shift();
-    }
     dispatchUnits(dt);
-    let watched=false,close=false,closest=Infinity;
+    let watched=false,close=false,closest=Infinity,observer;
     for(let i=units.length-1;i>=0;i--){
       const c=units[i],d=distance(c);
       c.age+=dt;
@@ -17653,10 +18132,18 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       const dy=abs((p.airY??p.roadY??p.footY??world.ground(p.x,p.z))-(c.airY??world.ground(c.x,c.z)));
       if(dy>3.8||!c.visible)continue;
       if(d<closest){closest=d;nearest=c.police==='officer'?'Полицейский':c.police==='tank'?'Танк':'УАЗ'}
-      if(!diversion&&d<(c.car<0?22:hidden>.9?20:30))watched=true;
-      if(d<(c.car<0?(p.car<0?1.8:3.25):(p.car<0?3.65:5.8))&&abs(p.speed)<2.2&&dy<1.8)close=true;
+      if(!diversion&&d<(c.car<0?22:hidden>.9?20:30)){
+        watched=true;
+        if(!observer||c.sighted>observer.sighted)observer=c;
+      }
+      if(!diversion&&abs(c.speed)<3.2&&d<(c.car<0?(p.car<0?1.8:3.25):(p.car<0?3.65:5.8))&&abs(p.speed)<2.2&&dy<1.8)close=true;
     }
-    if(watched){lastSeen.x=p.x;lastSeen.z=p.z;sweep=0}
+    if(watched){
+      lastSeen.x=observer.seenX;lastSeen.z=observer.seenZ;sweep=0;
+      if(!trail.length||hypot(lastSeen.x-trail.at(-1).x,lastSeen.z-trail.at(-1).z)>1.45){
+        trail.push({...lastSeen});if(trail.length>42)trail.shift();
+      }
+    }
     else sweep+=dt;
     if(level>=4&&!p.inside){
       const heli=p.chopper??={x:p.x+26*cos(p.a+.12),z:p.z+26*sin(p.a+.12),y:(world.ground(p.x,p.z)||0)+10,a:p.a+PI};
@@ -17670,7 +18157,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       // Searchlight can retain the trail for a while, but never arrest a player alone.
       if(!diversion&&sweep<1.25&&distance(heli)<22&&distance(lastSeen)<7)watched=true;
     }else p.chopper=null;
-    dispatch=closest;
+    dispatch=closest;radio(watched,close);
     arrest=clamp(arrest+(close?dt:-dt*2.4),0,2.6);
     if(arrest>=2.6){
       const stars=level,who=target;clear();caught(stars,who);return;
@@ -17682,18 +18169,19 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   function actors(){return [...bystanders,...units.filter(c=>c.car<0)]}
   function label(){
     if(arrest>0)return (target?'Ловят друга · ':'Задержание · ')+Math.ceil(arrest*100/2.6)+'%';
-    if(hidden>.75)return 'Скрыться · '+Math.ceil(12-hidden)+' с';
+    if(hidden>.75)return 'Ищут · '+Math.ceil(12-hidden)+' с';
     if(target)return 'Друг отвлекает УАЗ';
+    if(dispatch&&dispatch<36&&units.some(c=>c.index===2&&c.visible)&&dispatch>9)return 'Перехват · '+Math.ceil(dispatch)+' м';
     return dispatch&&dispatch<36?nearest+' · '+Math.ceil(dispatch)+' м':titles[level];
   }
   function snapshot(){
     if(!level)return;
     const h=p.chopper;
     const encode=c=>[c.index,c.x,c.z,c.a,c.speed,c.hit?.age??-1];
-    return {level,hidden,arrest,diversion,target:target||lead,units:units.map(encode),
+    return {level,hidden,arrest,diversion,...(time-spoke<2.7&&cue?{cue}:{}),target:target||lead,units:units.map(encode),
       heli:h?[h.x,h.y,h.z,h.a,h.tx,h.ty,h.tz]:null};
   }
-  return {step,chaseTeam,distract,snapshot,nearby,take,raise,rank,actors,label,clear,get arrest(){return arrest}};
+  return {step,listen,chaseTeam,distract,snapshot,nearby,take,raise,rank,actors,label,clear,get arrest(){return arrest}};
 };
 
 </script>
@@ -17861,7 +18349,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
   function label(){
     if(!remote)return 'Ждём водителя';
     if(remote.arrest>0)return (mixed()&&remote.target!==trip.state.me?'Ловят друга · ':'Задержание · ')+Math.ceil(remote.arrest*100/2.6)+'%';
-    if(remote.hidden>.75)return 'Скрыться · '+Math.ceil(12-remote.hidden)+' с';
+    if(remote.hidden>.75)return 'Ищут · '+Math.ceil(12-remote.hidden)+' с';
     return remote.diversion?'Ложный след':mixed()?(remote.target===trip.state.me?'Патруль за тобой':'Прикрой друга'):'Общая погоня';
   }
   function prompt(){
@@ -17879,7 +18367,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
 <script>
 // The stop is staged in the actual road frame. The player's transform, car,
 // inventory and the host's economic transaction are owned by journey.js.
-window.KubachiArrest=function(T,world,player){
+window.KubachiArrest=function(T,world,player,voice){
   const {PI,cos,sin,hypot,abs,min,max}=Math;
   const V=(...a)=>new T.Vector3(...a),clamp=(v,l=0,h=1)=>max(l,min(h,v));
   const smooth=(a,b,x)=>{const f=clamp((x-a)/(b-a));return f*f*(3-2*f)};
@@ -17953,9 +18441,9 @@ window.KubachiArrest=function(T,world,player){
         shader.vertexShader='varying vec3 doorP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndoorP=position;');
         shader.fragmentShader='varying vec3 doorP; uniform vec4 doorBox;\n'+shader.fragmentShader.replace('void main() {',`void main() {
           float lip=max(0.,doorP.y-doorBox.z+.453);
-          bool door=doorP.x>doorBox.x-1.04&&doorP.x<doorBox.x-lip*.57&&
+          bool inDoorPanel=doorP.x>doorBox.x-1.04&&doorP.x<doorBox.x-lip*.57&&
             doorP.y>doorBox.w&&doorP.y<doorBox.z&&doorP.z*sign(doorBox.y)>abs(doorBox.y)-.201-lip*.26;
-          if(${flap?'!':''}door)discard;`);
+          if(${flap?'!':''}inDoorPanel)discard;`);
       };
       mats.set(id,m);return m;
     }
@@ -18045,20 +18533,20 @@ window.KubachiArrest=function(T,world,player){
     const card=el.querySelector('.stop-line');
     const role=spectator?'Водитель':'Вы',cop='Инспектор',charge=stolen?'За угон':stars>=4?'За погоню и опасную езду':'За опасную езду';
     const dialogue=[
-      [0,cop,driving?'Мотор глушим. Медленно выходим.':'Стойте. Руки за спину.'],
+      [0,cop,driving?'Всё, гонщик, глуши! Выходи давай.':'Всё, земляк. Руки за спину.'],
       [2.41,role,driving?'Я уже выхожу!':'Всё, стою.'],
-      [3.69,cop,driving?'Повернитесь. Руки за спину.':'Без резких движений.'],
+      [3.69,cop,driving?'Повернись, руки за спину.':'Давай спокойно, без рывков.'],
       [5.67,role,'А предупреждением обойдёмся?'],
-      [7.29,cop,stolen?'На чужой машине? Уже хозяин звонил.':'За вами полсела бежало!'],
+      [7.29,cop,stolen?'Хозяин уже три раза звонил!':'Ага, ты ещё чай попроси!'],
       [9.64,cop,demo?charge+' — '+(stars*40)+' ✦. Без списания.':fine?charge+' — '+fine+' ✦.':stolen?'Машина вернётся хозяину. На этот раз без штрафа.':'На этот раз обойдёмся предупреждением.']
     ];
     s={subject,driving,seat,width,height,mark,origin,a,startU,...lane,officer,heroActor,stars,done,el,
-      t:driving?0:1.501,stolen,dialogue,face:el.querySelector('strong'),words:el.querySelector('p'),card,button,fine,spectator,demo};
+      t:0,stolen,dialogue,face:el.querySelector('strong'),words:el.querySelector('p'),card,button,fine,spectator,demo};
     step(0);
   }
   function skip(){
     if(!s)return;
-    const old=s;s=null;
+    const old=s;s=null;voice?.stop();
     old.door?.remove();old.cuffs?.remove();old.el.remove();
     if(old.source)old.source.visible=true;
     if(old.camera&&old.fov!=null){old.camera.fov=old.fov;old.camera.updateProjectionMatrix()}
@@ -18071,6 +18559,8 @@ window.KubachiArrest=function(T,world,player){
     if(t>=13.1)return skip();
     const line=s.dialogue.filter(d=>d[0]<=t).at(-1);
     if(s.line!==line){
+      if(line[0]===0)voice?.play(driving?'exit':'stop');
+      if(line[0]===7.29)voice?.play(s.stolen?'owner':'tea');
       s.line=line;s.face.textContent=line[1];s.words.textContent=line[2];
       s.card.classList.toggle('reply',line[1]!=='Инспектор');
       if(t>=9.64){
@@ -19811,8 +20301,10 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     fleet.hit(kind,severity,x,z,at);
     if(run){run.bumps++;if(!run.foot&&jobs[run.i].cargo&&run.bumps<=5)toast('Удар −15 ✦ · За груз осталось '+(75-15*run.bumps)+' ✦')}
     ping();
-  });
-  const custody=world.arrest=KubachiArrest(T,world,p);
+  },(a,b,speed)=>roadside.contact(a,b,speed));
+  const roadside=KubachiRoadside(world,p,motion,(msg,ms)=>{if(!law.rank()&&!run)toast(msg,ms)});
+  const inspector=KubachiInspector(()=>h.quiet);
+  const custody=world.arrest=KubachiArrest(T,world,p,inspector);
   let detained;
   function arrestScene(stars,fine,subject){
     if(custody.active)return;
@@ -19837,7 +20329,12 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     },viewer,detained,!!testDrive);
   }
   const caughtHere=stars=>arrestScene(stars,Math.min(data.silver,stars*40));
-  const law=KubachiPursuit(world,p,motion,toast,(stars,target)=>{
+  function report(text,ms,cue){
+    if(cue)inspector.play(cue);
+    else inspector.warm();
+    toast(text,ms);
+  }
+  const law=KubachiPursuit(world,p,motion,report,(stars,target)=>{
     if(target&&convoy.active()&&convoy.leader())convoy.settle('caught',{stars,target,fine:stars*40});
     else caughtHere(stars);
   });
@@ -19856,7 +20353,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   function removeBait(){if(bait)motion.remove(bait);bait=null}
   function scenario(shared=false){
     if(chaseDemo){
-      law.clear();run=null;
+      law.clear();inspector.stop();run=null;
       for(const c of [...motion.traffic()])motion.remove(c);
     }
     if(!chaseDemo&&!shared&&(run||trip.state||law.rank()||p.inside||p.climb||p.hit))return toast('Закончи текущую поездку и выйди на улицу');
@@ -19891,7 +20388,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   }
   let checkParking=false;
   function place(x,z,a,surface){
-    park.forget();
+    park.forget();roadside.end();
     if(run){run=null;toast('Перемещение прервало испытание')}
     p.climb=null;cam.survey=cam.zoom=cam.hill=false;
     checkParking=p.car>=0;
@@ -20692,7 +21189,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     sheet('Гараж',row(book.fault?b('bonnet','Открыть капот','main'):b('rideNow','За руль','main'),h.own.length<cars.length?b('showroom','Купить машину'):'')+
       row(b('logbook',cars[i]+' · '+fleet.fmt(book.m)+' · Износ '+wear+'% ›'))+
       row(b(trip.state?'convoy':'keysStory','Чужие ключи · погоня'),b('towerDrive','К башне'))+
-      row(b('yardDrive','К свадебной площадке'))+
+      row(b('yardDrive','К свадебной площадке'),trip.state?'':b('witness','Свидетель ДТП'))+
       row(b('livery','Полосы · '+['Нет','Кремовые','Графит','Медь'][h.livery?.[i]||0]))+
       '<div class="fleet">'+catalogue(true)+'</div>'+
       '<div class="over">Обслуживание · '+cars[i]+'</div>'+
@@ -20785,7 +21282,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     const i=h.auto;
     if(p.hover&&['rideNow','select','purchase'].includes(id))return toast('Сначала посади машину на дорогу');
     switch(id.replace(/\d+$/,'')){
-      case 'audio':h.quiet=!h.quiet;EngineSound.setMuted(h.quiet);hearYard();if(!h.quiet)music.unlock();save();return settings();
+      case 'audio':h.quiet=!h.quiet;if(h.quiet)inspector.stop();EngineSound.setMuted(h.quiet);hearYard();if(!h.quiet)music.unlock();save();return settings();
       case 'quality':world.renderer.shadowMap.enabled=!world.renderer.shadowMap.enabled;return settings();
       case 'rescueNow':close();return rescue();
       case 'local':case 'server':return cloud.resolve(id==='local');
@@ -20801,6 +21298,10 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
         h.heroNames=draftNames;
         return chooseLook(KubachiHeroes[selectedHero].look,selectedHero);
       case 'garage':return garage();
+      case 'witness':
+        if(run||law.rank()||trip.state||p.inside||p.climb||p.hit)return toast('Закончи поездку и выйди на улицу');
+        close();marker=null;p.car=-1;p.stolen=false;
+        removeBait();place(52.15,19.28,1.57);roadside.demo();return;
       case 'keysStory':
         return sheet('Чужие ключи',para('Сосед оставил машину у дороги. Ключи в замке. Сможешь оторваться от патруля?')+
           para('Нажми «Угнать» у двери. Уходи из поля зрения на 12 секунд. Если тебя зажмут на 2,6 секунды, машину вернут, а штраф составит до 40 ✦ за звезду.')+
@@ -20813,7 +21314,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       case 'towerDrive':if(law.rank()||run)return toast('Сначала закончи поездку');travel(15,true);marker=2;return;
       case 'scenario':return scenario();
       case 'steal':return steal();
-      case 'wanted':return sheet('Розыск',para('Скройся от патруля на 12 секунд. Не останавливайся рядом с полицией. Если тебя задержат, штраф составит до 40 ✦ за звезду.')+
+      case 'wanted':return sheet('Розыск',para('Уйди за поворот или спрячься за домами. Патруль проверит место, где видел тебя в последний раз. Продержись 12 секунд, пока тебя ищут. Если тебя задержат, штраф составит до 40 ✦ за звезду.')+
         para('★ Пеший патруль<br>★★ УАЗ<br>★★★ Второй экипаж<br>★★★★ Вертолёт<br>★★★★★ Танк')+
         para('Угон, наезд и сильный таран повышают уровень. За время погони звёзды не добавляются.')+row(b('close','Продолжить','main')));
       case 'rideNow':close();if(p.inside||distance(16)<10)travel(0);return inCar(true);
@@ -20951,6 +21452,8 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     const i=closest();
     const invitation=convoy.prompt();
     if(invitation&&!p.inside&&!p.ride&&p.car<0)return invitation;
+    const intervene=!run&&!law.rank()&&roadside.prompt();
+    if(intervene)return intervene;
     const service=park.action();
     if(!run&&service)return service;
     selectedCar=run||p.car>=0?null:law.nearby();
@@ -21203,6 +21706,11 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     if(p.inside||S.circle)return [];
     const witnesses=law.actors();
     for(const u of witnesses)pedestrians.resident(u,[p,...motion.traffic()],dt,true);
+    for(const q of roadside.actors()){
+      if(q.hit)pedestrians.resident(q,[p,...motion.traffic()],dt,true);
+      else pedestrians.resident(q,[p,...motion.traffic().filter(c=>!c.dispute)],dt,true);
+      witnesses.push(q);
+    }
     witnesses.push(...convoy.cars());
     if(dist(-6,-1)<7)return [...witnesses,...motion.traffic()];
     const t=Date.now()/1000,list=[],cars=[p,...motion.traffic()];
@@ -21240,6 +21748,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     p.patrol=law.snapshot();
     p.wanted=law.rank();
     convoy.sample(dt,peers);
+    law.listen(convoy.remote);
     for(const peer of peers)if(peer.incident)p.incident.receive(peer,peer.incident);
     p.livery=p.car>=0&&!p.stolen?h.livery?.[p.car]||0:0;
     if(p.car<0)p.stolen=false;
@@ -21280,7 +21789,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       if(boxAmount(h.cargo)===100){save();toast('Пробег зачтён · передай ящик до срока')}
     }
     if(landing&&!p.descend&&p.hover)toast('Посадка отменена. Найди свободную дорогу');
-    street=village(dt);
+    roadside.step(dt);street=village(dt);
     if(drive&&wasAirborne!==(p.lift>.085)&&trip.state?.peers.length&&performance.now()-lastMove>155){
       lastMove=performance.now();trip.send();
     }
@@ -21458,6 +21967,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   }
   function act(id){
     if(custody.active)return;
+    if(id==='mediate')return roadside.mediate();
     if(id==='cover')return convoy.cover();
     if(id==='hoodOpen'||id==='hoodClose'){
       if(park.nearby()&&!!p.park.hood!==(id==='hoodOpen')){

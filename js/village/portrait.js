@@ -1428,6 +1428,20 @@ window.KubachiPortraits=function(T,library,loader){
           (w?.236:.263)*relax*step+fold*walkWeight+.431*crouch+(front?.612:1.027)*up+.319*fall+.623*land);
         wrist.rotation.set(.029*d,(.02+.21*pace)*d+.092*turn*d,-.014-.148*pace+idle-.039*up+.07*fall);
         if(action==='wave'&&d===1){arm.rotation.x=-1.76;hand.rotation.x=-1.24+sin(time*8)*.37}
+        if(actor?.argument){
+          const {active,beat,shove,settled}=actor.argument;
+          const push=Math.max(0,shove),guard=Math.max(0,-shove);
+          const stress=active?(settled?.31:.77):.16;
+          const flick=stress*(.62+.35*sin(beat*6+d*.95));
+          arm.rotation.z+=flick*.88*(1-push)+push*1.51+guard*.57;
+          arm.rotation.x-=d*(flick*.41*(1-push)+.13*guard);
+          hand.rotation.z+=flick*.85*(1-push)+guard*.74;
+          wrist.rotation.y+=d*flick*.96;
+          if(d===1){
+            body.rotation.z-=.22*push-.21*guard;
+            skull.rotation.z+=.055*stress*sin(beat*7);
+          }
+        }
         hands.pose(palm,dt,time,phase,pace,stride,action);
         if(w&&!(action==='wave'&&d===1))clearDress(stride,pace);
         tailor();

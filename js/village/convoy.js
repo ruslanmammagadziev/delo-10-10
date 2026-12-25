@@ -161,7 +161,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
   function label(){
     if(!remote)return 'Ждём водителя';
     if(remote.arrest>0)return (mixed()&&remote.target!==trip.state.me?'Ловят друга · ':'Задержание · ')+Math.ceil(remote.arrest*100/2.6)+'%';
-    if(remote.hidden>.75)return 'Скрыться · '+Math.ceil(12-remote.hidden)+' с';
+    if(remote.hidden>.75)return 'Ищут · '+Math.ceil(12-remote.hidden)+' с';
     return remote.diversion?'Ложный след':mixed()?(remote.target===trip.state.me?'Патруль за тобой':'Прикрой друга'):'Общая погоня';
   }
   function prompt(){
