@@ -52,11 +52,12 @@ for(const fps of [15,30,60,120]){
     for(let i=0;i<fps*9&&!a.caught;i++)a.tick(dt);
     assert.equal(a.caught,stars,'stationary driver penalized for patrol impact');
     assert.equal(a.law.rank(),0);
-    assert(!a.motion.traffic().some(c=>c.police));
+    assert(a.law.actors().some(c=>c.police==='officer'));
+    if(stars>1)assert(a.motion.traffic().some(c=>c.police==='uaz'&&c.idle));
     const b=scene();b.law.raise('test',stars);
     for(let i=0;i<fps*2.4;i++)b.tick(dt);
-    assert.equal(!!b.p.chopper,stars>=4);
-    assert.equal(b.motion.traffic().some(c=>c.police==='tank'),stars===5);
+    assert(!b.p.chopper);
+    assert(!b.motion.traffic().some(c=>c.police==='tank'));
     const away=scene();
     away.law.raise('test',stars);
     for(let i=0;i<fps;i++)away.tick(dt);

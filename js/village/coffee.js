@@ -77,7 +77,7 @@ window.KubachiCoffee=(()=>{
         drink?para(drinks[drink][0]+' · '+(served?'готовим':'заказ готов')):b('cafeOrder','Заказать кофе','main'),
         tableButton(1),tableButton(2),
         table?b('cafeStand','Встать из-за стола'):'',
-        b('cafeTale','Истории за кофе'),b('friends','Друзья из Telegram'),b('business','Дела'),b('outside','На улицу')),'coffeeMenu');
+        b('cafeTale','Истории за кофе'),b('speakCafe','Поговорить с соседями'),b('friends','Друзья из Telegram'),b('business','Дела'),b('outside','На улицу')),'coffeeMenu');
     }
     function order(){
       const gift=!h.coffeeFirst||h.cups>0;
@@ -235,7 +235,7 @@ window.KubachiCoffee=(()=>{
       const t=now(),list=[];
       function guest(i,ix,iz,a,sitting=false,speed=0){
         const r=residents[i];
-        return {pid:'coffee'+i,inside:10,car:-1,x:p.x,z:p.z,ix,iz,a,sitting,speed,look:r.look,profile:r.profile};
+        return {pid:'coffee'+i,hero:r.hero,inside:10,car:-1,x:p.x,z:p.z,ix,iz,a,sitting,speed,look:r.look,profile:r.profile};
       }
       if(p.inside===10){
         const barista=guest(5,4.92,.42+.45*sin(t*.65),PI);

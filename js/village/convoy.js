@@ -137,7 +137,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
     if(!snapshot){tracks.clear();if(!bystander){p.chopper=null;p.wanted=0}return}
     const updated=new Set();
     for(const [i,x,z,a,speed,hit] of snapshot.units){
-      const u=tracks.get(i)||{pid:'chase'+i,police:['officer','uaz','uaz','tank'][i],car:i?7:-1,inside:0,paint:0,look:2,x,z,a};
+      const u=tracks.get(i)||{pid:'chase'+i,police:['officer','uaz','uaz','uaz'][i],car:i?7:-1,inside:0,paint:0,look:2,x,z,a};
       const k=Math.hypot(x-u.x,z-u.z)>15?1:1-Math.exp(-dt*12);
       u.x+=(x-u.x)*k;u.z+=(z-u.z)*k;u.a+=Math.atan2(Math.sin(a-u.a),Math.cos(a-u.a))*k;
       u.speed=speed;

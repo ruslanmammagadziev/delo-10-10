@@ -638,7 +638,13 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     p.ramDelay=max(0,(p.ramDelay||0)-dt);
     p.handbrake=driver&&brake&&!p.hover;
     if(driver)p.sweepFrom={x:p.x,z:p.z,a:p.a,y:p.airY??p.roadY};
-    const top=((p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006));
+    const flats=p.hover?0:(p.flatMask||0);
+    const count=(flats&1)+((flats>>1)&1)+((flats>>2)&1)+((flats>>3)&1);
+    if(flats){
+      const pull=(flats&1?-1:0)+(flats&2?1:0)+(flats&4?-.38:0)+(flats&8?.38:0);
+      steering=clamp(steering*(1-.09*count)+pull*.16,-1,1);
+    }
+    const top=((p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
     let peak=driver?hypot(p.speed,p.sway):0;
     for(const c of active)peak=max(peak,hypot(c.speed,c.sway));
     // Bound both the ballistic time step and the distance travelled through
@@ -647,7 +653,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     for(let i=0;i<n;i++){
       if(driver){
         if(p.airY==null||p.supported||p.hover){
-          const thrust=gas*(gas*p.speed<0?14:(p.car===11?12.1:p.car===10?9.2:6.8)+motor);
+          const thrust=gas/(1+.31*count)*(gas*p.speed<0?14:(p.car===11?12.1:p.car===10?9.2:6.8)+motor);
           const slope=p.hover?0:sin(p.roadPitch||0)*3.2;
           p.speed+=h*(thrust-p.speed*.12-slope);
           if(p.handbrake)p.speed-=clamp(p.speed,-h*3.4,h*3.4);

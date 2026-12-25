@@ -1138,7 +1138,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       }
       hood?.update(p,dt);bumpers?.update(p,dt);
       const driver=!p.parked&&distance<12;
-      if(driver)drivePose(p.look??(p.paint||0)%6,p.hero||0,t);
+      if(driver)drivePose(p.cabDriver?.look??p.look??(p.paint||0)%6,p.cabDriver?0:p.hero||0,t);
       if(rider)rider.root.visible=driver;
       if(n===0&&(p.passengers||occupants.length))passengerSeats(p.passengers,driver,t);
       if(!far&&root.parent){
@@ -1178,7 +1178,10 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             shadow.rotateY(axle.rotation.y);shadow.visible=travel>offset-.017;
           }else shadow.visible=false;
         }else shadow.visible=false;
-        axle.position.y=r*.987+offset;
+        const puncture=!!((p.flatMask||0)&(1<<(wh.j*2+(wh.side>0?1:0))));
+        axle.scale.y=puncture?.71:1;
+        axle.position.y=r*(puncture?.70:.987)+offset;
+        if(puncture)shell.position.y-=.016;
       }
       shell.position.y+=bumpStop;
     }

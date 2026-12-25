@@ -321,11 +321,36 @@ window.KubachiPatrolArt=function(T,scene){
     };
   }
   let fly,clock=0;
-  function update(p,dt){
+  let ribbon;
+  function barrier(s,ground){
+    if(!s||s[3]>9){if(ribbon)ribbon.visible=false;return}
+    if(!ribbon){
+      ribbon=group(scene);
+      for(let i=0;i<20;i++){
+        batch(ribbon,'barrier',(box,ball,cyl)=>{
+          for(const d of [-1,1])box(black,0,.026,0,.045,.036,.381,0,d*.8);
+          box(0xffa80d,0,.056,0,.16,.038,.108);
+          for(const j of [-1,0,1])cyl(silver,.076*j,.102,0,.014,.132,.014,0,0,j*.28);
+        });
+      }
+    }
+    ribbon.visible=true;
+    const [x,z,a,t]=s,travel=Math.min(1,Math.max(0,(t-.21)/.83));
+    const y=ground(x,z)??0;
+    for(const [i,m] of ribbon.children.entries()){
+      const d=(i+.5)*.253*travel,X=x-sin(a)*d,Z=z+cos(a)*d;
+      const floor=ground(X,Z)??y;
+      m.position.set(X,floor+(1-travel)*1.16+.37*sin(PI*travel)*(i/19),Z);
+      m.rotation.set(0,-a,PI*2*(1-travel));
+      m.scale.z=Math.max(.07,travel);
+    }
+  }
+  function update(p,dt,ground){
+    barrier(p.inside?null:p.roadTrap,ground);
     target=p;clock+=dt;
     if((p.chopper||p.convoyHeli)&&!fly)fly=helicopter();
     fly?.(p,dt,clock);
-    const frame=Math.floor(clock*11)%8;
+    const frame=p.wanted||p.patrolRide?Math.floor(clock*11)%8:7;
     if(halo){
       halo[0].opacity=frame===0||frame===2 ? .99:.06;
       halo[1].opacity=frame===4||frame===6 ? .99:.06;

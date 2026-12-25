@@ -8,8 +8,8 @@ window.KubachiWeddingFloor=function(guests){
   const local=p=>[-V*(p.x+6)+U*(p.z+1),U*(p.x+6)+V*(p.z+1)];
   const face=(u,v)=>angle+atan2(u,v);
   const wrap=a=>atan2(sin(a),cos(a));
-  const cast=guests.map(({name,look,profile},i)=>({
-    name,look,profile,pid:'guest'+i,inside:0,car:-1,supportY:.454
+  const cast=guests.map(({name,look,profile,hero},i)=>({
+    name,look,profile,hero,pid:'guest'+i,inside:0,car:-1,supportY:.454
   }));
   const steps=new Map();
   let lastBeat,occupied=false,resume=-Infinity;

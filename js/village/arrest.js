@@ -80,7 +80,7 @@ window.KubachiArrest=function(T,world,player,voice){
       };
       mats.set(id,m);return m;
     }
-    const rider=shell.children.find(c=>c.userData.passengerRig);
+    const driver=()=>shell.children.find(c=>c.userData.passengerRig);
     for(const child of shell.children){
       if(!child.isMesh||child.position.lengthSq()>.0001)continue;
       const g=child.geometry;if(!g.boundingBox)g.computeBoundingBox();
@@ -95,12 +95,12 @@ window.KubachiArrest=function(T,world,player,voice){
     shell.add(hinge);
     return {move(k,hide){
       hinge.rotation.y=side*1.19*k;
-      if(rider)rider.visible=!hide;
+      const rider=driver();if(rider)rider.visible=!hide;
     },remove(){
       hinge.removeFromParent();
       for(const [child,m] of refs)child.material=m;
       for(const m of mats.values())m.dispose();
-      if(rider)rider.visible=true;
+      const rider=driver();if(rider)rider.visible=true;
     }};
   }
   // Solve in the actor's own skeleton so that wrists meet the same target
@@ -123,6 +123,64 @@ window.KubachiArrest=function(T,world,player,voice){
     l.wrist.quaternion.slerp(behind?fore.invert().multiply(grip):grip,k);
     l.tailor();
   }
+  // The takeover shares the stop's cut-out door and arm IK. Journey owns
+  // the transaction; the short shot only moves the two visible performers.
+  function seize(owner,from,onPull,done){
+    const {x,z,a,car,look,hero,profile}=player,spec=world.atlas.garage[car];
+    const seat=car>=10?-.227:spec[13]/1000,width=spec[2]/2000,height=spec[3]/1000;
+    const mark=(u,v,h=0)=>{
+      const X=x+cos(a)*u-sin(a)*v,Z=z+sin(a)*u+cos(a)*v;
+      return V(X,(world.ground(X,Z)??player.roadY??0)+h,Z);
+    };
+    const ok=q=>world.footPass({x:q.x,z:q.z,car:-1,a},q.x,q.z,q.y);
+    const near=(from.z-z)*cos(a)-(from.x-x)*sin(a)>0?1:-1;
+    const side=[near,-near].find(d=>[0,-.8,-1.45].every(u=>ok(mark(seat+u,d*(width+.77)))))||-1;
+    const h={pid:'takeHero',look,hero,profile,car:-1,inside:0,a,x,z,speed:0};
+    const hand=mark(seat-.19,side*width,1.07);
+    const start=V(from.x,world.ground(from.x,from.z)??hand.y-1,from.z);
+    const approach=mark(seat-.42,side*(width+.55));
+    const enter=mark(seat,side*.38),landing=mark(seat-.32,side*(width+.56));
+    const away=mark(seat-1.63,side*(width+1.08));
+    if(!ok(away))away.copy(approach);
+    const wrap=b=>Math.atan2(sin(b),cos(b));
+    const face=a-side*PI/2;
+    const set=(b,q,yaw,walk)=>Object.assign(b,{x:q.x,z:q.z,supportY:q.y,a:yaw,speed:walk});
+    s={jack:true,driving:true,a,side,width,height,seat,subject:player,t:0,owner,heroActor:h,mark,done,
+      tick(t){
+        if(t>=2.68){delete player.cabDriver;delete owner.supportY;return skip()}
+        const step=smooth(0,.58,t),pull=smooth(.86,1.53,t),sit=smooth(1.69,2.29,t);
+        s.opened=smooth(.43,.95,t)*(1-smooth(2.17,2.64,t));
+        s.exit=t>.9&&sit<1;
+        player.cabDriver=t<2.29?owner:null;
+        const pos=start.clone().lerp(approach,step);
+        pos.addScaledVector(V(cos(a),0,sin(a)),-.51*sin(PI*pull));
+        pos.lerp(landing,smooth(1.27,1.79,t)).lerp(enter,sit);
+        set(h,pos,face+wrap(a-face)*sit-side*.74*sin(pull*PI),step<1||pull>0&&sit===0?1.7:0);
+        const outside=enter.clone().lerp(landing,smooth(.9,1.29,t)).lerp(away,smooth(1.28,1.96,t));
+        set(owner,outside,face+side*1.04*smooth(1.09,1.9,t),t<1.94?1.78:0);
+        if(t>=1.08&&!s.pulled){s.pulled=true;onPull()}
+        s.sit=sit;s.pull=pull;
+        s.handle=hand.clone().addScaledVector(V(-sin(a),0,cos(a)),side*.65*s.opened);
+        s.focus=mark(seat-.32-.52*pull,side*(width+.45),1.01);
+      }};
+    s.tick(0);
+  }
+  function pullPose(actor,m,o){
+    if(!m.limbs)return;
+    if(actor===s.heroActor){
+      m.body.rotation.z-=.36*s.sit+.21*sin(PI*s.pull);
+      o.position.y-=.39*s.sit;
+      const k=smooth(.19,.47,s.t)*(1-smooth(1.23,1.57,s.t));
+      const aim=s.pull>0?V(s.owner.x,s.owner.supportY+1.26,s.owner.z):s.handle;
+      reach(m,-s.side,m.body.worldToLocal(aim.clone()),k);
+      if(s.pull>0)reach(m,s.side,m.body.worldToLocal(aim.clone()),k*sin(s.pull*PI));
+    }else if(actor===s.owner){
+      m.body.rotation.z-=.43*(1-s.pull);o.position.y-=.39*(1-s.pull);
+      m.body.rotation.x+=.17*sin(PI*s.pull);
+      if(s.t>1.6)reach(m,s.side,V(.51,.38,.21*s.side),smooth(1.61,1.9,s.t));
+    }
+  }
+  let take=0;
   function start(stars,fine,stolen,done,spectator=false,subject=player,demo=false){
     if(s)return;
     const {x,z,a,car,hero,look,profile}=subject;
@@ -165,12 +223,14 @@ window.KubachiArrest=function(T,world,player,voice){
     button.onclick=skip;
     const card=el.querySelector('.stop-line');
     const role=spectator?'Водитель':'Вы',cop='Инспектор',charge=stolen?'За угон':stars>=4?'За погоню и опасную езду':'За опасную езду';
+    const {arrest,stop,hero:responses}=KubachiTown,variant=take++%3;
+    const reply=k=>!hero||hero===1?arrest[k][variant]:responses[[1,2,0][k]];
     const dialogue=[
-      [0,cop,driving?'Всё, гонщик, глуши! Выходи давай.':'Всё, земляк. Руки за спину.'],
-      [2.41,role,driving?'Я уже выхожу!':'Всё, стою.'],
-      [3.69,cop,driving?'Повернись, руки за спину.':'Давай спокойно, без рывков.'],
-      [5.67,role,'А предупреждением обойдёмся?'],
-      [7.29,cop,stolen?'Хозяин уже три раза звонил!':'Ага, ты ещё чай попроси!'],
+      [0,cop,stop[driving?0:1][variant]],
+      [2.41,role,reply(driving?0:1)],
+      [3.69,cop,stop[2][variant]],
+      [5.97,role,reply(2)],
+      [7.49,cop,stolen?stop[4][(take-1)%2]:stop[3][variant]],
       [9.64,cop,demo?charge+' — '+(stars*40)+' ✦. Без списания.':fine?charge+' — '+fine+' ✦.':stolen?'Машина вернётся хозяину. На этот раз без штрафа.':'На этот раз обойдёмся предупреждением.']
     ];
     s={subject,driving,seat,width,height,mark,origin,a,startU,...lane,officer,heroActor,stars,done,el,
@@ -181,16 +241,19 @@ window.KubachiArrest=function(T,world,player,voice){
   function skip(){
     if(!s)return;
     const old=s;s=null;voice?.stop();voice?.voices?.stop('arrest');
-    old.door?.remove();old.cuffs?.remove();old.el.remove();
+    old.door?.remove();old.cuffs?.remove();old.el?.remove();
     if(old.source)old.source.visible=true;
     if(old.camera&&old.fov!=null){old.camera.fov=old.fov;old.camera.updateProjectionMatrix()}
     old.done?.();
   }
   function step(dt){
     if(!s)return;
+    if(s.jack)return s.tick(s.t+=dt);
     const speech=voice?.voices;
     const edge=s.dialogue.find(line=>line[0]>s.t)?.[0]??13.1;
-    s.t=(speech?.busy==='arrest'||voice?.speaking)?Math.min(edge-.001,s.t+dt):s.t+dt;
+    // Slow the end of the shot while the speaker finishes; the body and
+    // camera continue moving even when a longer take overruns the edit.
+    s.t+=dt*((speech?.busy==='arrest'||voice?.speaking)?Math.min(1,(edge-s.t)*2.8):1);
     const {t,a,side,mark,v,startU,heroActor:h,officer:c,driving}=s;
     if(t>=13.1)return skip();
     const line=s.dialogue.filter(d=>d[0]<=t).at(-1);
@@ -198,9 +261,7 @@ window.KubachiArrest=function(T,world,player,voice){
       s.line=line;s.face.textContent=line[1];s.words.textContent=line[2];
       const fallback=()=>{if(s?.line===line)s.card.hidden=false};
       s.card.hidden=!!speech&&!speech.captions()&&t<9.64;
-      if(line[0]===0)voice?.play(driving?'exit':'stop',fallback);
-      else if(line[0]===7.29)voice?.play(s.stolen?'owner':'tea',fallback);
-      else if(speech){
+      if(speech){
         const role=line[1]==='Инспектор'?'cop':speech.hero(h.hero);
         const words=t>=9.64&&(s.demo||s.fine)?s.charge+' выпишем штраф.':line[2];
         speech.speak(role,words,{group:'arrest',pid:role==='cop'?'stopPolice':'stopHero',fallback,cancel:fallback});
@@ -221,7 +282,7 @@ window.KubachiArrest=function(T,world,player,voice){
     const extra=driving?side*.202*smooth(3.3,5.7,t):0;
     const z=driving?side*(.445+(abs(v)-.445)*exit)+extra:0;
     const turn=driving?smooth(2.476,3.58,t):.39+.61*smooth(2,3.192,t);
-    const entry=mark(x,z),rot=a+side*1.469*(1-turn)-side*.846*smooth(9.11,10.3,t);
+    const entry=mark(x,z),rot=a+side*1.469*(1-turn)-side*.846*smooth(9.11,10.3,t)+side*.28*smooth(5.57,6.19,t)*(1-smooth(6.32,7.1,t));
     const xn=x+span(2.56,3.87,-.482,-.543,t)+span(6.25,7.28,0,.238,t)+span(8.91,10.53,0,.337,t);
     const zn=v+side*((driving?span(.39,1.47,-.382,.316,t):0)-span(1.47,2.13,0,driving?.256:0,t)-span(2.5,4.04,0,.343,t)-span(6.28,7.67,0,.243,t)-span(9.02,10.51,0,.129,t));
     const ux=xn-(driving?1.51*(1-smooth(0,.809,t))-.456*sin(PI*smooth(.716,1.999,t)):0);
@@ -237,6 +298,7 @@ window.KubachiArrest=function(T,world,player,voice){
   }
   function actors(){
     if(!s)return [];
+    if(s.jack)return [...(s.sit<1?[s.heroActor]:[]),...(s.t>.9?[s.owner]:[])];
     return s.exit>0?[s.heroActor,s.officer]:[s.officer];
   }
   function pose(actor,m,o){
@@ -250,6 +312,7 @@ window.KubachiArrest=function(T,world,player,voice){
       return;
     }
     if(!m.limbs)return;
+    if(s.jack)return pullPose(actor,m,o);
     if(actor===s.heroActor){
       const lean=driving?1-exit:0;
       const crouch=sin(exit*PI);
@@ -302,16 +365,18 @@ window.KubachiArrest=function(T,world,player,voice){
     const {a,here,there,side,t,driving}=s;
     const narrow=camera.aspect<.78;
     const axis=(u,v,y)=>V(u*cos(a)-side*v*sin(a),y,u*sin(a)+side*v*cos(a));
-    let focus=here.clone().lerp(there,.5),lens,fov;
+    let focus=s.jack?s.focus.clone():here.clone().lerp(there,.5),lens,fov;
     const duo=(dy=0)=>{focus.y+=1.124+dy};
-    if(t<1.57&&driving){
+    if(s.jack){
+      lens=focus.clone().add(axis(1.61-.36*t,3.93,1.05-.19*t));fov=narrow?69:46;
+    }else if(t<1.57&&driving){
       const k=smooth(0,1.5,t);
       focus=s.mark(s.seat-.116,side*(s.width+.267),1.096);
       lens=focus.clone().add(axis(-.537+1.46*k,2.931,.593-.152*k));fov=narrow?63:42;
     }else if(t<4.23){
       const k=smooth(1.5,4.23,t);
       duo(.026);focus.add(axis(.1,0,0));lens=focus.clone().add(axis(-.49+1.15*k,2.87-.422*k,.181));fov=narrow?55:42;
-    }else if(t<6.11&&s.center){
+    }else if(t<5.86&&s.center){
       const k=smooth(4.23,6.11,t);
       focus=s.center.clone().add(V(0,.024,0));
       lens=focus.clone().add(axis(-.776+.073*k,.41-.018*k,.139-.119*k));fov=narrow?47:34;
@@ -336,5 +401,5 @@ window.KubachiArrest=function(T,world,player,voice){
     camera.position.copy(lens);camera.lookAt(focus);
     camera.fov=fov;camera.updateProjectionMatrix();camera.updateMatrixWorld();
   }
-  return {start,step,get active(){return !!s},actors,pose,view,skip};
+  return {start,seize,step,get taking(){return !!s?.jack},get active(){return !!s},actors,pose,view,skip};
 };

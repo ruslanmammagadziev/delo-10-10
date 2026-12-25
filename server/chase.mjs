@@ -5,6 +5,8 @@ const xy=(x,z)=>finite(x)&&finite(z)&&x>=-2400&&x<=1600&&z>=-2400&&z<=1400;
 const tuple=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(v=>finite(v)&&Math.abs(v)<=4000);
 const round=x=>Math.round(x*100)/100;
 function finish(p,state){
+  if(Number.isInteger(p.flatMask)&&p.flatMask>0&&p.flatMask<=15)state.flatMask=p.flatMask;
+  if(state.car===7&&p.patrolRide===true){state.patrolRide=true;state.stolen=true}
   if(p.damage&&typeof p.damage==='object'){
     const d={};
     for(const key of ['front','rear','left','right','fx','bx','lx','rx']){
@@ -40,8 +42,9 @@ export function roadPose(p,state){
     seen.add(u[0]);
   }
   const timer=(v,limit)=>finite(v)?round(Math.min(limit,Math.max(0,v))):0;
-  const voice=['first','turn','run','lost','found','car','foot','help','slow','ram'].includes(s.cue)?{cue:s.cue}:{};
-  state.patrol={level:s.level,...voice,...(typeof s.target==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s.target)?{target:s.target}:{}),hidden:timer(s.hidden,12),arrest:timer(s.arrest,2.6),diversion:timer(s.diversion,3.2),
+  const voice=typeof s.cue==='string'&&/^(first|turn|run|lost|found|car|foot|help|slow|ram|strip|flat|theft|siren)[1-8]?$/.test(s.cue)?{cue:s.cue}:{};
+  const trap=s.level>=3&&tuple(s.trap,4)&&xy(s.trap[0],s.trap[1])&&Math.hypot(s.trap[0]-state.x,s.trap[1]-state.z)<650&&s.trap[3]>=0&&s.trap[3]<=9?{trap:s.trap.map(round)}:{};
+  state.patrol={level:s.level,...trap,...voice,...(typeof s.target==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s.target)?{target:s.target}:{}),hidden:timer(s.hidden,12),arrest:timer(s.arrest,2.6),diversion:timer(s.diversion,3.2),
     units:s.units.map(u=>u.map(round)),heli:s.level>=4&&tuple(s.heli,7)&&Math.hypot(s.heli[0]-state.x,s.heli[2]-state.z)<650?s.heli.map(round):null};
 }
 export const ongoing=g=>g&&['invite','live'].includes(g.phase);

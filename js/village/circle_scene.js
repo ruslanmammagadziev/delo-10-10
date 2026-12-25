@@ -154,7 +154,7 @@ window.KubachiCircleScene=(()=>{
       }
       let vendor;
       if(inside&&people){
-        vendor=people.neighbor([4,1,6][+k.slice(-1)],undefined,true);
+        vendor=people.neighbor([0,1,3][+k.slice(-1)],undefined,true);
         vendor.root.position.set(2.1,0,.9);vendor.root.rotation.y=-1.7;scene.add(vendor.root);
       }
       if(dancing){
@@ -213,6 +213,7 @@ window.KubachiCircleScene=(()=>{
         shades[0]?.material.map.dispose();warm.shadow.dispose?.();stone.dispose();if(!shared)base.material.dispose();mat.dispose();vendor?.dispose?.();vendor?.root.skeleton?.dispose();
       }};
     }
+    let talking=false;
     function frame(dt){
       if(!world||disposed)return;
       const manual=lock;
@@ -230,18 +231,29 @@ window.KubachiCircleScene=(()=>{
         if(i===1){at.copy(world.local(meta.shots[0].slice(3)));at.y+=.14;}
         if(i===4){eye.sub(at).multiplyScalar(1.28).add(at);at.copy(world.local(s.slice(3)))}
       }
+      const counter=talking&&world.vendor&&!walk;
+      if(world.vendor){
+        const root=world.vendor.root;
+        const v=eye.clone().sub(root.position);v.y=0;v.normalize();
+        root.rotation.y=-Math.atan2(v.z,v.x);
+        if(counter){
+          eye.copy(root.position).addScaledVector(v,aspect<.85?1.81:2.08);eye.y=1.54;
+          at.copy(root.position);at.y=1.32;
+        }
+      }
       const dir=at.clone().sub(eye);
       dir.applyAxisAngle(new T.Vector3(0,1,0),pan+.011*sin(age*.45));
       dir.y+=tilt*dir.length();
+      if(counter)dir.copy(at).sub(eye);
       camera.position.copy(eye);camera.lookAt(eye.clone().add(dir));
-      camera.aspect=aspect;camera.fov=clamp(s[6]*(aspect<.95?([3,23,4,10].includes(i)?1.32:1.14):.74)*zoom,34,101);camera.updateProjectionMatrix();
+      camera.aspect=aspect;camera.fov=counter?(aspect<.85?50:36):clamp(s[6]*(aspect<.95?([3,23,4,10].includes(i)?1.32:1.14):.74)*zoom,34,101);camera.updateProjectionMatrix();
       if(ctx.studio)ctx.studio.daylight.value=night?0:1;
       if(world.backdrop)world.backdrop.material.uniforms.daylight.value=night?0:1;
       // The gesture challenge uses its authored cues. Free dancing and
       // the rhythm game follow the music without changing camera shot times.
       world.pose(ctx.yardMusic&&(shot==='live'||shot===11)?ctx.yardMusic.choreography(time):time);
       if(walk)walk.frame(dt);
-      world.vendor?.anim.update(dt,{speed:0,idle:true});
+      world.vendor?.anim.update(dt,{speed:0,idle:true});world.vendor?.speak?.(dt);
       world.warm.color.setHex(night?0xffb266:0xffe3c0);world.warm.intensity=night?.76:key.startsWith('shop')?.34:.54;
       world.sky.color.setHex(night?0x7393c7:0xfffaff);world.sky.intensity=night?.51:key.startsWith('shop')?.83:.69;
       renderer.info.reset();const prev=renderer.shadowMap.autoUpdate;
@@ -363,7 +375,7 @@ window.KubachiCircleScene=(()=>{
         world=build(k,bundle);frame(0);report('ready');
       }).catch(e=>{if(!req.signal.aborted){console.error(e);report('error')}});
     }
-    return {frame,show,stroll,stop,stick:(x,y)=>walk?.stick(x,y),get walking(){return !!walk},get ready(){return !!world},set clock(v){time=v;lock=true},
+    return {frame,show,stroll,stop,set talking(on){talking=on},stick:(x,y)=>walk?.stick(x,y),get walking(){return !!walk},get ready(){return !!world},set clock(v){time=v;lock=true},
       drag(e){
         if(e.type==='pointerdown')drag={x:e.clientX,y:e.clientY,pan,tilt};
         if(e.type==='pointermove'&&drag){if(walk){walk.turn((drag.x-e.clientX)*.007);drag.x=e.clientX}pan=clamp(drag.pan+(e.clientX-drag.x)*.003,-.7,.7);tilt=clamp(drag.tilt+(e.clientY-drag.y)*.002,-.46,.46)}

@@ -4,8 +4,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   const {abs,hypot,sin,cos,atan2,PI,min,max}=Math;
   const clamp=(x,a,b)=>max(a,min(b,x)),wrap=a=>atan2(sin(a),cos(a));
   const distance=q=>hypot(p.x-q.x,p.z-q.z);
-  const titles=['','Пеший патруль','УАЗ на хвосте','Перехват','Вертолёт','Танк'];
-  const units=[],trail=[],bystanders=[];
+  const titles=['','Пеший патруль','УАЗ на хвосте','Перехват','Шипы на дороге','Блокада'];
+  const beat=[],units=[],trail=[],bystanders=[];
   let level=0,hidden=0,arrest=0,diversion=0,next=0,time=0,lastRam=-10,dispatch=0,nearest='',serial=0;
   const rank=()=>level;
   const lastSeen={x:0,z:0};
@@ -25,13 +25,15 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     notify(reason+' · розыск '+level+' ★');
   }
   function clear(){
-    for(const c of units)if(c.car>=0)motion.remove(c);
-    target='';changeAt=lock=0;heard.clear();spoke=-20;lost=false;
-    units.length=trail.length=bystanders.length=0;
+    for(const c of units){
+      c.idle=true;c.visible=false;c.throwing=0;c.nav=0;c.order={steer:0,speed:0};beat.push(c);
+    }
+    target='';changeAt=lock=0;said=0;cue=priority='';spoke=lastCut=-20;lost=false;strip=null;cool=0;
+    units.length=trail.length=0;
     level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;nearest='';p.chopper=null;
   }
   function canTake(c){
-    if(!c||c.police||c.dispute||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
+    if(!c||c.police&&!(c.police==='uaz'&&(beat.includes(c)||units.includes(c)))||c.dispute||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
        c.lift>.16||abs(c.speed)>6.7||!motion.traffic().includes(c))return false;
     const dx=p.x-c.x,dz=p.z-c.z,car=world.atlas.garage[c.car];
     if(abs(dx*cos(c.a)+dz*sin(c.a))>car[1]/2000+.85||
@@ -45,54 +47,112 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     for(const car of motion.traffic())if(canTake(car)&&(!best||distance(car)<distance(best)))best=car;
     return best;
   }
-  function take(car,minimum=1){
+  function take(car,minimum=1,owner){
     if(!canTake(car)||!motion.remove(car))return false;
     const a=atan2(car.z-p.z,car.x-p.x);
-    bystanders.push({pid:'owner'+(++serial),look:2,car:-1,x:p.x,z:p.z,a,inside:0,speed:0,life:6,action:'talk'});
-    raise('Угон',minimum);
+    const witness=Object.assign(owner||{pid:'owner'+(++serial),look:car.look??2,x:p.x,z:p.z},{car:-1,a,inside:0,speed:0,life:7,action:'talk'});
+    if(car.police){
+      for(const list of [beat,units])if(list.includes(car))list.splice(list.indexOf(car),1);
+      // Keep the displaced driver in sight. A more distant foot patrol
+      // yields its radio slot and continues its route in the same world.
+      const regular=units.find(u=>u.index===0);
+      if(regular){
+        units.splice(units.indexOf(regular),1);
+        regular.idle=true;regular.nav=0;beat.push(regular);
+      }
+      units.push(Object.assign(witness,{police:'officer',index:0,nav:0,age:0,stuck:0,reverse:0,action:'',displaced:true}));
+      raise('Угон патрульного УАЗа',max(4,minimum));priority=owner?'siren':'theft';
+    }else{
+      bystanders.push(witness);raise('Угон',minimum);
+    }
+    hold=time+(owner?1.32:0);
     return true;
   }
   function roadblock(c){
     if(c.police||c.onRam)return;
     c.onRam=()=>{if(time-lastRam>4){lastRam=time;raise('Опасное столкновение')}};
   }
-  function spawn(type,index){
-    const foot=type==='officer',tank=type==='tank',car=foot?-1:7;
+  function spawn(type,index,idle=false){
+    const foot=type==='officer',car=foot?-1:7;
     if(!foot&&!world.orderCar(7))return;
-    const range=foot?13:tank?19:index===2?24:19;
+    const live=!!world.atlas.roads?.length;
+    const range=live?(idle&&time<2?(foot?18:25):foot?40:index===2?62:48):foot?13:index===2?24:19;
     for(const offset of [0,.36,-.36,.86,-.86,1.46,-1.46,2.19,-2.19,PI]){
-      const direction=p.a+(foot?.23:tank?-.09:index===2?(level===5?1.28:.12):PI)+offset;
+      const direction=p.a+(index===2?.12:index===3?1.6:foot&&idle&&time<2?.23:PI)+offset;
       for(const r of [range,range*.72,range*1.4]){
         const bx=p.x+r*cos(direction),bz=p.z+r*sin(direction);
         const point=approach(bx,bz,foot);
-        if(!foot&&world.atlas.roads?.length&&!point)continue;
+        if(live&&!point)continue;
         const {x,z,a}=point||{x:bx,z:bz,a:wrap(direction+PI)};
         const dist=hypot(x-p.x,z-p.z);
-        if(dist<(foot?9:14)||dist>(foot?19:29))continue;
+        if(dist<range*.68||dist>range*1.54)continue;
+        if(live&&(!idle||time>2)&&dist<((x-p.x)*cos(p.a)+(z-p.z)*sin(p.a)>0?51:32))continue;
         if(!world.ready(x,z)||!world.pass({x,z,a,car,police:type},x,z)||
-           units.some(u=>hypot(u.x-x,u.z-z)<6)||motion.traffic().some(u=>hypot(u.x-x,u.z-z)<5))continue;
+           [...beat,...units].some(u=>hypot(u.x-x,u.z-z)<6)||motion.traffic().some(u=>hypot(u.x-x,u.z-z)<5))continue;
         if(!foot&&![1.5,3,5].every(d=>world.pass({x,z,a,car,police:type},x+d*cos(a),z+d*sin(a))))continue;
         // Don't place a roadblock directly in a moving driver's braking path.
-        if(index===2&&p.car>=0&&(x-p.x)*cos(p.a)+(z-p.z)*sin(p.a)>0&&
+        if(index===2&&dist<33&&p.car>=0&&(x-p.x)*cos(p.a)+(z-p.z)*sin(p.a)>0&&
            abs((z-p.z)*cos(p.a)-(x-p.x)*sin(p.a))<2.8)continue;
         const id=++serial;
-        const unit=foot?{x,z,a,car,inside:0,speed:0}:motion.spawn(5000+id,x,z,a,car,tank?2:5);
-        Object.assign(unit,{police:type,pid:'patrol'+id,index,look:2,paint:0,age:0,stuck:0,reverse:0,nav:0,
+        const unit=foot?{x,z,a,car,inside:0,speed:0}:motion.spawn(5000+id,x,z,a,car,idle?2:5);
+        Object.assign(unit,{idle,police:type,pid:'patrol'+id,index,look:2,paint:0,age:0,stuck:0,reverse:0,nav:0,
           onRam:()=>{if(time-lastRam>3){lastRam=time;raise('Таран патруля')}}});
-        units.push(unit);return;
+        (idle?beat:units).push(unit);return;
       }
     }
   }
+  // Seed the two regulars while the neighbourhood streams in. A call changes
+  // their orders, never their position. Only reserve vehicles enter from afar.
+  let scan=0;
+  function neighbourhood(dt){
+    scan-=dt;
+    for(let i=beat.length-1;i>=0;i--){
+      const c=beat[i];
+      if(distance(c)>112||c.car>=0&&!motion.traffic().includes(c)){
+        beat.splice(i,1);if(c.car>=0)motion.remove(c);continue;
+      }
+      if(c.hit||!world.ready(c.x,c.z))continue;
+      c.nav-=dt;
+      if(c.nav>0)continue;
+      c.nav=.42;
+      const foot=c.car<0,step=foot?2:6;
+      let heading=c.a;
+      if(world.atlas.roads?.length){
+        const q=approach(c.x+step*cos(c.a),c.z+step*sin(c.a),foot);
+        if(q)heading=atan2(q.z-c.z,q.x-c.x);
+      }
+      const U=cos(heading),V=sin(heading);
+      const wait=[p,...motion.traffic()].some(b=>b!==c&&abs((b.z-c.z)*U-(b.x-c.x)*V)<(foot?1.6:2.2)&&
+        (b.x-c.x)*U+(b.z-c.z)*V>0&&hypot(b.x-c.x,b.z-c.z)<step+2);
+      const free=!wait&&clearPath(c,c.x+step*U,c.z+step*V,step);
+      if(foot){
+        if(!free){c.a+=1.25;c.speed=0}
+        else{c.a+=clamp(wrap(heading-c.a),-.33,.33);c.speed=.94}
+      }else c.order={speed:free?3.6:0,steer:clamp(wrap(heading-c.a)*1.45,-1,1)};
+    }
+    for(const c of beat)if(c.car<0&&!c.hit&&c.speed){
+      const x=c.x+dt*c.speed*cos(c.a),z=c.z+dt*c.speed*sin(c.a);
+      if(world.pass(c,x,z)){c.x=x;c.z=z}
+    }
+    if(scan>0||level||p.inside||!world.ready(p.x,p.z))return;
+    scan=world.orderCar(7)?2.8:.25;
+    for(const i of [0,1])if(!beat.some(c=>c.index===i))spawn(i?'uaz':'officer',i,true);
+  }
   function dispatchUnits(dt){
     next-=dt;
-    if(next>0||p.inside||p.climb||hidden>.75)return;
-    next=.65;
-    for(const i of (level===5?[3,0,1,2]:level===1?[0]:level===2?[1,0]:[1,0,2])){
-      if(!units.some(c=>c.index===i)){
-        const size=units.length;
-        spawn(['officer','uaz','uaz','tank'][i],i);
-        if(units.length>size)return;
+    if(next>0||p.inside||p.climb||hidden>3)return;
+    next=.64;
+    for(const i of (level===1?[0]:level===2?[1,0]:level===5?[1,0,2,3]:[1,0,2])){
+      if(units.some(c=>c.index===i))continue;
+      const pick=beat.find(c=>c.index===i);
+      if(pick){
+        beat.splice(beat.indexOf(pick),1);
+        Object.assign(pick,{nav:0,visible:false,idle:false,age:0,stuck:0,reverse:0});
+        units.push(pick);continue;
       }
+      const size=units.length;
+      spawn(i?'uaz':'officer',i);
+      if(units.length>size)return;
     }
   }
   function clearPath(c,x,z,maxLength){
@@ -119,7 +179,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     return out;
   }
   function steer(c,dt,d){
-    const foot=c.car<0,tank=c.police==='tank';
+    const foot=c.car<0;
     c.nav-=dt;
     if(c.nav<=0||c.visible&&hypot(p.x-c.seenX,p.z-c.seenZ)>1.35){
       c.nav=.16;
@@ -198,7 +258,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     const stop=c.seek?1.75:p.car>=0?5.07:3.28;
     const follow=!c.seek?max(0,p.speed*cos(p.a-c.a)):0;
     const gap=range-stop;
-    let goal=min(tank?8.6:c.index===2?15.3:14.6,
+    let goal=min(c.index===2?15.3:14.6,
       Math.sqrt(max(0,follow*follow+max(0,gap)*10)),max(0,gap*1.48+follow))*
       clamp(1-.52*abs(turn),.21,1);
     if(oncoming)goal=min(goal,max(0,(along-8)*.7),5.6);
@@ -224,19 +284,10 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     c.reverse=rear&&gap>1?max(0,c.reverse-dt):0;
     c.order={steer:clamp(turn*1.75,-1,1)*(c.reverse?-1:1),speed:c.reverse?-3.3:goal};
   }
-  const calls={
-    first:'Эй, хайван, куда собрался? Сюда иди!',
-    turn:'Ва, ты ещё и подрезаешь? А ну в сторону!',
-    run:'Куда летишь, брат? На свадьбу и без тебя успеют!',
-    lost:'Ва, куда он делся? За поворотом глянь!',
-    found:'Ага, вот ты где! Думал, я тебя не замечу?',
-    car:'Ты газ отпусти! У меня бензин не казённый!',
-    foot:'Эй, чемпион! Давай пешком обратно!',
-    help:'Второй экипаж, зайдите с другой стороны!',
-    slow:'Ну всё, приехали. Давай, выходи!',
-    ram:'Куда прёшь, хайван? УАЗ-то за что?'
-  };
-  let spoke=-20,heard=new Set(),lost=false,cue='',remoteCue='',remoteAt=-10;
+  const bank=window.KubachiTown?.radio||{first:['Стой!'],lost:['Где машина?']};
+  const calls={},cursors={};
+  for(const [k,lines] of Object.entries(bank))lines.forEach((txt,i)=>calls[k+(i||'')]=txt);
+  let spoke=-20,lost=false,cue='',remoteCue='',remoteAt=-10,said=0,lastCut=-10,priority='',hold=0;
   function listen(remote){
     if(!remote?.cue){remoteCue='';return}
     if(remoteCue===remote.cue||!Object.hasOwn(calls,remote.cue))return;
@@ -246,26 +297,96 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     notify('Инспектор · '+calls[remoteCue],3890,remoteCue);
   }
   function bark(key){
-    if(heard.has(key)||time-spoke<4.6)return;
-    heard.add(key);cue=key;spoke=time;notify('Инспектор · '+calls[key],3890,key);
+    if(!bank[key]||time-spoke<4.6||time<hold)return false;
+    const i=cursors[key]??(world.atlas.roads?.length?Math.floor(Math.random()*bank[key].length):0);
+    cursors[key]=(i+1)%bank[key].length;
+    cue=key+(i||'');spoke=time;said++;notify('Инспектор · '+calls[cue],3890,cue);
+    return true;
   }
   function radio(watched,close){
-    if(p.inside||!units.length)return;
+    if(p.inside||time<hold||time-spoke<4.6)return;
+    if(priority==='strip'&&(!strip||strip.age>1.48))priority='';
+    if(priority){bark(priority);priority='';return}
+    if(!units.length)return;
     if(!watched){
-      if(hidden>1.6){lost=true;if(hidden<7&&heard.size)bark('lost')}
+      if(hidden>1.6&&!lost&&said){lost=true;bark('lost')}
       return;
     }
-    if(!heard.size){if(time-crimeAt>.82)bark('first');return}
-    if(lost&&time-spoke>=4.6){lost=false;return bark('found')}
+    if(!said){if(time-crimeAt>.82)bark('first');return}
+    if(lost){lost=false;return bark('found')}
     if(time-lastRam<3)return bark('ram');
-    if(close&&p.car>=0)return bark('slow');
-    if(target||time-changeAt<2&&changeAt>0)return bark('turn');
-    if(level>2&&!heard.has('help'))return bark('help');
-    if(time-spoke<8||!heard.size)return;
+    if(time-lastCut<3)return bark('turn');
+    if(close)return;
+    if(time-spoke<6.2+(said%4)*.61)return;
     if(p.car<0)return bark('foot');
-    bark(heard.has('run')?'car':'run');
+    if(p.patrolRide&&said%4===1)return bark('siren');
+    if(level>2&&said%6===2)return bark('help');
+    if(abs(p.speed)<2&&said%3===2)return bark('slow');
+    if(p.flatMask&&said%4===1)return bark('flat');
+    bark(said%2&&!p.flatMask?'run':'car');
   }
-
+  // A throw has a visible wind-up, travels from the officer to the verge
+  // and only punctures the swept contact patches after touching the road.
+  let strip=null,cool=0;
+  function spikes(dt){
+    cool-=dt;
+    if(strip){
+      strip.age+=dt;
+      if(strip.age>9){strip.unit.throwing=0;strip=null;return}
+      if(strip.age<1.04&&strip.unit.car<0){
+        const u=strip.unit;u.speed=0;u.a=strip.a+PI/2;
+        u.throwing=sin(PI*strip.age/1.04);
+      }else strip.unit.throwing=0;
+      return;
+    }
+    if(level<3||cool>0||p.car<0||p.hover||abs(p.speed)<3||hidden>1||p.flatMask===15)return;
+    for(const u of units){
+      if(u.hit||!u.visible)continue;
+      const dx=u.x-p.x,dz=u.z-p.z,f=p.a+(p.speed<0?PI:0);
+      const along=dx*cos(f)+dz*sin(f),side=dz*cos(f)-dx*sin(f);
+      if(along<max(7,abs(p.speed)*1.15)||along>32||abs(side)>5)continue;
+      // The passenger throws out of the open side, or the officer on foot
+      // unfolds the portable barrier. Aim across the actual line of travel.
+      const a=f+(side>0?PI:0),v=u.car<0?0:1.08;
+      const x=u.x-sin(a)*v,z=u.z+cos(a)*v;
+      if(!clearPath({x,z,a,car:-1},x-4.5*sin(a),z+4.5*cos(a),5))continue;
+      strip={x,z,a,age:0,unit:u};cool=level>=4?12:20;priority='strip';return;
+    }
+  }
+  function roadStrip(){
+    return strip?[strip.x,strip.z,strip.a,strip.age]:null;
+  }
+  function cross(c,s){
+    if(!s||s[3]<1.04||s[3]>9||!c.sweepFrom||c.car<0||c.hover||c.ride||c.lift>.085)return;
+    const [x,z,a]=s,U=cos(a),V=sin(a),spec=world.atlas.garage[c.car];
+    const old=c.sweepFrom;
+    if(hypot(c.x-x,c.z-z)>10||hypot(c.x-old.x,c.z-old.z)>5)return;
+    const L=spec[4]/2000||spec[1]*.0003;
+    let mask=c.flatMask||0;
+    for(let i=0;i<4;i++){
+      const w=spec[i<2?5:6]/2000||spec[2]/2350;
+      const u=i<2?L:-L,v=i%2?w:-w;
+      const wheel=q=>{
+        const dx=q.x+cos(q.a)*u-sin(q.a)*v-x,dz=q.z+sin(q.a)*u+cos(q.a)*v-z;
+        return [U*dx+V*dz,U*dz-V*dx];
+      };
+      const [b,j]=wheel(old),[d,k]=wheel(c);
+      if(b*d>0&&min(abs(b),abs(d))>.13)continue;
+      const t=j+(k-j)*clamp(b/(b-d||1),0,1);
+      if(t<-.12||t>5.15)continue;
+      const ground=world.ground(x-V*t,z+U*t);
+      const y=(c.roadY??world.ground(c.x,c.z))+sin(c.roadPitch||0)*u-sin(c.roadRoll||0)*v;
+      if(ground!=null&&abs(ground-y)<.45)mask|=1<<i;
+    }
+    if(mask!==(c.flatMask||0)){
+      if(!c.flatMask){
+        notify('Прокол · уйди от патруля и выйди для замены шин',3500);
+        if(level)priority='flat';
+        c.shock=.075;
+      }
+      c.flatMask=mask;
+    }
+  }
   const driver=p;
   let target='',lock=0,changeAt=0,crew=[],lead='',call=0;
   function chaseTeam(peers,g,me){
@@ -280,7 +401,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     const nearby=(u,q,d)=>u.police==='uaz'&&hypot(u.x-q.x,u.z-q.z)<d&&
       abs((u.roadY??world.ground(u.x,u.z))-(q.airY??world.ground(q.x,q.z)))<2.6+.48*hypot(u.x-q.x,u.z-q.z);
     function engage(q,seconds,cut){
-      const rescue=arrest>.05;
+      const rescue=arrest>.05;if(cut)lastCut=time;
       target=q===driver?'':q.pid;lock=time+seconds;changeAt=time;
       hidden=arrest=diversion=sweep=0;trail.length=0;
       lastSeen.x=q.x;lastSeen.z=q.z;
@@ -323,10 +444,16 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   function advance(dt){
     time+=dt;
+    neighbourhood(dt);
     for(const c of motion.traffic())roadblock(c);
     for(let i=bystanders.length-1;i>=0;i--){
       const b=bystanders[i];b.a=atan2(p.z-b.z,p.x-b.x);
-      if((b.life-=dt)<=0||distance(b)>38)bystanders.splice(i,1);
+      if((b.life-=dt)<2&&!b.hit){
+        b.action='';b.a+=PI;b.speed=1.35;
+        const x=b.x+cos(b.a)*dt*b.speed,z=b.z+sin(b.a)*dt*b.speed;
+        if(world.pass(b,x,z)){b.x=x;b.z=z}else b.speed=0;
+      }
+      if(distance(b)>38||b.life<0&&distance(b)>18)bystanders.splice(i,1);
     }
     if(!level)return;
     diversion=max(0,diversion-dt);
@@ -335,21 +462,21 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     for(let i=units.length-1;i>=0;i--){
       const c=units[i],d=distance(c);
       c.age+=dt;
-      if(d>97||!world.ready(c.x,c.z)){
+      if(d>112){
         units.splice(i,1);if(c.car>=0)motion.remove(c);
         // Losing a patrol buys a head start, don't teleport it back.
         next=max(next,13);continue;
       }
-      if(p.inside||c.hit){c.speed=0;continue}
-      steer(c,dt,d);
+      if(!world.ready(c.x,c.z)||p.inside||c.hit){c.speed=0;continue}
+      if(!(strip?.unit===c&&strip.age<1.04&&c.car<0))steer(c,dt,d);
       const dy=abs((p.airY??p.roadY??p.footY??world.ground(p.x,p.z))-(c.airY??world.ground(c.x,c.z)));
       if(dy>3.8||!c.visible)continue;
-      if(d<closest){closest=d;nearest=c.police==='officer'?'Полицейский':c.police==='tank'?'Танк':'УАЗ'}
+      if(d<closest){closest=d;nearest=c.police==='officer'?'Полицейский':'УАЗ'}
       if(!diversion&&d<(c.car<0?22:hidden>.9?20:30)){
         watched=true;
         if(!observer||c.sighted>observer.sighted)observer=c;
       }
-      if(!diversion&&abs(c.speed)<3.2&&d<(c.car<0?(p.car<0?1.8:3.25):(p.car<0?3.65:5.8))&&abs(p.speed)<2.2&&dy<1.8)close=true;
+      if(!diversion&&(!c.displaced||c.age>1.4)&&abs(c.speed)<3.2&&d<(c.car<0?(p.car<0?1.8:3.25):(p.car<0?3.65:5.8))&&abs(p.speed)<2.2&&dy<1.8)close=true;
     }
     if(watched){
       lastSeen.x=observer.seenX;lastSeen.z=observer.seenZ;sweep=0;
@@ -358,18 +485,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       }
     }
     else sweep+=dt;
-    if(level>=4&&!p.inside){
-      const heli=p.chopper??={x:p.x+26*cos(p.a+.12),z:p.z+26*sin(p.a+.12),y:(world.ground(p.x,p.z)||0)+10,a:p.a+PI};
-      const aim=watched?p.a+.12:sweep*.54;
-      const x=lastSeen.x+19*cos(aim)-heli.x,z=lastSeen.z+19*sin(aim)-heli.z,d=hypot(x,z);
-      const t=min(1,dt*15/(d||1));
-      heli.x+=x*t;heli.z+=z*t;heli.a=atan2(lastSeen.z-heli.z,lastSeen.x-heli.x);
-      heli.tx=lastSeen.x;heli.tz=lastSeen.z;heli.ty=world.ground(heli.tx,heli.tz)??heli.y-10;
-      const floor=max(world.ground(heli.x,heli.z)??-500,p.airY??world.ground(p.x,p.z)??0);
-      heli.y+=(floor+7.8+1.4*sin(time)-heli.y)*min(1,dt*2);
-      // Searchlight can retain the trail for a while, but never arrest a player alone.
-      if(!diversion&&sweep<1.25&&distance(heli)<22&&distance(lastSeen)<7)watched=true;
-    }else p.chopper=null;
+    spikes(dt);
     dispatch=closest;radio(watched,close);
     arrest=clamp(arrest+(close?dt:-dt*2.4),0,2.6);
     if(arrest>=2.6){
@@ -379,8 +495,9 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     else hidden+=dt;
     if(hidden>=12){clear();notify('Погоня окончена · ты ушёл от патруля')}
   }
-  function actors(){return [...bystanders,...units.filter(c=>c.car<0)]}
+  function actors(){return [...bystanders,...[...beat,...units].filter(c=>c.car<0)]}
   function label(){
+    if(strip&&strip.age<2.15&&p.car>=0&&!p.flatMask)return 'Шипы впереди!';
     if(arrest>0)return (target?'Ловят друга · ':'Задержание · ')+Math.ceil(arrest*100/2.6)+'%';
     if(hidden>.75)return 'Ищут · '+Math.ceil(12-hidden)+' с';
     if(target)return 'Друг отвлекает УАЗ';
@@ -389,10 +506,10 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   function snapshot(){
     if(!level)return;
-    const h=p.chopper;
+    const trap=roadStrip();
     const encode=c=>[c.index,c.x,c.z,c.a,c.speed,c.hit?.age??-1];
     return {level,hidden,arrest,diversion,...(time-spoke<2.7&&cue?{cue}:{}),target:target||lead,units:units.map(encode),
-      heli:h?[h.x,h.y,h.z,h.a,h.tx,h.ty,h.tz]:null};
+      trap,heli:null};
   }
-  return {step,listen,chaseTeam,distract,snapshot,nearby,take,raise,rank,actors,label,clear,get arrest(){return arrest}};
+  return {step,cross,roadStrip,listen,chaseTeam,distract,snapshot,nearby,take,raise,rank,actors,label,clear,get arrest(){return arrest}};
 };

@@ -21,7 +21,7 @@ window.KubachiParking=function(world,p,h,fleet,cam,toast){
     const {x,z,a,car,look,hero,paint,stolen,livery,loanDamage}=p;
     const s=world.atlas.garage[car],w=s[2]/2000,l=s[1]/2000;
     const roadY=p.roadY??world.ground(x,z);
-    const c={pid:'parked',parked:true,x,z,a,car,look,hero,paint,livery,stolen,loanDamage,inside:0,speed:0,
+    const c={pid:'parked',parked:true,patrolRide:p.patrolRide,flatMask:p.flatMask,x,z,a,car,look,hero,paint,livery,stolen,loanDamage,inside:0,speed:0,
       roadY,roadPitch:p.roadPitch||0,roadRoll:p.roadRoll||0,damage:fleet.damage(),scars:fleet.scars()};
     const walker={car:-1,inside:0,a,x,z};
     function tryDoor(u,v){
@@ -69,6 +69,7 @@ window.KubachiParking=function(world,p,h,fleet,cam,toast){
   function action(){
     if(!nearby())return;
     const c=p.park;
+    if(c.flatMask)return ['tyres','Заменить шины'];
     if(!c.hood)return ['hoodOpen',c.car===7?'Открыть панель':'Открыть капот'];
     if(!c.stolen&&fleet.data(c.car).fault)return ['bonnet','Ремонт'];
     return ['hoodClose',c.car===7?'Закрыть панель':'Закрыть капот'];

@@ -112,8 +112,32 @@ window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,aw
         ['Пальтар попался!','Знакомые часы выдали Расула. Камиль уже поднял фотоаппарат. Окликнуть его или дать другу улизнуть?',b('joke','Снять розыгрыш')+b('cover','Прикрыть Расула',true)];
     }
   }
+  const visits={};
+  let exchange=null;
+  function converse(id){
+    const {hero,shops}=KubachiTown;
+    if(id==='ask'){
+      const [who,...tales]=shops[stage],j=(visits[stage]||0)%2*2;
+      visits[stage]=(visits[stage]||0)+1;
+      exchange={who,part:0,lines:[hero[6],tales[j],null,tales[j+1],hero[7]]};
+    }else if(!exchange)return;
+    else if(id==='thanks')exchange.part=4;
+    else exchange.part+=exchange.part===1?2:1;
+    const e=exchange;
+    if(e.part>=5){exchange=null;voice.stop('circle');return draw()}
+    draw();
+    voice.speak(e.part%2?e.who:voice.hero(),e.lines[e.part],{group:'circle'});
+  }
   function draw(){
-    const [title,body,buttons]=content();
+    if(view)view.talking=!!exchange;
+    let [title,body,buttons]=content();
+    if(exchange){
+      const {part,who,lines}=exchange;
+      title=part%2?['Расул','Ахмед','','Мадина'][who]:'Вы';
+      body=lines[part];message='';
+      buttons=b('reply',part===1?'Дальше':part===4?'К покупкам':'Дальше',true)+(part===1?b('thanks',lines[4]):'');
+    }else if(['food','silver','gifts'].includes(stage))buttons=b('ask','Спросить совета')+buttons;
+    else if(['guests','yard'].includes(stage))buttons+=exits('guestTalk','Поговорить с гостями');
     const entry=stage==='square'||stage==='yard';
     $('#circle-bottom').innerHTML='<div class="circle-note"><strong>'+title+'</strong><p aria-live="polite">'+(message||body)+'</p></div><div class="circle-choices">'+buttons+'</div>';
     $('#circle-wallet').textContent=data.silver+' ✦';
@@ -151,7 +175,7 @@ window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,aw
     voice?.stop('circle');
     if(id==='portrait')voice?.speak('mask','Попробуй повторить!',{group:'circle'});
     if(id==='arch'&&q.found)voice?.speak('mask','Кто последний до башни, тот моет посуду!',{group:'circle'});
-    stage=id;game=null;message=attempt='';pending=false;ctx.onChapter?.(id);
+    exchange=null;stage=id;game=null;message=attempt='';pending=false;ctx.onChapter?.(id);
     ctx.V.weddingSong?.pause();
     music(['yard','final','portrait','guests'].includes(stage));
     draw();view.show(levels[id],undefined,['portrait','guests'].includes(id));
@@ -184,11 +208,12 @@ window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,aw
     else if(game&&e.code==='Space'){e.stopImmediatePropagation();e.preventDefault();if(!e.repeat)tap()}
   }
   function click(id){
+    if(id==='ask'||id==='reply'||id==='thanks')return converse(id);
     if(id==='next')return show(story.next[1],false);
     if(id==='back')return back();
     if(id==='retry')return show(stage,false);
     if(id==='zoom'){if(view.walking)stopWalk();return view.zoom()}
-    if(id==='stroll'&&ready&&!game)return walk();
+    if(id==='stroll'&&ready&&!game){exchange=null;view.talking=false;voice?.stop('circle');return walk()}
     if(id==='closewalk')return stopWalk();
     if(id==='sound'){muted=!muted;music(true);$('#circle-sound').textContent=muted?'×♫':'♫';return}
     if(Object.prototype.hasOwnProperty.call(levels,id)&&id!=='show')return show(id);

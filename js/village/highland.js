@@ -484,14 +484,15 @@ window.KubachiHighland=async function(canvas){
     if(p.ride||p.inside!==inside||p.storyOnly){remove(id);return}
     if(car)orderCar(p.car);
     if(car&&!cars.has(p.car)&&(p.police||p.pid?.startsWith('lane')))return;
-    const ready=car&&cars.has(p.car),style=(p.police||'')+(ready?'c'+p.car+'-'+p.paint:'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
+    const badge=p.police||(p.stolen&&p.car===7&&p.patrolRide?'uaz':'');
+    const ready=car&&cars.has(p.car),style=badge+(ready?'c'+p.car+'-'+p.paint:'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
       const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint)):person(p.look,p.profile,p.hero,p.knitter),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
-      if(p.police)item.patrol=patrolArt.decorate(o,model,p);
+      if(badge)item.patrol=patrolArt.decorate(o,model,{...p,police:badge});
       actors.set(id,item);
     }
     const {model,o}=item;
@@ -519,6 +520,10 @@ window.KubachiHighland=async function(canvas){
     }
     model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p);
     item.patrol?.(dt,p);
+    if(p.throwing&&model.limbs){
+      const l=model.limbs[1];l.arm.rotation.z+=p.throwing*1.52;l.tailor();
+      model.body.rotation.z-=p.throwing*.22;
+    }
     if(!car){
       if(p.acknowledge){
         model.head.rotateY(-.76*p.acknowledge);model.head.rotateZ(-.132*abs(p.acknowledge));
@@ -802,7 +807,7 @@ window.KubachiHighland=async function(canvas){
       if(cam.shot.stunt)actor(cam.shot.stunt,dt,clock,interior);
     }else renderActor(p);
     for(const u of peers)renderActor(u);
-    patrolArt.update(p,dt);driftTrail(p,dt);
+    patrolArt.update(p,dt,ground);driftTrail(p,dt);
     if(f){
       for(const guest of f.cast)renderActor(guest);
       if(f.change)for(const q of f.cast)if(q.tap)shoulderTap(q.pid,q.tap.to,q.tap);
