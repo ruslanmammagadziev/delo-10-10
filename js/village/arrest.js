@@ -58,11 +58,11 @@ window.KubachiArrest=function(T,world,player,voice){
   }
   // Split only the visible side of the existing coachwork at the front hinge.
   // Use the same paint, window and trim shaders for both moving pieces.
-  function hingedDoor(root,seat,width,height,side){
+  function hingedDoor(root,seat,width,height,side,uaz){
     const shell=root.children[0];if(!shell)return;
-    const hinge=new T.Group(),edge=seat+.689;
+    const hinge=new T.Group(),edge=uaz?.584:seat+.689;
     hinge.position.set(edge,0,width*side);const refs=[],mats=new Map();
-    const box=new T.Vector4(edge,width*side,height-.108,max(.259,height-.99));
+    const box=new T.Vector4(edge,width*side,uaz?1.879:height-.108,uaz?.49:max(.259,height-.99));
     function split(src,flap){
       const id=src.uuid+flap;
       if(mats.has(id))return mats.get(id);
@@ -76,6 +76,13 @@ window.KubachiArrest=function(T,world,player,voice){
           float lip=max(0.,doorP.y-doorBox.z+.453);
           bool inDoorPanel=doorP.x>doorBox.x-1.04&&doorP.x<doorBox.x-lip*.57&&
             doorP.y>doorBox.w&&doorP.y<doorBox.z&&doorP.z*sign(doorBox.y)>abs(doorBox.y)-.201-lip*.26;
+          ${uaz?`
+          // The external hinge is above the sill. Follow the sloping rear seam,
+          // keep the windscreen pillar, gutter and door mirror on the body.
+          float trailing=-.1-.188*clamp((.998-doorP.y)/.50,0.,1.);
+          float leading=.584-.047*smoothstep(1.07,1.31,doorP.y)-.288*max(0.,doorP.y-1.31);
+          inDoorPanel=doorP.x>trailing&&doorP.x<leading&&doorP.y>doorBox.w&&doorP.y<doorBox.z
+            &&doorP.z*sign(doorBox.y)>.669&&abs(doorP.z)<.903;`:''}
           if(${flap?'!':''}inDoorPanel)discard;`);
       };
       mats.set(id,m);return m;
@@ -92,12 +99,27 @@ window.KubachiArrest=function(T,world,player,voice){
       const part=new T.Mesh(g,make(true));
       part.receiveShadow=true;part.position.copy(hinge.position).negate();hinge.add(part);
     }
+    // The cut through the 469 door exposes the latch edge and inner card.
+    let returnPanel;
+    if(uaz){
+      const points=[],indices=[];
+      for(const [y,x,z] of [[.49,-.288,.875],[.998,-.10,.874],[1.065,-.10,.86],[1.112,-.10,.8],[1.294,-.10,.795]]){
+        const i=points.length/3;
+        points.push(x,y,side*z,x,y,side*.681,.53,y,side*.681);
+        if(i)for(let j=i-3;j<i-1;j++)indices.push(j,j+3,j+1,j+1,j+3,j+4);
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(indices);g.computeVertexNormals();
+      returnPanel=new T.Mesh(g,new T.MeshPhongMaterial({color:0x292b28,side:T.DoubleSide}));
+      returnPanel.position.copy(hinge.position).negate();hinge.add(returnPanel);
+    }
     shell.add(hinge);
     return {move(k,hide){
       hinge.rotation.y=side*1.19*k;
       const rider=driver();if(rider)rider.visible=!hide;
     },remove(){
       hinge.removeFromParent();
+      if(returnPanel){returnPanel.geometry.dispose();returnPanel.material.dispose()}
       for(const [child,m] of refs)child.material=m;
       for(const m of mats.values())m.dispose();
       const rider=driver();if(rider)rider.visible=true;
@@ -136,7 +158,7 @@ window.KubachiArrest=function(T,world,player,voice){
     const near=(from.z-z)*cos(a)-(from.x-x)*sin(a)>0?1:-1;
     const side=[near,-near].find(d=>[0,-.8,-1.45].every(u=>ok(mark(seat+u,d*(width+.77)))))||-1;
     const h={pid:'takeHero',look,hero,profile,car:-1,inside:0,a,x,z,speed:0};
-    const hand=mark(seat-.19,side*width,1.07);
+    const hand=car===7?mark(-.008,side*.85,1.18):mark(seat-.19,side*width,1.07);
     const start=V(from.x,world.ground(from.x,from.z)??hand.y-1,from.z);
     const approach=mark(seat-.42,side*(width+.55));
     const enter=mark(seat,side*.38),landing=mark(seat-.32,side*(width+.56));
@@ -160,13 +182,23 @@ window.KubachiArrest=function(T,world,player,voice){
         set(owner,outside,face+side*1.04*smooth(1.09,1.9,t),t<1.94?1.78:0);
         if(t>=1.08&&!s.pulled){s.pulled=true;onPull()}
         s.sit=sit;s.pull=pull;
-        s.handle=hand.clone().addScaledVector(V(-sin(a),0,cos(a)),side*.65*s.opened);
+        s.handle=car===7?mark(.584-.592*cos(1.19*s.opened),side*(.85+.592*sin(1.19*s.opened)),1.18)
+          :hand.clone().addScaledVector(V(-sin(a),0,cos(a)),side*.65*s.opened);
         s.focus=mark(seat-.32-.52*pull,side*(width+.45),1.01);
       }};
     s.tick(0);
   }
   function pullPose(actor,m,o){
     if(!m.limbs)return;
+    if(s.subject.car===7){
+      const inside=actor===s.heroActor?s.sit:1-s.pull;
+      for(const limb of m.limbs){
+        limb.thigh.visible=limb.shin.visible=limb.foot.visible=inside<.59;
+        limb.thigh.rotation.z+=1.1*inside;
+        limb.shin.rotation.z-=1.06*inside;
+      }
+      o.position.y+=.45*inside;
+    }
     if(actor===s.heroActor){
       m.body.rotation.z-=.36*s.sit+.21*sin(PI*s.pull);
       o.position.y-=.39*s.sit;
@@ -307,7 +339,7 @@ window.KubachiArrest=function(T,world,player,voice){
     if(actor===subject){
       s.source=o;
       if(!driving){o.visible=false;return}
-      if(!s.door&&m.cockpit)s.door=hingedDoor(m.root,seat,width,height,side);
+      if(!s.door&&m.cockpit)s.door=hingedDoor(m.root,seat,width,height,side,subject.car===7);
       s.door?.move(opened,exit>0);
       return;
     }

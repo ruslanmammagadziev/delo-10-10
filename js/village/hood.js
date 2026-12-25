@@ -102,7 +102,7 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
     t=clamp(t);
     const off=w-(strike-.5)*2;
     const line=t-.63+.16*w+.062*Math.sin(w*7),ridge=Math.exp(-line*line*75);
-    const force=d*t*(1-.32*Math.min(1,off*off));
+    const force=d*t*(n===7?.18+.82*Math.exp(-3*off*off):1-.32*Math.min(1,off*off));
     const dent=force*(.189*ridge+.062*t+.039*Math.sin(9*w+t*12))*(1-.3*w*w);
     const fold=.128*force*t*(1-.25*w*w);
     return [fold,dent,-.025*w*force*t];
@@ -167,7 +167,7 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
       group.position.set(x,y,z);group.updateMatrix();
       // The inset engine bay stops behind the upright 469 grille and lamp cups.
       const inset=n===7&&group===engine;
-      group.matrix.multiply(new T.Matrix4().set(inset?.955:D,0,0,0,endY-y0,1,0,0,0,0,inset?1.216:2*B,0,0,0,0,1));
+      group.matrix.multiply(new T.Matrix4().set(inset?.927:D,0,0,0,endY-y0,1,0,0,0,0,inset?1.216:2*B,0,0,0,0,1));
       group.matrixAutoUpdate=false;
     }
     engine=batch(shell,(box,ball,cyl,rod)=>{

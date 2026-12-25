@@ -65,6 +65,12 @@ window.KubachiCrash=(()=>{
       const common='uniform vec4 impact,door,carFit,panes;varying vec3 cabPoint,cabNormal;varying float fold;\n';
       s.vertexShader=common+s.vertexShader.replace('#include <project_vertex>',`
         cabPoint=position;cabNormal=normal;fold=0.;
+        if(carFit.w==7.&&impact.x>.0&&position.x>1.48&&position.y<1.148){
+          float dz=position.z-(impact.z-.5)*1.42;
+          float crush=smoothstep(1.48,1.84,position.x)*impact.x*(.19+.81*exp(-3.2*dz*dz));
+          transformed.x-=(.11-.066*smoothstep(.56,.82,position.y))*crush;
+          transformed.y-=.026*crush;
+        }
         float weight=position.z<0.?door.x:door.y;
         if(weight>.001){
           float u=position.z<0.?door.z:door.w;
@@ -75,6 +81,7 @@ window.KubachiCrash=(()=>{
           float edge=exp(-abs(dy+.25*dx+.045*sin(dx*12.))*34.);
           float side=smoothstep(carFit.x*.53,carFit.x*.82,abs(position.z));
           float k=side*weight*arc;
+          if(carFit.w==7.)k*=1.-smoothstep(1.025,1.162,position.y);
           float crease=k*(.141+.043*edge+.026*sin(21.*dy+dx*7.));
           // Door cards are low-poly slabs, while the outer skin has much finer folds.
           // Inset the entire lining, otherwise large triangles cut through the pressed skin.
