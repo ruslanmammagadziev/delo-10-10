@@ -17,7 +17,8 @@ window.KubachiVoices=function(p,h){
     const table=bank?.[actor(id)];
     if(!table||!text)return;
     const t=key(text);
-    if(table[t])return [table[t]];
+    // A reviewed cut can have its own caption or join several spans.
+    if(table[t])return Array.isArray(table[t][0])?table[t]:[table[t]];
     if(t.startsWith('Расул записал две пары')){
       const parts=t.match(/[^.]+\./g)?.map(t=>table[t.trim()]);
       if(parts?.length===4&&parts.every(Boolean))return parts;

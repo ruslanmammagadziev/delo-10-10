@@ -48,7 +48,8 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   function controls(){
     const s=current,shot=cam.shot;
     const line=s.lines[s.i],last=s.i===s.lines.length-1;
-    const [who,text,mood,kind,challenge]=line;
+    const [who,script,mood,kind,challenge]=line;
+    const text=(!who&&voice?.find?.(voice.hero(),script)?.[0]?.[3])||script;
     Object.assign(shot,{who,t:0,mood:challenge?'hold':mood,kind});
     if(s.stunt&&s.i===1)shot.entry=shot.age;
     if(s.i===3&&s.stunt)shot.exit=shot.age;

@@ -101,7 +101,7 @@
   },(a,b,speed)=>roadside.contact(a,b,speed));
   const voice=KubachiVoices(p,h);
   world.acting=voice.acting;
-  const benches=KubachiKnitting(T,world,p,h,cam,voice,toast);
+  const benches=KubachiKnitting(T,world,p,h,cam,voice,toast,save);
   world.benches=benches;
   function spoken(role,text,group='street'){
     const fallback=()=>toast(text);
