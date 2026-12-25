@@ -306,3 +306,11 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 #road-talk button:last-child{justify-content:center;border:0;box-shadow:none;background:transparent;font-size:13px;min-height:36px;padding:4px}
 #road-talk button:active{background:#f0bd6855}
 @media(max-height:560px){#road-talk{bottom:50%;transform:translate(-50%,50%);gap:4px;padding:7px}#road-talk button{padding:5px 10px}#road-talk strong{display:none}}
+
+#play.listening :is(header,#quick,#task,#look,#objective,#stick,#pad .rack){display:none!important}
+#play.listening #hudbot{justify-content:center}
+#play.listening #pad{align-items:center}
+.bench-strip{position:absolute;left:50%;transform:translateX(-50%);top:var(--top);display:flex;align-items:center;justify-content:space-between;gap:8px;background:#101b21a8;padding:6px 7px 6px 16px;border-radius:24px;width:min(94%,436px);border:1px solid #fff3}
+.bench-strip strong{font:650 14px/1.18 Nunito,sans-serif;color:#ffebbe}
+#play .bench-strip button{font-size:13px;min-height:39px;padding:0 12px;white-space:nowrap}
+body:has(#play.listening:not([hidden])) #notify{top:auto;bottom:calc(var(--bottom) + 79px)}

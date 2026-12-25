@@ -7,7 +7,7 @@ window.KubachiInspector=function(muted,voices){
     slow:[33.25,37.06],ram:[37.53,41.21],exit:[41.7,44.02],stop:[44.75,47.04],
     owner:[47.84,49.99],tea:[50.59,53.07]
   };
-  let buffer,loading,source,ticket=0,context;
+  let take,buffer,loading,source,ticket=0,context;
   function unlock(){
     if(!muted()&&!document.hidden&&context?.state!=='running')context=window.EngineSound?.context?.();
   }
@@ -21,7 +21,7 @@ window.KubachiInspector=function(muted,voices){
     }).then(data=>context.decodeAudioData(data)).then(b=>buffer=b).catch(()=>{}).finally(()=>loading=null);
   }
   function stop(){
-    ticket++;
+    voices?.acting?.end(take);ticket++;
     if(source){source.stop();source.disconnect();source=null}
   }
   async function play(key,fallback){
@@ -37,6 +37,8 @@ window.KubachiInspector=function(muted,voices){
     s.connect(amp);amp.connect(context.destination);
     s.onended=()=>{if(source===s)source=null;s.disconnect();amp.disconnect()};
     window.EngineSound.duck(.29,Math.min(end-from,3));
+    const acting=voices?.acting;
+    if(acting&&from>40)take=acting.begin('stopPolice',[acting.track(context,context.currentTime,buffer,from,end-from)],'!');
     s.start(0,from,end-from);
   }
   addEventListener('visibilitychange',()=>{if(document.hidden)stop()});

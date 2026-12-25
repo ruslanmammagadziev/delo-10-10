@@ -100,7 +100,7 @@ window.KubachiRoadside=function(world,p,motion,say,voice){
     const fallback=()=>{if(s===scene&&s.token===token){s.pending=false;text(s,hint)}};
     s.pending=true;
     const ok=voice.speak(who===2?voice.hero():who?'gold':'blue',words,{
-      group:'crash',background:true,fallback,
+      group:'crash',pid:who===2?'me':s.people[who].pid,background:true,fallback,
       cancel:()=>{if(s.token===token)s.pending=false},
       start:seconds=>{
         if(s!==scene||s.token!==token)return;

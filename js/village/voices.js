@@ -1,6 +1,7 @@
 // Shared single-speaker channel. Only the current line and the next line
 // need decoding. A failed fetch must never hide dialogue or lock a quest.
 window.KubachiVoices=function(p,h){
+  const acting=window.KubachiActing?.();
   const bank=window.KubachiSpeech,cache=new Map();
   const roles={Амин:'amin',Хранительница:'keeper',Пальтар:'mask',Тренер:'coach',Фотограф:'photo'};
   let ac,active,serial=0;
@@ -40,9 +41,9 @@ window.KubachiVoices=function(p,h){
     if(group&&active?.group!==group)return;
     const old=active;active=null;serial++;
     if(!old)return;
-    clearTimeout(old.timer);
+    acting?.end(old.performance);clearTimeout(old.timer);
     for(const s of old.sources){s.onended=null;s.stop();s.disconnect()}
-    old.cancel?.();
+    old.gains.forEach(g=>g.disconnect());old.cancel?.();
   }
   function speak(id,text,opts={}){
     if(opts.background&&active&&active.group!==opts.group)return false;
@@ -52,7 +53,7 @@ window.KubachiVoices=function(p,h){
     unlock();
     if(!ac){opts.fallback?.();return false}
     const ticket=++serial;
-    const job=active={group:opts.group,sources:[],cancel:opts.cancel};
+    const job=active={group:opts.group,sources:[],gains:[],cancel:opts.cancel};
     function fail(){
       if(ticket!==serial)return;
       stop();opts.fallback?.();
@@ -62,18 +63,30 @@ window.KubachiVoices=function(p,h){
       if(ticket!==serial)return;
       if(!enabled()||ac.state!=='running'||data.some(b=>!b))return fail();
       clearTimeout(job.timer);
-      const start=ac.currentTime+.016;
+      const tracks=acting?parts.map(([,ms,len],i)=>acting.track(ac,0,data[i],ms/1000,len/1000)):[];
+      const start=ac.currentTime+.022;
       let duration=0;
       parts.forEach(([,ms,len],i)=>{
         const src=ac.createBufferSource();
-        src.buffer=data[i];src.connect(ac.destination);job.sources.push(src);
+        // Leave the decoded sprite untouched. Give every cut its own
+        // short envelope, including the joins inside assembled clues.
+        const volume=ac.createGain(),from=start+duration,to=from+len/1000;
+        volume.gain.setValueAtTime(0,from);
+        volume.gain.linearRampToValueAtTime(1,from+.018);
+        volume.gain.setValueAtTime(1,to-.017);
+        volume.gain.linearRampToValueAtTime(0,to);
+        src.buffer=data[i];src.connect(volume);volume.connect(ac.destination);
+        job.gains.push(volume);job.sources.push(src);
+        if(tracks[i])tracks[i].start=start+duration;
         src.start(start+duration,ms/1000,len/1000);
         duration+=len/1000;
       });
+      const pid=opts.pid??(opts.group==='cast'?'cast':typeof id==='number'?'v'+id:id==='mask'?'stunt':id);
+      job.performance=acting?.begin(pid,tracks,text);
       const done=()=>{
         if(ticket!==serial)return;
-        clearTimeout(job.timer);active=null;
-        job.sources.forEach(src=>src.disconnect());opts.end?.();
+        acting?.end(job.performance);clearTimeout(job.timer);active=null;
+        job.sources.forEach(src=>src.disconnect());job.gains.forEach(g=>g.disconnect());opts.end?.();
       };
       job.sources.at(-1).onended=done;
       job.timer=setTimeout(done,duration*1000+450);
@@ -84,5 +97,5 @@ window.KubachiVoices=function(p,h){
   }
   function preview(i){speak(hero(i),bank?.hello[i-1],{group:'cast'})}
   addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
-  return {hero,actor,speak,stop,warm,find,preview,captions:()=>!!(h.subtitles||h.quiet),get busy(){return active?.group}};
+  return {acting,hero,actor,speak,stop,warm,find,preview,captions:()=>!!(h.subtitles||h.quiet),get busy(){return active?.group}};
 };

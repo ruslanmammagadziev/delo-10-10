@@ -14,7 +14,7 @@ const key=t=>t.trim().replace(/[«»]/g,'').replace(/\s+/g,' ');
 for(const {id,batch,wav,entries} of rows){
   if(!wav)throw Error('Missing '+batch);
   const table=db[id]??={};
-  const mask=id==='mask'||id==='h5',pitch=id==='mask'?1.09:id==='h5'?1.135:id==='h3'?.961:id==='h4'?.94:1;
+  const mask=id==='mask'||id==='h5',pitch=batch.startsWith('bench')?[.936,.905,.917,.887][Number(batch.at(-1))]:id==='mask'?1.09:id==='h5'?1.135:id==='h3'?.961:id==='h4'?.94:1;
   const path=join(root,wav);
   const wavdata=cmd(['-i',path,'-ac','1','-ar',String(rate),'-f','s16le','-']);
   const samples=new Int16Array(wavdata.buffer,wavdata.byteOffset,wavdata.length/2);
@@ -37,7 +37,7 @@ for(const {id,batch,wav,entries} of rows){
     if(!group.length)return;
     const input=Buffer.concat(group.map(q=>q.data));
     const fx='highpass=f=86,acompressor=threshold=0.19:ratio=2.8:attack=5:release=90:makeup=1.22,'+
-      (mask?'equalizer=f=1150:t=q:w=1.2:g=3,vibrato=f=5.9:d=0.29,':id==='h3'||id==='h4'?'vibrato=f=4.9:d=.19,tremolo=f=5:d=.13,':'')+
+      (mask?'equalizer=f=1150:t=q:w=1.2:g=3,vibrato=f=5.9:d=0.29,':id==='h3'||id==='h4'||batch.startsWith('bench')?'vibrato=f=4.9:d=.19,tremolo=f=5:d=.13,':'')+
       (pitch!==1?'asetrate='+Math.round(rate*pitch)+',aresample=24000,':'')+
       'alimiter=limit=.89:latency=1';
     const audio=cmd(['-f','s16le','-ar','24000','-ac','1','-i','-','-af',fx,'-b:a','64k','-f','mp3','-'],input);
@@ -56,8 +56,19 @@ for(const {id,batch,wav,entries} of rows){
     group=[];span=0;
   }
   for(const [i,q] of entries.entries()){
-    if(batch==='blue0'&&i===4||batch==='bluea0'&&(i===1||i===3))continue;
-    const start=cuts[i],end=cuts[i+1],duration=(end-start)/rate;
+    if(batch==='bluea0'&&(i===1||i===3))continue;
+    if(!batch.startsWith('take')&&rows.some(r=>r.id===id&&r.batch.startsWith('take')&&r.entries.some(v=>v.text===q.text)))continue;
+    let start=cuts[i],end=cuts[i+1];
+    if(batch.startsWith('bench')){
+      // Preserve a breath, but not the long studio gaps from two
+      // consecutive takes when alternating between speakers.
+      const audible=s=>{let sum=0;for(let n=0;n<480;n++)sum+=samples[s+n]**2;return sum>480*252*252};
+      let a=start,b=end;
+      while(a+480<b&&!audible(a))a+=480;
+      while(b-480>a&&!audible(b-480))b-=480;
+      start=Math.max(start,a-2280);end=Math.min(end,b+3000);
+    }
+    const duration=(end-start)/rate;
     if(span+duration>24)flush();
     const data=Buffer.from(wavdata.subarray(start*2,end*2));
     const pcm=new Int16Array(data.buffer,data.byteOffset,data.length/2);

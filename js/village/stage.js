@@ -82,6 +82,19 @@ window.KubachiStage=function(T,scene){
     camera.position.copy(at(s.pan*.74+.19*sin(u),1.49+.025*cos(u),distance));
     camera.lookAt(at(s.pan,1.08+.16*s.zoom-.04*wide,0));
     camera.fov=2*Math.atan(Math.max(.83,(A.distanceTo(B)*.5+.43)/camera.aspect)/distance)*180/PI;
+    // Reverse over the same side of the axis. Keep both sets of hands
+    // in frame during a transfer, then cut on the line, not on syllables.
+    const line=s.speech,emphasis=line?.stress||0;
+    if((!exchange||t>2.18)&&mood!=='hold'&&!s.stunt&&seconds>.64){
+      const sign=who?1:-1,talent=who?npc:me;
+      const eye=talent.model.head.getWorldPosition(vec());
+      const lens=eye.clone().addScaledVector(X,-sign*.91).addScaledVector(Z,.748+.021*sin(u));
+      lens.y+=.037;
+      camera.position.copy(lens);
+      eye.y-=.161;
+      camera.lookAt(eye.addScaledVector(X,-sign*.054));
+      camera.fov=2*Math.atan(Math.max(.815,.525/camera.aspect)/2.39)*180/PI;
+    }
     camera.updateProjectionMatrix();
     const tap=ease(t/.48)*(1-ease((t-1.04)/.47)),shake=sin(t*14);
     const height=Math.min(me.model.head.getWorldPosition(vec()).y,npc.model.head.getWorldPosition(vec()).y)-mid.y;
@@ -90,20 +103,27 @@ window.KubachiStage=function(T,scene){
     for(const [index,actor] of [me,npc].entries()){
       const sign=index?-1:1,model=actor.model,speak=who===index;
       actor.o.visible=true;
-      model.head.rotateZ((speak?.047:.021)*sin(t*7+index)-.087*(exchange&&!high?tap:0));
+      model.head.rotateZ((speak?.012:.021)*sin(t*3.6+index)+(speak?0:.042*sin(3*t)*emphasis)-.087*(exchange&&!high?tap:0));
       model.head.rotateY(sign*(.17+.033*sin(t*4)));
       if(mood==='hold'){
         reach(model,target,1,sign,false);
       }else if(!exchange){
-        const k=ease(t/.35)*(1-ease((t-1.64)/.5));
+        const k=ease(t/.35)*(.52*(1-ease((t-1.64)/.5))+.55*emphasis+.22*(line?.rise||0)+.175*(line?1:0));
         if(speak){
-          const goal=at(-sign*(.29+.057*sin(t*5)),1.18+.105*sin(t*4),.29);
+          const goal=at(-sign*(.29+.057*sin(t*5)),1.18+.105*sin(t*3.17)+.12*emphasis,.29);
           if(mood==='argue')goal.y+=.23;
           if(mood==='point'){goal.addScaledVector(X,sign*.18);goal.y+=.24}
           reach(model,goal,k,sign,false);
         }
         if(mood==='argue')model.body.rotateZ(-.065*sin(3*t)*k);
       }else{
+        if(speak&&!high&&!struggle&&t>1.45){
+          const rise=line?.rise||0;
+          const lift=ease((t-1.45)/.57)*(.71+.24*emphasis+.12*rise)*(line?1:0);
+          const hand=at(-sign*(.191+.041*cos(t*3)),height-.168+.087*rise+.072*emphasis,.187);
+          reach(model,hand,clamp(lift),sign,true);
+          model.body.rotateZ(-.08*emphasis+.029*rise);
+        }
         const lag=throwing?(index?1-ease((t-.53)/.28):ease((t-.5)/.42)):1;
         if(high)model.body.rotateZ(-.045*tap);
         reach(model,target,tap*lag,sign,high);

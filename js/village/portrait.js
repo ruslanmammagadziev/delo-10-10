@@ -347,12 +347,12 @@ window.KubachiPortraits=function(T,library,loader){
       face.setAttribute('uv',new T.BufferAttribute(uv,2));
       const mat=new T.ShaderMaterial({
         defines:{ROLE:role},
-        uniforms:{daylight,portraitLight,traits:{value:profiles[0]},blink:{value:0},smile:{value:0},albedo:{value:new T.Color(colorTemp[i])},photo:{value:tex[i===1?3:female?0:i===4?2:1]},variant:{value:i},lady:{value:+female}},
+        uniforms:{daylight,portraitLight,traits:{value:profiles[0]},talk:{value:new T.Vector4(0,0,0,0)},blink:{value:0},smile:{value:0},albedo:{value:new T.Color(colorTemp[i])},photo:{value:tex[i===1?3:female?0:i===4?2:1]},variant:{value:i},lady:{value:+female}},
         vertexShader:`
         #if ROLE > 0
           attribute vec3 bindPoint;
         #endif
-        uniform vec4 traits;uniform float blink,smile,variant;varying vec2 st;varying vec3 point,N,eye;
+        uniform vec4 traits,talk;uniform float blink,smile,variant,lady;varying vec2 st;varying vec3 point,N,eye;
         void main(){
           st=uv;
           #if ROLE > 0
@@ -407,12 +407,24 @@ window.KubachiPortraits=function(T,library,loader){
           local.y-=.0006*smoothstep(.049,.08,local.x)*smoothstep(.018,.042,u)*blink;
           float mouth=smoothstep(.058,.077,local.x)*(1.-smoothstep(.003,.023,abs(local.y+.067)));
           local.y+=.0027*mouth*smile*smoothstep(.005,.021,u);
+          // Signed distance from the resting lip seam in the bind pose.
+          float delta=point.y+mix(.071,.0652,lady);
+          float valve=smoothstep(.045,.078,point.x);
+          float lowerJaw=(1.-smoothstep(-.008,.004,delta))*valve;
+          float cupid=exp(-pow(abs(delta)/.014,2.)-pow(u/.026,2.))*valve;
+          local.y-=talk.x*(.009*lowerJaw+.0032*cupid*(1.-smoothstep(-.003,.002,delta)));
+          local.x-=.0037*talk.x*lowerJaw;
+          local.x+=.0052*cupid*talk.y;
+          local.z*=1.-.146*cupid*talk.y;
+          float lift=exp(-pow(abs(point.y-.022)/.012,2.)-pow(abs(u-.032)/.025,2.))*valve;
+          local.y+=.0068*lift*talk.z*(1.+.28*sign(point.z));
+          local.y+=.0023*fold*talk.w;
           vec4 w=modelMatrix*vec4(local,1.);
           N=normalize(mat3(modelMatrix)*normal);eye=cameraPosition-w.xyz;
           gl_Position=projectionMatrix*viewMatrix*w;
         }`,
         fragmentShader:`varying vec2 st;varying vec3 point,N,eye;
-        uniform sampler2D photo;uniform float lady,variant,daylight,smile,portraitLight;uniform vec3 albedo;uniform vec4 traits;
+        uniform sampler2D photo;uniform float lady,variant,daylight,smile,portraitLight;uniform vec3 albedo;uniform vec4 traits,talk;
         float gaussian(vec2 v){return exp(-dot(v,v));}
         void main(){
           vec3 n=normalize(N),v=normalize(eye),l=normalize(vec3(-.49,.86,-.43));
@@ -631,6 +643,15 @@ window.KubachiPortraits=function(T,library,loader){
           float senior=age*front;
           float fold=gaussian(vec2((u-.035)/.021,(y+.016+2.3*(u-.03)*(u-.03))/.0026));
           c*=1.-senior*(.014*wrinkle*band+.091*lines+.17*crease+.137*fold);
+          if(variant==1.||variant==3.){
+            float nasal=abs(u-.014+.385*(y+.038));
+            float smileFold=exp(-nasal*nasal/.000008)*gaussian(vec2(0.,(y+.055)/.024));
+            float trough=gaussian(vec2((u-.034)/.022,(y+.012+.24*abs(u-.033))/.004));
+            float cheekSpot=gaussian(vec2((u-.043)/.017,(y+.03)/.016));
+            float dull=.12*wrinkle*band+.26*creaseEye+.21*lines+.25*smileFold+.13*trough+.085*fold;
+            c*=1.-senior*dull;
+            c+=senior*cheekSpot*vec3(.018,-.016,-.015);
+          }
           if(variant==4.){
             float path=.044+.046*pow(max(0.,1.-u/.07),1.53);
             float jag=cos(863.*point.z+sin(631.*y)+17.*sin(27.*point.z));
@@ -650,6 +671,20 @@ window.KubachiPortraits=function(T,library,loader){
             float outside=mix(.892+.065*ambient,.816+.091*ambient,lower);
             c*=mix(outside,1.,portraitLight);
           #endif
+          if(talk.x>.018&&u<.033&&front>.1){
+            float lipW=mix(.0247,.0219,lady)*(1.-.21*talk.y);
+            float q=min(1.,u/lipW);
+            float center=-mix(.071,.0652,lady)-.00034*cos(u*177.)+.00093*q*q;
+            float dy=y-center;
+            float opening=.00455*talk.x*(1.-q*q);
+            float aa=max(.00039,fwidth(dy)*.55);
+            float gap=(1.-smoothstep(-aa,aa,abs(dy)-opening))*smoothstep(.00005,.0011,opening)*front;
+            float enamel=smoothstep(.001,.0027,opening)*smoothstep(-.62,.16,dy/max(opening,.0001))*(1.-smoothstep(.56,.92,q));
+            vec3 throat=mix(vec3(.063,.019,.021),vec3(.31,.105,.09),smoothstep(.001,.005,-dy));
+            float edgeLip=(1.-smoothstep(.0003,.003,abs(abs(dy)-opening)))*talk.x*front*(1.-q*q);
+            c=mix(c,vec3(.53,.224,.195)*(.69+.28*diffuse),edgeLip*.36);
+            c=mix(c,mix(throat,vec3(.87,.816,.76)*(.8+.17*diffuse),enamel*(.672-.16*talk.y)),gap*.86);
+          }
           gl_FragColor=vec4(c*mix(vec3(.56,.66,.8),vec3(1.),daylight),1.);
         }`
       });
@@ -774,9 +809,10 @@ window.KubachiPortraits=function(T,library,loader){
       mat.uniforms.traits.value=expression.traits;
       mat.uniforms.blink.value=expression.blink;
       mat.uniforms.smile.value=expression.smile;
+      mat.uniforms.talk.value=expression.talk;
       mat.uniformsNeedUpdate=true;
     };
-    const expression={blink:0,smile:0,gx:0,gy:0,traits:profiles[0]};
+    const expression={talk:new T.Vector4(0,0,0,0),blink:0,smile:0,gx:0,gy:0,traits:profiles[0]};
     let glasses,last=-1;
     function identify(k){
       if(last===k)return;
@@ -811,10 +847,10 @@ window.KubachiPortraits=function(T,library,loader){
     }
     return {root:mount,expression,iris,identify};
   }
-  function wrap(parent,i,skull,hero=0){
+  function wrap(parent,i,skull,hero=0,knitter=0){
     // One continuous cut from the forehead over the crown and the nape.
     // The face opening is folded back, the long bias-cut point lies on the back.
-    const fabric=cloth('shawl'+i+'-'+hero,hero===3?0xf7e9ce:i===0?0xeee5d8:i===1?0xdec39e:0xe2dfeb,`
+    const fabric=cloth('shawl'+i+'-'+hero+'-'+knitter,[0,0xfff1d1,0xcec4b0,0xb07d76,0xadb7cf][knitter]||(hero===3?0xf7e9ce:i===0?0xeee5d8:i===1?0xdec39e:0xe2dfeb),`
       float v=seam.y;
       float w=(.32+.68*smoothstep(0.,.18,v))*(1.-.958*smoothstep(.726,1.,v));
       vec2 weave=embroidery/.049+vec2(.5,.197);
@@ -963,9 +999,9 @@ window.KubachiPortraits=function(T,library,loader){
     return panel;
   }
   const trousers=()=>cloth('trousers',0x292b34,'diffuseColor.rgb*=.95+.055*sin(q.x*330.);');
-  function outfit(parent,i,w,hero=0){
-    const hue=[0,0x10575a,0x202431,0x642941,0x44372f,0x373534][hero]||colors[i];
-    const pattern=i+'-'+hero;
+  function outfit(parent,i,w,hero=0,knitter=0){
+    const hue=[0,0x642941,0x224644,0x344667,0x594131][knitter]||[0,0x10575a,0x202431,0x642941,0x44372f,0x373534][hero]||colors[i];
+    const pattern=i+'-'+hero+'-'+knitter;
     const base=cloth('weave'+pattern,hero===5?0xddd4bb:hue,`
       float compression=1.-smoothstep(.02,.112,abs(q.y+.278));
       float gathers=sin(q.y*180.+q.x*38.+sin(72.*q.z))*.5+.5;
@@ -1228,16 +1264,24 @@ window.KubachiPortraits=function(T,library,loader){
       p.needsUpdate=true;
     }};
   }
-  function person(i=0,family=0,hero=0){
+  function person(i=0,family=0,hero=0,knitter=0){
     const who=window.KubachiHeroes?.[hero];
     if(who){i=who.look;family=who.profile}
     i=clamp(i|0,0,5);family=clamp(family|0,0,5);
     const w=[0,1,3].includes(i),root=new T.Group(),body=newGroup(root);
     root.userData.passengerRig=true;
     root.scale.setScalar(who?.height??(w?.987:1.058));
-    const {gown,base}=outfit(body,i,w,hero),face=head(body,i,family,hero),skull=face.root;
+    const {gown,base}=outfit(body,i,w,hero,knitter),face=head(body,i,family,hero),skull=face.root;
+    if(knitter){
+      if(!hero)face.expression.traits=knitter===3?new T.Vector4(.74,.96,.39,-.63):
+        new T.Vector4(knitter===2?-.32:.36,.97,knitter===2?-.53:.68,.26);
+      if(knitter===3)skull.scale.set(1.01,.953,1.014);
+      if(knitter===4)skull.scale.set(.966,1.021,.962);
+      body.scale.x=1.09;
+      if(knitter===3)root.scale.setScalar(.973);
+    }
     skull.position.set(w?.004:.013,w?.619:hero===2?.631:hero===4?.624:.611,0);skull.scale.setScalar(w?.966:1.015);
-    const scarf=w?wrap(body,i,skull,hero):null;
+    const scarf=w?wrap(body,i,skull,hero,knitter):null;
     const pants=trousers();
     const limbs=[-1,1].map(d=>{
       const arm=newGroup(body);arm.position.set(0,.377,(w?.166:.194)*d);
@@ -1465,7 +1509,7 @@ window.KubachiPortraits=function(T,library,loader){
       if(actor?.sitting){
         // Pelvis follows the 50 cm chair, knees under the tabletop. The
         // rig faces +X. Turn the head slightly towards the other guests.
-        const scale=root.scale.x,lean=.076+.036*sin(time*1.6);
+        const scale=root.scale.x,lean=.076+.036*sin(time*1.6)+(actor.knit?.lean||0);
         body.position.set(0,.59/scale,0);body.rotation.set(0,0,-lean);
         skull.rotation.set(.018*sin(time*2),.178*sin(time*.93+i),.045+.04*sin(time*2.1));
         const sip=actor.sip||0;
@@ -1735,8 +1779,36 @@ window.KubachiPortraits=function(T,library,loader){
       if(gown)drape(.5*beat,.59,0,0,true,clamp(time-lastDance,0,.077));
       lastDance=time;
     }
+    let nod=0,emphasis=0;
+    function perform(line,dt,actor){
+      if(actor?.knit)face.expression.gy-=.08;
+      const e=face.expression;
+      e.talk.set(0,0,0,0);
+      const stress=line?.stress||0;
+      emphasis+=(stress-emphasis)*(1-Math.exp(-dt*13));
+      nod+=(emphasis-nod)*(1-Math.exp(-dt*5));
+      if(line){
+        const {jaw,round,rise,brow,warm,strong,time:t}=line;
+        e.talk.set(jaw,round,brow,warm?emphasis:.12*jaw);
+        e.smile+=warm?.45*jaw:strong?-.36*jaw:.085*jaw;
+        e.blink=Math.max(e.blink,.17*stress*(strong?1:.42));
+        e.gy+=.021*rise;e.gx+=.037*nod*sin(2.7*t);
+        skull.rotateX(.037*rise+.021*nod);
+        skull.rotateZ(.079*rise-.151*emphasis+.098*nod+.022*sin(3.52*t));
+        skull.rotateY(.056*nod*sin(2.31*t+family));
+      }
+      if(actor?.sitting||actor?.hit||actor?.police||actor?.detained||actor?.action==='dance'||emphasis<.005)return;
+      body.rotateZ(-.034*emphasis);
+      if(actor?.argument||actor?.pid==='stopHero'||actor?.inShot)return;
+      const side=family%2===0?1:-1;
+      for(const l of limbs){
+        const f=(l.d===side?1:.3)*(.74*emphasis+.33*nod);
+        l.arm.rotateZ(f*.48);l.arm.rotateX(-l.d*f*.25);
+        l.hand.rotateZ(f*1.26);l.wrist.rotateY(l.d*f*1.14);l.tailor();
+      }
+    }
     animate(0);
-    return {root,body,head:skull,limbs,gown,animate,dance,dispose(){hem?.o.geometry.dispose();gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
+    return {root,body,perform,react(f,laugh){face.expression.smile+=(laugh?.88:.24)*f;face.expression.gy+=.105*f;face.expression.talk.z+=.47*f},head:skull,limbs,gown,animate,dance,dispose(){hem?.o.geometry.dispose();gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
   }
   // Only the head rotates. Keep the bottom of the veil anchored to the
   // shoulders of the instanced guests, with different timing in each seat.
@@ -1809,12 +1881,12 @@ window.KubachiPortraits=function(T,library,loader){
     shadow.position.set(-.083,.012,0);shadow.rotation.y=PI/2;scene.add(shadow);
     let current,model,time=0;
     const release=()=>{if(model){model.root.removeFromParent();model.dispose();model=null;current=null}};
-    function show(index,full,rotation,dt,hero=0){
+    function show(index,full,rotation,dt,hero=0,line){
       const id=index+':'+hero;
       if(current!==id){
         release();current=id;model=person(index,0,hero);scene.add(model.root);
       }
-      shadow.visible=full;time+=dt;model.animate(dt);
+      shadow.visible=full;time+=dt;model.animate(dt);model.perform(line,dt);
       model.root.rotation.y=rotation+.056*sin(time*.62);
       const tall=model.root.scale.y;
       const landscape=innerWidth>innerHeight*1.24;

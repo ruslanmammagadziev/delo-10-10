@@ -380,6 +380,14 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 #road-talk button:active{background:#f0bd6855}
 @media(max-height:560px){#road-talk{bottom:50%;transform:translate(-50%,50%);gap:4px;padding:7px}#road-talk button{padding:5px 10px}#road-talk strong{display:none}}
 
+#play.listening :is(header,#quick,#task,#look,#objective,#stick,#pad .rack){display:none!important}
+#play.listening #hudbot{justify-content:center}
+#play.listening #pad{align-items:center}
+.bench-strip{position:absolute;left:50%;transform:translateX(-50%);top:var(--top);display:flex;align-items:center;justify-content:space-between;gap:8px;background:#101b21a8;padding:6px 7px 6px 16px;border-radius:24px;width:min(94%,436px);border:1px solid #fff3}
+.bench-strip strong{font:650 14px/1.18 Nunito,sans-serif;color:#ffebbe}
+#play .bench-strip button{font-size:13px;min-height:39px;padding:0 12px;white-space:nowrap}
+body:has(#play.listening:not([hidden])) #notify{top:auto;bottom:calc(var(--bottom) + 79px)}
+
 #arrest{position:fixed;inset:0;z-index:83;pointer-events:auto;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:var(--top) 16px var(--bottom);background:linear-gradient(#02050875,transparent 17%,transparent 72%,#040910ba);color:#fffaf2;touch-action:none}
 #arrest .stop-head{width:100%;display:flex;align-items:center;justify-content:space-between}
 #arrest .stop-head span,#arrest strong{font-size:11px;text-transform:uppercase;letter-spacing:.14em;text-shadow:0 2px 4px #050a12}
@@ -7152,12 +7160,12 @@ window.KubachiPortraits=function(T,library,loader){
       face.setAttribute('uv',new T.BufferAttribute(uv,2));
       const mat=new T.ShaderMaterial({
         defines:{ROLE:role},
-        uniforms:{daylight,portraitLight,traits:{value:profiles[0]},blink:{value:0},smile:{value:0},albedo:{value:new T.Color(colorTemp[i])},photo:{value:tex[i===1?3:female?0:i===4?2:1]},variant:{value:i},lady:{value:+female}},
+        uniforms:{daylight,portraitLight,traits:{value:profiles[0]},talk:{value:new T.Vector4(0,0,0,0)},blink:{value:0},smile:{value:0},albedo:{value:new T.Color(colorTemp[i])},photo:{value:tex[i===1?3:female?0:i===4?2:1]},variant:{value:i},lady:{value:+female}},
         vertexShader:`
         #if ROLE > 0
           attribute vec3 bindPoint;
         #endif
-        uniform vec4 traits;uniform float blink,smile,variant;varying vec2 st;varying vec3 point,N,eye;
+        uniform vec4 traits,talk;uniform float blink,smile,variant,lady;varying vec2 st;varying vec3 point,N,eye;
         void main(){
           st=uv;
           #if ROLE > 0
@@ -7212,12 +7220,24 @@ window.KubachiPortraits=function(T,library,loader){
           local.y-=.0006*smoothstep(.049,.08,local.x)*smoothstep(.018,.042,u)*blink;
           float mouth=smoothstep(.058,.077,local.x)*(1.-smoothstep(.003,.023,abs(local.y+.067)));
           local.y+=.0027*mouth*smile*smoothstep(.005,.021,u);
+          // Signed distance from the resting lip seam in the bind pose.
+          float delta=point.y+mix(.071,.0652,lady);
+          float valve=smoothstep(.045,.078,point.x);
+          float lowerJaw=(1.-smoothstep(-.008,.004,delta))*valve;
+          float cupid=exp(-pow(abs(delta)/.014,2.)-pow(u/.026,2.))*valve;
+          local.y-=talk.x*(.009*lowerJaw+.0032*cupid*(1.-smoothstep(-.003,.002,delta)));
+          local.x-=.0037*talk.x*lowerJaw;
+          local.x+=.0052*cupid*talk.y;
+          local.z*=1.-.146*cupid*talk.y;
+          float lift=exp(-pow(abs(point.y-.022)/.012,2.)-pow(abs(u-.032)/.025,2.))*valve;
+          local.y+=.0068*lift*talk.z*(1.+.28*sign(point.z));
+          local.y+=.0023*fold*talk.w;
           vec4 w=modelMatrix*vec4(local,1.);
           N=normalize(mat3(modelMatrix)*normal);eye=cameraPosition-w.xyz;
           gl_Position=projectionMatrix*viewMatrix*w;
         }`,
         fragmentShader:`varying vec2 st;varying vec3 point,N,eye;
-        uniform sampler2D photo;uniform float lady,variant,daylight,smile,portraitLight;uniform vec3 albedo;uniform vec4 traits;
+        uniform sampler2D photo;uniform float lady,variant,daylight,smile,portraitLight;uniform vec3 albedo;uniform vec4 traits,talk;
         float gaussian(vec2 v){return exp(-dot(v,v));}
         void main(){
           vec3 n=normalize(N),v=normalize(eye),l=normalize(vec3(-.49,.86,-.43));
@@ -7436,6 +7456,15 @@ window.KubachiPortraits=function(T,library,loader){
           float senior=age*front;
           float fold=gaussian(vec2((u-.035)/.021,(y+.016+2.3*(u-.03)*(u-.03))/.0026));
           c*=1.-senior*(.014*wrinkle*band+.091*lines+.17*crease+.137*fold);
+          if(variant==1.||variant==3.){
+            float nasal=abs(u-.014+.385*(y+.038));
+            float smileFold=exp(-nasal*nasal/.000008)*gaussian(vec2(0.,(y+.055)/.024));
+            float trough=gaussian(vec2((u-.034)/.022,(y+.012+.24*abs(u-.033))/.004));
+            float cheekSpot=gaussian(vec2((u-.043)/.017,(y+.03)/.016));
+            float dull=.12*wrinkle*band+.26*creaseEye+.21*lines+.25*smileFold+.13*trough+.085*fold;
+            c*=1.-senior*dull;
+            c+=senior*cheekSpot*vec3(.018,-.016,-.015);
+          }
           if(variant==4.){
             float path=.044+.046*pow(max(0.,1.-u/.07),1.53);
             float jag=cos(863.*point.z+sin(631.*y)+17.*sin(27.*point.z));
@@ -7455,6 +7484,20 @@ window.KubachiPortraits=function(T,library,loader){
             float outside=mix(.892+.065*ambient,.816+.091*ambient,lower);
             c*=mix(outside,1.,portraitLight);
           #endif
+          if(talk.x>.018&&u<.033&&front>.1){
+            float lipW=mix(.0247,.0219,lady)*(1.-.21*talk.y);
+            float q=min(1.,u/lipW);
+            float center=-mix(.071,.0652,lady)-.00034*cos(u*177.)+.00093*q*q;
+            float dy=y-center;
+            float opening=.00455*talk.x*(1.-q*q);
+            float aa=max(.00039,fwidth(dy)*.55);
+            float gap=(1.-smoothstep(-aa,aa,abs(dy)-opening))*smoothstep(.00005,.0011,opening)*front;
+            float enamel=smoothstep(.001,.0027,opening)*smoothstep(-.62,.16,dy/max(opening,.0001))*(1.-smoothstep(.56,.92,q));
+            vec3 throat=mix(vec3(.063,.019,.021),vec3(.31,.105,.09),smoothstep(.001,.005,-dy));
+            float edgeLip=(1.-smoothstep(.0003,.003,abs(abs(dy)-opening)))*talk.x*front*(1.-q*q);
+            c=mix(c,vec3(.53,.224,.195)*(.69+.28*diffuse),edgeLip*.36);
+            c=mix(c,mix(throat,vec3(.87,.816,.76)*(.8+.17*diffuse),enamel*(.672-.16*talk.y)),gap*.86);
+          }
           gl_FragColor=vec4(c*mix(vec3(.56,.66,.8),vec3(1.),daylight),1.);
         }`
       });
@@ -7579,9 +7622,10 @@ window.KubachiPortraits=function(T,library,loader){
       mat.uniforms.traits.value=expression.traits;
       mat.uniforms.blink.value=expression.blink;
       mat.uniforms.smile.value=expression.smile;
+      mat.uniforms.talk.value=expression.talk;
       mat.uniformsNeedUpdate=true;
     };
-    const expression={blink:0,smile:0,gx:0,gy:0,traits:profiles[0]};
+    const expression={talk:new T.Vector4(0,0,0,0),blink:0,smile:0,gx:0,gy:0,traits:profiles[0]};
     let glasses,last=-1;
     function identify(k){
       if(last===k)return;
@@ -7616,10 +7660,10 @@ window.KubachiPortraits=function(T,library,loader){
     }
     return {root:mount,expression,iris,identify};
   }
-  function wrap(parent,i,skull,hero=0){
+  function wrap(parent,i,skull,hero=0,knitter=0){
     // One continuous cut from the forehead over the crown and the nape.
     // The face opening is folded back, the long bias-cut point lies on the back.
-    const fabric=cloth('shawl'+i+'-'+hero,hero===3?0xf7e9ce:i===0?0xeee5d8:i===1?0xdec39e:0xe2dfeb,`
+    const fabric=cloth('shawl'+i+'-'+hero+'-'+knitter,[0,0xfff1d1,0xcec4b0,0xb07d76,0xadb7cf][knitter]||(hero===3?0xf7e9ce:i===0?0xeee5d8:i===1?0xdec39e:0xe2dfeb),`
       float v=seam.y;
       float w=(.32+.68*smoothstep(0.,.18,v))*(1.-.958*smoothstep(.726,1.,v));
       vec2 weave=embroidery/.049+vec2(.5,.197);
@@ -7768,9 +7812,9 @@ window.KubachiPortraits=function(T,library,loader){
     return panel;
   }
   const trousers=()=>cloth('trousers',0x292b34,'diffuseColor.rgb*=.95+.055*sin(q.x*330.);');
-  function outfit(parent,i,w,hero=0){
-    const hue=[0,0x10575a,0x202431,0x642941,0x44372f,0x373534][hero]||colors[i];
-    const pattern=i+'-'+hero;
+  function outfit(parent,i,w,hero=0,knitter=0){
+    const hue=[0,0x642941,0x224644,0x344667,0x594131][knitter]||[0,0x10575a,0x202431,0x642941,0x44372f,0x373534][hero]||colors[i];
+    const pattern=i+'-'+hero+'-'+knitter;
     const base=cloth('weave'+pattern,hero===5?0xddd4bb:hue,`
       float compression=1.-smoothstep(.02,.112,abs(q.y+.278));
       float gathers=sin(q.y*180.+q.x*38.+sin(72.*q.z))*.5+.5;
@@ -8033,16 +8077,24 @@ window.KubachiPortraits=function(T,library,loader){
       p.needsUpdate=true;
     }};
   }
-  function person(i=0,family=0,hero=0){
+  function person(i=0,family=0,hero=0,knitter=0){
     const who=window.KubachiHeroes?.[hero];
     if(who){i=who.look;family=who.profile}
     i=clamp(i|0,0,5);family=clamp(family|0,0,5);
     const w=[0,1,3].includes(i),root=new T.Group(),body=newGroup(root);
     root.userData.passengerRig=true;
     root.scale.setScalar(who?.height??(w?.987:1.058));
-    const {gown,base}=outfit(body,i,w,hero),face=head(body,i,family,hero),skull=face.root;
+    const {gown,base}=outfit(body,i,w,hero,knitter),face=head(body,i,family,hero),skull=face.root;
+    if(knitter){
+      if(!hero)face.expression.traits=knitter===3?new T.Vector4(.74,.96,.39,-.63):
+        new T.Vector4(knitter===2?-.32:.36,.97,knitter===2?-.53:.68,.26);
+      if(knitter===3)skull.scale.set(1.01,.953,1.014);
+      if(knitter===4)skull.scale.set(.966,1.021,.962);
+      body.scale.x=1.09;
+      if(knitter===3)root.scale.setScalar(.973);
+    }
     skull.position.set(w?.004:.013,w?.619:hero===2?.631:hero===4?.624:.611,0);skull.scale.setScalar(w?.966:1.015);
-    const scarf=w?wrap(body,i,skull,hero):null;
+    const scarf=w?wrap(body,i,skull,hero,knitter):null;
     const pants=trousers();
     const limbs=[-1,1].map(d=>{
       const arm=newGroup(body);arm.position.set(0,.377,(w?.166:.194)*d);
@@ -8270,7 +8322,7 @@ window.KubachiPortraits=function(T,library,loader){
       if(actor?.sitting){
         // Pelvis follows the 50 cm chair, knees under the tabletop. The
         // rig faces +X. Turn the head slightly towards the other guests.
-        const scale=root.scale.x,lean=.076+.036*sin(time*1.6);
+        const scale=root.scale.x,lean=.076+.036*sin(time*1.6)+(actor.knit?.lean||0);
         body.position.set(0,.59/scale,0);body.rotation.set(0,0,-lean);
         skull.rotation.set(.018*sin(time*2),.178*sin(time*.93+i),.045+.04*sin(time*2.1));
         const sip=actor.sip||0;
@@ -8540,8 +8592,36 @@ window.KubachiPortraits=function(T,library,loader){
       if(gown)drape(.5*beat,.59,0,0,true,clamp(time-lastDance,0,.077));
       lastDance=time;
     }
+    let nod=0,emphasis=0;
+    function perform(line,dt,actor){
+      if(actor?.knit)face.expression.gy-=.08;
+      const e=face.expression;
+      e.talk.set(0,0,0,0);
+      const stress=line?.stress||0;
+      emphasis+=(stress-emphasis)*(1-Math.exp(-dt*13));
+      nod+=(emphasis-nod)*(1-Math.exp(-dt*5));
+      if(line){
+        const {jaw,round,rise,brow,warm,strong,time:t}=line;
+        e.talk.set(jaw,round,brow,warm?emphasis:.12*jaw);
+        e.smile+=warm?.45*jaw:strong?-.36*jaw:.085*jaw;
+        e.blink=Math.max(e.blink,.17*stress*(strong?1:.42));
+        e.gy+=.021*rise;e.gx+=.037*nod*sin(2.7*t);
+        skull.rotateX(.037*rise+.021*nod);
+        skull.rotateZ(.079*rise-.151*emphasis+.098*nod+.022*sin(3.52*t));
+        skull.rotateY(.056*nod*sin(2.31*t+family));
+      }
+      if(actor?.sitting||actor?.hit||actor?.police||actor?.detained||actor?.action==='dance'||emphasis<.005)return;
+      body.rotateZ(-.034*emphasis);
+      if(actor?.argument||actor?.pid==='stopHero'||actor?.inShot)return;
+      const side=family%2===0?1:-1;
+      for(const l of limbs){
+        const f=(l.d===side?1:.3)*(.74*emphasis+.33*nod);
+        l.arm.rotateZ(f*.48);l.arm.rotateX(-l.d*f*.25);
+        l.hand.rotateZ(f*1.26);l.wrist.rotateY(l.d*f*1.14);l.tailor();
+      }
+    }
     animate(0);
-    return {root,body,head:skull,limbs,gown,animate,dance,dispose(){hem?.o.geometry.dispose();gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
+    return {root,body,perform,react(f,laugh){face.expression.smile+=(laugh?.88:.24)*f;face.expression.gy+=.105*f;face.expression.talk.z+=.47*f},head:skull,limbs,gown,animate,dance,dispose(){hem?.o.geometry.dispose();gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
   }
   // Only the head rotates. Keep the bottom of the veil anchored to the
   // shoulders of the instanced guests, with different timing in each seat.
@@ -8614,12 +8694,12 @@ window.KubachiPortraits=function(T,library,loader){
     shadow.position.set(-.083,.012,0);shadow.rotation.y=PI/2;scene.add(shadow);
     let current,model,time=0;
     const release=()=>{if(model){model.root.removeFromParent();model.dispose();model=null;current=null}};
-    function show(index,full,rotation,dt,hero=0){
+    function show(index,full,rotation,dt,hero=0,line){
       const id=index+':'+hero;
       if(current!==id){
         release();current=id;model=person(index,0,hero);scene.add(model.root);
       }
-      shadow.visible=full;time+=dt;model.animate(dt);
+      shadow.visible=full;time+=dt;model.animate(dt);model.perform(line,dt);
       model.root.rotation.y=rotation+.056*sin(time*.62);
       const tall=model.root.scale.y;
       const landscape=innerWidth>innerHeight*1.24;
@@ -15319,6 +15399,19 @@ window.KubachiStage=function(T,scene){
     camera.position.copy(at(s.pan*.74+.19*sin(u),1.49+.025*cos(u),distance));
     camera.lookAt(at(s.pan,1.08+.16*s.zoom-.04*wide,0));
     camera.fov=2*Math.atan(Math.max(.83,(A.distanceTo(B)*.5+.43)/camera.aspect)/distance)*180/PI;
+    // Reverse over the same side of the axis. Keep both sets of hands
+    // in frame during a transfer, then cut on the line, not on syllables.
+    const line=s.speech,emphasis=line?.stress||0;
+    if((!exchange||t>2.18)&&mood!=='hold'&&!s.stunt&&seconds>.64){
+      const sign=who?1:-1,talent=who?npc:me;
+      const eye=talent.model.head.getWorldPosition(vec());
+      const lens=eye.clone().addScaledVector(X,-sign*.91).addScaledVector(Z,.748+.021*sin(u));
+      lens.y+=.037;
+      camera.position.copy(lens);
+      eye.y-=.161;
+      camera.lookAt(eye.addScaledVector(X,-sign*.054));
+      camera.fov=2*Math.atan(Math.max(.815,.525/camera.aspect)/2.39)*180/PI;
+    }
     camera.updateProjectionMatrix();
     const tap=ease(t/.48)*(1-ease((t-1.04)/.47)),shake=sin(t*14);
     const height=Math.min(me.model.head.getWorldPosition(vec()).y,npc.model.head.getWorldPosition(vec()).y)-mid.y;
@@ -15327,20 +15420,27 @@ window.KubachiStage=function(T,scene){
     for(const [index,actor] of [me,npc].entries()){
       const sign=index?-1:1,model=actor.model,speak=who===index;
       actor.o.visible=true;
-      model.head.rotateZ((speak?.047:.021)*sin(t*7+index)-.087*(exchange&&!high?tap:0));
+      model.head.rotateZ((speak?.012:.021)*sin(t*3.6+index)+(speak?0:.042*sin(3*t)*emphasis)-.087*(exchange&&!high?tap:0));
       model.head.rotateY(sign*(.17+.033*sin(t*4)));
       if(mood==='hold'){
         reach(model,target,1,sign,false);
       }else if(!exchange){
-        const k=ease(t/.35)*(1-ease((t-1.64)/.5));
+        const k=ease(t/.35)*(.52*(1-ease((t-1.64)/.5))+.55*emphasis+.22*(line?.rise||0)+.175*(line?1:0));
         if(speak){
-          const goal=at(-sign*(.29+.057*sin(t*5)),1.18+.105*sin(t*4),.29);
+          const goal=at(-sign*(.29+.057*sin(t*5)),1.18+.105*sin(t*3.17)+.12*emphasis,.29);
           if(mood==='argue')goal.y+=.23;
           if(mood==='point'){goal.addScaledVector(X,sign*.18);goal.y+=.24}
           reach(model,goal,k,sign,false);
         }
         if(mood==='argue')model.body.rotateZ(-.065*sin(3*t)*k);
       }else{
+        if(speak&&!high&&!struggle&&t>1.45){
+          const rise=line?.rise||0;
+          const lift=ease((t-1.45)/.57)*(.71+.24*emphasis+.12*rise)*(line?1:0);
+          const hand=at(-sign*(.191+.041*cos(t*3)),height-.168+.087*rise+.072*emphasis,.187);
+          reach(model,hand,clamp(lift),sign,true);
+          model.body.rotateZ(-.08*emphasis+.029*rise);
+        }
         const lag=throwing?(index?1-ease((t-.53)/.28):ease((t-.5)/.42)):1;
         if(high)model.body.rotateZ(-.045*tap);
         reach(model,target,tap*lag,sign,high);
@@ -16120,8 +16220,8 @@ window.KubachiHighland=async function(canvas){
       return parts;
     };
   }
-  function person(look=0,family=0,hero=0){
-    const model=studio.person(look,family,hero),root=new T.Group();
+  function person(look=0,family=0,hero=0,knitter=0){
+    const model=studio.person(look,family,hero,knitter),root=new T.Group();
     root.add(model.root);
     let play;
     return {...model,root,animate(dt,speed,action,t,p){
@@ -16212,7 +16312,7 @@ window.KubachiHighland=async function(canvas){
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint)):person(p.look,p.profile,p.hero),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint)):person(p.look,p.profile,p.hero,p.knitter),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
       if(p.police)item.patrol=patrolArt.decorate(o,model,p);
@@ -16260,6 +16360,11 @@ window.KubachiHighland=async function(canvas){
       // Strip only the world-space orbit baked into the motion capture.
       const dir=v(1,0,0).applyQuaternion(model.body.quaternion);
       o.rotation.y=atanFront(dir)-a-.138*sin(t*PI*128/60)+(p.spin||0);
+    }
+    if(!car){
+      const speech=acting?.read(id);
+      model.perform?.(speech,dt,p);
+      if(p.knit)p.knit.pose(model,o,dt,speech);
     }
     if(arrest?.active)arrest.pose(p,model,o,dt);
   }
@@ -16416,6 +16521,7 @@ window.KubachiHighland=async function(canvas){
     const l=dim?dim[1]/2000:radius,w=p.police==='tank'?1.23:dim?dim[2]/2000:radius;
     const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
+    if(benches?.blocked(x,z,p.a,l,w,low,high))return false;
     for(const q of parkedCars){
       if(p===q||p.pid===q.pid&&p.parked||Math.abs(x-q.x)>7||Math.abs(z-q.z)>7)continue;
       const dims=atlas.garage[q.car],dx=x-q.x,dz=z-q.z;
@@ -16672,6 +16778,7 @@ window.KubachiHighland=async function(canvas){
     frameStage(cam.shot?.waiting?null:cam.shot,actors,camera,dt);
     if(cam.service&&p.park&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,p.park,dt,actors,atlas,ground);
     if(arrest?.active)arrest.view(camera);
+    else if(cam.bench)cam.bench(camera,dt,actors);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
@@ -16705,7 +16812,8 @@ window.KubachiHighland=async function(canvas){
   }
   loadTower().catch(()=>setTimeout(()=>loadTower().catch(()=>{}),5000));
   landmark('road').catch(()=>setTimeout(()=>landmark('road'),5000));
-  return {set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  let acting,benches;
+  return {set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };
 
@@ -17624,37 +17732,37 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
 <script>
 // Generated by tools/pack_speech.mjs
 window.KubachiSpeech={"hello":["Ну что, посмотрим, как там наши?","Погнали! Кто за мной?","Так, детки, дорогу бабушке!","Давно я по этим улицам не гулял.","Ну всё, прячьте свои тапочки! Я на свадьбу!"],
-"greetings":["Поможешь выбрать абрикосы? Только самые сладкие!","Показывай, что у тебя за узор.","Не двигайся! Отличный кадр.","Иди сюда, я тебе кое-что покажу.","Заходи, пока самовар горячий!","Тебе кофе как обычно?","Ну что, пойдём к нашим?","На площади спорят, кто видел всё первым.","Давай до башни наперегонки!"],
-"blue":{"Эй, хайван! Ты куда смотришь? У меня багажник теперь в салоне!":["vblue-e09befffec",46,4680],
-"А ты по звёздам, что ли, тормозишь?":["vblue-e09befffec",4726,3070],
-"Брат, в багажнике торт был! Мне теперь что на свадьбу нести?":["vblue-e09befffec",7796,4140],
-"Целый? Там жених с невестой уже в разных углах!":["vblue-e09befffec",11936,3680],
-"Ну давай, звони дяде. Скажи, я соскучился!":["vblue-e09befffec",15616,3885],
-"Ладно, погорячился. Дай руку, брат.":["vblue-e09befffec",19501,3370],
-"Фотограф нашёлся! Только матери не отправляй!":["vblue-2d2826755f",46,3840],
-"Вот, хоть один человек видел, как ты в меня въехал!":["vblue-2d2826755f",3886,3970],
-"Руки убери! Ты ещё и толкаться будешь?":["vblue-2d2826755f",7856,3675],
-"Смотри, вся краска на твоём бампере.":["vblue-2d2826755f",11531,3150],
-"Я за хлебом. Даже не думай!":["vblue-2d2826755f",14681,2910],
-"Слушай, я эту машину вчера от мастера забрал!":["vblue-5f9c27307f",46,3900],
-"Эй, полегче! Тут люди вообще-то!":["vblue-5f9c27307f",3946,3235],
-"Да ты на бампер посмотри!":["vblue-5f9c27307f",7181,2650]},"gold":{"Ва, ты чего встал? У тебя стоп-сигналы вообще горят?":["vgold-01359c91ac",46,3870],
-"А ты открой, посмотрим. Может, он целый ещё.":["vgold-01359c91ac",3916,3890],
-"А я думаю, чего она такая знакомая. Мой дядя красил!":["vgold-01359c91ac",7806,5020],
-"Спасибо. Вечером к мастеру, ремонт за мой счёт.":["vgold-01359c91ac",12826,3795],
-"Ха! Уже поздно. Моя из окна всё видела.":["vgold-01359c91ac",16621,3765],
-"Я за бампер отвечу. А вмятина на крыше тоже моя, да?":["vgold-5ded669997",46,4725],
-"Всё, остынь. Я уже мастеру позвонил.":["vgold-5ded669997",4771,3375],
-"Договорились. Вечером заеду, вместе к мастеру.":["vgold-5ded669997",8146,4260]},"amin":{"Эй, тише! Видишь узелок? На нём имя невесты. А застёжки в нём нет.":["vamin-fdc8e2075d",46,5140],
-"Опять за свёртком! Держи край, пока не вырвали.":["vamin-fdc8e2075d",5186,3780],
-"Вот и вся моя тихая смена. Один вопрос, и мне пора к печке.":["vamin-fdc8e2075d",8966,4840],
-"Три знака на воротах под мостом. Он читал с конца. И эту чёрную нитку с узелка не потеряй.":["vamin-fdc8e2075d",13806,6610],
-"В чёрной маске, весь в шерсти. Свернул под мост. И смотри, на узелке осталась нитка.":["vamin-115ca9a6da",46,5590],
-"К свадьбе просили десять чуду. Девять везём, одно на дорогу. Только никому!":["vamin-e2d2ddc238",4886,5660],
-"Упаковка цела, а десятое чуду пропало. Проверь печать.":["vamin-115ca9a6da",11296,4840],
-"Чернила смазаны у узла. Сможешь понять, как он читал записку?":["vamin-115ca9a6da",16136,4840],
-"Снимок смазался. Но ты присмотрись к рукаву того, кто принёс свёрток.":["vamin-e2d2ddc238",46,4840],
-"На дне пакета подписано Для водителя. У двери стоит голодный музыкант.":["vamin-e2d2ddc238",10546,5800]},"r0":{"Я тут весь мост обыскал. А записка у тебя в руке.":["vr0-be0d7b67e6",46,3940],
+"greetings":["Поможешь выбрать абрикосы? Только самые сладкие!","Показывай, что у тебя за узор.","Не двигайся! Отличный кадр.","Баркалла! А я думаю, чего он за пятку держится, когда футбол идёт!","Заходи, пока самовар горячий!","Тебе кофе как обычно?","Ну что, пойдём к нашим?","Баркалла! Шерсть там была. Я с её телефона заказывала.","Давай до башни наперегонки!"],
+"blue":{"Эй, полегче! Тут люди вообще-то!":["vblue-91b2d5c9fb",46,3235],
+"Да ты на бампер посмотри!":["vblue-91b2d5c9fb",3281,2650],
+"Эй, хайван! Ты куда смотришь? У меня багажник теперь в салоне!":["vblue-ef90f63601",46,5440],
+"А ты по звёздам, что ли, тормозишь?":["vblue-ef90f63601",5486,3710],
+"Брат, в багажнике торт был! Мне теперь что на свадьбу нести?":["vblue-ef90f63601",9196,5390],
+"Целый? Там жених с невестой уже в разных углах!":["vblue-ef90f63601",14586,4520],
+"Слушай, я эту машину вчера от мастера забрал!":["vblue-ef90f63601",19106,4365],
+"Ну давай, звони дяде. Скажи, я соскучился!":["vblue-30a8fdb6ad",46,4205],
+"Ладно, погорячился. Дай руку, брат.":["vblue-30a8fdb6ad",4251,3685],
+"Фотограф нашёлся! Только матери не отправляй!":["vblue-30a8fdb6ad",7936,4405],
+"Вот, хоть один человек видел, как ты в меня въехал!":["vblue-30a8fdb6ad",12341,4805],
+"Руки убери! Ты ещё и толкаться будешь?":["vblue-30a8fdb6ad",17146,3925],
+"Смотри, вся краска на твоём бампере.":["vblue-413c25c315",46,3760],
+"Я за хлебом. Даже не думай!":["vblue-413c25c315",3806,3590]},"gold":{"Ва, ты чего встал? У тебя стоп-сигналы вообще горят?":["vgold-5eed1e6c34",46,4770],
+"А ты открой, посмотрим. Может, он целый ещё.":["vgold-5eed1e6c34",4816,4320],
+"А я думаю, чего она такая знакомая. Мой дядя красил!":["vgold-5eed1e6c34",9136,4850],
+"Спасибо. Вечером к мастеру, ремонт за мой счёт.":["vgold-5eed1e6c34",13986,4520],
+"Ха! Уже поздно. Моя из окна всё видела.":["vgold-5eed1e6c34",18506,3980],
+"Я за бампер отвечу. А вмятина на крыше тоже моя, да?":["vgold-ba6303cf63",46,4850],
+"Всё, остынь. Я уже мастеру позвонил.":["vgold-ba6303cf63",4896,3725],
+"Договорились. Вечером заеду, вместе к мастеру.":["vgold-ba6303cf63",8621,4885]},"amin":{"Эй, тише! Видишь узелок? На нём имя невесты. А застёжки в нём нет.":["vamin-028539988a",46,5880],
+"Опять за свёртком! Держи край, пока не вырвали.":["vamin-028539988a",5926,4440],
+"Вот и вся моя тихая смена. Один вопрос, и мне пора к печке.":["vamin-028539988a",10366,5265],
+"Три знака на воротах под мостом. Он читал с конца. И эту чёрную нитку с узелка не потеряй.":["vamin-028539988a",15631,7345],
+"В чёрной маске, весь в шерсти. Свернул под мост. И смотри, на узелке осталась нитка.":["vamin-2860915c2e",46,7040],
+"К свадьбе просили десять чуду. Девять везём, одно на дорогу. Только никому!":["vamin-b1832196ac",6086,6485],
+"Упаковка цела, а десятое чуду пропало. Проверь печать.":["vamin-2860915c2e",13456,4950],
+"Чернила смазаны у узла. Сможешь понять, как он читал записку?":["vamin-2860915c2e",18406,5490],
+"Снимок смазался. Но ты присмотрись к рукаву того, кто принёс свёрток.":["vamin-b1832196ac",46,6040],
+"На дне пакета подписано Для водителя. У двери стоит голодный музыкант.":["vamin-b1832196ac",12571,6595]},"r0":{"Я тут весь мост обыскал. А записка у тебя в руке.":["vr0-be0d7b67e6",46,3940],
 "Открылись! Там ключ и записка. Кто последний до башни, тот моет посуду.":["vr0-be0d7b67e6",3986,5280],
 "Амин спорит, что ты не перепрыгнешь лужу у арки с подносом. У кафе остановись, чтобы передать завтрак.":["vr0-be0d7b67e6",9266,7265],
 "Мастер проверил поднос. Даже сметана на месте!":["vr0-be0d7b67e6",16531,3850],
@@ -17736,7 +17844,16 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 "Вы выпустили пальтара, который запер сам себя.":["vkeeper-f6bb68e6a4",10976,4040],
 "Фотограф вышел из башни первым. Снимал с той стороны.":["vkeeper-f6bb68e6a4",15016,4065],
 "На ключе выбито Изнутри. В башне кто-то смеётся.":["vkeeper-f6bb68e6a4",19081,4050],
-"Лови ключ!":["vkeeper-a2214cee83",46,1865]},"r1":{"Дай посмотрю. Мой орнамент, мой металл… Кто нацарапал эту букву?":["vr1-2d05c9aa33",46,5320],
+"Лови ключ!":["vkeeper-a2214cee83",46,1865],
+"Хадижат, слышишь, да? Наш Мурад теперь спортсмен! С утра к башне бегает, говорят.":["vkeeper-43b2421190",46,7197],
+"Так ты к обеду выходишь. Он уже обратно бежит, ай!":["vkeeper-43b2421190",7243,4721],
+"Вай, да хоть вниз-то сам!":["vkeeper-43b2421190",11965,2737],
+"Ай, Хадижат, ты слыхала? У Айшат теперь кофе с урбечом. Очередь, ва, до самой двери!":["vkeeper-43b2421190",14702,7415],
+"Ты ж никому не сказала, да?":["vkeeper-43b2421190",22118,2758],
+"А на дверях у неё, вот такими буквами, кофе с урбечом!":["vkeeper-d0d01aa2eb",46,5059],
+"Хадижат, а ну, погляди! Какие джурабчики я Расулу связала!":["vkeeper-d0d01aa2eb",5106,5114],
+"Он мерку сам прислал, этот хитрец. Одну ногу стоя, другую сидя!":["vkeeper-d0d01aa2eb",10220,5747],
+"Э, оставь! Он в длинный пульт прячет. Чтоб дети, говорит, мультики не включали!":["vkeeper-d0d01aa2eb",15967,6793]},"r1":{"Дай посмотрю. Мой орнамент, мой металл… Кто нацарапал эту букву?":["vr1-2d05c9aa33",46,5320],
 "Знаю. На выставке приняли работу одного мастера. Если вернём подпись, нас могут снять.":["vr1-2d05c9aa33",5366,7010],
 "Теперь узнаю руку мастера. Давай на свадьбу, пока невеста не заметила пропажу.":["vr1-2d05c9aa33",12376,6910],
 "На площади запомни клеймо. Под мостом найди его среди трёх похожих.":["vr1-e4c563e4ff",46,5600],
@@ -17890,7 +18007,16 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 "Дети ждали у окна. Физрук уже бежит за последним абрикосом!":["vr3-1723a8921e",46,4980],
 "Ох, к обеду не успели. Ладно, сварим компот.":["vr3-1723a8921e",5026,3805],
 "А вот и чай!":["vr3-1723a8921e",8831,1845],
-"Иди сюда, я тебе кое-что покажу.":["vr3-1723a8921e",10676,3660]},"r5":{"Амин пересчитал пакеты. Так вот куда десятое делось!":["vr5-f4d3a4b395",46,4475],
+"Иди сюда, я тебе кое-что покажу.":["vr3-1723a8921e",10676,3660],
+"Ва, Аминат! Почему же я его только вниз вижу, скажи мне?":["vr3-10b66c221e",46,5580],
+"Э, знаю я, как он наверх бежит. Вчера в одной маршрутке с ним ехала!":["vr3-10b66c221e",5627,6493],
+"Вниз за маршруткой бежал, душа моя! Телефон на сиденье забыл!":["vr3-10b66c221e",12120,5817],
+"Мне, говорит, бабушка, по секрету тебе скажу. С урбечом делаю!":["vr3-10b66c221e",17938,5969],
+"Я? Сестре только! А ты-то откуда знаешь, скажи-ка мне?":["vr3-62d0cdcb97",46,5338],
+"Вай, позор мне! Я второй день шёпотом заказываю!":["vr3-62d0cdcb97",5384,4870],
+"Ай, машаллах! А один чего длинней, а?":["vr3-62d0cdcb97",10255,3940],
+"Ва, ты тоже поверила, да? Дай сюда, ряд распущу.":["vr3-62d0cdcb97",14195,4797],
+"Баркалла! А я думаю, чего он за пятку держится, когда футбол идёт!":["vr3-62d0cdcb97",18992,6302]},"r5":{"Амин пересчитал пакеты. Так вот куда десятое делось!":["vr5-f4d3a4b395",46,4475],
 "Музыкант посвятил вам вступление.":["vr5-f4d3a4b395",4521,3030],
 "Камиль снял, кто съел десятое чуду.":["vr5-f4d3a4b395",7551,3065],
 "Отвлеки тётушку у башни, пока друг выбирает место для знакомства.":["vr5-f4d3a4b395",10616,5180],
@@ -17951,7 +18077,16 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 "На свадьбе даже музыканты забыли играть. Все смотрели на пару!":["vr7-19cc112c94",4246,5210],
 "На двоих один чайник заварили, а соседка уже столы для свадьбы считает.":["vr7-19cc112c94",9456,5770],
 "В старом сундуке вроде нашли клад.":["vr7-19cc112c94",15226,3480],
-"На площади спорят, кто видел всё первым.":["vr7-19cc112c94",18706,4240]},"r6":{"В мастерской две коробочки из трёх. Назови в лавке знак на пропавшем футляре.":["vr6-edbb9c20d6",46,5180],
+"На площади спорят, кто видел всё первым.":["vr7-19cc112c94",18706,4240],
+"И что говорит?":["vr7-6a7b15980f",46,1591],
+"А на седьмой?":["vr7-6a7b15980f",1637,1596],
+"Тихо ты, у меня от смеха петля убежала!":["vr7-6a7b15980f",3234,3718],
+"Мой тоже работает. Чем, говорю, занят? Он говорит, бабушка, я вам интернет делаю.":["vr7-6a7b15980f",6952,6745],
+"Ил мар саби. Он же его потом и включил!":["vr7-6a7b15980f",13698,3685],
+"Свет я сама выключила. В два часа ночи ещё работает!":["vr7-6a7b15980f",17383,4558],
+"Видела. Четыре коробки за неделю. Я считала.":["vr7-6a7b15980f",21941,4171],
+"Какие платья? Дай-ка сюда бордовый клубок.":["vr7-0853dcfe94",46,3828],
+"Баркалла! Шерсть там была. Я с её телефона заказывала.":["vr7-0853dcfe94",3875,4668]},"r6":{"В мастерской две коробочки из трёх. Назови в лавке знак на пропавшем футляре.":["vr6-edbb9c20d6",46,5180],
 "В лавке пересчитали футляры. Один оказался подозрительно лёгким.":["vr6-edbb9c20d6",5226,5270],
 "Два футляра здесь. Какого не хватает, скажешь в лавке.":["vr6-edbb9c20d6",10496,4140],
 "Ахмед нашёл записку. Поговори с ним о футляре.":["vr6-edbb9c20d6",14636,4030],
@@ -17963,39 +18098,30 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 "Ну что, пойдём к нашим?":["vr6-748165d1b5",18801,2295]},"r4":{"На десерт успели. Что я слышу про обещание школьникам?":["vr4-4ae97f0608",46,4470],
 "Ох, к обеду не успели. Ладно, сварим компот.":["vr4-4ae97f0608",4516,3890],
 "А вот и чай!":["vr4-4ae97f0608",8406,1810],
-"Заходи, пока самовар горячий!":["vr4-4ae97f0608",10216,3330]},"h1":{"Ну что, посмотрим, как там наши?":["vh1-47399a8b80",46,2870],
-"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh1-47399a8b80",2916,4290],
-"Красиво припарковались! Вас сфотографировать?":["vh1-47399a8b80",7206,3850],
-"Ты сзади ехал, ты и за ремонт отвечай!":["vh1-47399a8b80",11056,3500],
-"Амин, у тебя за спиной кто-то прячется.":["vh1-47399a8b80",14556,3490],
-"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh1-47399a8b80",18046,4860],
-"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh1-dc25b3403e",46,3775],
-"Это М. Мадина делала застёжку вместе с тобой.":["vh1-dc25b3403e",3821,3875],
-"Сначала покажи, что у тебя в рукаве!":["vh1-dc25b3403e",7696,3460],
-"Наведёшь на нас, когда закружимся. Не промахнись.":["vh1-dc25b3403e",11156,3960],
-"Значит, застёжку он спрятал ради твоего имени?":["vh1-dc25b3403e",15116,4059],
-"Держи. Не хватало одной маленькой детали.":["vh1-dc25b3403e",19176,3670],
-"Если заваришь чай сейчас, успею как раз к столу.":["vh1-b567e08872",46,3845],
-"Считай, пока горячие.":["vh1-b567e08872",3891,2630],
-"Подержи дверь! У меня ключ и только одна попытка.":["vh1-b567e08872",6521,4025],
-"Лови ключ!":["vh1-b567e08872",10546,1805],
-"Ага, значит, мячи у меня, а чем они играют?":["vh1-b567e08872",12351,4230],
-"Мячи на месте. Какой счёт?":["vh1-b567e08872",16581,2610],
-"Если опоздаем, будешь фотографировать туман.":["vh1-b567e08872",19191,4085],
-"Камеру успеешь достать?":["vh1-797bbab183",46,2460],
-"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh1-797bbab183",2506,5385],
-"Успели! Ну, как всё прошло?":["vh1-797bbab183",7891,2730],
-"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh1-797bbab183",10621,5360],
-"Только объясни, почему на конверте мой адрес?":["vh1-797bbab183",15981,3915],
-"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh1-797bbab183",19896,4105],
-"Погоди, тут же почерк ученика. Зачем его стирать?":["vh1-5f8ee53ddc",46,4305],
-"Если я держу камеру, кто тогда влез в кадр?":["vh1-5f8ee53ddc",4351,3480],
-"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh1-5f8ee53ddc",7831,4665],
-"Под флягой мокро. Придётся идти аккуратнее.":["vh1-5f8ee53ddc",12496,3855],
-"Покажи метки на обоих футлярах, я проверю по дороге.":["vh1-5f8ee53ddc",16351,4720],
-"Откуда здесь обратные следы? Дальше пойду по ним.":["vh1-6a32ec2866",46,4085],
-"Пока не затянуло облаками, попробую поймать этот вид.":["vh1-6a32ec2866",4131,4725],
-"Амин, держи дверь. Сверим наши улики под мостом.":["vh1-6a32ec2866",8856,4120],
+"Заходи, пока самовар горячий!":["vr4-4ae97f0608",10216,3330]},"h1":{"Наведёшь на нас, когда закружимся. Не промахнись.":["vh1-27733ebebf",46,3960],
+"Значит, застёжку он спрятал ради твоего имени?":["vh1-27733ebebf",4006,4059],
+"Держи. Не хватало одной маленькой детали.":["vh1-27733ebebf",8066,3670],
+"Если заваришь чай сейчас, успею как раз к столу.":["vh1-27733ebebf",11736,3845],
+"Считай, пока горячие.":["vh1-27733ebebf",15581,2630],
+"Подержи дверь! У меня ключ и только одна попытка.":["vh1-27733ebebf",18211,4025],
+"Лови ключ!":["vh1-27733ebebf",22236,1805],
+"Ага, значит, мячи у меня, а чем они играют?":["vh1-df7959aee3",46,4230],
+"Мячи на месте. Какой счёт?":["vh1-df7959aee3",4276,2610],
+"Если опоздаем, будешь фотографировать туман.":["vh1-df7959aee3",6886,4085],
+"Камеру успеешь достать?":["vh1-df7959aee3",10971,2460],
+"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh1-df7959aee3",13431,5385],
+"Успели! Ну, как всё прошло?":["vh1-df7959aee3",18816,2730],
+"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh1-3521fad257",46,5360],
+"Только объясни, почему на конверте мой адрес?":["vh1-3521fad257",5406,3915],
+"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh1-3521fad257",9321,4105],
+"Погоди, тут же почерк ученика. Зачем его стирать?":["vh1-3521fad257",13426,4305],
+"Если я держу камеру, кто тогда влез в кадр?":["vh1-3521fad257",17731,3480],
+"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh1-7c87dce9bc",46,4665],
+"Под флягой мокро. Придётся идти аккуратнее.":["vh1-7c87dce9bc",4711,3855],
+"Покажи метки на обоих футлярах, я проверю по дороге.":["vh1-7c87dce9bc",8566,4720],
+"Откуда здесь обратные следы? Дальше пойду по ним.":["vh1-7c87dce9bc",13286,4085],
+"Пока не затянуло облаками, попробую поймать этот вид.":["vh1-7c87dce9bc",17371,4725],
+"Амин, держи дверь. Сверим наши улики под мостом.":["vh1-8de56e284b",46,4120],
 "Ясно. Дальше вместе.":["vh1-1d2b5c7e23",46,2170],
 "Сначала послушаю друзей.":["vh1-1d2b5c7e23",2216,2690],
 "Дай минутку. Позову своих.":["vh1-1d2b5c7e23",4906,2790],
@@ -18008,39 +18134,39 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 "Заказ от Расула. Всё на месте?":["vh1-dd132a55f1",3196,2970],
 "Я уже выхожу!":["vh1-dd132a55f1",6166,2180],
 "Всё, стою.":["vh1-dd132a55f1",8346,1825],
-"А предупреждением обойдёмся?":["vh1-dd132a55f1",10171,3165]},"h2":{"Погнали! Кто за мной?":["vh2-091bdf0922",46,2215],
-"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh2-091bdf0922",2261,4230],
-"Красиво припарковались! Вас сфотографировать?":["vh2-091bdf0922",6491,3825],
-"Ты сзади ехал, ты и за ремонт отвечай!":["vh2-091bdf0922",10316,3625],
-"Амин, у тебя за спиной кто-то прячется.":["vh2-091bdf0922",13941,3505],
-"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh2-091bdf0922",17446,4815],
-"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh2-565ecbff28",46,3695],
-"Это М. Мадина делала застёжку вместе с тобой.":["vh2-565ecbff28",3741,3940],
-"Сначала покажи, что у тебя в рукаве!":["vh2-565ecbff28",7681,3520],
-"Наведёшь на нас, когда закружимся. Не промахнись.":["vh2-565ecbff28",11201,3900],
-"Значит, застёжку он спрятал ради твоего имени?":["vh2-565ecbff28",15101,4265],
-"Держи. Не хватало одной маленькой детали.":["vh2-565ecbff28",19366,3410],
-"Если заваришь чай сейчас, успею как раз к столу.":["vh2-fc6a4ff11e",46,3875],
-"Считай, пока горячие.":["vh2-fc6a4ff11e",3921,2675],
-"Подержи дверь! У меня ключ и только одна попытка.":["vh2-fc6a4ff11e",6596,4014],
-"Лови ключ!":["vh2-fc6a4ff11e",10611,1820],
-"Ага, значит, мячи у меня, а чем они играют?":["vh2-fc6a4ff11e",12431,4215],
-"Мячи на месте. Какой счёт?":["vh2-fc6a4ff11e",16646,2630],
-"Если опоздаем, будешь фотографировать туман.":["vh2-fc6a4ff11e",19276,4085],
-"Камеру успеешь достать?":["vh2-ff560133c4",46,2430],
-"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh2-ff560133c4",2476,5385],
-"Успели! Ну, как всё прошло?":["vh2-ff560133c4",7861,2755],
-"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh2-ff560133c4",10616,5390],
-"Только объясни, почему на конверте мой адрес?":["vh2-ff560133c4",16006,3810],
-"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh2-ff560133c4",19816,4140],
-"Погоди, тут же почерк ученика. Зачем его стирать?":["vh2-087ad22245",46,4345],
-"Если я держу камеру, кто тогда влез в кадр?":["vh2-087ad22245",4391,3500],
-"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh2-087ad22245",7891,4625],
-"Под флягой мокро. Придётся идти аккуратнее.":["vh2-087ad22245",12516,3795],
-"Покажи метки на обоих футлярах, я проверю по дороге.":["vh2-087ad22245",16311,4790],
-"Откуда здесь обратные следы? Дальше пойду по ним.":["vh2-f9c619038d",46,4135],
-"Пока не затянуло облаками, попробую поймать этот вид.":["vh2-f9c619038d",4181,4710],
-"Амин, держи дверь. Сверим наши улики под мостом.":["vh2-f9c619038d",8891,4030],
+"А предупреждением обойдёмся?":["vh1-dd132a55f1",10171,3165],
+"Ну что, посмотрим, как там наши?":["vh1-056f94c501",46,3430],
+"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh1-056f94c501",3476,4850],
+"Красиво припарковались! Вас сфотографировать?":["vh1-056f94c501",8326,4390],
+"Ты сзади ехал, ты и за ремонт отвечай!":["vh1-056f94c501",12716,3920],
+"Амин, у тебя за спиной кто-то прячется.":["vh1-056f94c501",16636,3980],
+"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh1-479f62183a",46,5260],
+"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh1-479f62183a",5306,4450],
+"Это М. Мадина делала застёжку вместе с тобой.":["vh1-479f62183a",9756,4520],
+"Сначала покажи, что у тебя в рукаве!":["vh1-479f62183a",14276,4100]},"h2":{"Наведёшь на нас, когда закружимся. Не промахнись.":["vh2-3a884718ec",46,3900],
+"Значит, застёжку он спрятал ради твоего имени?":["vh2-3a884718ec",3946,4265],
+"Держи. Не хватало одной маленькой детали.":["vh2-3a884718ec",8211,3410],
+"Если заваришь чай сейчас, успею как раз к столу.":["vh2-3a884718ec",11621,3875],
+"Считай, пока горячие.":["vh2-3a884718ec",15496,2675],
+"Подержи дверь! У меня ключ и только одна попытка.":["vh2-3a884718ec",18171,4014],
+"Лови ключ!":["vh2-3a884718ec",22186,1820],
+"Ага, значит, мячи у меня, а чем они играют?":["vh2-af5ee9c01f",46,4215],
+"Мячи на месте. Какой счёт?":["vh2-af5ee9c01f",4261,2630],
+"Если опоздаем, будешь фотографировать туман.":["vh2-af5ee9c01f",6891,4085],
+"Камеру успеешь достать?":["vh2-af5ee9c01f",10976,2430],
+"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh2-af5ee9c01f",13406,5385],
+"Успели! Ну, как всё прошло?":["vh2-af5ee9c01f",18791,2755],
+"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh2-bbc7779302",46,5390],
+"Только объясни, почему на конверте мой адрес?":["vh2-bbc7779302",5436,3810],
+"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh2-bbc7779302",9246,4140],
+"Погоди, тут же почерк ученика. Зачем его стирать?":["vh2-bbc7779302",13386,4345],
+"Если я держу камеру, кто тогда влез в кадр?":["vh2-bbc7779302",17731,3500],
+"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh2-3a2bd8da29",46,4625],
+"Под флягой мокро. Придётся идти аккуратнее.":["vh2-3a2bd8da29",4671,3795],
+"Покажи метки на обоих футлярах, я проверю по дороге.":["vh2-3a2bd8da29",8466,4790],
+"Откуда здесь обратные следы? Дальше пойду по ним.":["vh2-3a2bd8da29",13256,4135],
+"Пока не затянуло облаками, попробую поймать этот вид.":["vh2-3a2bd8da29",17391,4710],
+"Амин, держи дверь. Сверим наши улики под мостом.":["vh2-4fa5dfa088",46,4030],
 "Ясно. Дальше вместе.":["vh2-fb31eed755",46,2165],
 "Сначала послушаю друзей.":["vh2-fb31eed755",2211,2705],
 "Дай минутку. Позову своих.":["vh2-fb31eed755",4916,2780],
@@ -18053,36 +18179,36 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 "Заказ от Расула. Всё на месте?":["vh2-b0d128ff67",3186,2970],
 "Я уже выхожу!":["vh2-b0d128ff67",6156,2155],
 "Всё, стою.":["vh2-b0d128ff67",8311,1825],
-"А предупреждением обойдёмся?":["vh2-b0d128ff67",10136,3190]},"h3":{"Так, детки, дорогу бабушке!":["vh3-6171291ba6",46,3142],
-"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh3-6171291ba6",3189,4911],
-"Красиво припарковались! Вас сфотографировать?":["vh3-6171291ba6",8100,4370],
-"Ты сзади ехал, ты и за ремонт отвечай!":["vh3-6171291ba6",12471,3954],
-"Амин, у тебя за спиной кто-то прячется.":["vh3-6171291ba6",16425,3954],
-"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh3-7b03ad89e3",46,5525],
-"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh3-7b03ad89e3",5571,4276],
-"Это М. Мадина делала застёжку вместе с тобой.":["vh3-7b03ad89e3",9848,4370],
-"Сначала покажи, что у тебя в рукаве!":["vh3-7b03ad89e3",14219,3954],
-"Наведёшь на нас, когда закружимся. Не промахнись.":["vh3-7b03ad89e3",18173,4484],
-"Значит, застёжку он спрятал ради твоего имени?":["vh3-af413c4285",46,4578],
-"Держи. Не хватало одной маленькой детали.":["vh3-af413c4285",4625,4162],
-"Если заваришь чай сейчас, успею как раз к столу.":["vh3-af413c4285",8787,4370],
-"Считай, пока горячие.":["vh3-af413c4285",13157,2913],
-"Подержи дверь! У меня ключ и только одна попытка.":["vh3-af413c4285",16071,4578],
-"Лови ключ!":["vh3-af413c4285",20650,1883],
-"Ага, значит, мячи у меня, а чем они играют?":["vh3-49b44a28e3",46,4797],
-"Мячи на месте. Какой счёт?":["vh3-49b44a28e3",4843,2913],
-"Если опоздаем, будешь фотографировать туман.":["vh3-49b44a28e3",7757,4578],
-"Камеру успеешь достать?":["vh3-49b44a28e3",12335,2809],
-"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh3-49b44a28e3",15145,6149],
-"Успели! Ну, как всё прошло?":["vh3-49b44a28e3",21295,3028],
-"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh3-cc5e19e4e4",46,6149],
-"Только объясни, почему на конверте мой адрес?":["vh3-cc5e19e4e4",6196,4151],
-"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh3-cc5e19e4e4",10348,4911],
-"Погоди, тут же почерк ученика. Зачем его стирать?":["vh3-cc5e19e4e4",15259,4890],
-"Если я держу камеру, кто тогда влез в кадр?":["vh3-cc5e19e4e4",20150,3954],
-"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh3-5a75f431a3",46,5317],
-"Под флягой мокро. Придётся идти аккуратнее.":["vh3-5a75f431a3",5363,4370],
-"Покажи метки на обоих футлярах, я проверю по дороге.":["vh3-5a75f431a3",9734,5577],
+"А предупреждением обойдёмся?":["vh2-b0d128ff67",10136,3190],
+"Погнали! Кто за мной?":["vh2-ee0775d822",46,2700],
+"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh2-ee0775d822",2746,4850],
+"Красиво припарковались! Вас сфотографировать?":["vh2-ee0775d822",7596,4400],
+"Ты сзади ехал, ты и за ремонт отвечай!":["vh2-ee0775d822",11996,3915],
+"Амин, у тебя за спиной кто-то прячется.":["vh2-ee0775d822",15911,3975],
+"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh2-23ca1e103a",46,5205],
+"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh2-23ca1e103a",5251,4505],
+"Это М. Мадина делала застёжку вместе с тобой.":["vh2-23ca1e103a",9756,4520],
+"Сначала покажи, что у тебя в рукаве!":["vh2-23ca1e103a",14276,4130]},"h3":{"Наведёшь на нас, когда закружимся. Не промахнись.":["vh3-7ea2280682",46,4484],
+"Значит, застёжку он спрятал ради твоего имени?":["vh3-7ea2280682",4531,4578],
+"Держи. Не хватало одной маленькой детали.":["vh3-7ea2280682",9109,4162],
+"Если заваришь чай сейчас, успею как раз к столу.":["vh3-7ea2280682",13272,4370],
+"Считай, пока горячие.":["vh3-7ea2280682",17642,2913],
+"Подержи дверь! У меня ключ и только одна попытка.":["vh3-2de7ee57cc",46,4578],
+"Лови ключ!":["vh3-2de7ee57cc",4625,1883],
+"Ага, значит, мячи у меня, а чем они играют?":["vh3-2de7ee57cc",6508,4797],
+"Мячи на месте. Какой счёт?":["vh3-2de7ee57cc",11305,2913],
+"Если опоздаем, будешь фотографировать туман.":["vh3-2de7ee57cc",14219,4578],
+"Камеру успеешь достать?":["vh3-2de7ee57cc",18797,2809],
+"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh3-14d65cb63d",46,6149],
+"Успели! Ну, как всё прошло?":["vh3-14d65cb63d",6196,3028],
+"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh3-14d65cb63d",9224,6149],
+"Только объясни, почему на конверте мой адрес?":["vh3-14d65cb63d",15374,4151],
+"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh3-14d65cb63d",19526,4911],
+"Погоди, тут же почерк ученика. Зачем его стирать?":["vh3-250b76c79e",46,4890],
+"Если я держу камеру, кто тогда влез в кадр?":["vh3-250b76c79e",4937,3954],
+"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh3-250b76c79e",8891,5317],
+"Под флягой мокро. Придётся идти аккуратнее.":["vh3-250b76c79e",14208,4370],
+"Покажи метки на обоих футлярах, я проверю по дороге.":["vh3-250b76c79e",18579,5577],
 "Откуда здесь обратные следы? Дальше пойду по ним.":["vh3-c10a8e2b52",46,4484],
 "Пока не затянуло облаками, попробую поймать этот вид.":["vh3-c10a8e2b52",4531,5411],
 "Амин, держи дверь. Сверим наши улики под мостом.":["vh3-c10a8e2b52",9942,4484],
@@ -18098,36 +18224,45 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 "Заказ от Расула. Всё на месте?":["vh3-b80885b175",20972,3329],
 "Я уже выхожу!":["vh3-27ce5c8f7a",46,2570],
 "Всё, стою.":["vh3-27ce5c8f7a",2616,1737],
-"А предупреждением обойдёмся?":["vh3-27ce5c8f7a",4354,3569]},"h4":{"Давно я по этим улицам не гулял.":["vh4-8cdf9dee89",46,3627],
-"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh4-8cdf9dee89",3674,5021],
-"Красиво припарковались! Вас сфотографировать?":["vh4-8cdf9dee89",8695,4468],
-"Ты сзади ехал, ты и за ремонт отвечай!":["vh4-8cdf9dee89",13163,4042],
-"Амин, у тебя за спиной кто-то прячется.":["vh4-8cdf9dee89",17206,4042],
-"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh4-5ee418fe82",46,5648],
-"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh4-5ee418fe82",5695,4372],
-"Это М. Мадина делала застёжку вместе с тобой.":["vh4-5ee418fe82",10067,4468],
-"Сначала покажи, что у тебя в рукаве!":["vh4-5ee418fe82",14535,4042],
-"Наведёшь на нас, когда закружимся. Не промахнись.":["vh4-5ee418fe82",18578,4585],
-"Значит, застёжку он спрятал ради твоего имени?":["vh4-4fdabecf4e",46,4680],
-"Держи. Не хватало одной маленькой детали.":["vh4-4fdabecf4e",4727,4255],
-"Если заваришь чай сейчас, успею как раз к столу.":["vh4-4fdabecf4e",8982,4468],
-"Считай, пока горячие.":["vh4-4fdabecf4e",13450,2978],
-"Подержи дверь! У меня ключ и только одна попытка.":["vh4-4fdabecf4e",16429,4680],
-"Лови ключ!":["vh4-4fdabecf4e",21110,1925],
-"Ага, значит, мячи у меня, а чем они играют?":["vh4-2fc7ac5b75",46,4904],
-"Мячи на месте. Какой счёт?":["vh4-2fc7ac5b75",4950,2978],
-"Если опоздаем, будешь фотографировать туман.":["vh4-2fc7ac5b75",7929,4680],
-"Камеру успеешь достать?":["vh4-2fc7ac5b75",12610,2872],
-"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh4-2fc7ac5b75",15482,6287],
-"Успели! Ну, как всё прошло?":["vh4-2fc7ac5b75",21769,3085],
-"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh4-f664f5a9bb",46,6287],
-"Только объясни, почему на конверте мой адрес?":["vh4-f664f5a9bb",6333,4468],
-"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh4-f664f5a9bb",10801,4797],
-"Погоди, тут же почерк ученика. Зачем его стирать?":["vh4-f664f5a9bb",15599,5010],
-"Если я держу камеру, кто тогда влез в кадр?":["vh4-f664f5a9bb",20610,4042],
-"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh4-beab0c84cd",46,5436],
-"Под флягой мокро. Придётся идти аккуратнее.":["vh4-beab0c84cd",5482,4468],
-"Покажи метки на обоих футлярах, я проверю по дороге.":["vh4-beab0c84cd",9950,5712],
+"А предупреждением обойдёмся?":["vh3-27ce5c8f7a",4354,3569],
+"Вай, Зайнаб! Камиль мне голосовое прислал. Семь минут!":["vh3-0929b0e2df",46,4604],
+"Первые шесть у него телефон в кармане был. Слышу, как он на базаре торгуется.":["vh3-0929b0e2df",4651,6185],
+"На седьмой говорит, бабушка, денег нет. А я уже слышала, сколько ему сдачи дали!":["vh3-0929b0e2df",10837,6420],
+"Вчера внук мой весь вечер в телефоне сидел. Говорит, работает.":["vh3-0929b0e2df",17258,4935],
+"Так это твой нам вчера интернет выключил?":["vh3-2b3f5c8600",46,3669],
+"Ой, да пусть он лучше свет не трогает.":["vh3-2b3f5c8600",3716,3295],
+"Зайнаб, у Мадины каждый день у ворот машина с посылками. Ты видела?":["vh3-2b3f5c8600",7012,5560],
+"Ва, куда ей столько платьев?":["vh3-2b3f5c8600",12573,2719],
+"На, держи. А что там было-то?":["vh3-2b3f5c8600",15292,2905],
+"Так, детки, дорогу бабушке!":["vh3-95ffa36caa",46,3225],
+"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh3-95ffa36caa",3272,5046],
+"Красиво припарковались! Вас сфотографировать?":["vh3-95ffa36caa",8319,4568],
+"Ты сзади ехал, ты и за ремонт отвечай!":["vh3-95ffa36caa",12887,4079],
+"Амин, у тебя за спиной кто-то прячется.":["vh3-95ffa36caa",16966,4141],
+"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh3-bfaeccd873",46,5535],
+"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh3-bfaeccd873",5582,4568],
+"Это М. Мадина делала застёжку вместе с тобой.":["vh3-bfaeccd873",10150,4703],
+"Сначала покажи, что у тебя в рукаве!":["vh3-bfaeccd873",14853,4297]},"h4":{"Наведёшь на нас, когда закружимся. Не промахнись.":["vh4-2aa42ee3d1",46,4585],
+"Значит, застёжку он спрятал ради твоего имени?":["vh4-2aa42ee3d1",4631,4680],
+"Держи. Не хватало одной маленькой детали.":["vh4-2aa42ee3d1",9312,4255],
+"Если заваришь чай сейчас, успею как раз к столу.":["vh4-2aa42ee3d1",13567,4468],
+"Считай, пока горячие.":["vh4-2aa42ee3d1",18035,2978],
+"Подержи дверь! У меня ключ и только одна попытка.":["vh4-d14cfb0dd0",46,4680],
+"Лови ключ!":["vh4-d14cfb0dd0",4727,1925],
+"Ага, значит, мячи у меня, а чем они играют?":["vh4-d14cfb0dd0",6652,4904],
+"Мячи на месте. Какой счёт?":["vh4-d14cfb0dd0",11557,2978],
+"Если опоздаем, будешь фотографировать туман.":["vh4-d14cfb0dd0",14535,4680],
+"Камеру успеешь достать?":["vh4-d14cfb0dd0",19216,2872],
+"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh4-d54e3c5457",46,6287],
+"Успели! Ну, как всё прошло?":["vh4-d54e3c5457",6333,3085],
+"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh4-d54e3c5457",9418,6287],
+"Только объясни, почему на конверте мой адрес?":["vh4-d54e3c5457",15706,4468],
+"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh4-d54e3c5457",20174,4797],
+"Погоди, тут же почерк ученика. Зачем его стирать?":["vh4-7e30a2632c",46,5010],
+"Если я держу камеру, кто тогда влез в кадр?":["vh4-7e30a2632c",5057,4042],
+"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh4-7e30a2632c",9099,5436],
+"Под флягой мокро. Придётся идти аккуратнее.":["vh4-7e30a2632c",14535,4468],
+"Покажи метки на обоих футлярах, я проверю по дороге.":["vh4-7e30a2632c",19003,5712],
 "Откуда здесь обратные следы? Дальше пойду по ним.":["vh4-417989ff99",46,4585],
 "Пока не затянуло облаками, попробую поймать этот вид.":["vh4-417989ff99",4631,5531],
 "Амин, держи дверь. Сверим наши улики под мостом.":["vh4-417989ff99",10163,4585],
@@ -18143,39 +18278,39 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 "Заказ от Расула. Всё на месте?":["vh4-91ce362267",21440,3404],
 "Я уже выхожу!":["vh4-8bcc50b157",46,2462],
 "Всё, стою.":["vh4-8bcc50b157",2509,1989],
-"А предупреждением обойдёмся?":["vh4-8bcc50b157",4498,3601]},"h5":{"Ну всё, прячьте свои тапочки! Я на свадьбу!":["vh5-b15e38dbd8",46,3105],
-"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh5-b15e38dbd8",3152,3801],
-"Красиво припарковались! Вас сфотографировать?":["vh5-b15e38dbd8",6953,3396],
-"Ты сзади ехал, ты и за ремонт отвечай!":["vh5-b15e38dbd8",10350,3101],
-"Амин, у тебя за спиной кто-то прячется.":["vh5-b15e38dbd8",13451,3101],
-"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh5-b15e38dbd8",16553,4246],
-"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh5-b38a4b0179",46,3325],
-"Это М. Мадина делала застёжку вместе с тобой.":["vh5-b38a4b0179",3372,3427],
-"Сначала покажи, что у тебя в рукаве!":["vh5-b38a4b0179",6799,3070],
-"Наведёшь на нас, когда закружимся. Не промахнись.":["vh5-b38a4b0179",9870,3444],
-"Значит, застёжку он спрятал ради твоего имени?":["vh5-b38a4b0179",13315,3572],
-"Держи. Не хватало одной маленькой детали.":["vh5-b38a4b0179",16887,3259],
-"Если заваришь чай сейчас, успею как раз к столу.":["vh5-6ce12cf31b",46,3383],
-"Считай, пока горячие.":["vh5-6ce12cf31b",3429,2281],
-"Подержи дверь! У меня ключ и только одна попытка.":["vh5-6ce12cf31b",5711,3555],
-"Лови ключ!":["vh5-6ce12cf31b",9266,1616],
-"Ага, значит, мячи у меня, а чем они играют?":["vh5-6ce12cf31b",10883,3748],
-"Мячи на месте. Какой счёт?":["vh5-6ce12cf31b",14632,2299],
-"Если опоздаем, будешь фотографировать туман.":["vh5-6ce12cf31b",16931,3550],
-"Камеру успеешь достать?":["vh5-a5f57e0957",46,2193],
-"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh5-a5f57e0957",2240,4753],
-"Успели! Ну, как всё прошло?":["vh5-a5f57e0957",6993,2396],
-"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh5-a5f57e0957",9390,4740],
-"Только объясни, почему на конверте мой адрес?":["vh5-a5f57e0957",14130,3387],
-"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh5-a5f57e0957",17517,3674],
-"Погоди, тут же почерк ученика. Зачем его стирать?":["vh5-9fc4d7767b",46,3757],
-"Если я держу камеру, кто тогда влез в кадр?":["vh5-9fc4d7767b",3804,3101],
-"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh5-9fc4d7767b",6905,4105],
-"Под флягой мокро. Придётся идти аккуратнее.":["vh5-9fc4d7767b",11011,3392],
-"Покажи метки на обоих футлярах, я проверю по дороге.":["vh5-9fc4d7767b",14403,4171],
-"Откуда здесь обратные следы? Дальше пойду по ним.":["vh5-617b2d1bdb",46,3541],
-"Пока не затянуло облаками, попробую поймать этот вид.":["vh5-617b2d1bdb",3588,4176],
-"Амин, держи дверь. Сверим наши улики под мостом.":["vh5-617b2d1bdb",7764,3651],
+"А предупреждением обойдёмся?":["vh4-8bcc50b157",4498,3601],
+"Давно я по этим улицам не гулял.":["vh4-645681b661",46,3648],
+"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh4-645681b661",3695,5159],
+"Красиво припарковались! Вас сфотографировать?":["vh4-645681b661",8855,4670],
+"Ты сзади ехал, ты и за ремонт отвечай!":["vh4-645681b661",13525,4170],
+"Амин, у тебя за спиной кто-то прячется.":["vh4-645681b661",17695,4234],
+"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh4-6755b957c9",46,5595],
+"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh4-6755b957c9",5642,4675],
+"Это М. Мадина делала застёжку вместе с тобой.":["vh4-6755b957c9",10317,4867],
+"Сначала покажи, что у тебя в рукаве!":["vh4-6755b957c9",15184,4361]},"h5":{"Наведёшь на нас, когда закружимся. Не промахнись.":["vh5-7508021847",46,3444],
+"Значит, застёжку он спрятал ради твоего имени?":["vh5-7508021847",3491,3572],
+"Держи. Не хватало одной маленькой детали.":["vh5-7508021847",7064,3259],
+"Если заваришь чай сейчас, успею как раз к столу.":["vh5-7508021847",10324,3383],
+"Считай, пока горячие.":["vh5-7508021847",13707,2281],
+"Подержи дверь! У меня ключ и только одна попытка.":["vh5-7508021847",15989,3555],
+"Лови ключ!":["vh5-7508021847",19544,1616],
+"Ага, значит, мячи у меня, а чем они играют?":["vh5-a5a7fed206",46,3748],
+"Мячи на месте. Какой счёт?":["vh5-a5a7fed206",3795,2299],
+"Если опоздаем, будешь фотографировать туман.":["vh5-a5a7fed206",6094,3550],
+"Камеру успеешь достать?":["vh5-a5a7fed206",9645,2193],
+"Кто поставил лужу прямо под аркой? Чуду пройдут по воздуху, горячими!":["vh5-a5a7fed206",11839,4753],
+"Успели! Ну, как всё прошло?":["vh5-a5a7fed206",16592,2396],
+"Ворота заело? Дай взглянуть на клеймо. Попробую открыть с другого конца.":["vh5-771470ee27",46,4740],
+"Только объясни, почему на конверте мой адрес?":["vh5-771470ee27",4786,3387],
+"Ш-ш-ш. Если Рыжик нас услышит, до вечера тут просидим.":["vh5-771470ee27",8174,3674],
+"Погоди, тут же почерк ученика. Зачем его стирать?":["vh5-771470ee27",11848,3757],
+"Если я держу камеру, кто тогда влез в кадр?":["vh5-771470ee27",15605,3101],
+"Два хлопка? А что, барабанщика опять отправили за хлебом?":["vh5-8325044b68",46,4105],
+"Под флягой мокро. Придётся идти аккуратнее.":["vh5-8325044b68",4152,3392],
+"Покажи метки на обоих футлярах, я проверю по дороге.":["vh5-8325044b68",7544,4171],
+"Откуда здесь обратные следы? Дальше пойду по ним.":["vh5-8325044b68",11716,3541],
+"Пока не затянуло облаками, попробую поймать этот вид.":["vh5-8325044b68",15257,4176],
+"Амин, держи дверь. Сверим наши улики под мостом.":["vh5-558befd3b5",46,3651],
 "Ясно. Дальше вместе.":["vh5-c5a3ca7475",46,1911],
 "Сначала послушаю друзей.":["vh5-c5a3ca7475",1958,2370],
 "Дай минутку. Позову своих.":["vh5-c5a3ca7475",4328,2458],
@@ -18188,7 +18323,16 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 "Заказ от Расула. Всё на месте?":["vh5-d17469fdcf",2821,2616],
 "Я уже выхожу!":["vh5-d17469fdcf",5438,1903],
 "Всё, стою.":["vh5-d17469fdcf",7341,1594],
-"А предупреждением обойдёмся?":["vh5-d17469fdcf",8936,2819]},"cop":{"Повернись, руки за спину.":["vcop-d80ab1eb5a",46,2530],
+"А предупреждением обойдёмся?":["vh5-d17469fdcf",8936,2819],
+"Ну всё, прячьте свои тапочки! Я на свадьбу!":["vh5-ecfb344936",46,3674],
+"Всё, земляки, хватит. Давайте посмотрим, что помяли.":["vh5-ecfb344936",3720,4273],
+"Красиво припарковались! Вас сфотографировать?":["vh5-ecfb344936",7993,3867],
+"Ты сзади ехал, ты и за ремонт отвечай!":["vh5-ecfb344936",11861,3453],
+"Амин, у тебя за спиной кто-то прячется.":["vh5-ecfb344936",15315,3506],
+"На воротах те же знаки. Подержи ленту, я попробую открыть.":["vh5-75d0f6cf6a",46,4674],
+"Срежу по подъёму. Если окликнешь, бросай ключ.":["vh5-75d0f6cf6a",4720,3881],
+"Это М. Мадина делала застёжку вместе с тобой.":["vh5-75d0f6cf6a",8601,4008],
+"Сначала покажи, что у тебя в рукаве!":["vh5-75d0f6cf6a",12610,3638]},"cop":{"Повернись, руки за спину.":["vcop-d80ab1eb5a",46,2530],
 "Давай спокойно, без рывков.":["vcop-d80ab1eb5a",2576,2620],
 "Машина вернётся хозяину. На этот раз без штрафа.":["vcop-d80ab1eb5a",5196,4210],
 "На этот раз обойдёмся предупреждением.":["vcop-d80ab1eb5a",9406,3570],
@@ -18198,9 +18342,337 @@ window.KubachiSpeech={"hello":["Ну что, посмотрим, как там �
 
 </script>
 <script>
+// Analyse the actual decoded samples, not the subtitle duration. RMS follows
+// the jaw; the proportion of high frequencies distinguishes fricatives from
+// open vowels. Clips share the same sample clock as Web Audio playback.
+window.KubachiActing=function(){
+  let clip;
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  function track(ac,start,buffer,offset,seconds){
+    const a=buffer.getChannelData(0),rate=buffer.sampleRate;
+    const count=Math.ceil(seconds*50),levels=[],bright=[];
+    for(let i=0;i<count;i++){
+      const at=Math.floor(rate*(offset+i*.02)),end=Math.min(a.length,at+Math.floor(rate*.024));
+      let power=0,hiss=0;
+      for(let j=at+1;j<end;j+=2){power+=a[j]*a[j];hiss+=(a[j]-a[j-1])**2}
+      levels.push(Math.sqrt(power*2/Math.max(1,end-at)));
+      bright.push(Math.sqrt(hiss/(power+.0001)));
+    }
+    const ref=Math.max(.012,[...levels].sort((a,b)=>a-b)[Math.floor(count*.92)]);
+    const open=[],round=[],accent=[];let v=0,r=0,beat=0;
+    for(let i=0;i<count;i++){
+      const x=clamp((levels[i]/ref-.046)*1.18),h=bright[i];
+      const target=Math.sqrt(x)*(1-.74*clamp((h-.23)*2.6));
+      beat=Math.max(beat*.878,clamp((target-v)*1.83)*target);
+      v+=(target-v)*(target>v?.54:.38);
+      r+=(clamp((.184-h)*7)*v-r)*.31;
+      open.push(v);round.push(r);accent.push(beat);
+    }
+    return {ac,start,seconds,open,round,accent};
+  }
+  function begin(pid,tracks,text=''){
+    clip={pid,tracks,question:/[?]/.test(text),strong:/!/.test(text),warm:/х[аи]|[сС]мех|бабуш|Баркалла|спасибо|поздно|[Дд]авай|красиво|пойдём/i.test(text)};
+    return clip;
+  }
+  function read(pid){
+    if(!clip||pid!==clip.pid)return;
+    for(const t of clip.tracks){
+      const time=t.ac.currentTime-t.start;
+      if(time<0||time>=t.seconds)continue;
+      const x=(time+.022)*50,i=Math.floor(x),f=x-i;
+      const at=a=>(a[i]||0)*(1-f)+(a[i+1]||0)*f;
+      const stress=at(t.accent),jaw=at(t.open);
+      const rise=clip.question?clamp(1-Math.abs(t.seconds-time-.53)*1.9):0;
+      return {time,jaw,round:at(t.round),stress,rise,brow:(.7*rise+stress*(clip.strong?.86:.54)),warm:clip.warm,strong:clip.strong};
+    }
+  }
+  return {track,begin,read,end:token=>{if(clip===token)clip=null}};
+};
+
+</script>
+<script>
+// Each row is a six-line exchange. Even and odd lines belong to different
+// knitters. The same actor data drives the subtitle, physical seat and voice.
+window.KubachiBenchTales=[
+  [
+    "Голосовое на минутку",
+    "Вай, Зайнаб! Камиль мне голосовое прислал. Семь минут!",
+    "И что говорит?",
+    "Первые шесть у него телефон в кармане был. Слышу, как он на базаре торгуется.",
+    "А на седьмой?",
+    "На седьмой говорит, бабушка, денег нет. А я уже слышала, сколько ему сдачи дали!",
+    "Тихо ты, у меня от смеха петля убежала!"
+  ],
+  [
+    "Один на всё село",
+    "Вчера внук мой весь вечер в телефоне сидел. Говорит, работает.",
+    "Мой тоже работает. Чем, говорю, занят? Он говорит, бабушка, я вам интернет делаю.",
+    "Так это твой нам вчера интернет выключил?",
+    "Ил мар саби. Он же его потом и включил!",
+    "Ой, да пусть он лучше свет не трогает.",
+    "Свет я сама выключила. В два часа ночи ещё работает!"
+  ],
+  [
+    "Посылка",
+    "Зайнаб, у Мадины каждый день у ворот машина с посылками. Ты видела?",
+    "Видела. Четыре коробки за неделю. Я считала.",
+    "Ва, куда ей столько платьев?",
+    "Какие платья? Дай-ка сюда бордовый клубок.",
+    "На, держи. А что там было-то?",
+    "Баркалла! Шерсть там была. Я с её телефона заказывала."
+  ],
+  [
+    "В гору с ветерком",
+    "Хадижат, слышишь, да? Наш Мурад теперь спортсмен! С утра к башне бегает, говорят.",
+    "Ва, Аминат! Почему же я его только вниз вижу, скажи мне?",
+    "Так ты к обеду выходишь. Он уже обратно бежит, ай!",
+    "Э, знаю я, как он наверх бежит. Вчера в одной маршрутке с ним ехала!",
+    "Вай, да хоть вниз-то сам!",
+    "Вниз за маршруткой бежал, душа моя! Телефон на сиденье забыл!"
+  ],
+  [
+    "Секретный рецепт",
+    "Ай, Хадижат, ты слыхала? У Айшат теперь кофе с урбечом. Очередь, ва, до самой двери!",
+    "Мне, говорит, бабушка, по секрету тебе скажу. С урбечом делаю!",
+    "Ты ж никому не сказала, да?",
+    "Я? Сестре только! А ты-то откуда знаешь, скажи-ка мне?",
+    "А на дверях у неё, вот такими буквами, кофе с урбечом!",
+    "Вай, позор мне! Я второй день шёпотом заказываю!"
+  ],
+  [
+    "На левую ногу",
+    "Хадижат, а ну, погляди! Какие джурабчики я Расулу связала!",
+    "Ай, машаллах! А один чего длинней, а?",
+    "Он мерку сам прислал, этот хитрец. Одну ногу стоя, другую сидя!",
+    "Ва, ты тоже поверила, да? Дай сюда, ряд распущу.",
+    "Э, оставь! Он в длинный пульт прячет. Чтоб дети, говорит, мультики не включали!",
+    "Баркалла! А я думаю, чего он за пятку держится, когда футбол идёт!"
+  ]
+];
+window.KubachiKnitting=function(T,world,p,h,cam,voice,toast){
+  const {sin,cos,PI,hypot,abs,max,min}=Math;
+  const V=(...a)=>new T.Vector3(...a),Y=V(0,1,0),down=V(0,-1,0);
+  const benchSites=[[-21,10,-.83,.4],[52,29,-1.57,-5.63]];
+  const names=['Патимат','Зайнаб','Аминат','Хадижат'];
+  const roles=['h3','r7','keeper','r3'];
+  const palette=[['#491827','#ecb260','#efe2bd','#bd3547'],['#193240','#cf4938','#ede5c5','#579e9a'],['#321f43','#de755e','#f0dfac','#85b8c0'],['#5a2327','#d7ba89','#fcf0db','#40636a']];
+  const mats=new Map(),cube=new T.BoxGeometry(),sphere=new T.SphereGeometry(1,16,12);
+  const material=c=>{
+    if(typeof c!=='number')return c;
+    if(!mats.has(c))mats.set(c,new T.MeshStandardMaterial({color:c,roughness:.88}));
+    return mats.get(c);
+  };
+  function mesh(g,geo,c,x=0,y=0,z=0){
+    const m=new T.Mesh(geo,material(c));m.position.set(x,y,z);g.add(m);
+    m.castShadow=m.receiveShadow=true;return m;
+  }
+  function box(g,c,x,y,z,w,h,d){
+    const m=mesh(g,cube,c,x,y,z);m.scale.set(w,h,d);return m;
+  }
+  function rod(g,c,r){
+    const m=mesh(g,new T.CylinderGeometry(r,r,1,7),c);
+    return (a,b)=>{
+      m.position.copy(a).lerp(b,.5);m.scale.y=a.distanceTo(b);
+      m.quaternion.setFromUnitVectors(Y,V().subVectors(b,a).normalize());
+    };
+  }
+  function knit(index){
+    const c=document.createElement('canvas'),colors=palette[index],ctx=c.getContext('2d');
+    c.width=288;c.height=432;
+    ctx.fillStyle=colors[0];ctx.fillRect(0,0,c.width,c.height);
+    for(let y=0;y<72;y++)for(let x=0;x<48;x++){
+      const a=abs((x%12)-6),b=abs((y%24)-12),r=a+b;
+      const k=b>8?(b===10?2:b===9?3:x%2):r===6||r===2?2:r<6?1:r===7?3:r===10&&x%2?1:0;
+      ctx.fillStyle=colors[k];ctx.fillRect(6*x,6*y,6,6);
+      ctx.strokeStyle='rgba(0,0,0,.28)';ctx.lineWidth=1.15;ctx.beginPath();ctx.moveTo(6*x,6*y);ctx.lineTo(6*x+3,6*y+5);ctx.lineTo(6*x+6,6*y);ctx.stroke();
+    }
+    const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+    return new T.MeshStandardMaterial({map:tex,roughness:1,side:T.DoubleSide});
+  }
+  function ball(g,index,x,y,z,r){
+    const mat=new T.MeshStandardMaterial({color:palette[index][3],roughness:1});
+    mesh(g,sphere,mat,x,y,z).scale.setScalar(r);
+    for(let i=0;i<6;i++){
+      const band=mesh(g,new T.TorusGeometry(r*.987,.0015,4,24),mat,x,y,z);
+      band.rotation.set(.6+i*.38,.5+i*.1,i*.11);
+    }
+  }
+  function make(site){
+    const {x,z,a,y,j}=site,g=new T.Group();
+    g.position.set(x,y,z);g.rotation.y=-a;world.scene.add(g);
+    const iron=0x272f32;
+    for(const sign of [-1,1]){
+      for(const x of [-.195,.195])box(g,iron,x,.222,sign*.957,.055,.52,.062).rotation.z=.11*Math.sign(x);
+      box(g,iron,0,.431,sign*.957,.51,.046,.078);
+      box(g,iron,-.276,.757,sign*.957,.043,.626,.045).rotation.z=.11;
+      box(g,iron,-.014,.678,sign*1.076,.438,.038,.044);
+      box(g,iron,.175,.56,sign*1.076,.035,.24,.035);
+    }
+    for(let i=0;i<5;i++){
+      box(g,i%2?0x764a32:0x855239,.203-i*.103,.486,0,.096,.046,2.21);
+      if(i<4)box(g,i%2?0x81553e:0x774931,-.221-i*.013,.659+i*.113,0,.046,.1,2.21).rotation.z=.114;
+    }
+    // Willow basket, contrasting yarn and an unfolded finished sock.
+    const basket=mesh(g,new T.CylinderGeometry(.175,.133,.203,28),0x935732,.56,.114,.93);
+    for(let i=0;i<8;i++)mesh(g,new T.TorusGeometry(.136+i*.005,.009,6,28),i%2?0xb87e46:0x744330,.56,.036+i*.025,.93).rotation.x=PI/2;
+    ball(g,j*2,.53,.233,.86,.086);ball(g,j*2+1,.57,.236,1.01,.075);
+    site.people.forEach((person,i)=>{
+      const index=2*j+i,sign=i?1:-1;
+      const space=new T.Group();g.add(space);space.position.set(0,0,sign*.469);space.rotation.y=sign*.226;
+      const work=new T.Group();space.add(work);
+      const sock=knit(index);
+      const rings=[[.002,-.238],[.044,-.232],[.057,-.20],[.05,-.147],[.062,-.10],[.066,-.008],[.062,0]];
+      const shaft=mesh(work,new T.LatheGeometry(rings.map(([x,y])=>new T.Vector2(x,y)),24),sock);
+      shaft.rotation.z=.154;
+      mesh(work,sphere,sock,.073,-.208,0).scale.set(.095,.042,.049);
+      mesh(work,new T.TorusGeometry(.063,.005,7,32),0xead19e).rotation.x=PI/2;
+      const needle=new T.MeshStandardMaterial({color:0xd9c8a5,metalness:.38,roughness:.44});
+      const sticks=[-1,1].map(()=>rod(work,needle,.0033));
+      for(let n=0;n<3;n++){
+        const k=n*2*PI/3;
+        rod(work,needle,.0024)(V(.06*cos(k),0,.06*sin(k)),V(.137*cos(k),-.092,.137*sin(k)));
+      }
+      const string=rod(space,new T.MeshStandardMaterial({color:palette[index][3]}),.0021);
+      const skein=V(.045,.57,sign*.355);ball(space,index,...skein.toArray(),.069);
+      let t=index*2.43,gaze=0,react=0;
+      person.knit={pose(m,o,dt,speech){
+        const active=story?.site===site,listener=active&&story.i%2!==i;
+        const partner=active&&voice.acting?.read(site.people[1-i].pid);
+        react+=((listener&&partner?(story.i>=4?.94:.58)*min(1,partner.time*2.8):0)-react)*(1-Math.exp(-dt*5));
+        t+=dt*(speech?.strong?4.6:7.7+.33*index)*(1-min(1,react*1.24));
+        gaze+=((active?(listener?.94:.66):.06)-gaze)*(1-Math.exp(-dt*3.8));
+        person.knit.lean=.044+.054*(1-gaze)-react*.084;
+        m.head.rotation.y=sign*(.075+gaze*.56+.037*sin(.19*t));
+        m.head.rotation.z+=-.344*(1-gaze)+.027*sin(.61*t)+react*(.064+.051*sin(now*7));
+        m.head.rotation.x+=sign*react*.104;
+        m.react?.(react,listener&&story.i>=4);
+        const lift=sin(t),pull=cos(t),beat=speech?.stress||0;
+        work.position.set(.409+.012*pull,.837+.012*lift+.026*beat-.031*react,.011*sin(t*.5));
+        work.rotation.set(.085*pull,.06*sin(t*.5),.035*lift);
+        string(skein,work.position.clone().add(V(0,0,.054*sign)));
+        for(const [n,l] of m.limbs.entries()){
+          const d=l.d,f=d>0?1:.47;
+          const target=V(.013+.016*f*pull,.016+.013*f*lift*d,d*(.076+.007*pull));
+          // Splice a needle through the actual grip and the moving
+          // stitch on the rim; the wrists have different bone scales.
+          target.applyQuaternion(work.quaternion).add(work.position);
+          const rel=m.body.worldToLocal(o.localToWorld(target)).sub(l.arm.position);
+          const axis=rel.clone().normalize(),pole=V(-.19,-1,d*.68);
+          pole.addScaledVector(axis,-pole.dot(axis)).normalize();
+          const upper=.286,lower=.314,length=min(.598,rel.length());
+          const dist=(upper**2-lower**2+length**2)/(2*length);
+          const elbow=axis.clone().multiplyScalar(dist).addScaledVector(pole,Math.sqrt(max(0,upper**2-dist**2)));
+          const fore=new T.Quaternion().setFromUnitVectors(down,axis.multiplyScalar(length).sub(elbow).normalize());
+          l.arm.quaternion.setFromUnitVectors(down,elbow.normalize());
+          l.hand.quaternion.copy(l.arm.quaternion).invert().multiply(fore);
+          l.wrist.rotation.set(.145*d,.51*d+.1*lift,.075*pull);
+          if(l.palm.morphTargetInfluences)l.palm.morphTargetInfluences.splice(0,3,.94+.045*lift,0,.04);
+          const pinch=work.worldToLocal(l.wrist.localToWorld(V(.009,-.089,-.012*d)));
+          const loop=V(.052,.004+.008*(d>0?pull:lift),d*.023);
+          const axisN=pinch.clone().sub(loop).normalize();
+          sticks[n](loop.addScaledVector(axisN,-.044),pinch.addScaledVector(axisN,.069));
+          l.tailor();
+        }
+      }};
+    });
+    return g;
+  }
+  let story,focus,elapsed=0,now=0;
+  const sites=benchSites.map(([x,z,a,y],j)=>{
+    const c=cos(a),s=sin(a);
+    const people=[-1,1].map((d,i)=>({pid:'knit'+(2*j+i),name:names[2*j+i],car:-1,sitting:true,
+      x:x-s*.469*d,z:z+c*.469*d,a:a-d*.226,supportY:y,inside:0,speed:0,
+      knitter:2*j+i+1,hero:!i&&!j?3:0,look:i&&j?3:1,profile:i===j?5:1}));
+    return {x,z,a,y,c,s,j,people,round:0,ready:0};
+  });
+  const distance=q=>hypot(p.x-q.x,p.z-q.z);
+  function stop(){
+    story=null;focus=null;cam.bench=null;
+    voice.stop('bench');
+  }
+  function tell(s){
+    if(s!==story)return;
+    const {i,site:q,lines}=s;
+    if(i===6){q.ready=now+42;q.round=(q.round+1)%3;stop();return}
+    const k=2*q.j+i%2,who=q.people[i%2],words=lines[i+1];
+    s.wait=Infinity;
+    const caption=()=>{if(story===s)toast(names[k]+' · '+words,Math.max(2500,words.length*64))};
+    const fail=()=>{if(story===s){caption();s.wait=now+max(2.6,words.length*.064)}};
+    const ok=voice.speak(roles[k],words,{pid:who.pid,group:'bench',background:true,
+      start:()=>{if(voice.captions())caption()},fallback:fail,
+      end:()=>{if(story===s)s.wait=now+.22},cancel:()=>{if(story===s)s.wait=now+1}});
+    if(!ok&&s.wait===Infinity){stop();return}
+    if(i<5)voice.warm(roles[2*q.j+1-i%2],lines[i+2]);
+  }
+  function begin(q){
+    const lines=KubachiBenchTales[q.j*3+q.round];
+    story={site:q,lines,i:0};tell(story);
+  }
+  function frame(t,allowed){
+    now=t*.001;
+    for(const q of sites){
+      const near=!p.inside&&distance(q)<36;
+      if(near&&!q.g&&world.ready(q.x,q.z))q.g=make(q);
+      if(q.g)q.g.visible=near;
+    }
+    if(focus&&(p.speed>.05||p.speed<-.05)){focus.ready=now+9;stop();return}
+    if(story&&(!allowed||distance(story.site)>7.2||p.car>=0||p.hit||p.ride||document.hidden)){stop();return}
+    if(story&&now>=story.wait){story.i++;tell(story)}
+    if(!story&&allowed&&!voice.busy&&p.car<0&&!p.inside&&!p.ride&&!p.hit&&!document.hidden){
+      const q=sites.find(q=>q.g?.visible&&distance(q)<4.25&&now>q.ready);
+      if(q)begin(q);
+    }
+  }
+  function prompt(){
+    if(p.inside||p.car>=0||p.ride||p.hit)return;
+    if(focus)return ['listenBench','Отойти'];
+    if(sites.some(q=>q.g?.visible&&distance(q)<4.85))return ['listenBench','Послушать'];
+  }
+  function listen(){
+    if(focus){focus.ready=now+18;stop();return}
+    const q=sites.find(q=>q.g?.visible&&distance(q)<4.85);
+    if(!q||p.car>=0||p.inside||voice.busy&&voice.busy!=='bench')return;
+    if(!story)begin(q);
+    if(!story)return;
+    focus=q;elapsed=0;
+    cam.bench=(camera,dt,actors)=>{
+      elapsed+=dt;
+      const sign=story.i%2?1:-1;
+      const wide=story.i===0&&elapsed<2.1||story.i===5||story.i===3;
+      const horizontal=wide?2.16:.774,aspect=camera.aspect;
+      const pos=(u,y,v)=>V(q.x+q.c*u-q.s*v,q.y+y,q.z+q.s*u+q.c*v);
+      const distance=wide?2.48:1.34;
+      camera.position.copy(pos(distance,wide?1.336:1.222,wide?.14*sin(elapsed*.43):sign*.097));
+      camera.lookAt(pos(.16,wide?.80:.998,wide?0:sign*.418));
+      camera.fov=Math.atan(max(wide?1.79:1.04,horizontal/aspect)*.5/(distance-.14))*360/PI;
+      camera.updateProjectionMatrix();
+      const me=actors.get('me');if(me)me.o.visible=false;
+    };
+  }
+  function blocked(x,z,a,l,w,low,high){
+    for(const q of sites){
+      const dx=x-q.x,dz=z-q.z;
+      if(abs(dx)>6||abs(dz)>6||low>q.y+1.21||high<q.y)continue;
+      const u=dx*q.c+dz*q.s-.126,v=dz*q.c-dx*q.s,b=(a||0)-q.a,C=abs(cos(b)),S=abs(sin(b));
+      if(abs(u)<.47+l*C+w*S&&abs(v)<1.12+w*C+l*S&&
+        abs(u*cos(b)+v*sin(b))<l+.47*C+1.12*S&&abs(v*cos(b)-u*sin(b))<w+.47*S+1.12*C)return true;
+    }
+    return false;
+  }
+  function visit(i){
+    const q=sites[i];if(q)return [q.x+q.c*2.62,q.z+q.s*2.62,q.a+PI];
+  }
+  return {frame,listen,stop,prompt,visit,blocked,
+    label:()=>focus?names[focus.j*2+story.i%2]+' · '+story.lines[0]:'',
+    next:()=>{if(focus){focus.round=(focus.round+1)%3;begin(focus)}},
+    people:()=>sites.flatMap(q=>q.g?.visible&&distance(q)<27?q.people:[])};
+};
+</script>
+<script>
 // Shared single-speaker channel. Only the current line and the next line
 // need decoding. A failed fetch must never hide dialogue or lock a quest.
 window.KubachiVoices=function(p,h){
+  const acting=window.KubachiActing?.();
   const bank=window.KubachiSpeech,cache=new Map();
   const roles={Амин:'amin',Хранительница:'keeper',Пальтар:'mask',Тренер:'coach',Фотограф:'photo'};
   let ac,active,serial=0;
@@ -18240,9 +18712,9 @@ window.KubachiVoices=function(p,h){
     if(group&&active?.group!==group)return;
     const old=active;active=null;serial++;
     if(!old)return;
-    clearTimeout(old.timer);
+    acting?.end(old.performance);clearTimeout(old.timer);
     for(const s of old.sources){s.onended=null;s.stop();s.disconnect()}
-    old.cancel?.();
+    old.gains.forEach(g=>g.disconnect());old.cancel?.();
   }
   function speak(id,text,opts={}){
     if(opts.background&&active&&active.group!==opts.group)return false;
@@ -18252,7 +18724,7 @@ window.KubachiVoices=function(p,h){
     unlock();
     if(!ac){opts.fallback?.();return false}
     const ticket=++serial;
-    const job=active={group:opts.group,sources:[],cancel:opts.cancel};
+    const job=active={group:opts.group,sources:[],gains:[],cancel:opts.cancel};
     function fail(){
       if(ticket!==serial)return;
       stop();opts.fallback?.();
@@ -18262,18 +18734,30 @@ window.KubachiVoices=function(p,h){
       if(ticket!==serial)return;
       if(!enabled()||ac.state!=='running'||data.some(b=>!b))return fail();
       clearTimeout(job.timer);
-      const start=ac.currentTime+.016;
+      const tracks=acting?parts.map(([,ms,len],i)=>acting.track(ac,0,data[i],ms/1000,len/1000)):[];
+      const start=ac.currentTime+.022;
       let duration=0;
       parts.forEach(([,ms,len],i)=>{
         const src=ac.createBufferSource();
-        src.buffer=data[i];src.connect(ac.destination);job.sources.push(src);
+        // Leave the decoded sprite untouched. Give every cut its own
+        // short envelope, including the joins inside assembled clues.
+        const volume=ac.createGain(),from=start+duration,to=from+len/1000;
+        volume.gain.setValueAtTime(0,from);
+        volume.gain.linearRampToValueAtTime(1,from+.018);
+        volume.gain.setValueAtTime(1,to-.017);
+        volume.gain.linearRampToValueAtTime(0,to);
+        src.buffer=data[i];src.connect(volume);volume.connect(ac.destination);
+        job.gains.push(volume);job.sources.push(src);
+        if(tracks[i])tracks[i].start=start+duration;
         src.start(start+duration,ms/1000,len/1000);
         duration+=len/1000;
       });
+      const pid=opts.pid??(opts.group==='cast'?'cast':typeof id==='number'?'v'+id:id==='mask'?'stunt':id);
+      job.performance=acting?.begin(pid,tracks,text);
       const done=()=>{
         if(ticket!==serial)return;
-        clearTimeout(job.timer);active=null;
-        job.sources.forEach(src=>src.disconnect());opts.end?.();
+        acting?.end(job.performance);clearTimeout(job.timer);active=null;
+        job.sources.forEach(src=>src.disconnect());job.gains.forEach(g=>g.disconnect());opts.end?.();
       };
       job.sources.at(-1).onended=done;
       job.timer=setTimeout(done,duration*1000+450);
@@ -18284,7 +18768,7 @@ window.KubachiVoices=function(p,h){
   }
   function preview(i){speak(hero(i),bank?.hello[i-1],{group:'cast'})}
   addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
-  return {hero,actor,speak,stop,warm,find,preview,captions:()=>!!(h.subtitles||h.quiet),get busy(){return active?.group}};
+  return {acting,hero,actor,speak,stop,warm,find,preview,captions:()=>!!(h.subtitles||h.quiet),get busy(){return active?.group}};
 };
 </script>
 <script>
@@ -18419,7 +18903,7 @@ window.KubachiRoadside=function(world,p,motion,say,voice){
     const fallback=()=>{if(s===scene&&s.token===token){s.pending=false;text(s,hint)}};
     s.pending=true;
     const ok=voice.speak(who===2?voice.hero():who?'gold':'blue',words,{
-      group:'crash',background:true,fallback,
+      group:'crash',pid:who===2?'me':s.people[who].pid,background:true,fallback,
       cancel:()=>{if(s.token===token)s.pending=false},
       start:seconds=>{
         if(s!==scene||s.token!==token)return;
@@ -18521,7 +19005,7 @@ window.KubachiInspector=function(muted,voices){
     slow:[33.25,37.06],ram:[37.53,41.21],exit:[41.7,44.02],stop:[44.75,47.04],
     owner:[47.84,49.99],tea:[50.59,53.07]
   };
-  let buffer,loading,source,ticket=0,context;
+  let take,buffer,loading,source,ticket=0,context;
   function unlock(){
     if(!muted()&&!document.hidden&&context?.state!=='running')context=window.EngineSound?.context?.();
   }
@@ -18535,7 +19019,7 @@ window.KubachiInspector=function(muted,voices){
     }).then(data=>context.decodeAudioData(data)).then(b=>buffer=b).catch(()=>{}).finally(()=>loading=null);
   }
   function stop(){
-    ticket++;
+    voices?.acting?.end(take);ticket++;
     if(source){source.stop();source.disconnect();source=null}
   }
   async function play(key,fallback){
@@ -18551,6 +19035,8 @@ window.KubachiInspector=function(muted,voices){
     s.connect(amp);amp.connect(context.destination);
     s.onended=()=>{if(source===s)source=null;s.disconnect();amp.disconnect()};
     window.EngineSound.duck(.29,Math.min(end-from,3));
+    const acting=voices?.acting;
+    if(acting&&from>40)take=acting.begin('stopPolice',[acting.track(context,context.currentTime,buffer,from,end-from)],'!');
     s.start(0,from,end-from);
   }
   addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
@@ -19343,7 +19829,7 @@ window.KubachiArrest=function(T,world,player,voice){
       else if(speech){
         const role=line[1]==='Инспектор'?'cop':speech.hero(h.hero);
         const words=t>=9.64&&(s.demo||s.fine)?s.charge+' выпишем штраф.':line[2];
-        speech.speak(role,words,{group:'arrest',fallback,cancel:fallback});
+        speech.speak(role,words,{group:'arrest',pid:role==='cop'?'stopPolice':'stopHero',fallback,cancel:fallback});
       }
       s.card.classList.toggle('reply',line[1]!=='Инспектор');
       if(t>=9.64){
@@ -20696,7 +21182,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   const witness=['Амин',0,8,'Хранительница',1,'Пальтар',2,3];
   const titles=missions.chapters.map(c=>c.title);
   let current,guide;
-  const base=(u,x,z,a)=>({x,z,a,car:-1,inside:0,look:u.look,profile:u.profile,hero:u.hero});
+  const base=(u,x,z,a)=>({x,z,a,inShot:true,car:-1,inside:0,look:u.look,profile:u.profile,hero:u.hero});
   // Sample the ground and the reverse camera path. Rotate the two-shot rather
   // than moving the live player, including on stairs and near a parked vehicle.
   function staging(id){
@@ -20766,7 +21252,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     const show=()=>{if(same()){node.hidden=false;s.hold=false;s.start=performance.now()}};
     s.read=i;s.hold=true;
     node.hidden=!voice.captions()&&!document.hidden;
-    voice.speak(role,text,{group:'scene',
+    voice.speak(role,text,{group:'scene',pid:who?'speaker':'me',
       start:()=>{if(same())node.hidden= !voice.captions()},
       cancel:show,fallback:show,
       end:()=>{if(same()){s.hold=false;if(!s.challenge)s.duration=performance.now()-s.start+240}}
@@ -20820,6 +21306,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       Object.assign(shot,view,{waiting:false});s.start=t;
     }
     if(voice&&s.read!==s.i)readLine(s);
+    shot.speech=voice?.acting?.read(shot.who?'speaker':'me');
     const age=Math.max(0,t-s.start);
     shot.age+=dt;shot.t=age/1000;
     if(s.stunt&&Number.isFinite(shot.entry)&&s.i>0&&!p.inside){
@@ -21109,6 +21596,9 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     ping();
   },(a,b,speed)=>roadside.contact(a,b,speed));
   const voice=KubachiVoices(p,h);
+  world.acting=voice.acting;
+  const benches=KubachiKnitting(T,world,p,h,cam,voice,toast);
+  world.benches=benches;
   function spoken(role,text,group='street'){
     const fallback=()=>toast(text);
     if(voice.captions())fallback();
@@ -21208,7 +21698,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   }
   let checkParking=false;
   function place(x,z,a,surface){
-    park.forget();roadside.end();
+    benches.stop();park.forget();roadside.end();
     if(run){run=null;toast('Перемещение прервало испытание')}
     p.climb=null;cam.survey=cam.zoom=cam.hill=false;
     checkParking=p.car>=0;
@@ -21721,6 +22211,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
         card('business','Репутация · '+h.rep,'Своё дело',income?'Каждое утро +'+income+' ✦':'Мастерская, кафе и гостиница');
     }else body=list(
       b('heroes','Сменить героя'+(p.hero?'<b>'+html(p.heroName||KubachiHeroes[p.hero].name)+'</b>':'')),
+      row(b('benchAt0','Бабушки на базаре'),b('benchAt1','У Мархарая')),
       b('people','Знакомые'),b('party','Свадьба и пальтары'),b('circle-doors','Магазины на площади'),
       b('home','Семейный дом'),b('business','Дело и серебро'),b('family-book',family.title),b('garage','Гараж · '+cars[h.auto]),b('logbook','История машины'),b('faces','Другие образы'),b('settings','Настройки и сохранение'))+'<p data-cloud>'+cloud.label+'</p>';
     sheet('Дневник',nav+(!tab&&together&&!crew.open()?row(b('crewList','Миссии с друзьями')):'')+body,'board','День '+h.day+'  /  '+timeText()+' · '+wallet());
@@ -22238,7 +22729,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
         const mine=id.startsWith('invite')||id.startsWith('town-');
         const field=mine?'invited':'host',person=residents[n];
         if(!person.p[field]){person.p[field]=true;friend(n,1,'Пили чай вместе.');save()}
-        enterHouse(mine?3:14);h.guest=n;spoken(n,'А вот и чай!');return;
+        enterHouse(mine?3:14);h.guest=n;voice.speak(n,'А вот и чай!',{pid:'resident',fallback:()=>toast('А вот и чай!')});return;
       }
       case 'case':answer=[];return casePage(n);
       case 'clue':{
@@ -22284,6 +22775,8 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     if(invitation&&!p.inside&&!p.ride&&p.car<0)return invitation;
     const intervene=!run&&!law.rank()&&roadside.prompt();
     if(intervene)return intervene;
+    const seat=!run&&!law.rank()&&!p.climb&&!cam.survey&&benches.prompt();
+    if(seat&&(cam.bench||!g||!within(g)||g.page!=='campaign'))return seat;
     const service=park.action();
     if(!run&&service)return service;
     selectedCar=run||p.car>=0?null:law.nearby();
@@ -22334,6 +22827,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     return guide;
   }
   function hud(g){
+    const benchLine=benches.label();play.classList.toggle('listening',!!benchLine);
     const r=trip.state,drive=p.car>=0||!!p.ride,act=nextAction(g),target=targetOf(g);
     const arrived=!run&&marker==null&&within(g);
     const crewCar=convoy.member()&&convoy.open();
@@ -22346,7 +22840,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     const inviteBar=yard?(invitationPanel()||prankPanel()):'';
     const panoramic=p.climb||cam.survey;
     const spare=!run&&!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
-    const id=[...act,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
+    const id=[...act,benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.innerHTML='<header>'+(chaseDemo?
@@ -22357,6 +22851,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
         '<button data-go="friends" class="friends" aria-label="Вместе">'+icon('people')+(r?'<b>'+(r.peers.length+1)+'</b>':'<span>Вместе</span>')+'</button>')+'</header>'+
         '<button id="task" data-go="'+page+'"><span id="bearing">↑</span><span><strong id="distance"></strong>'+title+'</span></button><div id="objective" hidden></div>'+
         (p.inside===10?'<div id="quick">'+b('cafeTale','Истории')+b('outside','На улицу')+'</div>':panoramic?'':spare&&!drive&&!keep.roof(p)?'<div id="quick">'+(p.inside===11?b('outside','Во двор'):keep.near(p)?b('circle-tower','У ворот')+b('enter2','Внутрь'):(g?.at===15?b('campaign','К старту'):b('stop2','На башню'))+b('travel13','К свадьбе'))+'</div>':yard?'<div id="quick">'+(p.action==='dance'?b('party',partner?html(partner.heroName||partner.name)+' · Лезгинка':'Свадьба'):p.offer?b('withdraw','Отменить приглашение'):b('inviteDance',icon('people',18)+'Пригласить')+b('watch',cam.show?'К герою':'Смотреть'))+b('tricks','Пальтары')+'</div>'+inviteBar:'')+
+        (benchLine?'<div class="bench-strip glass"><strong>'+html(benchLine)+'</strong>'+b('nextTale','Ещё история　›')+'</div>':'')+
         (roadside.choosing?'<div id="road-talk" class="glass" role="group" aria-label="Что ответить водителям"><strong>Что ответить?</strong>'+KubachiRoadLines.choices.map(([label,line],i)=>b('replyDriver'+i,'<b>'+label+'</b><span>'+line+'</span>')).join('')+b('mediate','Не вмешиваться')+'</div>':'')+
         '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button>'+
         '<div id="look">'+round('face','Повернуть камеру','look')+'</div>'+
@@ -22798,6 +23293,12 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   }
   function act(id){
     if(custody.active)return;
+    if(id==='nextTale')return benches.next();
+    if(id==='listenBench'){benches.listen();lastHUD='';return}
+    if(/^benchAt[01]$/.test(id)){
+      if(run||p.ride||p.car>=0||law.rank()||convoy.active()||p.hit)return toast('Загляни на лавочку пешком, когда освободишься');
+      close();marker=null;place(...benches.visit(Number(id.at(-1))));return;
+    }
     if(/^replyDriver[0-2]$/.test(id))return roadside.mediate(Number(id.at(-1)));
     if(id==='mediate')return roadside.mediate();
     if(id==='cover')return convoy.cover();
@@ -23026,6 +23527,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=trip.frame(dt);
+    benches.frame(t,!opened&&!p.inside&&!run&&!p.climb&&!cam.survey&&!law.rank()&&!custody.active&&!p.ride&&!p.action);
     if(custody.active){
       custody.step(dt);
       if(custody.active)world.draw(detained,custody.actors(),dt,trip.clock(),cam);
@@ -23072,7 +23574,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     }
     park.refresh();
     p.hour=h.hour;hearYard();if(!p.incident.active())socialDance(t);
-    if(opened==='heroes')gallery.show(KubachiHeroes[selectedHero].look,fullFigure,turn,dt,selectedHero);
+    if(opened==='heroes')gallery.show(KubachiHeroes[selectedHero].look,fullFigure,turn,dt,selectedHero,voice.acting?.read('cast'));
     else if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
     else if(S.circle)S.circle.frame(dt);
     else{
@@ -23080,7 +23582,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       p.navigationGoal=spots[targetOf(g)];
       const clock=trip.clock(),pulse=music.beat();
       if(opened==='film')film.frame(t,dt);
-      world.draw(p,peers.concat(street),dt,clock,cam,music.choreography(clock,pulse),pulse);
+      world.draw(p,peers.concat(street,benches.people()),dt,clock,cam,music.choreography(clock,pulse),pulse);
       if(!opened)hud(g);
     }
     // Keep streaming the starting district until the first playable frame.

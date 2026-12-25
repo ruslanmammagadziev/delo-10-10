@@ -203,7 +203,7 @@ window.KubachiArrest=function(T,world,player,voice){
       else if(speech){
         const role=line[1]==='Инспектор'?'cop':speech.hero(h.hero);
         const words=t>=9.64&&(s.demo||s.fine)?s.charge+' выпишем штраф.':line[2];
-        speech.speak(role,words,{group:'arrest',fallback,cancel:fallback});
+        speech.speak(role,words,{group:'arrest',pid:role==='cop'?'stopPolice':'stopHero',fallback,cancel:fallback});
       }
       s.card.classList.toggle('reply',line[1]!=='Инспектор');
       if(t>=9.64){

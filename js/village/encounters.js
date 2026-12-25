@@ -9,7 +9,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
   const witness=['Амин',0,8,'Хранительница',1,'Пальтар',2,3];
   const titles=missions.chapters.map(c=>c.title);
   let current,guide;
-  const base=(u,x,z,a)=>({x,z,a,car:-1,inside:0,look:u.look,profile:u.profile,hero:u.hero});
+  const base=(u,x,z,a)=>({x,z,a,inShot:true,car:-1,inside:0,look:u.look,profile:u.profile,hero:u.hero});
   // Sample the ground and the reverse camera path. Rotate the two-shot rather
   // than moving the live player, including on stairs and near a parked vehicle.
   function staging(id){
@@ -79,7 +79,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     const show=()=>{if(same()){node.hidden=false;s.hold=false;s.start=performance.now()}};
     s.read=i;s.hold=true;
     node.hidden=!voice.captions()&&!document.hidden;
-    voice.speak(role,text,{group:'scene',
+    voice.speak(role,text,{group:'scene',pid:who?'speaker':'me',
       start:()=>{if(same())node.hidden= !voice.captions()},
       cancel:show,fallback:show,
       end:()=>{if(same()){s.hold=false;if(!s.challenge)s.duration=performance.now()-s.start+240}}
@@ -133,6 +133,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
       Object.assign(shot,view,{waiting:false});s.start=t;
     }
     if(voice&&s.read!==s.i)readLine(s);
+    shot.speech=voice?.acting?.read(shot.who?'speaker':'me');
     const age=Math.max(0,t-s.start);
     shot.age+=dt;shot.t=age/1000;
     if(s.stunt&&Number.isFinite(shot.entry)&&s.i>0&&!p.inside){
