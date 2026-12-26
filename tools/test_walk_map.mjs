@@ -109,16 +109,18 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
 const house=hooks.KubachiEstate(T,scene,{...plot,terrain,rooms:geometry('rooms'),loader});
 helpers.estate(house);
 {
-  const gate={...house.point(-.18,10.47),car:-1,footY:plot.y-5.1};
+  const gate={...house.point(2.52,9.84),yardFarm:{shared:true,cow:true,hen:true,sheep:true,secondBed:true},car:-1,footY:plot.y-5.1};
   assert(house.pull(gate));
   for(let j=0;j<18;j++)house.update(gate,.05);
   // Do not use the highest ground ray on the return leg under the street.
   const stairs=Array.from({length:121},(_,i)=>[-1.45+1.27*Math.cos(i*Math.PI/60),9.63+1.27*Math.sin(i*Math.PI/60)]);
   const paths=[
-    [[-11.25,5],[-4.25,5.45],[-4.25,.87]],
+    [[-11.25,5],[-11.04,13.31],[-4.25,13.31],[-4.25,.87]],
     [[7.144,-1.29],[8.731,-1.36],[9.41,-11.36]],
     [[-11.37,13.31],[-4.25,13.31],[-4.25,.87]],
-    [[-4.25,13.31],[-4.25,6.97],[-.18,6.97],...stairs,[-.18,10.47],[2.5,10.47],[6.05,10.19],[8.98,10.2],[8.98,7.39],[6.04,7],[6.04,3.4]],
+    [[-4.25,13.31],[-4.25,6.97],[-.18,6.97],...stairs,[-.18,10.47],[2.52,10.47],[2.52,7.08],[1.37,4.75],[1.169,1.78]],
+    [[2.52,10.47],[2.52,7.52],[8.83,7.52]],
+    [[2.52,7.52],[6.27,7.52],[6.27,5.64],[5.5,4.45]],
     [[9.705,-.945],[8.944,-10.82],[6.899,-11.16],[6.84,-3.41]],
     [[-3.86,5.867],[-.18,6.97],[-.18,8.15]]
   ];
@@ -151,6 +153,21 @@ helpers.estate(house);
       }
     }
     assert(exited&&turns>3*fps,'Incomplete turn at '+fps+' Hz, dir '+dir);
+  }
+  // Trace the graded clay turn in both directions with full vehicle lengths.
+  const bend=Array.from({length:42},(_,i)=>[-1.96+3.55*Math.sin(Math.PI*i/82),17.59-3.55*Math.cos(Math.PI*i/82)]);
+  const lane=[[-11.25,14.04],...bend,[1.03,21.55]];
+  for(const car of [0,3,8])for(const route of [lane,lane.slice().reverse()]){
+    for(let i=1;i<route.length;i++){
+      const [u,v]=route[i-1],dx=route[i][0]-u,dz=route[i][1]-v;
+      const count=Math.ceil(Math.hypot(dx,dz)/.08);
+      for(let k=0;k<count;k++){
+        const [x,z,a]=plot.world(u+dx*k/count,v+dz*k/count,Math.atan2(dz,dx));
+        assert(pass({car,x,z,a},x,z),'Driveway blocked at '+[x,z,car]);
+        const rise=ground(x+.2*Math.cos(a),z+.2*Math.sin(a))-ground(x,z);
+        assert(Math.abs(rise)<.06,'Step in driveway at '+[x,z]);
+      }
+    }
   }
   console.log('Estate paths and reverse paths, held-forward spiral at 15/24/60 Hz OK');
 }

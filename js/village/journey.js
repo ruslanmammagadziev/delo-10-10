@@ -238,7 +238,7 @@
   }
   let checkParking=false;
   function place(x,z,a,surface){
-    p.gateStep=null;p.gardenPull=0;
+    p.gateStep=null;p.gardenPull=0;p.wellLid=0;
     benches.stop();park.forget();roadside.end();
     if(run){run=null;toast('Перемещение прервало испытание')}
     p.climb=null;cam.survey=cam.zoom=cam.hill=false;
@@ -985,9 +985,9 @@
     if(!step)return false;
     if(p.inside||p.hit||p.car>=0||p.ride||p.lift){p.gateStep=null;return false}
     const side=step.side;
-    const facing=KubachiPlot.a+(side===1?0:PI);
+    const facing=KubachiPlot.a-side*PI/2;
     const retreat=step.latched&&side===1?.643*clamp((1.153-p.gardenPull)*2.53,0,1):0;
-    const [tx,tz]=KubachiPlot.world(KubachiPlot.layout.hingeX-side*(.596+retreat),KubachiPlot.layout.hingeZ+.735,0);
+    const [tx,tz]=KubachiPlot.world(KubachiPlot.layout.hingeX+.735,KubachiPlot.layout.hingeZ+side*(.596+retreat),0);
     const d=hypot(tx-p.x,tz-p.z);
     step.time+=dt;
     cam.yaw+=diff(facing,cam.yaw)*Math.min(1,dt*11);
@@ -1284,7 +1284,7 @@
   function home(){
     court.clear();
     const here=distance(3)<16,up=upgrades.filter(([key])=>farm[key]).length;
-    sheet('Семейный дом','<div class="property"><img src="highland/fleet/house.webp?v=a1" alt="Крыльцо и двор"><span>'+
+    sheet('Семейный дом','<div class="property"><img src="highland/fleet/house.webp?v=a2" alt="Крыльцо и двор"><span>'+
       (here?'Вы дома':Math.round(distance(3))+' м от вас')+'</span></div>'+
       court.entry()+row(b('travel3',here?'Во двор':'К дому','main'),b('build','Строить · '+up+'/6'),b('mark3','Маршрут'))+
       '<div class="grid">'+b('enter3','Войти в дом')+b('terrace','На террасу')+b('well','К колодцу')+b('gate','Вход с улицы')+
@@ -2199,8 +2199,8 @@
     if(id==='decorate'||id?.startsWith('de:'))return decorate(id);
     if(id==='gardenGrip'){
       if(!p.gateStep&&world.estate?.handle(p)){
-        const [u]=KubachiPlot.local(p.x,p.z);
-        p.gateStep={side:u<KubachiPlot.layout.hingeX?1:-1,time:0,latched:false};
+        const [,z]=KubachiPlot.local(p.x,p.z);
+        p.gateStep={side:z>KubachiPlot.layout.hingeZ?1:-1,time:0,latched:false};
         cam.pitch=.064;ping();lastHUD='';
       }
       return;
@@ -2209,7 +2209,7 @@
       const line=world.estate?.water(p);
       if(line!=null){
         const [x,z]=KubachiPlot.world(KubachiPlot.layout.wx,KubachiPlot.layout.wz,0);
-        p.a=cam.yaw=atan2(z-p.z,x-p.x);cam.pitch=.035;if(line)toast(line);
+        p.a=cam.yaw=atan2(z-p.z,x-p.x);cam.pitch=.035;trip.send();if(line)toast(line);
       }
       lastHUD='';return;
     }

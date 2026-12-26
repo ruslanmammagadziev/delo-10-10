@@ -34,6 +34,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     }
     if(player.court)packet.court=player.court;
     if(player.gardenPull>0&&!inside&&car<0)packet.gardenPull=1;
+    if(player.wellLid&&!inside&&car<0&&!player.ride)packet.wellLid=1;
     if(player.duelling&&car===0&&player.drifting)packet.sliding=true;
     if(car>=0&&player.flatMask)packet.flatMask=player.flatMask;
     if(car===7&&player.stolen&&player.patrolRide)packet.patrolRide=true;

@@ -28,18 +28,31 @@ window.KubachiPlot=(()=>{
     }
     for(let j=0;j<I.length;j+=3){
       const i=3*I[j];
-      const close=Math.abs(p[i]+ox-x)<22&&Math.abs(p[i+2]+oz-z)<22;
+      const close=Math.abs(p[i]+ox-x)<22&&Math.abs(p[i+2]+oz-z)<29;
       refine(I[j],I[j+1],I[j+2],close?3:0);
     }
     for(let j=0;j<p.length;j+=3){
       const X=p[j]+ox,Z=p[j+2]+oz;
-      if(Math.abs(X-x)>19||Math.abs(Z-z)>19)continue;
+      if(Math.abs(X-x)>19||Math.abs(Z-z)>27)continue;
       const [u,v]=local(X,Z);
       // The west side of the new approach touches the neighbouring tile.
       // Leave all shared edge vertices at the original road elevation.
       const blend=Math.min(1,Math.max(0,(X+400)/.76));
       const surface=y+KubachiEstate.grade(u,v,p[j+1]-y);
       p[j+1]+=(surface-p[j+1])*blend;
+      if(blend>.25)KubachiEstate.tintGround(tint,j,u,v);
+    }
+    // Grass directly over the excavated parts of the stair and well.
+    // Append to the ground batch so grass colour, lighting and shadows join.
+    for(const [l,t,r,b] of KubachiEstate.turf){
+      const nx=Math.ceil((r-l)*3),nz=Math.ceil((b-t)*3),pitch=nx+1;
+      for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+        const id=p.length/3,lip=i===0&&l< -4?.21:0;
+        const u=l+i*(r-l)/nx-lip,v=t+j*(b-t)/nz;
+        const [X,Z]=world(u,v,0);
+        p.push(X-ox,y-1.53-lip*.28,Z-oz);tint.push(74,113,52);
+        if(i&&j)idx.push(id-pitch-1,id-1,id,id-pitch-1,id,id-pitch);
+      }
     }
     g.setIndex(idx);g.setAttribute('position',new T.Float32BufferAttribute(p,3));
     g.setAttribute('color',new T.Uint8BufferAttribute(tint,3,true));g.deleteAttribute('normal');g.computeVertexNormals();
@@ -72,7 +85,7 @@ window.KubachiPlot=(()=>{
     home:world(-3.86,5.867,-1.288),parking:world(-11.25,5,Math.PI/2-.3),
     porch:world(-4.25,.87,-Math.PI/2),terrace:world(9.705,-.945,-1.856),
     beds:world(6.27,5.64,-.58),byre:world(5.5,4.45,-2.75),
-    well:world(wx,wz+1.67,-Math.PI/2),gate:world(gx,gz+1.19,-Math.PI/2)
+    well:world(wx+1.67,wz,-Math.PI),gate:world(gx,gz+1.19,-Math.PI/2)
   };
   return {x,y,z,a,layout,points,local,world,clear,prepare};
 })();

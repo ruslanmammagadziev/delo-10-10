@@ -545,7 +545,7 @@ window.KubachiHighland=async function(canvas){
       }
     }
     if(p.gardenPull>0&&model.limbs&&!inside&&!car&&estate?.grip){
-      const side=estate.local(p.x,p.z)[0]<plot.layout.hingeX?1:-1;
+      const side=estate.local(p.x,p.z)[1]>plot.layout.hingeZ?1:-1;
       const reach=p.remote?.92:clamp((1.34-p.gardenPull)*8,0,1)*clamp((p.gardenPull-.766)*5,0,1);
       const grip=estate.grip.localToWorld(v(-side*.101,0,-.063));
       model.body.rotation.z-=.217*reach;
@@ -991,11 +991,11 @@ window.KubachiHighland=async function(canvas){
         camera.lookAt(x+dx*1.27,y+1.062-cam.pitch*1.27,z+dz*1.27);
         if(pull>.4)actors.get('me').o.visible=true;
       }
-      const well=proximity(plot.points.well);
+      const well=level< -4.39?proximity(plot.points.well):0;
       // Behind the final turn, ground() sees the upper landing. Place the lens
       // on the same flight as the actor, entirely below the bridge soffit.
       const spiral=clamp((3.52-hypot(u-coreX,w-coreZ))*1.5,0,1);
-      const alley=clamp((w-8.37)*1.57,0,1)*clamp((-level-2.9)*1.25,0,1)*clamp((-u+6.17)*.71,0,1);
+      const alley=clamp((w-6.54)*1.13,0,1)*clamp((-level-2.9)*1.25,0,1)*clamp((-u+6.17)*.71,0,1);
       const low=Math.max(spiral,alley);
       const entry=w>5.14&&w<gz+.39&&u> -6.26&&u< -3.44&&level> -1.94;
       if(entry&&arm<1.33){
@@ -1010,7 +1010,7 @@ window.KubachiHighland=async function(canvas){
         let back=1.62-.49*drop;
         // Retract horizontally against the core, the gate and the retaining wall.
         for(let k=.24;k<back;k+=.12)if(estate.barrier(x-k*dx,z-k*dz,.067,y+1.53)){back=k;break}
-        if(level< -4.68&&w>hingeZ+.105||w>hingeZ-.025&&u>hingeX-.39)back=Math.max(1.076,back);
+        if(level< -4.68&&w>9.77&&u<.71)back=Math.max(1.076,back);
         // At the foot the turn towards the garden runs the camera right into
         // the stone spindle. Limit its arm against the actual cylinder.
         if(level< -4.51){
@@ -1031,10 +1031,10 @@ window.KubachiHighland=async function(canvas){
       }
       camera.fov+=deck*16+well*12+proximity(plot.points.home)*10+proximity(plot.points.gate)*17+low*16;
       if(p.gateStep||p.gardenPull>.27){
-        const step=p.gateStep,side=step?.side??(u<hingeX?1:-1);
+        const step=p.gateStep,side=step?.side??(w>hingeZ?1:-1);
         const blend=step?clamp(step.time*4.4,0,1):clamp((p.gardenPull-.27)*2.56,0,1);
-        const [cx,cz]=plot.world(hingeX-side*1.63,hingeZ+1.983,0);
-        const [ax,az]=plot.world(hingeX-side*.39,hingeZ+.861,0);
+        const [cx,cz]=plot.world(hingeX+1.937,hingeZ+side*1.63,0);
+        const [ax,az]=plot.world(hingeX+.861,hingeZ+side*.39,0);
         const tgt=v();camera.getWorldDirection(tgt);
         tgt.multiplyScalar(1.78).add(camera.position).lerp(v(ax,y+1.094,az),blend);
         camera.position.lerp(v(cx,y+1.51,cz),blend);

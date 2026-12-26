@@ -23,8 +23,8 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
     batches.clear();
   }
   // Each new project has a visible material delivery and assembly phase.
-  const {wx,wz}=plot.layout;
-  const anchors={porch:[-3.1,0,1.24],well:[wx+1.277,lower,wz+.767],garden:[8.78,lower,5.09],loft:[1.46,0,.58],terrace:[7.46,0,-4.98],lodge:[-5.98,0,1.13]};
+  const {wx,wz,cowX,cowZ}=plot.layout;
+  const anchors={porch:[-3.1,0,1.24],well:[wx+.767,lower,wz+1.277],garden:[8.78,lower,5.09],loft:[1.46,0,.58],terrace:[7.46,0,-4.98],lodge:[-5.98,0,1.13]};
   const supplies=group(root),frame=group(supplies);
   for(let i=0;i<9;i++)box(supplies,0,.045+.085*(i%3),-.21+.21*Math.floor(i/3),1.51,.083,.196,[0xa87043,0x83552e,0xc28a52][i%3]);
   for(const x of [-.54,.54]){
@@ -40,8 +40,8 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
       for(const x of [-6.399,-1.801]){box(g,x,1.549,2.271,.248,2.98,.246,c);for(const h of [.13,2.84])box(g,x,h,2.27,.29,.15,.29,0xe0b774)}
       box(g,-4.15,3.14,2.26,6.45,.195,.18,c);
     }else if(k==='well'){
-      for(const x of [wx-.734,wx+.734])box(g,x,lower+.905,wz+.196,.097,1.49,.148,c);
-      box(g,wx,lower+1.579,wz+.262,1.566,.098,.209,c);
+      for(const z of [wz-.734,wz+.734])box(g,wx+.196,lower+.905,z,.148,1.49,.097,c);
+      box(g,wx+.262,lower+1.579,wz,.209,.098,1.566,c);
     }else if(k==='garden'){
       box(g,8.84,lower+.18,6.68,1.46,.26,.07,c);
     }else if(k==='loft'){
@@ -120,7 +120,7 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
     egg(hay[j],d*cos(a),.03*(i%3),.56*d*sin(a),j===2?.018:.092,.014,.021,j===2?gold:0x94a340,0,0,a);
   }
   // Tapered sections follow the rib cage and long bridge of the muzzle.
-  const cattle=group(root,2.54,lower,3.08),muzzle=group(cattle,.743,1.177,0),tail=group(cattle,-.84,1.19,0);
+  const cattle=group(root,cowX,lower,cowZ),muzzle=group(cattle,.743,1.177,0),tail=group(cattle,-.84,1.19,0);
   cattle.rotation.y=-1.04;
   function sections(g,path,patches){
     const pos=[],colors=[],idx=[],n=32;
@@ -389,11 +389,11 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
     const setups={
       home:[[-6.98,5.28,8.422],[-1.88,.167,1.634],12.72],porch:[[-3,1.4,8],[-4.18,1.06,1.2],8.1],
       loft:[[1,3.68,7.98],[2.74,1.94,0],7.2],lodge:[[-3,1.86,8],[-4.1,1.85,1],7.26],
-      well:[[wx-.697,-3.18,wz+3.66],[wx+.17,-4.04,wz+.163],3.84],
+      well:[[wx+3.66,-3.18,wz+.697],[wx+.163,-4.04,wz-.17],3.84],
       garden:[[5.68,-2.48,7.02],[8.63,-4.64,5.18],4.6],
       farm:[[6.58,1.62,1.06],[8.36,-4.83,3.42],6.32],
       store:[[5.03,-.48,6.72],[8.2,-4.26,3.72],6.65],
-      pet0:[[4.4,-3.55,6.02],[2.64,-4.28,3.29],3.53],
+      pet0:[[cowX+2.63,-3.34,cowZ+1.83],[cowX+.09,-4.28,cowZ+.21],3.53],
       pet1:[[6.42,-3.97,4.44],[4.66,-4.47,2.45],2.37],
       pet2:[[5.96,-4.36,5.04],[5,-4.87,4.07],1.35],
       terrace:[[8.03,2.11,-.85],[7.87,.56,-5.76],4.24],
