@@ -491,11 +491,12 @@ window.KubachiHighland=async function(canvas){
     if(car)orderCar(p.car);
     if(car&&!cars.has(p.car)&&(p.police||p.patrolRide||p.pid?.startsWith('lane')))return;
     const badge=p.police||(p.stolen&&p.car===7&&p.patrolRide?'uaz':'');
-    const ready=car&&cars.has(p.car),style=badge+(ready?'c'+p.car+'-'+p.paint:'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
+    const simple=p.laneArt&&!p.portrait;
+    const ready=car&&cars.has(p.car),style=badge+(ready?'c'+p.car+'-'+p.paint:simple?'dist':'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint,badge==='uaz')):person(p.look,p.profile,p.hero,p.knitter),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint,badge==='uaz')):simple?p.laneArt.distant(p):person(p.look,p.profile,p.hero,p.knitter),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
       if(badge)item.patrol=patrolArt.decorate(o,model,{...p,police:badge});
@@ -646,6 +647,7 @@ window.KubachiHighland=async function(canvas){
       const speech=acting?.read(id);
       model.perform?.(speech,dt,p);
       if(p.knit)p.knit.pose(model,o,dt,speech);
+      if(p.laneArt)p.laneArt.pose(model,o,p,dt,reachTo);
     }
     if(arrest?.active)arrest.pose(p,model,o,dt);
   }
@@ -847,6 +849,7 @@ window.KubachiHighland=async function(canvas){
     for(let j=0;j<=n;j++){
       const d=n?(l-w*.54)*(2*j/n-1):0,X=x+c*d,Z=z+s*d;
       if(scenery.blocksTree?.(X,Z,w)&&h<base+4.3)return false;
+      if(typeof laneLife!=='undefined'&&laneLife?.blocked(p,X,Z,w,h))return false;
       if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground,base))return false;
       if(estate&&abs(X-plot.x)<27&&abs(Z-plot.z)<21&&estate.barrier(X,Z,w,h))return false;
     }
@@ -1284,7 +1287,7 @@ window.KubachiHighland=async function(canvas){
   }
   loadTower().catch(()=>setTimeout(()=>loadTower().catch(()=>{}),5000));
   landmark('road').catch(()=>setTimeout(()=>landmark('road'),5000));
-  let acting,benches;
-  return {set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  let acting,benches,laneLife;
+  return {set laneLife(value){laneLife=value},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

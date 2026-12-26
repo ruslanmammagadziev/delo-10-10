@@ -61,6 +61,12 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
   #day[data-mode=horticulture]{justify-content:center;align-items:flex-end;padding-right:max(12px,env(safe-area-inset-right))}
   .grow-strip.sheet{max-height:100%;width:38vw}.grow-choices{display:grid;grid-template-columns:1fr 1fr}
 }
+.sheet:has(.lane-line){border-radius:22px;padding:10px 15px 15px;max-height:min(95%,420px)}
+.sheet:has(.lane-line) h2{margin:0 0 6px;font-size:clamp(19px,5.2vw,24px)}
+.sheet .lane-line p{margin:5px 0 10px;font-size:15px;line-height:1.33}
+.sheet .lane-line .list{gap:6px;margin-top:8px}
+.sheet .lane-line .list button{min-height:44px;justify-content:center;text-align:center;padding:9px 11px;font-size:14px}
+@media (orientation:landscape){#day:has(.lane-line){align-items:flex-end}.sheet:has(.lane-line){width:min(48%,460px)}}
 #day[data-mode=sheet]{background:#10182139;align-items:center;justify-content:flex-end;padding:var(--top) 10px var(--bottom);touch-action:pan-y}
 .sheet{width:min(100%,478px);max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;border:1px solid #fff4;background:linear-gradient(150deg,#293334ee,#141b22f7);border-radius:28px;padding:14px 18px 20px;box-shadow:0 14px 55px #0005;backdrop-filter:blur(24px)}
 .sheet .bar,.sheet .row,.sheet .grid{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.sheet .bar{justify-content:space-between}.sheet .bar button{min-height:38px;width:38px;border-radius:50%;padding:0;font-size:23px}

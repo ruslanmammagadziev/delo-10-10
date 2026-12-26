@@ -39,6 +39,11 @@ export async function trip(sql,{id,name},q,check,nonce){
     look:Number.isInteger(p.look)&&p.look>=0&&p.look<6?p.look:0,
     ride:token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
     inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};
+  // Cooperative errands transmit address IDs and an answer, never dialogue or rewards.
+  if(Array.isArray(p.errand)&&p.errand.length===4&&p.errand.every(Number.isInteger)){
+    const [a,d,k,side]=p.errand;
+    if(a>=0&&a<1005&&d>=0&&d<1005&&k>=0&&k<12&&a!==d&&side>=-1&&side<=1)state.errand=[a,d,k,side];
+  }
   // Keep the Telegram account name distinct from a player-chosen character name.
   const pair=v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite);
   if(state.car<0&&!state.inside&&!state.ride&&!state.action&&Number.isInteger(p.orchardSeat)&&
@@ -198,9 +203,18 @@ export async function trip(sql,{id,name},q,check,nonce){
     // Store the shared odometer on the host, who stays until the room closes.
     // Only count short driving samples approaching the selected buyer.
     const driving=state.car>=0&&!state.ride&&!state.inside&&!state.flight;
+    // Under the room row lock the first reply for a given visit wins.
+    // Only look up a matching reply for a submitted decision (not every tick).
+    const decision=state.errand?.[3]>=0?JSON.stringify(state.errand.slice(0,3)):null;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'seq' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'hornAt' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'seq' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'hornAt' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply' - 'errand') || ${raw}::jsonb ||
+        CASE WHEN ${decision!==null}::boolean THEN COALESCE((
+          SELECT jsonb_build_object('errand',f.value->'errand') FROM jsonb_each(t.players) f
+          WHERE f.value ? 'errand' AND ((f.value->'errand') - 3)=${decision}::jsonb
+            AND (f.value->'errand'->>3)::int IN (0,1) AND (f.value->>'at')::bigint>${now-15000}
+          ORDER BY (f.value->>'at')::bigint LIMIT 1
+        ),'{}'::jsonb) ELSE '{}'::jsonb END),
         ARRAY[owner,'freight'],to_jsonb(coalesce((players->owner->>'freight')::float,0::float)+
         CASE WHEN coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','live') AND cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
           AND NOT ((players->${id}::text) ? 'flight') THEN (
@@ -229,7 +243,7 @@ export async function trip(sql,{id,name},q,check,nonce){
   const mine=row.owner===id,me=row.players[id].pid;
   const active=new Set(Object.values(row.players).filter(v=>v.at>now-18000&&v.pid!==me).map(v=>v.pid));
   const ack=state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
-  return {room:row.room,mine,invite:mine?row.invite:undefined,me,ack,
+  return {room:row.room,mine,invite:mine?row.invite:undefined,me,ack,errand:row.players[id].errand,
     yardRev:row.players[row.owner]?.yardRev||0,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
       .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,...v}])=>{

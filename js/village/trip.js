@@ -67,6 +67,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       if(fm)packet.fm=fm;
     }
     if(player.court)packet.court=player.court;
+    if(player.errand)packet.errand=player.errand;
     if(player.gardenPull>0&&!inside&&car<0)packet.gardenPull=1;
     if(player.orchardSeat&&!inside&&car<0&&!ride)packet.orchardSeat=player.orchardSeat;
     if(packet.orchardSeat&&player.teaAt)packet.teaAt=player.teaAt;

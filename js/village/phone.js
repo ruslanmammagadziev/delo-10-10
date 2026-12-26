@@ -45,7 +45,7 @@ window.KubachiPhone=function(ui){
     const {finished={},lead}=news.book;
     const links=lead?leadLink(lead.i):news.options().map(leadLink).join('');
     const archive=Object.keys(finished).length?b('phArchive','Чем всё кончилось · '+Object.keys(finished).length+' / 6'):'';
-    return links||archive?'<article>'+label('По следам слухов')+links+archive+'</article>':'';
+    return '<article>'+label('Во дворах')+b('lifeBook','По соседству　›','ph-lead')+'</article>'+(links||archive?'<article>'+label('По следам слухов')+links+archive+'</article>':'');
   }
   function archive(){
     const list=Object.entries(news.book.finished||{}).sort(([,a],[,b])=>b.day-a.day||(b.order||0)-(a.order||0)).map(([i,o])=>{
@@ -71,7 +71,7 @@ window.KubachiPhone=function(ui){
   }
   function route(i){
     if(ui.blocked())return toast('Выйди на улицу и заверши текущее дело');
-    news.follow(i);const g=news.goal();
+    ui.pauseLanes?.();news.follow(i);const g=news.goal();
     if(!g)return;
     ui.locate();
     if(ui.near(g))return leadPage(i);
@@ -86,7 +86,7 @@ window.KubachiPhone=function(ui){
         list(b('phHonest'+o.seq,words[3]),b('phJoke'+o.seq,words[4])))+(news.book.posts.find(x=>x.kind===o.kind)===o?leadLink(news.leadFor(o)):'')+'</article>';
     }).join('');
     news.read();
-    page('phFeed','Сельский чат',(items||'<article><h3>У лавочки</h3>'+para('Патимат　Вай, Зайнаб! Где все?')+para('Зайнаб　На базаре танцуют. Сходи в круг, к вечеру уже весь двор будет обсуждать.')+b('travel16','На свадьбу','main')+'</article>')+
+    page('phFeed','Сельский чат',b('lifeBook','По соседству　›','ph-lead')+(items||'<article><h3>У лавочки</h3>'+para('Патимат　Вай, Зайнаб! Где все?')+para('Зайнаб　На базаре танцуют. Сходи в круг, к вечеру уже весь двор будет обсуждать.')+b('travel16','На свадьбу','main')+'</article>')+
       (news.book.finished?b('phArchive','Чем всё кончилось'):'')+row(b('benchAt0','К лавочке'),b('phRank','Репутация')));
   }
   async function cup(){

@@ -98,6 +98,7 @@
     el.dataset.mode=id==='circle'?id:'sheet';el.innerHTML=content;tg.back(close);
   }
   function sheet(title,content,id='sheet',over='Кубачи  /  '+wallet()){
+    if(id==='lane'||id==='lanes'){clearTimeout(timer);$('notify').hidden=true}
     if(id==='crew'&&$('notify').textContent.startsWith('Вместе ✓'))$('notify').hidden=true;
     panel(id,'<section class="sheet"><div class="bar"><span class="over">'+over+'</span>'+b('close','×')+'</div>'+(title?'<h2>'+title+'</h2>':'')+content+'</section>');
   }
@@ -793,15 +794,16 @@
       '<div class="cipher">'+code.join('　')+'<br><b>'+puzzle.padEnd(3,'·').split('').join('　')+'</b></div>'+
       '<div class="row seals">'+signs.map((s,i)=>b('sign'+i,s)).join('')+'</div>'+row(b('do1','Сбросить'),b('hintStory','Подсказка')),'team','Каменный мост');
   }
+  let life;
   const missions=KubachiMissions;
-  const activeGoal=()=>testDrive||convoy.open()&&convoy.member()?null:crew.goal()||court.goal()||news.goal()||missions.goal(data,path(),cargoId(),!!trip.state);
+  const activeGoal=()=>testDrive?life?.goal()||null:convoy.open()&&convoy.member()?null:crew.goal()||court.goal()||life?.goal()||news.goal()||missions.goal(data,path(),cargoId(),!!trip.state);
   const targetOf=g=>run?.finish??marker??g?.at;
   function within(g){
     return !!g&&(g.at==null||!p.inside&&!p.ride&&!p.climb&&!keep.roof(p)&&!p.hover&&
       !(g.at===17&&onBridge())&&(g.at===16?dist(-6,-1):distance(g.at))<g.radius);
   }
   function track(focus){
-    news.pause();marker=null;h.focus=focus;save();lastHUD='';
+    life?.pause();news.pause();marker=null;h.focus=focus;save();lastHUD='';
   }
   function follow(focus){
     if(run)return runPanel();
@@ -850,6 +852,7 @@
         card('business','Репутация · '+h.rep,'Своё дело',income?'Каждое утро +'+income+' ✦':'Мастерская, кафе и гостиница');
     }else body=list(
       b('heroes','Сменить героя'+(p.hero?'<b>'+html(p.heroName||KubachiHeroes[p.hero].name)+'</b>':'')),
+      b('lifeBook','По соседству'),
       row(b('benchAt0','Бабушки на базаре'),b('benchAt1','У Мархарая')),
       b('people','Знакомые'),b('party','Свадьба и пальтары'),b('circle-doors','Магазины на площади'),
       b('home','Семейный дом'),b('business','Дело и серебро'),b('family-book',family.title),b('garage','Гараж · '+cars[h.auto]),b('logbook','История машины'),b('faces','Другие образы'),b('settings','Настройки и сохранение'))+'<p data-cloud>'+cloud.label+'</p>';
@@ -880,7 +883,7 @@
   const timeText=()=>String(Math.floor(h.hour)).padStart(2,'0')+':'+String(Math.floor(h.hour%1*60)).padStart(2,'0');
   function map(){
     const g=activeGoal(),target=targetOf(g);
-    sheet('Карта села',(target!=null?card(run?'runPanel':marker!=null?'stop'+marker:g.page,run?'Финиш':marker!=null?'Моя метка':g.label,names[target],Math.ceil(distance(target))+' м · '+(run?'Условия':marker!=null?'Место на карте':g.title),true):'')+'<canvas id="map" width="820" height="516"></canvas><div class="grid">'+names.map((name,i)=>b('stop'+i,name)).join('')+'</div>'+
+    sheet('Карта села',(target!=null?card(run?'runPanel':marker!=null?'stop'+marker:g.page,run?'Финиш':marker!=null?'Моя метка':g.label,names[target],Math.ceil(distance(target))+' м · '+(run?'Условия':marker!=null?'Место на карте':g.title),true):'')+'<canvas id="map" width="820" height="516"></canvas><div class="grid">'+b('lifeBook','По соседству')+names.map((name,i)=>b('stop'+i,name)).join('')+'</div>'+
       '<small>© OpenStreetMap contributors · ODbL · Microsoft Building Footprints · CDLA Permissive 2.0</small>','map');
     const c=$('map').getContext('2d'),x=u=>(u+2060)*.308,z=u=>(u+1100)*.25;
     c.lineWidth=2;c.strokeStyle='#9fa89c83';c.beginPath();
@@ -892,7 +895,7 @@
     }
     spots.forEach(([a,b],i)=>dot(a,b,5,'#ffda98',[0,5,6,9,10].includes(i)?names[i]:''));
     if(target!=null){
-      const [a,b]=spots[target];c.beginPath();c.arc(x(a),z(b),19,0,2*PI);c.strokeStyle='#ffcb68';c.lineWidth=5;c.stroke();
+      const [a,b]=spots[target];if(target==='life')dot(a,b,6,'#ffc778',names.life);c.beginPath();c.arc(x(a),z(b),19,0,2*PI);c.strokeStyle='#ffcb68';c.lineWidth=5;c.stroke();
     }
     for(const u of peers)dot(u.x,u.z,8,'#95d8ff',u.heroName||u.name);
     dot(p.x,p.z,10,'white',p.heroName||'Я');
@@ -1738,8 +1741,10 @@
     }
     if(marker==null&&g?.page==='phLead'&&within(g)&&!law.rank()&&!p.action)return ['phLead',g.title];
     if(!law.rank()&&p.car<0&&!p.action&&distance(13)<2.7&&dist(-6,-1)>=4.25)return ['party','Свадьба'];
+    const local=life.prompt();
+    if(local&&distance(i)>1.24&&!(marker==null&&g?.at!=null&&g.at!=='life'&&within(g))&&!atCafe()&&!atUpperDoor()&&!keep.near(p))return local;
     if(nearby!=null&&p.car<0&&!p.action&&!law.rank()&&!crew.open()&&!(marker==null&&g?.at!=null&&within(g)))return ['town-person'+nearby,'Поговорить · '+residents[nearby].name];
-    if(marker==null&&(g?.at!=null||g?.page==='crew'&&crew.member()&&g.title!=='Жди передачу'&&g.title!=='Твой этап готов')&&within(g)&&p.action!=='dance'&&!inviteMenu&&!tricks&&!p.offer&&!p.prank)
+    if(marker==null&&g?.at!=='life'&&(g?.at!=null||g?.page==='crew'&&crew.member()&&g.title!=='Жди передачу'&&g.title!=='Твой этап готов')&&within(g)&&p.action!=='dance'&&!inviteMenu&&!tricks&&!p.offer&&!p.prank)
       return [g.page==='campaign'&&!trip.state?'do'+path():g.action,g.page!=='crew'&&g.at==null?'К разгадке':g.title];
     if(dist(-6,-1)>=4.25&&dist(-6,-1)<9.9&&p.car<0&&!p.action&&!law.rank())return ['party','Свадьба'];
     if(dist(-6,-1)<4.25)return ['dance',p.action==='dance'?'Остановиться':'Танцевать'];
@@ -2100,12 +2105,18 @@
   ];
   let nearby,homeGuest,street=[];
   const pedestrians=KubachiPedestrians(world,(npc,car,force)=>{
+    if(car===p&&npc.localId!=null){life.hit(npc,force);news.note('crash');return}
     if(car!==p||!/^v\d+$/.test(npc.pid))return;
     const i=Number(npc.pid.slice(1)),hard=force>=3.45;
     friend(i,hard?-2:-1,hard?'Ты сбил меня на дороге.':'Ты задел меня машиной.');
     news.note('crash');h.rep-=hard?2:1;save();ping();toast(residents[i].name+' · '+(hard?'Ты меня сбил!':'Осторожнее!'));
   },(npc,car)=>{if(car===p)law.raise('Наезд')});
+  life=KubachiLife({T,world,p,h,data,trip,pedestrians,spots,names,save,toast,news,credit,close,sheet,card,b,para,row,list,html,ping,
+    occupied:()=>!!(run||p.car>=0||p.inside||p.ride||p.action||p.hit||p.climb||p.hover||cam.survey||law.rank()||crew.open()||convoy.open()||custody.active||duel.active()),
+    talking:()=>opened==='lane',free:()=>!opened&&marker==null&&!nearCar()&&!nearYard()&&!(activeGoal()&&within(activeGoal()))&&distance(closest())>2,view:()=>cam.yaw,locate(){marker=null;lastHUD=''}});
+  world.laneLife=life;
   function village(dt=0){
+    if(p.inside||S.circle||dist(-6,-1)<7)life.clear();
     nearby=null;
     if(p.inside===10)return coffee.visitors();
     if(p.inside||S.circle)return [];
@@ -2135,12 +2146,13 @@
         list.push(guide);
       }
     }
-    list.push(...witnesses,...motion.traffic(),...coffee.visitors());
+    list.push(...life.step(dt,cars),...witnesses,...motion.traffic(),...coffee.visitors());
     return list;
   }
 
   function update(dt){
     if(duel.active()){
+      life.clear();
       street=duel.step(dt,touchY+down('w','Up')-down('s','Down'),touchX+down('d','Right')-down('a','Left'),
         driveKeys.has('h')||keys.has('Space')||keys.has('ShiftLeft')||keys.has('ShiftRight'),peers);
       return;
@@ -2173,7 +2185,7 @@
       motion.step(dt);
       p.lift=driver.lift||0;
       p.x=driver.x;p.z=driver.z;p.a=driver.a;p.speed=driver.speed??driver.travelSpeed??(driver.run?hypot(driver.to.x-driver.x,driver.to.z-driver.z)/driver.dt:0);
-      street=convoy.cars();p.roadTrap=convoy.remote?.trap;
+      street=village(dt);p.roadTrap=convoy.remote?.trap;
       p.incident.step(dt,peers);
       if(!drag)cam.yaw+=diff(p.a,cam.yaw)*Math.min(1,dt*5);return;
     }
@@ -2388,7 +2400,7 @@
     view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))turn+=e.movementX*.009};
     cleanup=()=>gallery.release();
   }
-  const phone=KubachiPhone({p,h,cam,data,news,friend,trip,el,cloud,canvas,html,save,toast,close,panel,b,list,row,para,
+  const phone=KubachiPhone({pauseLanes:()=>life.pause(),p,h,cam,data,news,friend,trip,el,cloud,canvas,html,save,toast,close,panel,b,list,row,para,
     jobs,carImage,cars,price,names,spots,travel,buy,distance,residents,mode:duel.mode,near:within,locate(){marker=null;lastHUD=''},get opened(){return opened},
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
   const honks=new Map();
@@ -2411,6 +2423,7 @@
   }
   function act(id){
     if(custody.active)return;
+    if(id?.startsWith('life'))return life.act(id);
     if(id==='openChat'){radio.close();return phone.openChat()}
     if(opened==='chat'&&id==='close')return close();
     if(id==='horn'){
@@ -2788,7 +2801,7 @@
       peers.push(homeGuest);
     }else if(!p.inside){homeGuest=null;delete h.guest}
     if(p.ride&&!world.ready(p.x,p.z))update(0);
-    if(!duel.active()&&(p.ride||p.climb||cam.survey||opened))street=village(0);
+    if(!duel.active()&&(p.climb||cam.survey||opened||p.ride&&!world.ready(p.x,p.z)))street=village(0);
     const needsYard=!p.inside&&dist(-6,-1)<19&&!world.party;
     const loading=!world.ready(p.x,p.z)||needsYard;
     const cover=$('arrival');
@@ -2870,6 +2883,11 @@
   if(chaseDemo)return scenario();
   if(testDrive)return startTesla();
   if(invite)sheet(yardInvite?'Вас зовут в общий двор':'Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram и имена героев, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
+  else if(tg.param==='neighbours'){
+    // Start on the school lawn beside the first conversation, outside
+    // the entrance's action radius. Use the player's usual save and clock.
+    p.car=-1;place(-179.79,9.36,-1.235);
+  }
   else if(tg.chapter==='yard'||tg.goal)travel(16);
   else if(tg.chapter==='tower')travel(2);
   else if(tg.chapter==='next')campaign();
