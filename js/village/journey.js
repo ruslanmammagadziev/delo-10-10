@@ -987,7 +987,7 @@
     const side=step.side;
     const facing=KubachiPlot.a+(side===1?0:PI);
     const retreat=step.latched&&side===1?.643*clamp((1.153-p.gardenPull)*2.53,0,1):0;
-    const [tx,tz]=KubachiPlot.world(-4.93-side*(.596+retreat),12.84,0);
+    const [tx,tz]=KubachiPlot.world(KubachiPlot.layout.hingeX-side*(.596+retreat),KubachiPlot.layout.hingeZ+.735,0);
     const d=hypot(tx-p.x,tz-p.z);
     step.time+=dt;
     cam.yaw+=diff(facing,cam.yaw)*Math.min(1,dt*11);
@@ -1284,10 +1284,10 @@
   function home(){
     court.clear();
     const here=distance(3)<16,up=upgrades.filter(([key])=>farm[key]).length;
-    sheet('Семейный дом','<div class="property"><img src="highland/fleet/house.webp" alt="Крыльцо и двор"><span>'+
+    sheet('Семейный дом','<div class="property"><img src="highland/fleet/house.webp?v=a1" alt="Крыльцо и двор"><span>'+
       (here?'Вы дома':Math.round(distance(3))+' м от вас')+'</span></div>'+
       court.entry()+row(b('travel3',here?'Во двор':'К дому','main'),b('build','Строить · '+up+'/6'),b('mark3','Маршрут'))+
-      '<div class="grid">'+b('enter3','Войти в дом')+b('terrace','На террасу')+b('well','К колодцу')+b('gate','К воротам')+
+      '<div class="grid">'+b('enter3','Войти в дом')+b('terrace','На террасу')+b('well','К колодцу')+b('gate','Вход с улицы')+
       (farm.upper?b('loft','Второй этаж'):'')+b('furniture','Интерьер')+b('rest','До утра','',!here)+'</div>'+
       (farm.paltar?para('Свадебная маска · подарок пальтара'):'')+
       list(farm.veg?b('sellVeg','Продать овощи · '+(farm.veg*35)+' ✦'):'',farm.garden||farm.cow?b('harvest','Продать урожай и молоко','',h.crop===h.day):'',b('family-book','Семейная история')),'home');
@@ -1544,7 +1544,7 @@
     const i=closest();
     const invitation=convoy.prompt();
     if(p.gateStep)return ['map',''];
-    const grip=!run&&!law.rank()&&world.estate?.handle?.(p);
+    const grip=!run&&!law.rank()&&world.estate?.handle?.(p,cam.yaw);
     if(grip)return ['gardenGrip',grip];
     const water=!run&&!law.rank()&&world.estate?.prompt?.(p);
     if(water)return ['wellWater',water];
@@ -1610,7 +1610,9 @@
   // shortcut must never reset the speed or drop a held joystick.
   const tray=document.createElement('div');
   tray.id='village-menu';tray.hidden=true;document.body.append(tray);
+  let trayPress;
   function dismiss(){
+    trayPress=null;
     if(tray.hidden)return;
     tray.hidden=true;tray.replaceChildren();tg.back(null);
     play.querySelector('[data-go=menu]')?.setAttribute('aria-expanded','false');
@@ -1632,8 +1634,14 @@
     tray.hidden=false;tg.back(dismiss);
     play.querySelector('[data-go=menu]')?.setAttribute('aria-expanded','true');
   }
+  // On touch the compatibility click can land on the newly opened tray.
+  // Only act if the same target received the initial press in this tray.
+  tray.onpointerdown=e=>{trayPress=e.target.closest('button[data-go]')||e.target};
+  tray.onpointercancel=()=>{trayPress=null};
   tray.onclick=e=>{
     const btn=e.target.closest('button[data-go]');
+    const pressed=trayPress;trayPress=null;
+    if(e.detail&&pressed!==(btn||e.target))return;
     if(!btn&&e.target!==tray)return;
     dismiss();if(btn&&btn.dataset.go!=='dismiss')act(btn.dataset.go);
   };
@@ -1803,7 +1811,7 @@
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip',
+  const onPress=new Set(['menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip',
     'jump','sprint','cover','duelBoost','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -2192,7 +2200,7 @@
     if(id==='gardenGrip'){
       if(!p.gateStep&&world.estate?.handle(p)){
         const [u]=KubachiPlot.local(p.x,p.z);
-        p.gateStep={side:u< -4.93?1:-1,time:0,latched:false};
+        p.gateStep={side:u<KubachiPlot.layout.hingeX?1:-1,time:0,latched:false};
         cam.pitch=.064;ping();lastHUD='';
       }
       return;
@@ -2200,7 +2208,7 @@
     if(id==='wellWater'){
       const line=world.estate?.water(p);
       if(line!=null){
-        const [x,z]=KubachiPlot.world(1.38,10.72,0);
+        const [x,z]=KubachiPlot.world(KubachiPlot.layout.wx,KubachiPlot.layout.wz,0);
         p.a=cam.yaw=atan2(z-p.z,x-p.x);cam.pitch=.035;if(line)toast(line);
       }
       lastHUD='';return;

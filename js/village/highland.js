@@ -545,7 +545,7 @@ window.KubachiHighland=async function(canvas){
       }
     }
     if(p.gardenPull>0&&model.limbs&&!inside&&!car&&estate?.grip){
-      const side=estate.local(p.x,p.z)[0]< -4.93?1:-1;
+      const side=estate.local(p.x,p.z)[0]<plot.layout.hingeX?1:-1;
       const reach=p.remote?.92:clamp((1.34-p.gardenPull)*8,0,1)*clamp((p.gardenPull-.766)*5,0,1);
       const grip=estate.grip.localToWorld(v(-side*.101,0,-.063));
       model.body.rotation.z-=.217*reach;
@@ -941,6 +941,19 @@ window.KubachiHighland=async function(canvas){
         if(hypot(X,Z)>4.88&&hypot(X,Z)<8.38&&(fwd> -4.1||side>1.32)){arm=q;break}
       }
     }
+    // Between the well and the beds the normal boom can stop inside
+    // the end stone. Pull the near plane clear before orbiting the avatar.
+    if(!car&&!interior&&estate&&y<plot.y-3.9&&hypot(x-plot.x,z-plot.z)<18){
+      const [u,w]=plot.local(x,z);
+      if(u>5.6&&u<10.48&&w>2.32&&w<11.8){
+        arm=Math.min(arm,2.38);
+        for(let q=.18;q<=arm+.12;q+=.09){
+          if(estate.barrier(x-dx*q,z-dz*q,.16,y+1.03)){
+            arm=Math.max(.12,q-.23);break;
+          }
+        }
+      }
+    }
     if(actors.get('me'))actors.get('me').o.visible=arm>.82;
     const backX=x-dx*arm,backZ=z-dz*arm;
     const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
@@ -970,8 +983,9 @@ window.KubachiHighland=async function(canvas){
         actors.get('me').o.visible=blend<.81&&arm>.82;
       }
       const [u,w]=plot.local(x,z),level=y-plot.y;
+      const {cx:coreX,cz:coreZ,hingeX,hingeZ,gz}=plot.layout;
       const atGate=proximity(plot.points.gate);
-      if(atGate&&level> -1.95&&w>8.72){
+      if(atGate&&level> -1.95&&w>gz-.05){
         const pull=atGate*atGate*(3-2*atGate);
         camera.position.lerp(v(x-dx*2.07,y+1.98+cam.pitch*2,z-dz*2.07),pull);
         camera.lookAt(x+dx*1.27,y+1.062-cam.pitch*1.27,z+dz*1.27);
@@ -980,10 +994,10 @@ window.KubachiHighland=async function(canvas){
       const well=proximity(plot.points.well);
       // Behind the final turn, ground() sees the upper landing. Place the lens
       // on the same flight as the actor, entirely below the bridge soffit.
-      const spiral=clamp((3.52-hypot(u+7.65,w-11.83))*1.5,0,1);
-      const alley=clamp((w-10.57)*1.57,0,1)*clamp((-level-2.9)*1.25,0,1)*clamp((-u+5.68)*.71,0,1);
+      const spiral=clamp((3.52-hypot(u-coreX,w-coreZ))*1.5,0,1);
+      const alley=clamp((w-8.37)*1.57,0,1)*clamp((-level-2.9)*1.25,0,1)*clamp((-u+6.17)*.71,0,1);
       const low=Math.max(spiral,alley);
-      const entry=w>6.12&&w<9.16&&u> -5.53&&u< -1.27&&level> -1.94;
+      const entry=w>5.14&&w<gz+.39&&u> -6.26&&u< -3.44&&level> -1.94;
       if(entry&&arm<1.33){
         const close=Math.max(1.14,arm);
         camera.position.set(x-dx*close,follow+2.163+cam.pitch*close,z-dz*close);
@@ -996,11 +1010,11 @@ window.KubachiHighland=async function(canvas){
         let back=1.62-.49*drop;
         // Retract horizontally against the core, the gate and the retaining wall.
         for(let k=.24;k<back;k+=.12)if(estate.barrier(x-k*dx,z-k*dz,.067,y+1.53)){back=k;break}
-        if(level< -4.68&&w>12.21||w>12.08&&u> -5.32)back=Math.max(1.076,back);
+        if(level< -4.68&&w>hingeZ+.105||w>hingeZ-.025&&u>hingeX-.39)back=Math.max(1.076,back);
         // At the foot the turn towards the garden runs the camera right into
         // the stone spindle. Limit its arm against the actual cylinder.
         if(level< -4.51){
-          const fx=u+7.65,fz=w-11.83,d=fx*cos(yaw-plot.a)+fz*sin(yaw-plot.a);
+          const fx=u-coreX,fz=w-coreZ,d=fx*cos(yaw-plot.a)+fz*sin(yaw-plot.a);
           const disc=d*d-fx*fx-fz*fz+.722*.722;
           if(d>0&&disc>0)back=Math.min(back,Math.max(.43,d-Math.sqrt(disc)));
         }
@@ -1010,17 +1024,17 @@ window.KubachiHighland=async function(canvas){
       }
       if(well>0){
         const close=estate.isOpen;
-        const back=close?.09:Math.min(arm,1.63),offset=close?0:.46;
+        const back=close?.31:Math.min(arm,1.63),offset=close?0:.46;
         camera.position.lerp(v(x-dx*back-dz*offset,y+(close?1.472-estate.bend*.181:1.93)+cam.pitch*back,z-dz*back+dx*offset),well);
-        camera.lookAt(x+dx*1.56,y+(close?.946-estate.bend*.064:1.193)-cam.pitch*1.32,z+dz*1.56);
+        camera.lookAt(x+dx*1.56,y+(close?1.166-estate.bend*.064:1.193)-cam.pitch*1.32,z+dz*1.56);
         if(close&&well>.58)actors.get('me').o.visible=false;
       }
       camera.fov+=deck*16+well*12+proximity(plot.points.home)*10+proximity(plot.points.gate)*17+low*16;
       if(p.gateStep||p.gardenPull>.27){
-        const step=p.gateStep,side=step?.side??(u< -4.93?1:-1);
+        const step=p.gateStep,side=step?.side??(u<hingeX?1:-1);
         const blend=step?clamp(step.time*4.4,0,1):clamp((p.gardenPull-.27)*2.56,0,1);
-        const [cx,cz]=plot.world(-4.93-side*1.63,14.088,0);
-        const [ax,az]=plot.world(-4.93-side*.39,12.966,0);
+        const [cx,cz]=plot.world(hingeX-side*1.63,hingeZ+1.983,0);
+        const [ax,az]=plot.world(hingeX-side*.39,hingeZ+.861,0);
         const tgt=v();camera.getWorldDirection(tgt);
         tgt.multiplyScalar(1.78).add(camera.position).lerp(v(ax,y+1.094,az),blend);
         camera.position.lerp(v(cx,y+1.51,cz),blend);

@@ -6,7 +6,7 @@ window.KubachiPlot=(()=>{
   const local=(X,Z)=>[(X-x)*c+(Z-z)*s,(Z-z)*c-(X-x)*s];
   function clear(X,Z){
     if(Math.abs(X-x)>19||Math.abs(Z-z)>19)return false;
-    const [u,v]=local(X,Z);return u>-9.86&&u<11.31&&v> -12.08&&v<10.81||u> -9.86&&u<7.33&&v>=10.81&&v<16.42;
+    const [u,v]=local(X,Z);return u>-9.86&&u<11.31&&v> -12.08&&v<10.81||u> -9.86&&u<10.27&&v>=10.81&&v<16.42;
   }
   function grade(T,g,ox,oz){
     const source=g.attributes.position.array,colors=g.attributes.color.array,I=g.index.array;
@@ -35,7 +35,11 @@ window.KubachiPlot=(()=>{
       const X=p[j]+ox,Z=p[j+2]+oz;
       if(Math.abs(X-x)>19||Math.abs(Z-z)>19)continue;
       const [u,v]=local(X,Z);
-      p[j+1]=y+KubachiEstate.grade(u,v,p[j+1]-y);
+      // The west side of the new approach touches the neighbouring tile.
+      // Leave all shared edge vertices at the original road elevation.
+      const blend=Math.min(1,Math.max(0,(X+400)/.76));
+      const surface=y+KubachiEstate.grade(u,v,p[j+1]-y);
+      p[j+1]+=(surface-p[j+1])*blend;
     }
     g.setIndex(idx);g.setAttribute('position',new T.Float32BufferAttribute(p,3));
     g.setAttribute('color',new T.Uint8BufferAttribute(tint,3,true));g.deleteAttribute('normal');g.computeVertexNormals();
@@ -62,11 +66,13 @@ window.KubachiPlot=(()=>{
       if(keep.length!==I.length)geometry.setIndex(keep);
     }
   }
+  const layout=window.KubachiEstate.layout;
+  const {gx,gz,wx,wz}=layout;
   const points={
     home:world(-3.86,5.867,-1.288),parking:world(-11.25,5,Math.PI/2-.3),
     porch:world(-4.25,.87,-Math.PI/2),terrace:world(9.705,-.945,-1.856),
     beds:world(6.27,5.64,-.58),byre:world(5.5,4.45,-2.75),
-    well:world(1.38,12.39,-Math.PI/2),gate:world(-2.1,10.02,-Math.PI/2)
+    well:world(wx,wz+1.67,-Math.PI/2),gate:world(gx,gz+1.19,-Math.PI/2)
   };
-  return {x,y,z,a,points,local,world,clear,prepare};
+  return {x,y,z,a,layout,points,local,world,clear,prepare};
 })();
