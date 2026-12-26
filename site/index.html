@@ -31564,7 +31564,8 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
     if(data.silver<cost)return toast('Нужно ещё '+(cost-data.silver)+' ✦');
     data.silver-=cost;fn();save();ping();
   }
-  const carPhoto=i=>'highland/fleet/show'+i+'.webp?v='+(i===0||i===3?'classic1':i===1?'samara1':'skin1');
+  const fleetVersions=["2e7f4e630810","5b78f58828e5","f0b8ff713c4c","995a938b35fa","7d5c24ca52b7","4c2ae8da8d96","0ba5a718f5e3","7841061e4636","5a23e04365a9","a7774e106197","a7716d2c5e4c","5749cfc12652"];
+  const carPhoto=i=>'highland/fleet/show'+i+'.webp?v='+(fleetVersions[i]||'garage2');
   const carImage=i=>'<img src="'+carPhoto(i)+'" alt="">';
   function openHood(garageService=false){
     const car=garageService?null:p.car>=0?p:park.nearby()?p.park:null;

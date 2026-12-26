@@ -1,5 +1,6 @@
 // Telegram uses a separate entry point. Do not load the legacy map or its actors.
 import {readFileSync as file,writeFileSync as write} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {bulletins} from '../server/fm.mjs';
 import {districts} from './pack_circle.mjs';
 const read=f=>file(f,'utf8').replaceAll('\r\n','\n');
@@ -7,7 +8,11 @@ export function buildHighland(out,fonts){
   const meta=JSON.parse(read('art/kubachi/square.json'));
   meta.packed=Object.fromEntries(districts.map(k=>[k,file('site/circle/'+k+'.kz').length]));
   const safe=s=>s.replace(/<\/script/ig,'<\\/script');
+  // Garage, phone and test drive must invalidate each preview independently.
+  const fleetVersions=Array.from({length:12},(_,i)=>
+    createHash('sha256').update(file('site/highland/fleet/show'+i+'.webp')).digest('hex').slice(0,12));
   const js=f=>'<script>\n'+safe(read('js/'+f+'.js')
+    .replace('/* FLEET_VERSIONS */[]',JSON.stringify(fleetVersions))
     .replace('KUBACHI_SQUARE_META',()=>JSON.stringify(meta)).replace('KUBACHI_SQUARE_INLINE','null').replace(/\.(kz|webp)\?v=1[234]\b/g,'.$1?v=15'))+'\n</script>';
   const css=[...new Set(fonts.split('\n').filter(l=>l.includes('Nunito')&&l.includes('weight: 800')))].join('\n')+
     [read('css/circle.css'),read('css/highland.css'),read('css/arrest.css'),read('css/fleet.css'),read('css/bonnet.css'),read('css/phone.css'),read('css/hud.css'),read('css/yard.css'),read('css/radio.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
