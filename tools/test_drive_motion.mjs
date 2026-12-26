@@ -18,6 +18,20 @@ const fixture=(ground=()=>0,pass=()=>true)=>{
 };
 const near=(x,y,error=1e-6)=>assert(Math.abs(x-y)<error,x+' != '+y);
 
+// A fully tuned Tesla used to gain speed forever on a descent. An impact
+// must still be able to push it past the limiter, then bleed off gradually.
+for(const fps of [15,30,60,120]){
+  const {p,m}=fixture(x=>-.42*x);
+  p.car=11;p.speed=40;
+  for(let i=0;i<fps*3;i++)m.step(1/fps,1,0,3);
+  near(p.speed,41);
+  p.speed=46;
+  m.step(1/fps,1,0,3);
+  assert(p.speed>45&&p.speed<46,'Sudden cut or acceleration after an impact');
+  for(let i=0;i<fps;i++)m.step(1/fps,1,0,3);
+  near(p.speed,41);
+}
+
 // The concept car can hold altitude, steer, refuse a blocked landing
 // and return to tyre control. Ordinary vehicles cannot engage the jets.
 for(const fps of [15,30,60,120]){

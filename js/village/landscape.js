@@ -576,6 +576,19 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         normal=normalize(normal+mat3(viewMatrix)*(sideU*bumpXY.x-sideV*bumpXY.y));
       `);
       if(label==='ground'){
+        // The sun's soft PCF kernel normally covers only a few centimetres.
+        // On the sloping road a tall vehicle projects a very long silhouette.
+        // Spread the same 16 comparisons over a disc. Bias the outer taps
+        // progressively so nearby tyres retain their close contact shadow.
+        const disc=Array.from({length:16},(_,i)=>{
+          const radius=Math.sqrt(i)*2.18,angle=i*2.399963;
+          const dx=(Math.cos(angle)*radius).toFixed(3),dy=(Math.sin(angle)*radius).toFixed(3);
+          return 'texture2DCompare(shadowMap,shadowCoord.xy+vec2('+dx+','+dy+')/shadowMapSize,shadowCoord.z-'+(radius*.00024).toFixed(6)+')';
+        });
+        const soft=/#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)[\s\S]+?#elif defined\( SHADOWMAP_TYPE_VSM \)/;
+        const shadow=T.ShaderChunk.shadowmap_pars_fragment.replace(soft,
+          '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )\n shadow=('+disc.join('+')+')*.0625;\n#elif defined( SHADOWMAP_TYPE_VSM )');
+        shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',shadow);
         shader.uniforms.headlights=headlights;shader.uniforms.beamSlope=beamSlope;
         shader.fragmentShader='uniform vec4 headlights;uniform vec2 beamSlope;\n'+shader.fragmentShader.replace('totalEmissiveRadiance+=lamp;',`
           totalEmissiveRadiance+=lamp;

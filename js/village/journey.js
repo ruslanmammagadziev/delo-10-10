@@ -19,7 +19,7 @@
   const farm=data.farm||={},d=data.town||={};
   d.trust||=[0,0,0];d.level||=[0,0,0];d.seconds||=0;farm.veg||=0;
   const h=data.highland||={day:1,hour:9.5,rep:0,look:0,auto:0,own:[0],tune:{},paint:{},wear:{},business:[],metal:0,orders:0,skill:0};
-  let demoModel=tg.param==='tesla'?11:0;
+  let demoModel=tg.param==='tesla'?11:tg.param==='gate'?7:0;
   if(testDrive)Object.assign(h,{hero:1,auto:demoModel,own:[demoModel],focus:'free',hour:13});
   const save=()=>{if(testDrive)return;if(cloud.active){cloud.queue(data);return}try{localStorage.setItem(key,JSON.stringify(data))}catch{toast('На устройстве нет места для сохранения')}};
   const ping=()=>tg.pulse(),credit=(sum,text)=>{data.silver+=sum;save();ping();toast(text+(sum?' · +'+sum+' ✦':''))};
@@ -232,7 +232,7 @@
   let weddingLevel=0;
   const radio=KubachiRadio(EngineSound,()=>h.quiet,()=>{
     h.quiet=false;EngineSound.setMuted(false);hearYard();music.unlock();save();
-  });
+  },()=>trip.radioNow(),()=>trip.send());
   function hearYard(){
     const chapter=S.circle;
     // Two speaker stacks either side of the keyboard, in listener space.
@@ -337,7 +337,7 @@
     }
     trip.send();lastHUD='';
   }
-  const trip=KubachiTrip(cloud,p,changed,toast);
+  const trip=KubachiTrip(cloud,p,changed,toast,radio);
   const convoy=KubachiConvoy(trip,p,world,law,motion,{close,toast,b,list,row,para,sheet,place,scenario,steal,removeBait,arrest:arrestScene,friends,
     model:()=>cars[h.auto],available:()=>!fleet.data(h.auto).fault,caught:caughtHere,
     park(index){
@@ -2767,7 +2767,9 @@
     park.refresh();
     p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:h.hour;hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
     const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
-    radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&tray.hidden&&!duel.active());
+    radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&tray.hidden&&!duel.active(),
+      p.ride,p.ride?trip.state?.peers.find(q=>q.pid===p.ride):null,
+      p.car>=0&&!!trip.state&&peers.some(q=>!q.stale&&q.ride===trip.state.me));
     if(preview)EngineSound.scene({inside:1,car:-1},[],dt);
     if(opened==='heroes')gallery.show(KubachiHeroes[selectedHero].look,fullFigure,turn,dt,selectedHero,voice.acting?.read('cast'));
     else if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
@@ -2800,9 +2802,10 @@
     ['Прямая с видом на село',59.596,-17.549,-2.5823],
     ['К башне',24.8,29.85,.5435],
     ['Дорога над обрывом',233.526,106.167,-.7978],
-    ['Подъём на холм',425.614,-259.49,-.0106]
+    ['Подъём на холм',425.614,-259.49,-.0106],
+    ['Поворот у ворот',-395.1345,83.0073,-1.924]
   ];
-  let roadIndex=0;
+  let roadIndex=tg.param==='gate'?testRoads.length-1:0;
   function startTesla(){
     close();marker=null;
     h.auto=p.car=demoModel;h.own=[demoModel];

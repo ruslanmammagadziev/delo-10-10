@@ -45,6 +45,9 @@ for(let car=0;car<12;car++){
   const name='audio/road/motor'+car+'.mp3';
   assert.ok(urls.has(name));assert.ok(statSync('site/'+name).size>=8000);
   ids.add(read('site/'+name).toString('base64'));
+  const load='audio/road/load'+car+'.mp3';
+  assert.ok(urls.has(load));assert.ok(statSync('site/'+load).size>8000);
+  ids.add(read('site/'+load).toString('base64'));
   await new Promise(resolve=>setImmediate(resolve));
   const gears=new Set(),curve=[];
   for(let i=0;i<360;i++){
@@ -53,15 +56,22 @@ for(let car=0;car<12;car++){
   profiles.add(curve.join(','));
   if(car!==11)assert.ok(gears.size>=2);
   else assert.deepEqual([...gears],['D']);
+  const climbing=tick(1);
+  for(let j=0;j<140;j++)tick(1);
+  const governed=tick(1);
+  assert.ok(governed.load<climbing.load-.18,'no load relief '+car);
+  p.roadPitch=.19;for(let j=0;j<90;j++)tick(1);
+  assert.ok(tick(1).load>governed.load+.095,'uphill effort '+car);p.roadPitch=0;
   let last=Infinity;
   for(let i=180;i>=0;i--){
     p.speed=i*.1;const x=tick(-1);
     assert.ok(x.rpm<=last+15,'unexpected blip on overrun '+car);last=x.rpm;
   }
+  p.speed=-.09;assert.notEqual(tick().gear,'R','reverse flash while stopping '+car);
   p.speed=-2;assert.equal(tick().gear,'R');
   p.engineDead=true;assert.equal(tick().rpm,0);p.engineDead=false;
 }
-assert.equal(ids.size,12);assert.equal(profiles.size,12);
+assert.equal(ids.size,24);assert.equal(profiles.size,12);
 audio.stop();p.car=-1;p.speed=0;
 const patrol={pid:'patrol0',car:7,speed:11,x:3,z:-22};
 const pass=()=>tick(0,[patrol,patrol,{...patrol,pid:'stale',stale:true},{...patrol,pid:'rider',ride:'patrol0'}]);

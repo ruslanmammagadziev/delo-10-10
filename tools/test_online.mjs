@@ -52,6 +52,36 @@ await assert.rejects(hop(b,0,0),/closed/);
 await assert.rejects(call(b,'tripJoin',{invite:open.room}),/closed/);
 const join=await call(b,'tripJoin',{invite:open.invite});
 assert.equal(join.invite,undefined);assert.equal(join.peers[0].pid,open.me);
+// The database should retain only the public station and clock, and only a
+// passenger of this particular vehicle can observe it on their next poll.
+if(!live){
+  const car={x:10,z:2,a:0,car:7};
+  const riding={x:10,z:2,a:0,car:-1,ride:open.me};
+  const send=(who,pose)=>hop(who,10,2,{pose});
+  const heard=async(pose=riding)=>(await send(b,pose)).peers[0].fm;
+  const fm={id:'dargin2',at:Date.now(),ms:32100,on:true};
+  await send(a,{...car,fm:{...fm,url:'blob:unused',title:'не передавать'}});
+  assert.equal(await heard(car),undefined);
+  assert.equal(await heard({...riding,ride:join.me}),undefined);
+  assert.deepEqual(await heard(),fm);
+  const paused={...fm,on:false,ms:55101};
+  await send(a,{...car,fm:paused});
+  assert.deepEqual(await heard(),paused);
+  // The next pose clears stale metadata, including after a switch to a
+  // local playlist item or exit. Never accept private sources or old URLs.
+  for(const fields of [{},{id:'wedding'},{id:'my.mp3'},{ms:172000},{ms:-3},{at:42},{on:'yes'}]){
+    await send(a,{...car,fm:Object.keys(fields).length?{...fm,...fields}:undefined});
+    assert.equal(await heard(),undefined);
+  }
+  for(const key of ['ridge','glaza','vkus','valley','night']){
+    await send(a,{...car,fm:{...fm,id:key}});
+    assert.equal((await heard()).id,key);
+  }
+  await send(a,{...car,car:-1,fm});
+  assert.equal(await heard(),undefined);
+  await send(a,{...car,ride:join.me,fm});
+  assert.equal(await heard(),undefined);
+}
 const cafe={ix:0,iz:0,table:1,drink:2,round:3,reply:1,sip:2.35};
 const coffee=fields=>hop(a,26,54,{pose:{x:26,z:54,a:.3,inside:10,cafe:{...cafe,...fields}}});
 await coffee({price:1,score:100});

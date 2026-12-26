@@ -18,6 +18,14 @@ window.EngineSound=(()=>{
     [6,800,7100,[10.7,18.2,25,32,39,46,53],.7,1,1.13,460,0,1.04],// 690T
     [0,0,16000,[],1,.92,0,0,0,.56]                             // electric
   ];
+  // Reference crank speeds of the separate under-load microphone layers.
+  // The electric reduction gear reference is in motor rpm.
+  const underLoad=[
+    // rpm, intake colour (Hz), trim
+    [3990,1770,.68],[3900,2170,.87],[5760,2340,.89],[3240,1390,.98],
+    [4200,1470,.63],[3270,920,.668],[4840,1360,.77],[3600,1330,.91],
+    [3900,1630,.9],[4660,1480,.74],[6000,1570,.744],[13230,1190,.51]
+  ];
   const clamp=(n,lo=0,hi=1)=>Math.min(hi,Math.max(lo,n));
   const follow=(a,b,dt,tau)=>a+(b-a)*(1-Math.exp(-dt/tau));
   const prefs={motor:.72,street:.72,radio:.39};
@@ -113,6 +121,9 @@ window.EngineSound=(()=>{
     const pos=pan(parent),bus=gain(pos),filter=low(bus,2200);
     const sample=gain(i===1||i===5||i===7||i===11?low(filter,i===5?255:i===1?660:i===7?490:700):filter);
     const nodes=[],v={i,pos,bus,filter,sample,nodes,rpm:cars[i][1],load:0,speed:0,gear:0,hold:0,shift:0};
+    // Slow temperature / load drift and fast cycle variation are independent.
+    v.grain=v.flutter=v.timbre=v.spool=v.vent=v.pull=v.cruise=0;
+    v.tone=low(filter,underLoad[i][1]);v.open=gain(v.tone);
     if(i!==11){
       v.body=gain(filter);v.pipe=low(v.body,cars[i][7]);v.pipe.Q.value=1.6;
       // Turbulence follows the individual cylinder pulses, giving the pipe
@@ -134,7 +145,7 @@ window.EngineSound=(()=>{
     }
     if(i===10){
       v.boost=gain(filter);v.turbo=ac.createBiquadFilter();
-      v.turbo.type='bandpass';v.turbo.Q.value=3.6;v.turbo.connect(v.boost);
+      v.turbo.type='bandpass';v.turbo.Q.value=2.65;v.turbo.connect(v.boost);
       nodes.push(source(air(),v.turbo,true,1.7));
     }
     v.tires=gain(filter);v.grit=low(v.tires,720);nodes.push(source(air(),v.grit,true,Math.random()));
@@ -154,25 +165,45 @@ window.EngineSound=(()=>{
     const free=actor.hover||actor.airY!=null&&!actor.supported||actor.onGround===false;
     const s=Math.abs(speed),a=now(),reverse=speed<-.15;
     v.load=follow(v.load,throttle,dt,throttle>v.load?.09:.22);
-    const accel=v.load;
+    // Pull falls off at the speed governor even with a pinned accelerator.
+    // The road grade keeps an uphill pull distinct from a downhill coast.
+    const grade=Math.sin(actor.roadPitch||0)*(reverse?-1:1);
+    const inst=clamp((s-v.speed)/Math.max(dt,.008),-9,12);
+    v.pull=follow(v.pull,inst,dt,.19);
+    const demand=free||s<3?1:clamp(.246+s*.011+grade*.91+v.pull*.123,.19,1);
+    const effort=Math.max(demand,1-clamp((s-3)/4));
+    v.torque=follow(v.torque??0,v.load*effort,dt,v.load*effort>(v.torque||0)?.092:.39);
+    const accel=v.torque;
+    const stepNoise=(prior,tau)=>{
+      const decay=Math.exp(-dt/tau);
+      return prior*decay+(Math.random()-.5)*Math.sqrt(1-decay*decay);
+    };
+    v.grain=stepNoise(v.grain,.037);
+    v.flutter=stepNoise(v.flutter,.26);
+    v.timbre=stepNoise(v.timbre,1.18);
     v.shift=Math.max(0,v.shift-dt);v.hold=Math.max(0,v.hold-dt);
     if(!n){
-      v.rpm=s*397+(actor.hover?2300:0);
+      v.rpm=Math.min(limit,s*389+(actor.hover?2100:0));
     }else{
+      // An unchanging road speed calls for a taller gear, even when the
+      // pedal remains down. Hysteresis prevents hunting on the next incline.
+      const level=clamp(1-Math.max(0,grade-.095)*12);
+      const steady=!free&&s>9&&Math.abs(v.pull)<.45;
+      v.cruise=follow(v.cruise,steady?level:0,dt,steady?.62:.16);
       let g=v.gear;
       if(reverse||s<1)g=0;
       else if(!free&&!v.hold){
-        const point=.69+.31*accel;
+        const point=.639+.361*accel-.107*v.cruise;
         if(g<ratios.length&&s>ratios[g]*point&&throttle>.09&&s>=v.speed-.05)g++;
-        else if(g>0&&s<ratios[g-1]*point*.69)g--;
+        else if(g>0&&s<ratios[g-1]*point*.675)g--;
       }
       if(g!==v.gear){
-        v.shift=g>v.gear?.23:.12;v.hold=.38;v.gear=g;
+        v.shift=g>v.gear?.215:.12;v.hold=.43;v.gear=g;
       }
       const edge=g?ratios[g-1]:0;
       const top=ratios[g]||edge*1.46;
       const r0=g?drop:0,ratio=s<edge?drop*s/edge:r0+(s-edge)/(top-edge)*(1-r0);
-      const idleWobble=1+.009*Math.sin(a*4+i)+.005*Math.sin(a*9);
+      const idleWobble=1+.024*v.flutter+.005*v.timbre;
       const target=free?limit*(.27+.65*accel):Math.max(idle*idleWobble+accel*720,
         limit*clamp(ratio,.01,.94)*(.86+.105*accel)+220*accel);
       // Lift the clutch at low speed. No free throttle blips on overrun.
@@ -182,9 +213,27 @@ window.EngineSound=(()=>{
     }
     v.speed=s;
     const rough=[.025,.019,.014,.024,.01,.026,.012,.037,.034,.009,.025,0][i];
-    const cycleDrift=1+rough*(.47*Math.sin(25.4*a+i)+.41*Math.cos(41*a)+.46*Math.sin(13.4*a+2*i));
+    const cycleDrift=1+rough*(v.grain*.9+v.flutter*.57+v.timbre*.33);
     const power=clamp(v.rpm/limit),pull=accel*(1-.85*Math.min(1,v.shift*7));
     const push=.47*power+.53*pull;
+    // A second recording comes in progressively as the throttle plate opens.
+    // Neither wind nor tire sound is pitched with this track.
+    if(!v.hot&&(v.wind||s>6)){
+      const b=buffer('load'+i);
+      if(b){v.hot=source(b,v.open,true,b.duration*Math.random());v.nodes.push(v.hot)}
+    }
+    const blendAt=i===0||i===5?.244:n?.33:.45;
+    const x=clamp((power-blendAt)/((n?.75:.95)-blendAt));
+    const high=v.hot?x*x*(3-2*x):0;
+    const colour=1+.125*v.timbre+.055*v.flutter;
+    if(v.hot){
+      const [nominal,cutoff,trim]=underLoad[i];
+      const factor=clamp(v.rpm/nominal,.5,1.58);
+      set(v.hot.playbackRate,factor*doppler*(1+(cycleDrift-1)*.66),.047);
+      set(v.tone.frequency,cutoff*(.54+.61*pull)*colour*(cabin?.73:1),.119);
+      const open=trim*high*(.172+.252*pull)*(1+.088*v.flutter+.06*v.grain);
+      set(v.open.gain,open,open>v.open.gain._aim?.128:.094);
+    }
     if(!v.loop){
       const b=buffer('motor'+i);
       if(b){v.loop=source(b,v.sample,true,v.wind?0:b.duration*Math.random());v.nodes.push(v.loop)}
@@ -193,23 +242,27 @@ window.EngineSound=(()=>{
       const pitch=n?rate*clamp((v.rpm/1850)**(i===1?.45:.61),.61,2.12)*cycleDrift:.43+s*.034+(actor.hover?.32:0);
       set(v.loop.playbackRate,pitch*doppler,.046);
       const texture=[.87,.43,1,.85,.93,.63,.85,.57,.78,.86,.83,1][i];
-      set(v.sample.gain,n?texture*(.223+.23*push):clamp(s/5+(actor.hover?1:0))*(.123+.19*pull),.067);
+      set(v.sample.gain,n?texture*(.223+.23*push)*(1-high*(i===0?.79:.65)):clamp(s/5+(actor.hover?1:0))*(.123+.19*pull)*(1-high*.55),.067);
     }
     if(n){
       set(v.fire.frequency,v.rpm/120*doppler*cycleDrift,.018);
-      set(v.pipe.frequency,cut*(.68+power*.82+pull*.62));
-      const muscle=[.85,1.17,.96,.88,1.13,.603,1,.91,.89,1,.89][i];
+      set(v.pipe.frequency,cut*(.68+power*.82+pull*.62)*colour);
+      const muscle=[.85,1.17,.96,.88,1.13,.727,1,.91,.89,1,.89][i];
       const throat=[438,515,690,379,575,314,517,287,366,370,580][i];
-      const rasp=[.77,.65,.6,.85,.51,.87,.49,1,.84,.65,.71][i];
-      set(v.port.frequency,throat*(.73+.58*power+.29*pull)*cycleDrift);
+      const rasp=[.77,.65,.6,.85,.51,.775,.49,1,.84,.65,.71][i];
+      set(v.port.frequency,throat*(.73+.58*power+.29*pull)*cycleDrift*colour);
       const fill=i===10?1:.63+.37*clamp((power-.12)*2.3);
-      set(v.breath.gain,(.058+.192*push+.082*pull)*rasp*(v.wind?1:.92)*fill,.054);
+      set(v.breath.gain,(.058+.192*push+.082*pull)*rasp*(v.wind?1:.92)*fill*(1-.29*high)*(1+.08*v.grain),.054);
       if(v.chain)set(v.chain.gain,.008+.017*power,.091);
-      set(v.body.gain,(.05+.131*push)*muscle*intake*(v.loop?1:1.45)*(v.wind?1:1.36),.048);
+      set(v.body.gain,(.05+.131*push)*muscle*intake*(v.loop?1:1.45)*(v.wind?1:1.36)*(1-(cabin?.66:.53)*high),.048);
       if(v.turbo){
-        const rush=clamp(v.shift*7+Math.max(0,accel-throttle)*1.15);
-        set(v.turbo.frequency,880+power*1690+1050*rush);
-        set(v.boost.gain,(.113*power**2*pull+.155*rush*power),.064);
+        // The bypass valve releases only as much pressure as has built up.
+        const charge=clamp((power-.23)*1.72)*pull;
+        const previous=v.spool;
+        v.spool=follow(v.spool,charge,dt,charge>previous?.46:.102);
+        v.vent=clamp(v.vent*Math.exp(-dt/.183)+Math.max(0,previous-v.spool));
+        set(v.turbo.frequency,(792+v.spool*1820+1180*v.vent)*colour);
+        set(v.boost.gain,.122*v.spool+.363*v.vent,.035);
       }
       if(v.box){
         set(v.box.frequency,120+s*(i===3?20:13));set(v.gearAmp.gain,gearWhine*.016*clamp(s/9));
@@ -330,8 +383,8 @@ window.EngineSound=(()=>{
     const k=now()<voiceUntil?depth:1;
     mix(k,party,!live);
     report={...streetMix(p,live?actors:[],dt,yaw,party,cabin,use),
-      car,rpm:Math.round(own?.rpm||0),gear:!own?'':car===11?(p.hover?'↑':p.speed<0?'R':'D'):p.speed<-.08?'R':1+own.gear,
-      load:own?.load||0,duck:k,party,inside:!live,birds:report.birds||0,radio:radio.gain._aim};
+      car,rpm:Math.round(own?.rpm||0),gear:!own?'':car===11&&p.hover?'↑':p.speed<-.25?'R':car===11?'D':1+own.gear,
+      load:own?.torque||0,duck:k,party,inside:!live,birds:report.birds||0,radio:radio.gain._aim};
   }
   function impact(kind,severity){
     if(!ac||hidden||muted)return;
@@ -343,7 +396,7 @@ window.EngineSound=(()=>{
     s.stop(now()+.45);s.onended=()=>node.disconnect();
   }
   return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,
-    update(info){input=info},preload(i){if(cars[i])buffer('motor'+i)},
+    update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i)}},
     setMuted(v){const wake=muted&&!v;muted=!!v;master();if(wake)context()},
     get gear(){return muted||hidden?'':report.gear||''},debug:()=>({...report,muted})};
 })();

@@ -380,6 +380,32 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const xs=points.map(a=>a[0]),zs=points.map(a=>a[1]);
     return {id,points,speed:3.8+id%5*.57,x0:min(...xs),z0:min(...zs),x1:max(...xs),z1:max(...zs)};
   });
+  // On this bend a cruising patrol and an approaching car must use the
+  // same passing bays. Pursuit orders take over again on the first alarm.
+  const gate=(world.atlas.gateLanes||[]).map(({id,first,last})=>({
+    ...lanes[id],first,last,speed:3.6,gate:true
+  }));
+  function patrolLane(c){
+    if(c.lane?.gate&&(!c.idle||c.waypoint>c.lane.last)){
+      c.lane=null;c.bay=c.encounter=null;c.wait=0;c.nav=0;
+    }
+    if(!c.idle||c.lane||c.matchIn>clock)return;
+    c.matchIn=clock+.34;
+    const ca=cos(c.a),sa=sin(c.a);
+    let best=3.1;
+    for(const lane of gate){
+      for(let j=lane.first;j<lane.last;j++){
+        const [x,z]=lane.points[j],[X,Z]=lane.points[j+1];
+        const u=X-x,v=Z-z,l=hypot(u,v);
+        if(u*ca+v*sa<.64*l||l<.01)continue;
+        const t=((c.x-x)*u+(c.z-z)*v)/(l*l);
+        if(t<0||t>=1)continue;
+        const d=hypot(c.x-x-t*u,c.z-z-t*v);
+        if(d>=best)continue;
+        best=d;c.lane=lane;c.waypoint=j+1;
+      }
+    }
+  }
   const active=[],lastSeen=new Map();
   let scanIn=0,clock=0;
   function spawn(id,x,z,a,car,speed=0){
@@ -578,7 +604,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   function follow(c,h){
     const lane=c.lane;
     if(c.airY!=null&&!c.supported)return 0;
-    if(c.police){
+    if(c.police&&!lane?.gate){
       const order=c.order;
       c.speed+=clamp((order?.speed||0)-c.speed,-8*h,(c.police==='tank'?2.8:6.8)*h);
       return order?.steer||0;
@@ -632,6 +658,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(p.engineDead){gas=0;steering=0;brake=true}
     clock+=dt;scanIn-=dt;
     if(!p.duelling&&scanIn<=0){scanIn=.42;scan()}
+    if(gate.length)for(const c of active)if(c.police)patrolLane(c);
     think-=dt;if(think<=0){think=.1;plan()}
     const driver=p.car>=0&&!p.ride;
     if(driver&&p.vy==null)groundCar(p);
@@ -666,12 +693,14 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         if(p.airY==null||p.supported||p.hover){
           const thrust=gas/(1+.31*count)*(gas*p.speed<0?14:(p.car===11?12.1:p.car===10?9.2:6.8)+motor);
           const slope=p.hover?0:sin(p.roadPitch||0)*3.2;
+          const before=p.speed;
           p.speed+=h*(thrust-p.speed*.12-slope);
           if(p.handbrake)p.speed-=clamp(p.speed,-h*3.4,h*3.4);
           else if(!gas)p.speed-=clamp(p.speed,-4*h,4*h);
-          // Impacts can carry the vehicle above the power-limited speed.
-          if(p.speed>top)p.speed=max(top,p.speed-h*9);
-          if(p.speed< -6)p.speed=min(-6,p.speed+h*13);
+          // A downhill pull can exceed drag even at the governor. Only an
+          // existing overspeed (e.g. a rear impact) may decay over time.
+          if(p.speed>top)p.speed=min(p.speed,max(top,before-h*9));
+          if(p.speed< -6)p.speed=max(p.speed,min(-6,before+h*13));
         }
         const ox=p.x,oz=p.z,contact=!p.hover&&(p.airY==null||p.supported);
         if(p.engineDead&&contact){p.speed-=clamp(p.speed,-h*8,h*8);p.sway*=exp(-h*8)}
@@ -700,7 +729,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         }
         for(let k=0;k<j;k++){
           const a=active[j],b=active[k],closing=impact(a,b);
-          if(closing>0&&a.lane&&b.lane&&!a.dispute&&!b.dispute)onCrash(a,b,closing);
+          if(closing>0&&a.lane&&b.lane&&!a.police&&!b.police&&!a.dispute&&!b.dispute)onCrash(a,b,closing);
         }
       }
     }

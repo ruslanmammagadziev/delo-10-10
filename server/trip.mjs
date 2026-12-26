@@ -1,6 +1,9 @@
 import {busy,contest,visibleDuel,standings} from './duel.mjs';
 import {convoy,expireConvoy,roadPose,visibleChase,ongoing} from './chase.mjs';
 import {coordinate} from './crew.mjs';
+// Stable built-in station identifiers and upper bounds in milliseconds.
+const songs=new Map([['glaza',338901],['ridge',71769],['vkus',178784],
+  ['valley',77727],['night',80952],['dargin2',169019]]);
 // The invitation is a bearer capability. Live snapshots never disclose Telegram IDs,
 // private saves, or the invitation itself. A trip lives at most two hours.
 export async function createTrips(sql){
@@ -61,6 +64,13 @@ export async function trip(sql,{id,name},q,check,nonce){
      /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’‑-]*$/u.test(p.heroName)){
     state.heroName=p.heroName.trim().replace(/ +/g,' ');
   }
+  // Only a driver's public song can travel with the vehicle. Never accept
+  // a URL, title, local filename or arbitrary object from the client.
+  const fm=p.fm;
+  if(state.car>=0&&!state.ride&&!state.inside&&songs.has(fm?.id)&&
+     Number.isSafeInteger(fm.ms)&&fm.ms>=0&&fm.ms<=songs.get(fm.id)&&
+     typeof fm.on==='boolean'&&Number.isSafeInteger(fm.at)&&Math.abs(fm.at-now)<4000)
+    state.fm={id:fm.id,ms:fm.ms,on:fm.on,at:Math.min(now+200,fm.at)};
   if(state.car>=0&&!state.ride&&Number.isFinite(p.travelSpeed))
     state.travelSpeed=Math.max(0,Math.min(45,p.travelSpeed));
   if(state.car<0&&!state.ride&&!state.inside&&Array.isArray(p.reaction)){
@@ -152,7 +162,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const driving=state.car>=0&&!state.ride&&!state.inside&&!state.flight;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
         ARRAY[owner,'freight'],to_jsonb(coalesce((players->owner->>'freight')::float,0::float)+
         CASE WHEN coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','live') AND cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
           AND NOT ((players->${id}::text) ? 'flight') THEN (
@@ -182,5 +192,8 @@ export async function trip(sql,{id,name},q,check,nonce){
   return {room:row.room,mine,invite:mine?row.invite:undefined,me:row.players[id].pid,
     yardRev:row.players[row.owner]?.yardRev||0,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
-      .map(([uid,{team,chase,duel,yardRev,...v}])=>({...v,host:row.owner===uid}))};
+      .map(([uid,{team,chase,duel,yardRev,fm,...v}])=>{
+        if(fm&&state.ride===v.pid&&state.car<0&&!state.inside&&v.car>=0&&!v.ride&&!v.inside)v.fm=fm;
+        return {...v,host:row.owner===uid};
+      })};
 }

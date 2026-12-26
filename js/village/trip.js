@@ -1,5 +1,5 @@
 // Only send poses to the signed game endpoint, never through a shared URL.
-window.KubachiTrip=function(cloud,player,onChange,toast){
+window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   const storage='kubachi.trip.v1.'+cloud.profile;
   function remembered(){
     try{return cloud.ready?JSON.parse(localStorage.getItem(storage)):null}catch{return null}
@@ -19,6 +19,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   }
   let room,state,busy=false,timer,offset=0,errors=0,event={},serial=0,kick=false;
   const view=new Map();
+  // Room snapshots are timestamped on arrival. Prefer the lowest RTT samples
+  // so a slow SQL transaction doesn't shift a passenger's music mid-phrase.
+  let radioOffset=0;
+  const delays=[];
+  const radioNow=()=>Date.now()+radioOffset;
   const clock=()=>((Date.now()+offset-(state?.started||0))%30000+30000)%30000/1000;
   // The joint animation loops every 30 seconds. Keep the full room time
   // for music, including when a friend joins a performance in progress.
@@ -31,6 +36,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(inside&&inside!==10)packet.roomPos=[player.ix||0,player.iz||0];
       if(player.bump?.age<.55)packet.shoulder=[player.bump.age,player.bump.side,player.bump.force];
       if(car>=0){packet.stolen=!!player.stolen;packet.livery=player.livery||0;packet.disabled=!!player.disabled}
+    }
+    if(car>=0&&!inside&&!ride&&radio){
+      const fm=radio.snapshot(radioNow());
+      if(fm)packet.fm=fm;
     }
     if(player.court)packet.court=player.court;
     if(player.gardenPull>0&&!inside&&car<0)packet.gardenPull=1;
@@ -74,6 +83,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   }
   function accept(r,t){
     offset=r.now-(Date.now()+t)/2;
+    if(state?.room!==r.room)delays.length=0;
+    delays.push({rtt:Date.now()-t,offset});
+    if(delays.length>32)delays.shift();
+    const best=delays.slice().sort((a,b)=>a.rtt-b.rtt).slice(0,4);
+    radioOffset=best.reduce((s,d)=>s+d.offset,0)/best.length;
     const previous=state;room=r.room;state=r;if(!previous)remember();
     const now=performance.now();
     for(const p of r.peers){
@@ -272,5 +286,5 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   window.addEventListener('pagehide',()=>{if(room)remember()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);if(room)remember()}else send()});
   window.addEventListener('online',()=>send());
-  return {now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
+  return {radioNow,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
 };

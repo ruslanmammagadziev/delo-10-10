@@ -1242,6 +1242,7 @@ window.KubachiHighland=async function(canvas){
   fetchData('skyline','bytes').then(skyline.build).catch(e=>console.warn(e.message));
   const start=await Promise.all([fetchData('atlas',true),fetchData('people'),fetchData('rooms'),request('7_7'),landmark('square')]);
   [atlas,avatar,rooms]=start;
+  plot.registerRoad(atlas);
   atlas.garage.push(...KubachiSport.specs);
   const studio=KubachiPortraits(T,avatar,loader);
   const coach=window.KubachiCoachwork(T,atlas,cars,{ground,renderer,scene,camera,person:studio.person});
