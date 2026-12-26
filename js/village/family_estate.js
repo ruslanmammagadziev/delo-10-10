@@ -684,7 +684,7 @@ window.KubachiEstate=(()=>{
     sets.clear();
     let farm={};
     function update(p){
-      farm=p.farm||{};
+      farm=p.yardFarm||p.farm||{};
       const range=hypot(p.x-X,p.z-Z);
       root.visible=!p.inside&&range<163;
       short.visible=range<41;
@@ -736,6 +736,7 @@ window.KubachiEstate=(()=>{
       if(y< -4.076&&rect(10.011,-8.889,10.28,8.542))return true;
       if(y< -2.86&&saplings.some(([u,v])=>dot(u,v,.101)))return true;
       if(y<(farm.well?-2.52:-2.71)&&dot(wx,wz,.81))return true;
+      if(farm.shared&&y< -4.644&&(rect(8.12,.86,9.56,farm.secondBed?6.82:3.64)||farm.sheep&&dot(4.69,2.48,.49)||farm.hen&&dot(4.97,4.05,.21)))return true;
       if(farm.garden&&y< -4.644&&rect(8.18,.926,9.543,6.79))return true;
       if(farm.cow&&y< -3.423&&(dot(2.514,3.21,1.027)||rect(1.027,4.495,2.82,4.891)))return true;
       return false;

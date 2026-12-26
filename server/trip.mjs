@@ -108,6 +108,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     }
     if(recent.length)state.bubble={text:recent.at(-1).text,at:now,recent};
   }
+  if(!state.inside&&state.car<0&&!state.ride&&Math.hypot(p.x+386,p.z-59)<20&&Number.isInteger(p.court)&&p.court>=1&&p.court<=4)state.court=p.court;
   roadPose(p,state);
   const raw=JSON.stringify(state);
   let row;
@@ -142,7 +143,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const driving=state.car>=0&&!state.ride&&!state.inside&&!state.flight;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'sliding' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'sliding' - 'court' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
         ARRAY[owner,'freight'],to_jsonb(coalesce((players->owner->>'freight')::float,0::float)+
         CASE WHEN coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','live') AND cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
           AND NOT ((players->${id}::text) ? 'flight') THEN (
@@ -170,7 +171,7 @@ export async function trip(sql,{id,name},q,check,nonce){
   if(!row)closed();
   const mine=row.owner===id;
   return {room:row.room,mine,invite:mine?row.invite:undefined,me:row.players[id].pid,
-    duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
+    yardRev:row.players[row.owner]?.yardRev||0,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
-      .map(([uid,{team,chase,duel,...v}])=>({...v,host:row.owner===uid}))};
+      .map(([uid,{team,chase,duel,yardRev,...v}])=>({...v,host:row.owner===uid}))};
 }

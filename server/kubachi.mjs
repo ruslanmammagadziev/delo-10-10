@@ -1,3 +1,4 @@
+import {yardSchema,yard} from './yard.mjs';
 import {createTrips,trip} from './trip.mjs';
 import {createPublicKey, verify, randomBytes} from 'node:crypto';
 
@@ -25,6 +26,7 @@ export function identity(raw,key=telegramKey){
 }
 export async function schema(sql){
   await createTrips(sql);
+  await yardSchema(sql);
   await sql`CREATE TABLE IF NOT EXISTS kb_silver (
     ref text PRIMARY KEY, uid text NOT NULL, target text NOT NULL, amount integer NOT NULL,
     sender text NOT NULL, recipient text NOT NULL, claimed boolean NOT NULL DEFAULT false,
@@ -57,6 +59,7 @@ export async function play(sql,{id,name},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
   if(['tripOpen','tripJoin','tripSync','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
+  if(op==='yard')return yard(sql,id,q,check);
   if(op==='load'){
     const [p]=await sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})
       ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING rev,state`;

@@ -1,0 +1,134 @@
+import {PGlite} from '@electric-sql/pglite';
+import assert from 'node:assert/strict';
+import {play,schema} from '../server/kubachi.mjs';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+// Leave the first yard open on a slow connection, then follow a different invite.
+// The second room has no prior edits (yardRev=0) to trigger a background refresh.
+const ui={window:{}};
+runInNewContext(readFileSync(new URL('../js/village/yard.js',import.meta.url),'utf8'),ui);
+for(const late of [false,true]){
+  const p={},pending=new Map(),trip={state:{room:'previous'}};
+  const cloud={ready:true,api:(_,q)=>new Promise(resolve=>pending.set(q.room,resolve))};
+  let locked=false;
+  const el={dataset:{},setAttribute(){locked=true},removeAttribute(){locked=false}};
+  let panel='yard';
+  const yard=ui.window.KubachiYard({cloud,trip,p,el,b:()=>'',blocked:()=>false,opened:()=>panel,panel:()=>{}});
+  const previous=yard.open();
+  trip.state={room:'next',yardRev:0};
+  const next=yard.open();
+  assert.equal(pending.size,2,'A slow reply cannot prevent opening a new courtyard');
+  panel='';
+  const finish=key=>pending.get(key)({rev:key==='previous'?50:1,now:Date.now(),works:{},pets:[],owner:key});
+  if(!late){finish('previous');await previous;assert(locked)}
+  finish('next');await next;
+  if(late){finish('previous');await previous}
+  assert(!locked);assert.equal(p.shared.owner,'next');
+}
+console.log('Delayed courtyard responses isolated across invites in either order');
+const db=new PGlite(),sql=async(parts,...values)=>(await db.query(parts.reduce((s,p,i)=>s+(i?'$'+i:'')+p,''),values)).rows;
+const clock=Date.now;let t=clock();
+Date.now=()=>t;
+const pose={x:-390,z:65,a:1,car:-1};
+let room;
+const req=(id,op,opt={})=>play(sql,{id,name:'Игрок '+id},{op,room,pose,...opt});
+const read=id=>req(id,'yard');
+let d;
+async function step(id,cmd,arg,ok=true){
+  const res=await req(id,'yard',{cmd,arg,rev:d.rev});
+  if(ok){
+    assert(!res.error,cmd+' '+res.error);
+    assert.equal(res.rev,d.rev+1);
+  }else{assert(res.error,cmd);assert.equal(res.rev,d.rev)}
+  return d=res;
+}
+try{
+  await schema(sql);
+  const a=await req('a','tripOpen');room=a.room;
+  const b=await req('b','tripJoin',{invite:a.invite});
+  await assert.rejects(read('x'),/closed/);
+  d=await read('a');assert.equal(d.cash,760);
+  await step('a','build',{key:'loft'},false);
+  const race=await Promise.all(['a','b'].map(id=>req(id,'yard',{cmd:'build',arg:{key:'porch',blue:true},rev:0})));
+  assert.equal(race.filter(q=>!q.error).length,1);
+  d=await read('a');assert.equal(d.cash,670);
+  await step('b','work',{i:1});await step('a','work',{i:2});
+  assert.equal(d.works.porch,2);assert.equal(d.cash,710);
+  assert.equal((await req('b','tripSync')).yardRev,d.rev);
+  assert(!JSON.stringify(d).includes(room));
+  for(const key of ['well','garden','loft','terrace']){
+    await step('b','build',{key});await step('a','work',{i:1});await step('b','work',{i:2});
+  }
+  for(const i of [0,1]){
+    await step('a','plant',{i,red:i===1});await step('b','water',{i});
+    await step('a','pick',{i},false);t+=15000;await step('a','pick',{i});
+    for(let j=0;j<4;j++)await step('b','sell',{i});
+  }
+  assert.equal(d.harvest,8);
+  for(const [i,name] of ['Роза','Луна','Рыжая'].entries()){
+    await step('a','pet',{i,name});await step('a','feed',{i});
+    await step('b','stroke',{i});assert.equal(d.pets[i].bond,1);
+    t+=24100;await step('a','collect',{i});await step('a','collect',{i},false);
+    for(let j=0;j<2;j++)await step('b','sell',{i:i+2});
+  }
+  await step('b','cook',{i:0});await step('a','toast',{i:1});await step('a','reply',{i:0},false);
+  await step('b','reply',{i:2});assert.equal(d.table.tip,85);await step('a','reply',{i:1},false);
+  await step('a','build',{key:'lodge'});await step('b','work',{i:1});await step('a','work',{i:2});
+  await step('a','rent');await step('b','rent',{},false);
+  console.log('Shared yard CAS, membership, six buildings, crops, animal care, meals and rent OK');
+  for(const id of ['a','b'])await req(id,'tripSync');
+  const ids={[a.me]:'a',[b.me]:'b'};
+  for(const n of [2,4]){
+    if(n===4)for(const id of ['c','d'])ids[(await req(id,'tripJoin',{invite:a.invite})).me]=id;
+    await step('a','start',{kind:'bones'});
+    for(const id of Object.values(ids).slice(1))await step(id,'join');
+    await step('a','begin');assert.equal(d.game.hand.length,n===2?7:5);
+    assert(!('deck' in d.game)&&!('hands' in d.game));
+    await step('b','tile',{i:0},false);
+    for(let iter=0;iter<95&&d.game.phase==='play';iter++){
+      const id=ids[d.game.turn],{game:g}=await read(id);
+      const j=g.hand.findIndex(q=>!g.board.length||q.includes(g.board[0][0])||q.includes(g.board.at(-1)[1]));
+      if(j===-1)await step(id,g.stock?'draw':'pass');
+      else await step(id,'tile',{i:j,right:!!g.board.length&&!g.hand[j].includes(g.board[0][0])});
+      const board=d.game.board;for(let k=1;k<board.length;k++)assert.equal(board[k-1][1],board[k][0]);
+      assert.equal(Object.values(d.game.sizes).reduce((a,b)=>a+b,0)+d.game.stock+board.length,28);
+    }
+    assert.equal(d.game.phase,'done');console.log(n,'player dominoes complete');
+  }
+  for(const mistakes of [3,1,0]){
+    await step('a','start',{kind:'silver'});await step('b','join');await step('a','begin');
+    await step('a','signal',{i:0},false);
+    let wrong=mistakes;
+    for(const [j,[x,z]] of [[-9,13],[-445,-924],[101,92]].entries()){
+      for(const id of ['a','b'])await req(id,'tripSync',{pose:{...pose,x,z}});
+      const lead=j%2?'b':'a',other=j%2?'a':'b';
+      while(d.game.phase==='play'&&d.game.step===j){
+        const {clue}= (await read(lead)).game;
+        assert.equal((await read(other)).game.clue,undefined);
+        await step(lead,'signal',{i:clue});
+        await step(other,'cache',{i:wrong-->0?(clue+1)%3:clue});
+      }
+    }
+    if(mistakes<3){
+      await step('a','decide',{i:0});assert.deepEqual((await read('b')).game.votes,{});await step('b','decide',{i:mistakes});
+      assert.equal(d.game.ending,mistakes===1?2:0);
+    }
+    assert.equal(d.game.phase,'done');
+  }
+  assert.equal(d.jobs,2);
+  await step('a','plant',{i:0});
+  await step('a','feed',{i:1});
+  assert(!('by' in d.beds[0])&&!('care' in d.pets[1]));
+  const old=room;room=(await req('a','tripOpen')).room;
+  const fresh=await read('a');
+  assert.equal(fresh.cash,d.cash);assert(!fresh.game&&!fresh.table);assert.equal(fresh.cups,2);
+  assert.equal(fresh.pets[0].name,'Роза');
+  d=fresh;
+  const stock=d.bin.greens;
+  await step('a','water',{i:0});t+=17000;await step('a','pick',{i:0});
+  assert.equal(d.bin.greens,stock+3,'A new room is not a second participant');
+  await assert.rejects(req('b','yard',{room:old}),/closed/);
+  assert.equal((await req('b','yard',{room:(await req('b','tripOpen')).room})).cash,760);
+  console.log('Silver clues, routing, split vote, failures, persistence across trips and private household isolation OK');
+}finally{Date.now=clock;await db.close()}

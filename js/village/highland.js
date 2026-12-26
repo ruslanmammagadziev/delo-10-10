@@ -95,7 +95,7 @@ window.KubachiHighland=async function(canvas){
   const cell=x=>clamp(floor((floor(x)+2200)/300),0,11);
   const keyAt=(x,z)=>cell(x)+'_'+cell(z),bucket=(x,z)=>floor(x/4)*4096+floor(z/4);
   const plot=KubachiPlot;
-  let estate;
+  let estate,household;
   function ground(x,z){
     if(abs(x+6)<13&&abs(z+1)<13){
       const u=.898794*(x+6)+.438371*(z+1),v=.438371*(x+6)-.898794*(z+1);
@@ -804,7 +804,10 @@ window.KubachiHighland=async function(canvas){
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
     if(!interior&&(performance.now()-lastCheck>320||!tiles.has(keyAt(x,z)))){lastCheck=performance.now();stream(x,z)}
-    scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p);indoorGlow.visible=!!p.inside;
+    scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p);
+    if(estate&&p.shared&&estate.root.visible)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
+    household?.update(p,peers,clock);
+    indoorGlow.visible=!!p.inside;
     coffeeRoom?.show(p,peers);
     skyline.show(!interior);
     for(const {g} of tiles.values())g.visible=!interior;
@@ -822,7 +825,7 @@ window.KubachiHighland=async function(canvas){
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
     }else cam.walkY=null;
     const renderActor=q=>{
-      const shown=f?.poses.get(q)||q;
+      const shown=f?.poses.get(q)||household?.pose(q)||q;
       actor(shown,dt,shown.action==='dance'?danceClock:clock,interior);
     };
     if(cam.shot&&!cam.shot.waiting){
@@ -998,6 +1001,7 @@ window.KubachiHighland=async function(canvas){
     if(cam.service&&p.park&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,p.park,dt,actors,atlas,ground);
     if(arrest?.active)arrest.view(camera);
     else if(cam.bench)cam.bench(camera,dt,actors);
+    if(p.court||p.yardCase)household?.camera(camera,p);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);

@@ -663,6 +663,100 @@ body:has(#village-menu:not([hidden])) #notify{visibility:hidden}
   #play.circuit #match-note,#play.circuit #vs-count{top:calc(var(--top) + 69px);transform:none;left:12px;font-size:12px;max-width:42%;min-width:0;padding:6px 9px}
   #play.circuit #vs-way{top:var(--top);left:min(45vw,242px);min-width:76px}
 }
+
+.yd-entry{display:flex;width:100%;align-items:center;gap:12px;border-radius:17px;text-align:left;padding:10px 14px;margin:10px 0 8px;background:linear-gradient(115deg,#b87d363f,#efaf3d0a);border-color:#f6cf8f66;color:var(--sun);font-size:15px}
+.yd-entry span{display:grid;gap:3px}.yd-entry i{margin-left:auto;font:26px/1 Georgia}.yd-entry small{color:#efe7d9}
+#day[data-mode=court]{--pad:max(10px,max(env(safe-area-inset-left),var(--kubachi-left,0px)),max(env(safe-area-inset-right),var(--kubachi-right,0px)));padding:var(--top) var(--pad) var(--bottom);align-items:center;justify-content:flex-end;touch-action:pan-y;background:linear-gradient(#0a151e46,transparent 24%,transparent 56%,#0a151e45);font-size:14px}
+#day[data-mode=court] header,.yd-dock,.yd-near{background:linear-gradient(120deg,#293945e8,#101d27f5);box-shadow:0 7px 26px #020d173b;border:1px solid #f5ead22c;backdrop-filter:blur(17px);-webkit-backdrop-filter:blur(17px)}
+#day[data-mode=court] header{position:absolute;left:var(--pad);right:var(--pad);top:var(--top);display:flex;align-items:center;border-radius:25px;gap:4px;padding:3px 4px 3px 10px;max-width:472px;margin:auto}
+#day[data-mode=court] button{border-radius:15px;padding:7px 11px;font-size:14px;min-height:44px;line-height:1.23;gap:6px}
+#day[data-mode=court] button:not(.main){box-shadow:none;border:1px solid #fff2;background:#ffffff0e}
+#day[data-mode=court] button:is(.yd-muted,.yd-title,.yd-info){background:none;border:none;box-shadow:none}
+#day[data-mode=court] button.picked{border-color:#ffd69977;background:#fbd49c21;color:#ffdfa2}
+#day[data-mode=court] button.yd-title{display:grid;min-width:0;padding:1px 4px;text-align:left;gap:0;grid-template-columns:minmax(0,1fr);margin-right:auto}
+.yd-title span,.yd-near,.yd-info{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#day[data-mode=court] .yd-title small{color:var(--sun);font-size:12px}
+#day[data-mode=court] button.yd-close{border-radius:50%;min-width:44px;font-size:23px;padding:2px}
+#day[data-mode=court] button.yd-invite{color:#ffe1a4;font-size:12px;border-radius:22px;flex:none}
+.yd-near{position:absolute;left:50%;transform:translateX(-50%);max-width:84vw;color:#fff1cf;top:calc(var(--top) + 58px);padding:4px 13px;font-size:12px;border-radius:16px;pointer-events:none}
+.yd-dock{display:flex;flex-direction:column;gap:5px;padding:5px 9px 4px;width:min(100%,462px);max-height:min(53%,424px);border-radius:23px;overscroll-behavior:contain;position:relative}
+.yd-body{overflow:auto;overscroll-behavior:contain;touch-action:pan-y;min-height:0;padding:4px;scrollbar-width:thin;scrollbar-color:#fff3 transparent}
+.yd-body article{padding:6px 9px;background:#ffffff0b;border-radius:14px;margin:3px 0 6px}
+#day[data-mode=court] .yd-body p{color:#f6f1e9;font-size:14px;line-height:1.38;margin:5px 1px 10px}
+.yd-body b,.yd-head small,.yd-foot button:first-child{color:var(--sun)}
+.yd-head,.yd-foot,.yd-tabs,.yd-row,.yd-name,.yd-counts{display:flex;align-items:center;gap:5px;justify-content:space-between}
+.yd-head{margin:2px 2px 7px}
+.yd-head strong{font:600 20px/1.1 Georgia,serif;overflow-wrap:anywhere}
+.yd-head small{font-size:12px;max-width:61%;line-height:1.18;text-align:right;overflow-wrap:anywhere}
+.yd-tabs,.yd-foot{flex:none}
+.yd-tabs{border-bottom:1px solid #fff2;padding-bottom:4px;gap:1px}
+#day[data-mode=court] .yd-tabs button{position:relative;font-size:clamp(11px,3.2vw,14px);padding:4px 2px;border:none;border-radius:17px;background:none;flex:auto}
+#day[data-mode=court] .yd-tabs button.picked{color:#ffdea6;background:#ffdea61a}
+.yd-tabs i{width:6px;height:6px;background:#ffad63;border-radius:50%;position:absolute;top:2px;right:5px}
+.yd-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px}
+#day[data-mode=court] .yd-grid button{flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:9px 11px;min-height:57px}
+.yd-tile small{color:#f2cd8d;font-size:12px}.yd-tile span{overflow-wrap:anywhere}
+.yd-row{margin-top:6px}.yd-row>*{flex:1}
+#day[data-mode=court] .yd-body>button,.yd-body article>button{width:100%;margin:3px 0}
+.yd-body button.yd-answer{text-align:left;justify-content:flex-start}
+.yd-foot{border-top:1px solid #fff2;padding-top:3px;overflow:hidden}
+#day[data-mode=court] .yd-foot button{font-size:12px;padding:5px 8px;flex:none}
+#day[data-mode=court] .yd-foot .yd-info{display:block;flex:auto;min-width:0;text-align:right;color:#dce8eb;white-space:normal;line-height:1.24;overflow-wrap:anywhere}
+#day[data-mode=court][aria-busy=true] .yd-body{pointer-events:none;opacity:.76}
+#day[data-mode=court] .yd-muted{font-size:12px;color:#eecac0}
+.yd-swatch{width:15px;height:15px;background:#a6643a;border:1px solid #ffdaae;border-radius:50%}.yd-swatch.blue{background:#429287}
+.yd-name{margin:8px 2px}.yd-name input{padding:9px 12px;min-width:0;width:75%;font-size:16px;font-family:inherit;background:#ffffff10;color:#fffdfa;border:1px solid #ffffff45;border-radius:13px;user-select:text;-webkit-user-select:text}
+.yd-bar{height:4px;background:#ffffff20;border-radius:3px;overflow:hidden;margin:9px 0}.yd-bar i{display:block;background:var(--sun);height:100%;transform-origin:left;animation:yd-grow linear both}
+@keyframes yd-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.yd-counts{flex-wrap:wrap;color:#f3e3bf;font-size:12px}
+.yd-board,.yd-hand{display:flex;flex-wrap:wrap;gap:3px}
+.yd-board{background:#10483f99;border-radius:13px;padding:10px 7px;margin:7px auto 11px;box-shadow:inset 0 1px 7px #0005}
+.yd-bone{display:inline-flex;border-radius:4px;background:linear-gradient(#fff8e4,#e7dcbb);box-shadow:0 2px 0 #977c5c;align-items:center;padding:1px 0}
+.yd-bone span{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:19px;height:18px;padding:2px;place-items:center}
+.yd-bone span+span{border-left:1px solid #857960}.yd-bone i{width:3px;height:3px;border-radius:50%;background:#132638}
+.yd-hand .yd-bone{flex-direction:column}.yd-hand .yd-bone span{width:24px;height:23px;padding:3px}
+.yd-hand .yd-bone span+span{border-top:1px solid #857960;border-left:0}
+.yd-hand .yd-bone i{width:4px;height:4px}
+#day[data-mode=court] .yd-hand button{min-width:44px;padding:5px;border-radius:10px}
+#day[data-mode=court]:has(.yd-hand) .yd-dock{max-height:72%}
+@media(max-width:360px){
+  #day[data-mode=court] .yd-dock{padding:3px 6px;gap:1px;max-height:57%}
+  #day[data-mode=court] .yd-body button{font-size:13px;padding-inline:6px}
+  .yd-head strong{font-size:18px}
+  .yd-invite span{display:none}
+}
+@media(min-aspect-ratio:6/5) and (max-height:600px){
+  #day[data-mode=court]{align-items:flex-end}
+  #day[data-mode=court] .yd-dock{width:54%;height:100%;max-height:100%;gap:1px}
+  #day[data-mode=court] header{right:auto;width:42%}
+  .yd-near{max-width:42%;left:var(--pad);transform:none}
+  .yd-invite span{display:none}
+  #day[data-mode=court] .yd-tabs button{font-size:11px}
+}
+@media(max-height:460px) and (max-aspect-ratio:6/5){#day[data-mode=court] .yd-dock{max-height:79%}}
+body:has(#day[data-mode=court]:not([hidden])) #notify{top:calc(var(--top) + 61px)}
+body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
+.yd-case .yd-head small{flex:none;white-space:nowrap}
+.yd-case strong{font-size:17px}
+.yd-ends{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:#12504699;border-radius:12px;font-size:13px}
+.yd-hand{margin:7px 0}
+#day[data-mode=court].yd-match .yd-dock{max-height:67%}
+@media(max-width:360px){#day[data-mode=court].yd-match .yd-body p{font-size:13px;line-height:1.23;margin-bottom:5px}}
+@media(min-aspect-ratio:6/5) and (max-height:600px){#day[data-mode=court].yd-match .yd-dock{max-height:100%}#day[data-mode=court].yd-match .yd-body p{font-size:12px;margin:3px}}
+@media(max-width:360px),(max-height:635px){.yd-near{display:none}}
+#day[data-mode=court] .yd-view{flex:none;border-radius:50%;width:44px;padding:0;color:#ffe4b9}
+#day[data-mode=court].yd-wide{background:none}
+#day[data-mode=court].yd-wide :is(.yd-dock,.yd-near,.yd-title,.yd-invite,.yd-close){display:none}
+#day[data-mode=court].yd-wide header{width:auto;left:auto;right:var(--pad);padding:0;background:#15222bb8}
+#day[data-mode=court].yd-wide .yd-view:after{content:'Показать панель'}
+#day[data-mode=court].yd-wide .yd-view{width:auto;font-size:13px;padding:6px 14px;border-radius:22px}
+@media(max-width:360px),(max-height:530px){
+  .yd-body article:has(button.main:only-of-type){display:flex;align-items:center;justify-content:space-between;gap:4px;padding:3px 5px}
+  .yd-body article:has(button.main:only-of-type) .yd-head{flex-direction:column;gap:2px;align-items:flex-start;min-width:0;margin:0}
+  .yd-body article:has(button.main:only-of-type) strong{font-family:inherit;font-size:13px}
+  .yd-body article:has(button.main:only-of-type) small{max-width:none;text-align:left}
+  #day[data-mode=court] .yd-body article>button.main:only-of-type{width:auto;flex:none;font-size:12px;max-width:48%;margin:0 0 0 auto}
+}
 </style></head><body><div id="game" inert><canvas id="land"></canvas>
 <section id="arrival" hidden><div><span class="over">Кубачи</span><h2></h2><progress max="100"></progress><p></p><button hidden>На площадь</button></div></section>
 <div id="tags"></div><main id="play" hidden></main><div id="day" hidden></div><div id="notify" hidden role="status"></div>
@@ -15654,7 +15748,7 @@ window.KubachiEstate=(()=>{
     sets.clear();
     let farm={};
     function update(p){
-      farm=p.farm||{};
+      farm=p.yardFarm||p.farm||{};
       const range=hypot(p.x-X,p.z-Z);
       root.visible=!p.inside&&range<163;
       short.visible=range<41;
@@ -15706,6 +15800,7 @@ window.KubachiEstate=(()=>{
       if(y< -4.076&&rect(10.011,-8.889,10.28,8.542))return true;
       if(y< -2.86&&saplings.some(([u,v])=>dot(u,v,.101)))return true;
       if(y<(farm.well?-2.52:-2.71)&&dot(wx,wz,.81))return true;
+      if(farm.shared&&y< -4.644&&(rect(8.12,.86,9.56,farm.secondBed?6.82:3.64)||farm.sheep&&dot(4.69,2.48,.49)||farm.hen&&dot(4.97,4.05,.21)))return true;
       if(farm.garden&&y< -4.644&&rect(8.18,.926,9.543,6.79))return true;
       if(farm.cow&&y< -3.423&&(dot(2.514,3.21,1.027)||rect(1.027,4.495,2.82,4.891)))return true;
       return false;
@@ -15789,6 +15884,418 @@ window.KubachiPlot=(()=>{
   };
   return {x,y,z,a,points,local,world,clear,prepare};
 })();
+</script>
+<script>
+// Local coordinates on the original surveyed plot. Static details sharing
+// a primitive are batched per animated part, not per leaf / plate / joint.
+window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
+  const {sin,cos,PI}=Math,V=(...a)=>new T.Vector3(...a);
+  const group=(parent,x=0,y=0,z=0)=>{const g=new T.Group();parent.add(g);g.position.set(x,y,z);return g};
+  const root=group(estate.root),lower=-5.1,oak=0x724125,ivory=0xeee2c4,gold=0xd8a95b,dark=0x251e1c;
+  const boxG=new T.BoxGeometry(),eggG=new T.SphereGeometry(1,12,9),cupG=new T.CylinderGeometry(1,.82,1,16);
+  const surface=new T.MeshLambertMaterial(),batches=new Map();
+  function add(o,shape,x,y,z,w,h,d,c,rz=0,rx=0,ry=0){
+    let set=batches.get(o);if(!set)batches.set(o,set=new Map());
+    let list=set.get(shape);if(!list)set.set(shape,list=[]);
+    const rot=new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz));
+    list.push([new T.Matrix4().compose(V(x,y,z),rot,V(w,h,d)),new T.Color(c)]);
+  }
+  const box=(g,...v)=>add(g,boxG,...v),egg=(g,...v)=>add(g,eggG,...v);
+  const cup=(g,x,y,z,r,h,c)=>add(g,cupG,x,y,z,r,h,r,c);
+  function bake(){
+    for(const [parent,shapes] of batches)for(const [geo,items] of shapes){
+      const m=new T.InstancedMesh(geo,surface,items.length);
+      items.forEach(([matrix,color],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,color)});
+      m.castShadow=m.receiveShadow=true;parent.add(m);
+    }
+    batches.clear();
+  }
+  // Each new project has a visible material delivery and assembly phase.
+  const anchors={porch:[-3.1,0,1.24],well:[5.23,lower,3.22],garden:[8.78,lower,5.09],loft:[1.46,0,.58],terrace:[7.46,0,-4.98],lodge:[-5.98,0,1.13]};
+  const supplies=group(root),frame=group(supplies);
+  for(let i=0;i<9;i++)box(supplies,0,.045+.085*(i%3),-.21+.21*Math.floor(i/3),1.51,.083,.196,[0xa87043,0x83552e,0xc28a52][i%3]);
+  for(const x of [-.54,.54]){
+    box(supplies,x,.14,0,.043,.288,.661,dark);
+    box(frame,x,.96,0,.096,1.92,.087,oak);
+  }
+  for(let i=0;i<4;i++)box(frame,0,.5+i*.42,0,1.32,.068,.12,0xb58b57);
+  box(frame,0,1.13,.087,1.77,.067,.06,0xba945f,-.85);
+  const features={};
+  for(const k of Object.keys(anchors)){
+    const g=features[k]=group(root),c=0xffffff;
+    if(k==='porch'){
+      for(const x of [-6.399,-1.801]){box(g,x,1.549,2.271,.248,2.98,.246,c);for(const h of [.13,2.84])box(g,x,h,2.27,.29,.15,.29,0xe0b774)}
+      box(g,-4.15,3.14,2.26,6.45,.195,.18,c);
+    }else if(k==='well'){
+      for(let i=0;i<9;i++)box(g,6.034+i*.21,lower+2.577,4.43,.205,.068,1.84,c);
+    }else if(k==='garden'){
+      box(g,8.84,lower+.18,6.68,1.46,.26,.07,c);
+    }else if(k==='loft'){
+      for(const x of [.936,2.86,4.773])for(const s of [-1,1]){
+        box(g,x+s*.81,2.06,.144,.304,1.59,.074,c);
+        for(let i=0;i<11;i++)box(g,x+s*.81,1.398+i*.13,.198,.29,.049,.04,c,-.06);
+      }
+    }else if(k==='terrace'){
+      for(let i=0;i<13;i++)box(g,6.08+i*.254,.54,.119,.243,.98,.037,c);
+    }else{
+      box(g,-4.34,2.69,.27,2.54,.53,.057,c);
+    }
+  }
+  const lodge=features.lodge;
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#233933';ctx.fillRect(0,0,512,96);
+  ctx.strokeStyle=ctx.fillStyle='#fff1c4';ctx.lineWidth=3;ctx.strokeRect(6,6,500,84);
+  ctx.font='bold 39px Georgia,serif';ctx.textAlign='center';ctx.fillText('ГОСТЕВОЙ ДОМ',256,62);
+  const sign=new T.Mesh(new T.PlaneGeometry(2.4,.45),new T.MeshLambertMaterial({map:new T.CanvasTexture(canvas)}));
+  sign.position.set(-4.34,2.69,.304);lodge.add(sign);
+  const boxes=[],leaves=[],fruit=[],soils=[];
+  for(let j=0;j<2;j++){
+    const g=group(root,8.84,lower,2.23+3.09*j),plant=group(g,0,.155),berries=group(plant),soil=group(g);
+    boxes.push(g);leaves.push(plant);fruit.push(berries);soils.push(soil);
+    box(soil,0,.104,0,1.26,.172,2.54,0x70482e);
+    for(const s of [-1,1]){
+      box(g,s*.68,.14,0,.082,.275,2.73,0x895435);
+      box(g,0,.14,1.32*s,1.39,.29,.073,0x9b6640);
+      for(const f of [-1,1])box(g,s*.648,.195,1.23*f,.106,.38,.109,0x68412c);
+    }
+    for(let i=0;i<12;i++){
+      const x=i%2?.31:-.31,z=-1.06+.407*Math.floor(i/2);
+      box(plant,x,.227,z,.018,.46,.019,0x567c28);
+      for(let f=0;f<9;f++){
+        const a=f*2.39+i,h=.13+f*.032;
+        egg(plant,x+.093*cos(a),h,z+.093*sin(a),.148,.029,.062,[0x38582c,0x789342,0x528339][f%3],.35,0,-a);
+      }
+      for(let m=0;m<3;m++)egg(berries,x+.085*cos(i+m*2),.23+m*.063,z+.09*sin(i+m*2),.078,.072,.078,[0xdb5522,0xdd7632,0xb33324][m]);
+    }
+  }
+  // A woolly ewe and a russet hen. Heads nod independently of the body.
+  const ewe=group(root,4.69,lower,2.48),beak=group(root,4.97,lower,4.05);
+  ewe.rotation.y=-1.08;beak.rotation.y=-.95;
+  const neck=group(ewe,.54,.89,0),head=group(beak,.19,.333,0);
+  for(const x of [-.35,.34])for(const z of [-.17,.17]){
+    egg(ewe,x,.324,z,.081,.36,.077,0xb99368);egg(ewe,x+.025,.052,z,.088,.077,.08,0x423933);
+  }
+  egg(ewe,0,.698,0,.619,.397,.366,0xd6c4a2);
+  for(let i=0;i<85;i++){
+    const h=2*(i+.4)/85-1,q=Math.sqrt(1-h*h);
+    egg(ewe,.56*h,.71+.35*q*sin(i*2.399),.316*q*cos(i*2.399),.132,.107,.105,[0xe4dac6,0xcfc2a6,0xe7ddca,0xdad0b7][i%4]);
+  }
+  egg(neck,.102,.026,0,.25,.214,.183,0x755440,-.45);
+  egg(neck,.31,-.085,0,.129,.103,.123,0x4b382f,-.4);
+  egg(neck,.035,.189,0,.181,.114,.18,ivory);
+  box(neck,-.08,-.147,0,.115,.082,.417,0x9f3426);
+  cup(neck,.037,-.246,0,.057,.086,gold);
+  for(const s of [-1,1]){
+    egg(neck,-.022,.086,s*.212,.118,.048,.125,0x6b4a36,0,s*.451);
+    egg(neck,.181,.092,s*.148,.037,.035,.025,dark);
+    egg(neck,.193,.102,s*.167,.009,.009,.009,ivory);
+    box(beak,0,.119,.058*s,.022,.236,.021,0xd08429);
+    for(let j=-1;j<=1;j++)box(beak,.027,.011,s*.058+.017*j,.121,.02,.013,0xb6792c,0,0,.36*j);
+    egg(beak,-.039,.293,.116*s,.167,.105,.065,0x873e16,.23);
+    for(let j=0;j<5;j++)egg(beak,-.216,.367+.016*j,.04*s,.15,.031,.051,j%2?0x303324:0x4b2a19,-.35-j*.18);
+    egg(head,.041,.149,s*.068,.014,.014,.012,0x201810);
+  }
+  egg(beak,0,.297,0,.214,.173,.136,0xb0581c);
+  egg(head,0,.103,0,.091,.164,.085,0xdca252);
+  egg(head,.1,.121,0,.074,.031,.039,0xe8a633);
+  for(let i=0;i<4;i++)egg(head,-.059+i*.031,.239+.01*sin(i),0,.029,.051,.022,0xb41e15);
+  egg(head,.073,.067,0,.026,.047,.042,0xb42c15);
+  const hay=[group(root,2,lower+.427,4.68),group(root,5.05,lower+.03,3.15),group(root,5.23,lower+.031,4.47)];
+  for(let j=0;j<3;j++)for(let i=0;i<40;i++){
+    const a=i*2.4,d=.038*Math.sqrt(i);
+    egg(hay[j],d*cos(a),.03*(i%3),.56*d*sin(a),j===2?.018:.092,.014,.021,j===2?gold:0x94a340,0,0,a);
+  }
+  // Tapered sections follow the rib cage and long bridge of the muzzle.
+  const cattle=group(root,2.54,lower,3.08),muzzle=group(cattle,.743,1.177,0),tail=group(cattle,-.84,1.19,0);
+  cattle.rotation.y=-1.04;
+  function sections(g,path,patches){
+    const pos=[],colors=[],idx=[],n=32;
+    path.forEach(([x,y,r,w],k)=>{
+      for(let i=0;i<n;i++){
+        const a=i*2*PI/n,z=sin(a),h=cos(a);
+        const v=y+r*h;
+        pos.push(x,v,w*z);
+        const coat=patches?x<-.25+.14*sin(a*4)&&x>-.63+.12*cos(5*a)||h<-.68&&x<.36:
+          h>.03&&Math.abs(z)<.24+.14*sin(x*16);
+        const tone=new T.Color(coat?0xf1dfc1:0x8a4628).multiplyScalar(.86+.14*h+.064*sin(i*5+k*17));
+        colors.push(tone.r,tone.g,tone.b);
+        if(k>0){
+          const l=(k-1)*n+i,j=(k-1)*n+(i+1)%n;
+          idx.push(l,j,l+n,j,j+n,l+n);
+        }
+      }
+    });
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    geo.setIndex(idx);geo.computeVertexNormals();
+    const o=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));o.castShadow=o.receiveShadow=true;g.add(o);
+  }
+  sections(cattle,[[-.92,1,.03,.03],[-.879,1,.24,.244],[-.769,.947,.339,.336],[-.61,.898,.37,.372],[-.43,.87,.409,.382],[-.29,.856,.42,.388],[-.08,.86,.425,.396],[.16,.873,.397,.362],[.33,.895,.388,.324],[.5,.986,.332,.288],[.64,1.064,.232,.209],[.8,1.116,.193,.17],[.91,1.15,.01,.01]],true);
+  sections(muzzle,[[-.152,.007,.02,.04],[-.122,.026,.162,.124],[.01,.033,.208,.167],[.16,.014,.187,.149],[.242,-.02,.146,.112],[.34,-.052,.125,.113],[.469,-.063,.115,.114],[.502,-.059,.02,.031]],false);
+  egg(muzzle,.443,-.147,0,.126,.057,.112,0x783d32);
+  egg(muzzle,.473,-.076,0,.117,.079,.141,0xc78771);
+  for(const s of [-1,1]){
+    egg(muzzle,.56,-.057,s*.066,.026,.017,.025,0x412423);
+    egg(muzzle,.142,.051,s*.147,.053,.034,.018,0x42241a,-.24);
+    egg(muzzle,.157,.052,s*.156,.033,.022,.017,0x120f0d);
+    egg(muzzle,.169,.06,s*.173,.008,.008,.006,ivory);
+    egg(muzzle,-.043,.09,s*.219,.093,.044,.145,0x744029,.07,-s*.375,-s*.37);
+    egg(muzzle,-.019,.097,s*.258,.072,.032,.086,0xb87863,.05,-s*.375,-s*.41);
+    for(let j=0;j<5;j++)egg(muzzle,.013-j*.014,.181+j*.023,s*(.118+.021*j),.041-.006*j,.053-.004*j,.042-.006*j,0xe4d8b2,0,.55*s);
+    for(const l of [-1,1]){
+      const x=l<0?-.659:.44,z=s*.216,leg=x+.042*s;
+      egg(cattle,x,.727,z,.176,.388,.123,0x854326,.04*l);
+      egg(cattle,leg,.398,z,.08,.208,.071,0x985533,-.183);
+      egg(cattle,leg-.018,.212,z,.062,.164,.059,0xcbb69c,.177);
+      egg(cattle,leg+.007,.078,z,.097,.071,.076,0x3a2a22,.09);
+      egg(cattle,leg+.094,.076,z,.009,.043,.007,0x180f0e);
+    }
+  }
+  egg(cattle,-.504,.52,0,.184,.164,.154,0xb78369);
+  egg(tail,-.065,-.35,0,.027,.38,.027,0x7e4326,-.157);
+  egg(tail,-.114,-.737,0,.045,.147,.044,0x312019);
+  egg(cattle,.655,1.05,0,.039,.255,.228,0x992a21,.46);
+  cup(cattle,.67,.818,0,.057,.081,gold);
+  for(let j=0;j<2;j++)egg(cattle,.668,.868+j*.035,0,.014,.032,.014,dark);
+  // Break up the crest, flight feathers and the face instead of a single flat wing.
+  for(const s of [-1,1]){
+    for(let i=0;i<7;i++)egg(beak,-.142+i*.029,.26+.014*i,s*.157,.089,.026,.021,[0xb2672e,0x743115,0xa75523][i%3],.486);
+    egg(head,.047,.158,s*.078,.005,.005,.005,ivory);
+    for(let i=0;i<6;i++)egg(head,-.038+.017*i,.051,s*.062,.023,.057,.021,i%2?0xe0a550:0xb77127,-.146*i);
+    egg(neck,.404,-.066,s*.054,.031,.02,.026,0x221b19);
+    egg(neck,-.006,.083,s*.238,.093,.034,.089,0xaf8071,0,s*.491);
+  }
+  for(let j=0;j<40;j++){
+    const a=j*2.4,t=j/40;
+    egg(neck,.063+.126*cos(a)*t,.275-t*.048,.142*sin(a)*t,.05,.033,.044,j%2?0xefe3cd:0xdac6aa);
+  }
+  const feast=group(root,7.6,0,-3.54),wine=0x81352c;
+  const cloth=group(feast),meal=group(feast),samovar=group(feast,0,.8,-.69),tray=group(feast,0,.804,.38);
+  const seats=[],glasses=[];
+  for(let j=0;j<4;j++){
+    const x=j%2?1:-1,z=j>1?.48:-.47;
+    seats.push([7.6+x*.871,z-3.54,x===1?PI:0]);
+    box(feast,x*.884,.471,z,.491,.076,.463,oak);
+    box(feast,x*.884,.523,z,.464,.051,.455,wine);
+    for(const side of [-1,1]){
+      box(feast,x*1.09,.47,z+side*.196,.044,.951,.048,oak);
+      box(feast,x*.686,.24,z+side*.182,.044,.495,.043,oak);
+      box(feast,x*1.08,.905,z,.073,.099,.416,oak);
+    }
+    box(feast,x*.396,.377,z*1.56,.083,.75,.085,oak);
+    cup(meal,x*.367,.81,z,.151,.018,ivory);cup(meal,x*.367,.822,z,.131,.006,0x828ca0);
+    cup(meal,x*.367,.826,z,.121,.006,ivory);
+    const glass=group(meal,x*.359,.856,z-.238*x);
+    glasses.push(glass);cup(glass,0,0,0,.054,.103,0xd5b08a);
+    cup(glass,0,.052,0,.047,.003,0x713413);cup(glass,0,-.046,0,.048,.012,gold);
+    box(meal,x*.23,.823,z-.13,.175,.012,.024,gold);
+  }
+  box(feast,0,.747,0,1.14,.08,1.944,oak);
+  box(cloth,0,.791,0,1.177,.013,1.971,0xd0b28e);
+  for(const s of [-1,1]){
+    box(cloth,0,.664,s*.974,1.154,.259,.017,wine);
+    for(let j=0;j<15;j++)box(cloth,-.53+j*.075,.647,s*.987,.044,.044,.014,j%2?ivory:gold,.79);
+    box(cloth,s*.529,.802,0,.062,.007,1.946,wine);
+  }
+  for(const [dy,r,h] of [[.065,.091,.13],[.249,.133,.242],[.392,.145,.047],[.443,.039,.05]])cup(samovar,0,dy,0,r,h,gold);
+  egg(samovar,0,.265,0,.156,.145,.156,0xb77838);
+  cup(samovar,0,.024,0,.157,.054,oak);
+  for(const s of [-1,1])box(samovar,s*.174,.312,0,.082,.042,.067,dark);
+  box(samovar,0,.169,.175,.034,.046,.131,gold);
+  cup(meal,0,.841,0,.237,.06,0xe8e4d1);
+  const dishes=Array.from({length:3},()=>group(meal));
+  for(let j=0;j<17;j++){
+    const a=j*2.4,x=.045*Math.sqrt(j)*cos(a),z=.045*Math.sqrt(j)*sin(a);
+    egg(dishes[0],x,.912,z,.047,.041,.047,[wine,0xa64524,0x718228][j%3]);
+    if(j<5)cup(dishes[1],0,.876+j*.022,0,.198,.023,j%2?0xbe7b3c:0xecba67);
+    box(dishes[2],x,.904+.019*(j%3),z,.064,.054,.087,j%3?0xffdfa6:0x753c22,0,.3,a);
+  }
+  cup(tray,0,.02,0,.19,.03,0xc2ced6);
+  for(let i=0;i<18;i++)egg(tray,.143*cos(i*.349),.047,.143*sin(i*.349),.017,.017,.017,0x697d8a);
+  // Domino layout uses the actual public chain only. The bone backs wait
+  // by the player who owns them; private pips never leave that client.
+  const board=group(feast,0,.806,.08);
+  const tiles=Array.from({length:28},(_,i)=>{
+    const col=i%6,row=Math.floor(i/6);
+    const bone=group(board,((row%2?5-col:col)-2.5)*.148,0,row*.094-.156);
+    if(row%2)bone.rotation.y=PI;
+    box(bone,0,.014,0,.139,.024,.076,ivory);
+    box(bone,0,.027,0,.003,.003,.067,oak);
+    return bone;
+  });
+  const pipSets=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
+  const ink=new T.InstancedMesh(eggG,surface,336);board.add(ink);
+  ink.material=new T.MeshBasicMaterial({color:dark});ink.frustumCulled=false;
+  const cover=group(feast);
+  for(let j=0;j<14;j++){
+    const x=(j%7-3)*.084,z=j<7?-.438:.599;
+    box(cover,x,.821,z,.075,.03,.136,0x25382e);
+    box(cover,x,.839,z,.04,.009,.043,gold,0,0,.77);
+  }
+  function layout(g){
+    ink.count=0;
+    tiles.forEach((o,i)=>{
+      const bone=g.board[i];o.visible=!!bone;
+      if(!bone)return;
+      for(let j=0;j<2;j++)for(const k of pipSets[bone[j]]){
+        const sign=i%12>=6?-1:1;
+        const x=o.position.x+sign*((j-.5)*.068+(k%3-1)*.019);
+        ink.setMatrixAt(ink.count++,new T.Matrix4().makeScale(.006,.003,.006).setPosition(x,.027,o.position.z+(Math.floor(k/3)-1)*.019));
+      }
+    });
+    ink.instanceMatrix.needsUpdate=true;
+  }
+  // The same chest opens in the street at each clue. It is attached to the
+  // world rather than to the terrace, which streams out over the hill.
+  const chest=group(estate.root.parent),lid=group(chest,0,.59,-.32),loot=group(chest,0,.55,0);
+  chest.visible=false;
+  box(chest,0,.287,0,1.178,.488,.633,0x673928);
+  for(let i=0;i<5;i++)box(chest,0,.116+i*.092,.318,1.137,.088,.025,[0x955530,0x7d4321,0xa06439][i%3]);
+  box(lid,0,0,.331,1.21,.14,.694,0x78391c);
+  box(lid,0,-.075,.336,1.068,.015,.563,0x81412f);
+  for(const s of [-1,1]){
+    for(const x of [.374,.544]){
+      box(chest,x*s,.302,0,.056,.529,.681,x>.45?0x423d31:gold);
+      box(lid,x*s,.011,.33,.061,.17,.696,gold);
+      for(let j=0;j<5;j++)egg(chest,x*s,.083+j*.094,.346,.011,.011,.011,dark);
+    }
+    for(const y of [.072,.524])box(chest,0,y,s*.345,1.211,.036,.038,gold);
+  }
+  box(chest,0,.502,.369,.128,.152,.041,gold);
+  box(chest,0,.487,.394,.023,.052,.01,dark);
+  cup(loot,0,.018,0,.272,.039,0xc1d5df);
+  for(let i=0;i<24;i++)egg(loot,.227*cos(i*.262),.042,.227*sin(i*.262),.019,.01,.019,0x475568);
+  for(let j=0;j<8;j++)egg(loot,.095*cos(j*PI/4),.04,.095*sin(j*PI/4),.067,.009,.023,0x71909e,0,0,-j*PI/4);
+  const pouch=group(chest,0,.56,0);
+  egg(pouch,0,.037,0,.217,.048,.17,0xa62f1c);
+  let cacheCam=null,opening=0,lastStage;
+  function checkChest(p){
+    const task=p.yardCase,g=p.shared?.game;
+    chest.visible=!!(task&&p.courtArea&&g?.phase==='play'&&g.kind==='silver'&&!p.inside);
+    cacheCam=null;
+    if(!chest.visible)return;
+    const [x,z,a,step]=task;
+    const u=cos(a),v=sin(a),cx=x+u*1.43,cz=z+v*1.43;
+    const y=land(cx,cz);
+    if(y==null){chest.visible=false;return}
+    chest.position.set(cx,y,cz);chest.rotation.y=Math.atan2(-u,-v);
+    const unlocked=g.step>step;
+    if(!unlocked||lastStage!==step)opening=0;
+    if(unlocked&&!opening)opening=performance.now();
+    lastStage=step;
+    const t=unlocked?Math.min(1,(performance.now()-opening)/540):0;
+    lid.rotation.x=-1.82*t*t*(3-2*t);
+    loot.visible=t>.32&&g.step===3;pouch.visible=t>.32&&g.step<3;
+    loot.position.y=pouch.position.y=.544+.06*t;
+    cacheCam=[V(cx-u*4.02,y+2.54,cz-v*4.02),V(cx-u*.57,y+.794,cz-v*.57)];
+  }
+
+  for(const [obj,w,d] of [[cattle,2.51,1.26],[ewe,1.91,1.05],[beak,.75,.59]]){
+    const contact=new T.Mesh(flat,shadow);
+    contact.scale.set(w,1,d);contact.position.y=.056;obj.add(contact);
+  }
+  bake();
+  for(const g of Object.values(features))for(const m of g.children)if(m.isInstancedMesh){
+    // Tint only the trim, leaving brass and timber hardware unchanged.
+    m.material=m.material.clone();
+  }
+  let version=-1;
+  const cow=estate.root.getObjectByName('cow');
+  const positions=new Map();
+  function update(p,peers,tm){
+    const y=p.shared;
+    checkChest(p);
+    root.visible=!!y&&!p.inside&&estate.root.visible;
+    if(!root.visible)return;
+    if(cow)cow.visible=false;
+    cattle.visible=!!y.pets[0];
+    const age=Date.now()+(p.courtClock||0);
+    const job=y.project;
+    supplies.visible=!!job;
+    if(job){supplies.position.set(...anchors[job.key]);frame.visible=job.step===2}
+    if(y!==version){
+      version=y;
+      if(y.game?.kind==='bones'&&y.game.board)layout(y.game);
+      for(const [k,g] of Object.entries(features)){
+        g.visible=!!y.works[k];
+        for(const m of g.children)if(m.isInstancedMesh)m.material.color.setHex(y.works[k]===2?0x458a80:0x985331);
+      }
+    }
+    for(let i=0;i<2;i++){
+      const b=y.beds[i],v=b?.ready?Math.max(0,Math.min(1,(age-b.at)/(b.ready-b.at))):0;
+      boxes[i].visible=!i||!!y.works.garden;
+      leaves[i].visible=!!b;leaves[i].scale.setScalar(.32+.68*v);
+      fruit[i].visible=v>.63&&b?.crop==='tomato';
+      fruit[i].scale.setScalar(.67+.33*v);
+      soils[i].scale.y=b?.ready?1.1:1;
+    }
+    ewe.visible=!!y.pets[1];beak.visible=!!y.pets[2];
+    for(const [i,a] of y.pets.entries()){
+      hay[i].visible=!!(a?.at&&age<a.ready);
+      if(!a)continue;
+      const joy=a.stroke&&age-a.stroke<3200?Math.sin((age-a.stroke)/3200*PI):0;
+      const feeding=hay[i].visible;
+      if(i===0){
+        muzzle.rotation.z=-.34+.043*sin(tm*2)-(feeding?.742+.04*sin(tm*8):0)+joy*.39;
+        muzzle.rotation.y=joy*.41*sin(5*tm)+.112*sin(tm*1.44);
+        muzzle.position.y=1.148-(feeding?.282:0);
+        cattle.scale.y=1+.006*sin(3*tm);tail.rotation.x=.39*sin(2.53*tm);
+      }else if(i===1){
+        neck.rotation.z=.06*sin(1.7*tm)+(feeding?-.71+.18*sin(tm*3):0)+joy*.54;
+        neck.rotation.y=.18*sin(tm*2)+joy*.58*sin(tm*4);
+        ewe.scale.y=1+.012*sin(tm*3);
+      }else if(i===2){
+        head.rotation.z=feeding?-.32-1.63*Math.pow(Math.max(0,sin(tm*6)),2):.13*sin(tm*4);
+        beak.position.y=lower+joy*.086*Math.abs(sin(tm*7));beak.rotation.y=-1.23+.31*sin(1.4*tm);
+      }
+    }
+    const occupants=[p,...peers].filter(q=>q.court===4&&Math.hypot(q.x-plot.x,q.z-plot.z)<18)
+      .sort((a,b)=>(a.pid||p.yardId).localeCompare(b.pid||p.yardId)).slice(0,4);
+    feast.visible=occupants.length>0;
+    board.visible=cover.visible=y.game?.phase==='play'&&y.game.kind==='bones';
+    meal.visible=!!y.table&&!board.visible;tray.visible=!!y.relic&&!board.visible;
+    dishes.forEach((o,j)=>o.visible=j===y.table?.dish);
+    positions.clear();
+    for(const [j,g] of glasses.entries()){
+      g.position.x=j%2?.359:-.359;g.position.y=.856;g.rotation.z=0;
+    }
+    occupants.forEach((q,j)=>{
+      const [x,z,a]=plot.world(...seats[j]),s=y.table;
+      const stamp=s?.cheers||((q.pid||p.yardId)===s?.by?s?.raised:0);
+      const sip=stamp&&age>=stamp&&age<3300+stamp?sin((age-stamp)*PI/3300):0;
+      if(sip){
+        glasses[j].position.x=(j%2?1:-1)*(.359+.252*sip);
+        glasses[j].position.y=.856+.345*sip;glasses[j].rotation.z=(j%2?1:-1)*.443*sip;
+      }
+      positions.set(q,{...q,x,z,a,footY:plot.y,supportY:plot.y,run:false,speed:0,sitting:true,sip,lift:0});
+    });
+  }
+  function camera(c,p){
+    if(!p.courtArea||!p.shared||p.inside||(!p.court&&!cacheCam))return;
+    const key=p.courtView,[x,y,w,h]=p.courtArea;
+    const setups={
+      home:[[-3.1,4.25,16.66],[-.3,.1,0],15.6],porch:[[-3,1.4,8],[-4.18,1.06,1.2],8.1],
+      loft:[[1,3.68,7.98],[2.74,1.94,0],7.2],lodge:[[-3,1.86,8],[-4.1,1.85,1],7.26],
+      well:[[4.2,-1.91,7.62],[6.56,-3.73,4.15],4.55],
+      garden:[[5.68,-2.48,7.02],[8.63,-4.64,5.18],4.6],
+      farm:[[6.58,1.62,1.06],[8.36,-4.83,3.42],6.32],
+      store:[[5.03,-.48,6.72],[8.2,-4.26,3.72],6.65],
+      pet0:[[4.4,-3.55,6.02],[2.64,-4.28,3.29],3.53],
+      pet1:[[6.42,-3.97,4.44],[4.66,-4.47,2.45],2.37],
+      pet2:[[5.96,-4.36,5.04],[5,-4.87,4.07],1.35],
+      terrace:[[8.03,2.11,-.85],[7.87,.56,-5.76],4.24],
+      table:[[7.74,2.16,-.32],[7.61,.858,-3.68],3.53]
+    };
+    const [eye,target,width]=setups[key]||setups[p.court===4?'table':'home'];
+    const world=([u,h,w])=>{const [a,b]=plot.world(u,w,0);return V(a,plot.y+h,b)};
+    const [a,b]=cacheCam||[world(eye),world(target)];
+    const span=(cacheCam?3.97:width)*Math.max(innerWidth/w,innerWidth/Math.max(88,h)*(key==='pet0'?.745:key==='pet1'?.883:key==='pet2'?.66:.59));
+    c.position.copy(a);c.lookAt(b);
+    c.fov=Math.min(113,360/PI*Math.atan(span/(2*c.aspect*a.distanceTo(b))));
+    c.updateProjectionMatrix();c.projectionMatrix.elements[8]=1-2*x/innerWidth;c.projectionMatrix.elements[9]=2*y/innerHeight-1;
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+  }
+  return {camera,update,pose:q=>root.visible&&positions.get(q)||q};
+};
 </script>
 <script>
 // Grounded locomotion, step negotiation and ballistic jumps share one sole
@@ -17907,7 +18414,7 @@ window.KubachiHighland=async function(canvas){
   const cell=x=>clamp(floor((floor(x)+2200)/300),0,11);
   const keyAt=(x,z)=>cell(x)+'_'+cell(z),bucket=(x,z)=>floor(x/4)*4096+floor(z/4);
   const plot=KubachiPlot;
-  let estate;
+  let estate,household;
   function ground(x,z){
     if(abs(x+6)<13&&abs(z+1)<13){
       const u=.898794*(x+6)+.438371*(z+1),v=.438371*(x+6)-.898794*(z+1);
@@ -18616,7 +19123,10 @@ window.KubachiHighland=async function(canvas){
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
     if(!interior&&(performance.now()-lastCheck>320||!tiles.has(keyAt(x,z)))){lastCheck=performance.now();stream(x,z)}
-    scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p);indoorGlow.visible=!!p.inside;
+    scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p);
+    if(estate&&p.shared&&estate.root.visible)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
+    household?.update(p,peers,clock);
+    indoorGlow.visible=!!p.inside;
     coffeeRoom?.show(p,peers);
     skyline.show(!interior);
     for(const {g} of tiles.values())g.visible=!interior;
@@ -18634,7 +19144,7 @@ window.KubachiHighland=async function(canvas){
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
     }else cam.walkY=null;
     const renderActor=q=>{
-      const shown=f?.poses.get(q)||q;
+      const shown=f?.poses.get(q)||household?.pose(q)||q;
       actor(shown,dt,shown.action==='dance'?danceClock:clock,interior);
     };
     if(cam.shot&&!cam.shot.waiting){
@@ -18810,6 +19320,7 @@ window.KubachiHighland=async function(canvas){
     if(cam.service&&p.park&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,p.park,dt,actors,atlas,ground);
     if(arrest?.active)arrest.view(camera);
     else if(cam.bench)cam.bench(camera,dt,actors);
+    if(p.court||p.yardCase)household?.camera(camera,p);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
@@ -18884,6 +19395,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(player.bump?.age<.55)packet.shoulder=[player.bump.age,player.bump.side,player.bump.force];
       if(car>=0){packet.stolen=!!player.stolen;packet.livery=player.livery||0;packet.disabled=!!player.disabled}
     }
+    if(player.court)packet.court=player.court;
     if(player.duelling&&car===0&&player.drifting)packet.sliding=true;
     if(car>=0&&player.flatMask)packet.flatMask=player.flatMask;
     if(car===7&&player.stolen&&player.patrolRide)packet.patrolRide=true;
@@ -19107,10 +19619,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     }
     return list;
   }
-  function link(){return state?.invite?'https://t.me/delo1010_bot/delo?startapp=trip_'+state.invite:''}
-  function share(){
+  function link(yard=false){return state?.invite?'https://t.me/delo1010_bot/delo?startapp='+(yard?'yard_':'trip_')+state.invite:''}
+  function share(yard=false){
     if(!link())return;
-    const url='https://t.me/share/url?'+new URLSearchParams({url:link(),text:state.duel?.phase==='invite'?(!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
+    const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }
@@ -26292,6 +26804,361 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
 
 </script>
 <script>
+// One shared homestead per organizer. The personal save is never used as
+// a temporary copy of somebody else's belongings.
+window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,place,travel,opened,blocked,ping,spots}){
+  let back='build',doc,room,page='build',choice='',pet=0,blue=false,busy=null,nextRead=0,active=false;
+  let clockOffset=0,lastMoment=0,message='',seen=0,slot=0,spot='',inspect=false,selected=-1;
+  const state=()=>trip.state,now=()=>Date.now()+clockOffset;
+  const me=()=>state()?.me,show=()=>opened()==='yard';
+  const works={porch:['Крыльцо',90,'Настил и пара фонарей'],well:['Колодец',120,'Вдвое быстрее полив'],garden:['Вторая грядка',150,'Два урожая одновременно','well'],
+    loft:['Мансарда',240,'Второй этаж для гостей','porch'],terrace:['Терраса',190,'Ковёр и +30 за застолье'],lodge:['Гостевой дом',300,'Сдавай комнату за 210','loft']};
+  const tabs=['build','farm','pets','table','play'];
+  const titles=['Стройка','Грядки','Животные','Застолье','Игры'];
+  const labels=['Зелень','Томаты','Молоко','Шерсть','Яйца'],cost=[30,50,60,90,35];
+  const animals=['Корова','Овца','Курица'],names=['Зорька','Облачко','Пеструшка'];
+  const actions=['Подоить','Подстричь','Собрать яйца'];
+  const dishes=['Чай с мятой','Чуду с зеленью','Хинкал с айраном'];
+  const lines=[
+    ['За этот дом. Чтоб нам только тапочек не хватало!','В прошлый раз гостям даже мои достались.','Тогда закажем ещё два этажа. Для тапочек!','Я в носках. Кому отдать свою пару?'],
+    ['За соседей! Пока мы строились, они уже знали, какого цвета будет дверь.','Мне тоже сказали. А мы ведь ещё не выбрали!','Так позовём их красить. Краска у них, наверное, уже есть.','Теперь у них спрошу, когда у нас новоселье.'],
+    ['За повара! Ещё с дороги гадаю, у кого так вкусно пахнет.','Так и я с дороги. Уже третий круг делаю.','А ты попробуй, пока твоя тарелка цела.','Скажи спасибо бабушке. Моя работа — крышку снять.']
+  ];
+  const btn=(id,text,cls='',off=false)=>b('yd:'+id,text,cls,off);
+  const tile=(id,title,detail,off=false)=>btn(id,'<span>'+title+'</span><small>'+detail+'</small>','yd-tile',off);
+  const group=(...items)=>'<div class="yd-grid">'+items.join('')+'</div>';
+  const row=(...items)=>'<div class="yd-row">'+items.join('')+'</div>';
+  const text=s=>'<p>'+s+'</p>';
+  const head=(a,c='')=>'<div class="yd-head"><strong>'+a+'</strong><small>'+c+'</small></div>';
+  const no=(n)=>doc.cash<n;
+  const time=t=>t?Math.max(0,Math.ceil((t-now())/1000)):0;
+  const wait=t=>'<span data-wait="'+t+'">'+time(t)+' с</span>';
+  const current=()=>doc&&room===state()?.room;
+  const primary=(id,label,off=false)=>btn(id,label,'main',off);
+  const entry=()=>b('yd:open',icon('house',20)+'<span>Общий двор<small>'+(state()?'Дом компании · '+(state().peers.length+1)+'/4':'Строить и жить с друзьями')+'</small></span><i>›</i>','yd-entry');
+  function house(){
+    const v=doc.project,w=doc.works,done=Object.keys(w).length;
+    const about=head('Общий дом',done+' из 6');
+    if(v){
+      const final=v.step===2;
+      const steps={porch:['Уложить доски','Повесить фонари'],well:['Поднять стойки','Поставить ворот'],garden:['Сколотить борта','Заполнить землёй'],
+        loft:['Подвести свет','Вставить окна'],terrace:['Собрать мебель','Расстелить ковёр'],lodge:['Сделать вывеску','Открыть гостям']};
+      return head(works[v.key][0],'Этап '+(v.step+1)+' из 3')+text('Материалы оплатил двор. Начало работ · '+html(v.author)+'. Если друзья помогут, в кассу вернётся 40 ✦.')+
+        primary('work:'+v.step,steps[v.key][final?1:0]);
+    }
+    if(works[choice]&&!w[choice]){
+      const [name,n,benefit]=works[choice];
+      return head(name,n+' ✦')+text(benefit+'. Материалы оплачиваются из общей кассы.')+
+        row(btn('shade:0','<i class="yd-swatch"></i>Орех',blue?'':'picked'),btn('shade:1','<i class="yd-swatch blue"></i>Бирюза',blue?'picked':''))+
+        row(btn('choose:','Назад'),primary('build:'+choice,no(n)?'Не хватает '+(n-doc.cash)+' ✦':'Взять материалы',no(n)));
+    }
+    return about+(w.lodge?row(btn('rent',time(doc.rentUntil)?'Гости отдыхают · '+wait(doc.rentUntil):'Сдать комнату · +210 ✦','main',time(doc.rentUntil)>0))+text('На завтрак нужны зелень и яйцо.'):'')+
+      group(...Object.entries(works).sort(([a],[b])=>!!w[a]-!!w[b]).map(([k,[name,n,benefit,need]])=>{
+        const locked=need&&!w[need];
+        return tile('choose:'+k,name,w[k]?'Готово ✓':locked?'Сначала · '+works[need][0]:n+' ✦',!!(locked||w[k]));
+      }));
+  }
+  function farm(){
+    const n=doc.works.garden?2:1;
+    let result=head('Огород',doc.works.well?'С колодцем · ×2':'Семена бесплатны');
+    for(let j=0;j<n;j++){
+      const bed=doc.beds[j],left=bed&&time(bed.ready);
+      const title=bed?(bed.crop==='greens'?'Зелень':'Томаты')+' · '+html(bed.name):'Грядка '+(j+1);
+      result+='<article>'+head(title,bed?(!bed.ready?'Нужна вода':left?wait(bed.ready):'Пора собирать'):'Что посадим?')+
+        (!bed?row(btn('plant:'+j,'Зелень · '+(doc.works.well?8:16)+' с'),btn('red:'+j,'Томаты · '+(doc.works.well?14:28)+' с')):
+          !bed.ready?primary('water:'+j,'Полить'):left?'<div class="yd-bar"><i style="animation-duration:'+(bed.ready-bed.at)+'ms;animation-delay:-'+Math.max(0,now()-bed.at)+'ms"></i></div>':primary('pick:'+j,'Собрать урожай'))+'</article>';
+    }
+    return result+text('Позови друга полить или собрать урожай. Вместе получите 4 порции вместо 3.');
+  }
+  function store(){
+    return head('Кладовая','Цена за 1 шт.')+text('Серебро остаётся во дворе. Оставь продукты на застолье или завтрак постояльцам.')+
+      group(...['greens','tomato','milk','wool','eggs'].map((k,i)=>tile('sell:'+i,labels[i]+' · '+doc.bin[k],'Продать за '+cost[i]+' ✦',!doc.bin[k])),tile('tab:farm','Огород','На грядки'));
+  }
+  function pets(){
+    const animal=doc.pets[pet],n=[170,120,70][pet],title=animals[pet];
+    const top=row(...animals.map((a,i)=>btn('animal:'+i,a,i===pet?'picked':'')));
+    if(!animal)return top+head(title,n+' ✦ · '+labels[2+pet])+
+      '<label class="yd-name">Кличка<input aria-label="Кличка" maxlength="14" value="'+names[pet]+'" autocomplete="off"></label>'+
+      primary('pet:'+pet,no(n)?'Не хватает '+(n-doc.cash)+' ✦':'Поселить во дворе',no(n));
+    const left=time(animal.ready);
+    return top+head(html(animal.name),'Забота · '+animal.bond)+
+      text(!animal.at?'Покорми свежей травой. Друг может помочь с уходом и удвоить сбор.':(animal.stroke?'Ластится к тебе. ':'Ждёт ласки. ')+(left?'До сбора '+wait(animal.ready):'Всё готово.'))+
+      row(!animal.at?primary('feed:'+pet,'Покормить'):!left?primary('collect:'+pet,actions[pet]):'',
+        animal.at&&!animal.stroke?btn('stroke:'+pet,'Погладить · −7 с'):'');
+  }
+  function table(){
+    const t=doc.table;
+    if(!t)return head('Стол на террасе','Праздников · '+doc.meals)+
+      text('Выбери угощение. Один поднимает тост, другой отвечает.')+
+      group(...['1 зелень','1 томат и 1 яйцо','1 молоко и 1 зелень'].map((s,i)=>tile('cook:'+i,dishes[i],s)));
+    let out=head(dishes[t.dish],'Накрывает · '+html(t.cook));
+    if(t.toast==null)out+=text('Поднять пиалу и сказать тост…')+row(...['За дом','За соседей','За повара'].map((l,i)=>btn('toast:'+i,l)));
+    else{
+      out+=text('<b>'+html(t.author)+'</b>　'+lines[t.toast][0]);
+      if(t.reply!=null)out+=text('<b>'+html(t.guest)+'</b>　'+lines[t.toast][1+t.reply])+head('За встречу!','+'+t.tip+' ✦ в кассу');
+      else if(t.by===me())out+=text('Теперь слово гостю. Пусть откроет «Застолье» в общем дворе.');
+      else out+=head('Твой ответ','3 варианта ↓')+lines[t.toast].slice(1).map((l,i)=>btn('reply:'+i,l,'yd-answer')).join('');
+    }
+    const clean=state().mine||me()===t.host||!state().peers.some(p=>p.pid===t.host);
+    return out+row(btn('tab:play','Домино'),clean?btn('clear',t.reply==null?'Убрать стол':'Накрыть снова'):'');
+  }
+  const pips=[[ ],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
+  function bone([l,r]){
+    const dots=n=>'<span>'+pips[n].map(i=>'<i style="grid-area:'+(1+Math.floor(i/3))+'/'+(i%3+1)+'"></i>').join('')+'</span>';
+    return '<i class="yd-bone" aria-label="'+l+' и '+r+'">'+dots(l)+dots(r)+'</i>';
+  }
+  function domino(g){
+    const myTurn=g.turn===me(),left=g.board[0]?.[0],right=g.board.at(-1)?.[1];
+    const mine=g.hand||[],picked=mine[selected],fits=(a,n)=>a&&(n==null||a.includes(n));
+    const play=picked&&myTurn&&fits(picked,left)&&left!=null&&fits(picked,right);
+    return head(myTurn?'Твой ход':html(g.names[g.turn])+' ходит','Базар · '+g.stock)+
+      (g.board.length?'<div class="yd-ends"><b>Края</b>'+bone(g.board[0])+'<span>'+left+' ←　→ '+right+'</span>'+bone(g.board.at(-1))+'</div>':
+        text(myTurn?'Начни с любой кости.':'Первую кость кладёт '+html(g.names[g.turn])))+
+      (play?row(primary('left:'+selected,'Слева · '+left),primary('right:'+selected,'Справа · '+right)):myTurn&&!g.canPlay?primary(g.stock?'draw':'pass',g.stock?'Взять с базара':'Пропустить ход'):'')+
+      '<div class="yd-hand">'+mine.map((q,i)=>btn('bone:'+i,bone(q),selected===i?'picked':'',!myTurn||!fits(q,left)&&!fits(q,right))).join('')+'</div>'+
+      '<div class="yd-counts">'+g.ids.map(id=>'<span>'+html(g.names[id])+' · '+g.sizes[id]+'</span>').join('')+'</div>'+
+      (g.board.length?'<div class="yd-board">'+g.board.map(bone).join('')+'</div>':'');
+  }
+  const jobs=[
+    ['Базарная площадь','С подноса сняли оттиск. Какой знак остался на бумаге?',['Две дуги','Крыло','Три точки'],['Узор из волн','Птица','Виноград']],
+    ['Комбинат','В мастерской след на ткани. Подскажи напарнику, куда везли ящик.',['Сажа','Соль','Стружка'],['К печи','В погреб','К верстаку']],
+    ['Башня','Это копия! На обороте адрес настоящего подноса.',['Свет в окне','Звук воды','Дым над крышей'],['Фонарь','Родник','Труба']]
+  ];
+  function silver(g){
+    const witness=me()===g.ids[g.step%2],other=g.ids.find(pid=>pid!==me());
+    const top=head('Пропавшее серебро','Ошибки · '+g.errors+'/3');
+    if(g.step===3)return top+text('Гравёр спрятал оригинал. Купец собирался продать семье дешёвую копию. Как поступим?')+
+      (g.votes?.[me()]!=null?text('Твой голос принят. Ждём, что решит '+html(g.names[other])):row(btn('decide:0','Вернуть тихо'),btn('decide:1','Рассказать на базаре')));
+    const [title,line,clues,cache]=jobs[g.step];
+    const dest=spots[[0,6,2][g.step]],near=Math.hypot(p.x-dest[0],p.z-dest[1])<22;
+    const status='<div class="yd-case">'+head((g.step+1)+'/3 · '+title,witness?'Свидетель':'Искатель')+'</div>'+
+      (g.errors?text('Промахов · '+g.errors+'/3. '+(g.signal==null?'Сверьте знак ещё раз.':'У вас ещё есть шанс.')):'');
+    if(!near)return status+primary('visit','К месту · '+title)+b('close','Своим ходом · показать путь')+text('Следуй по стрелке. На месте выйди из машины и проверь улику.');
+    return status+(witness?g.signal==null?
+      text('Твой знак · <b>'+clues[g.clue]+'</b>. Передай другу.')+row(...clues.map((t,i)=>btn('signal:'+i,t))):
+      text('Передано · '+clues[g.signal]+'. Теперь выбирает '+html(g.names[other])+'.'):
+      g.signal==null?text('Сначала '+html(g.names[other])+' передаст знак. Ищи подходящий тайник.'):
+        text('Знак · <b>'+clues[g.signal]+'</b>. Что с ним связано?')+row(...cache.map((t,i)=>btn('cache:'+i,t))))+text(line);
+  }
+  function play(){
+    const g=doc.game,done=g?.phase==='done',mine=g?.ids.includes(me());
+    if(!g||done){
+      const totals=g?.totals?text('На руках · '+g.ids.map(id=>html(g.names[id])+' '+g.totals[id]).join('　')):'';
+      return (done?head('Итоги встречи')+text(html(g.result))+totals:head('По вечерам','С друзьями'))+
+        group(tile('start:bones',done&&g.kind==='bones'?'Реванш':'Домино','2–4 за столом'),tile('start:silver','Пропавшее серебро','Ограбление · вдвоём'))+
+        text('За столом сыграно партий · '+doc.cups+'. Раскрыто дел · '+doc.jobs+'.');
+    }
+    const cap=g.kind==='bones'?4:2,first=g.ids[0]===me();
+    let content;
+    if(g.phase==='lobby'){
+      const bones=g.kind==='bones';
+      content=head(bones?'Домино':'Пропавшее серебро',g.ids.length+' / '+cap)+
+        (first?primary('begin',g.ids.length<2?'Ждём друзей':'Начать',g.ids.length<2):mine?text('Открывает встречу '+html(g.names[g.ids[0]])):g.ids.length<cap?primary('join','Участвовать'):text('Все места заняты'))+
+        text(g.ids.map(id=>html(g.names[id])+(id===me()?' · ты':'')).join('　'))+
+        text(bones?'Приставляйте кости с одинаковыми числами. Если нет хода, бери с базара. Побеждает тот, кто первым опустошит руку. При «рыбе» выигрывает наименьшая сумма.':'На базаре подменили серебряный поднос. Вдвоём восстановите путь вора по трём уликам. Один передаёт знак, другой открывает тайник. Меняйтесь ролями. Осторожно, за три ошибки сторож закроет сундук.');
+    }else if(mine)content=g.kind==='bones'?domino(g):silver(g);
+    else content=text('Друзья уже начали. Первым ходит '+html(g.names[g.ids[0]])+'. Можно присоединиться в следующей партии.');
+    return content+((mine||state().mine||!state().peers.some(p=>p.pid===g.ids[0]))?btn('leaveAsk',g.phase==='play'?'Завершить досрочно':first?'Отменить приглашение':'Покинуть состав','yd-muted'):'');
+  }
+  function log(){
+    return head('Книга двора','Последние дела')+text('Двор хранится у создателя компании. Новая поездка с тем же хозяином вернёт постройки, животных, запасы и кассу. Стол и партия действуют до конца поездки. Серебро двора не списывается с героя.')+
+      (doc.log.length?doc.log.map(q=>'<article><b>'+html(q.name)+'</b>　'+html(q.line)+'</article>').join(''):text('Первые 760 ✦ уже в кассе. Начните с крыльца или посадите бесплатные семена.'));
+  }
+  function draw(keep=false){
+    if(!show()||!current())return;
+    const content=el.querySelector('.yd-body'),old=keep&&content&&page!=='play'?content.scrollTop:0;
+    const view=({build:house,farm,pets,table,play,store,log})[page];
+    const goal=doc.game&&doc.game.phase!=='done'?'play':doc.table&&doc.table.reply==null?'table':'';
+    const tabsHTML=tabs.map((t,i)=>btn('tab:'+t,titles[i]+(goal===t&&page!==t?'<i></i>':''),page===t?'picked':'')).join('');
+    const names=state().peers.filter(o=>o.court).map(o=>html(o.heroName||o.name));
+    const top='<header>'+btn('tab:log','<span>Двор · '+html(doc.host)+'</span><small>'+doc.cash+' ✦　·　Журнал ›</small>','yd-title')+
+      btn('view',icon('look',20),'yd-view')+(state().mine?btn('invite',icon('people',18)+'<span>Позвать</span>','yd-invite'):'')+b('close','×','yd-close')+'</header>';
+    const match=page==='play'&&doc.game?.phase==='play';
+    el.classList.toggle('yd-match',match);
+    const contents=inspect?head('Прервать встречу?')+text('Незавершённая партия или дело закончатся для всех.')+row(btn('stay','Остаться'),primary('leave','Завершить')):view();
+    const status=message||(page==='play'?(doc.game?.phase==='play'?doc.game.last||'Вы в игре':doc.game?.phase==='lobby'?'Приглашение открыто':'Книга двора'):'')||((page!=='log'&&doc.log[0])?doc.log[0].name+' · '+doc.log[0].line:'');
+    el.innerHTML=top+'<div class="yd-dock">'+
+      '<div class="yd-tabs">'+tabsHTML+'</div><div class="yd-body">'+contents+'</div>'+
+      '<div class="yd-foot">'+btn(page==='store'?'tab:'+back:'tab:store',page==='store'?'Назад':'Кладовая')+btn('tab:log',html(status||'Дела двора и касса'),'yd-info')+'</div></div>'+
+      (names.length?'<div class="yd-near">Рядом · '+names.join(', ')+'</div>':'');
+    el.querySelector('.yd-body').scrollTop=old;
+    el.querySelector('.yd-view').setAttribute('aria-label','Осмотреть двор');
+    el.querySelector('.yd-close').setAttribute('aria-label','Выйти во двор');
+    el.querySelector('.yd-invite')?.setAttribute('aria-label','Позвать друзей');
+    p.courtView=page==='pets'?'pet'+pet:page==='build'?(doc.project?.key||choice||'home'):page;
+    lastMoment=now();measure();
+  }
+  function measure(){
+    const rect=el.querySelector('.yd-dock')?.getBoundingClientRect();
+    if(!rect)return;
+    if(el.classList.contains('yd-wide')){p.courtArea=[innerWidth/2,innerHeight*.47,innerWidth,innerHeight*.79];return}
+    const top=el.querySelector('header')?.getBoundingClientRect().bottom||62;
+    const h=rect.left<18||rect.width>innerWidth*.61?rect.top:innerHeight;
+    const w=h===innerHeight?rect.left:innerWidth;
+    p.courtArea=[w*.5,(top+h)*.5,w,h-top-5];
+  }
+  function visit(game){
+    const step=Math.min(2,game.step),[x,z,a]=spots[[0,6,2][step]];
+    const side=game.ids[0]===me()?-.82:.82;
+    p.yardCase=[x,z,a,step];
+    place(x-side*Math.sin(a),z+side*Math.cos(a),a+Math.atan2(-side,1.43));
+  }
+  function goal(){
+    const game=current()&&doc.game;
+    if(game?.kind!=='silver'||game.phase!=='play'||!game.ids.includes(me()))return;
+    return {page:'yd:open',action:'yd:open',label:'Серебро · '+(game.step+1)+'/4',
+      title:game.step===3?'Судьба подноса':'Проверить улику',radius:21,at:[0,6,2,2][game.step]};
+  }
+  function position(){
+    if(!current()||!show())return;
+    const n=page==='pets'?3:page==='farm'||page==='store'?2:page==='table'||page==='play'?4:1;
+    if(spot===n)return;
+    slot=[me(),...state().peers.map(o=>o.pid)].sort().indexOf(me());
+    spot=n;p.court=n;
+    const u=[-1.5,-.5,.5,1.5][slot]||0;
+    const local=n===1?[-4+u,6.3,-1.55]:n===2?[7.61,2.68+.77*u,0]:n===3?[2.4+u,5.68,-1.57]:[7.88,-1.8+.68*u,-1.6];
+    const stay=page==='play'&&doc.game?.phase==='play'&&doc.game.kind==='silver';
+    if(stay&&doc.game.ids.includes(me())){
+      p.court=0;spot='hunt';
+      const point=spots[[0,6,2][Math.min(2,doc.game.step)]];
+      if(!p.yardCase&&Math.hypot(p.x-point[0],p.z-point[1])<22)visit(doc.game);
+      trip.send();return;
+    }
+    p.yardCase=null;
+    place(...KubachiPlot.world(...local));
+    p.yardId=me();trip.send();
+  }
+  function apply(y){
+    const prior=doc;
+    if(prior&&prior.rev>y.rev)return;
+    doc=y;p.courtClock=clockOffset=y.now-Date.now();
+    if(active){
+      p.shared=y;
+      p.yardFarm={shared:true,secondBed:!!y.works.garden,sheep:!!y.pets[1],hen:!!y.pets[2],flooring:!!y.works.porch,upper:!!y.works.loft,well:!!y.works.well,balcony:!!y.works.terrace,cow:!!y.pets[0]};
+    }
+    if(y.rev!==prior?.rev){
+      selected=-1;
+      if(!show()&&prior&&y.game?.phase==='lobby'&&prior.game?.phase!=='lobby')toast('Общий двор · '+(y.game.kind==='silver'?'Пропавшее серебро':'Домино')+' · открой «Игры»');
+      else if(!show()&&prior&&!prior.table&&y.table)toast('Накрыли стол · Мой дом → Общий двор');
+    }
+  }
+  function hide(){
+    el.classList.remove('yd-match','yd-wide');p.yardCase=null;p.court=0;p.courtArea=null;spot='';trip.send();
+  }
+  function clear(){
+    if(show())close();
+    active=false;p.shared=null;p.yardFarm=null;
+  }
+  async function read(cmd,arg){
+    // A delayed reply from a previous trip must neither block a new room nor unlock its controls.
+    const token=state()?.room;
+    if(!token||busy?.token===token)return;
+    const request={token};
+    busy=request;nextRead=Date.now()+1300;
+    if(show())el.setAttribute('aria-busy','true');
+    try{
+      const y=await cloud.api('yard',{room:token,cmd,arg,rev:doc?.rev});
+      if(busy!==request||state()?.room!==token)return;
+      room=token;
+      const before=doc;
+      apply(y);
+      message=y.error||(y.game?.errors>before?.game?.errors?'Тайник пуст. Сверьте знак!':'');
+      if(cmd&&!message){
+        ping();
+        if(cmd==='build'||cmd==='work')choice='';
+        if(cmd==='decide'&&y.game?.phase==='done')message='Серебро вернулось в село';
+      }
+      if(show()){
+        if(!cmd&&document.activeElement?.matches('.yd-name input')){seen=-1;return}
+        if(before?.game?.phase!==doc.game?.phase&&page==='play')spot='';
+        position();draw(!cmd&&before?.game?.phase===doc.game?.phase);
+      }
+    }catch(e){
+      if(busy!==request||state()?.room!==token)return;
+      nextRead=Date.now()+3200;
+      message='Не удалось обновить. Проверь связь';
+      if(show()&&!doc)el.innerHTML='<div class="yd-dock">'+text(message)+row(b('close','Выйти'),btn('open','Ещё раз'))+'</div>';
+      else if(show())draw();
+    }finally{
+      if(busy===request){busy=null;el.removeAttribute('aria-busy')}
+    }
+  }
+  async function open(){
+    if(!cloud.ready)return toast('Открой игру в Telegram, чтобы сохранить общий двор');
+    if(blocked())return toast('Сначала выйди из машины и заверши активное дело');
+    if(!state()){
+      try{await trip.enter(null)}catch{return toast('Не удалось создать компанию. Попробуй ещё раз')}
+      if(!state())return;
+    }
+    if(!current()){room=state().room;doc=null}
+    panel('yard','<div class="yd-dock">'+head('Открываем двор…')+b('close','В село')+'</div>');
+    el.dataset.mode='court';active=true;inspect=false;choice=message='';spot='';
+    page=doc?.game&&doc.game.phase!=='done'?'play':'build';
+    if(current()){apply(doc);position();draw()}
+    await read();
+    if(!show()||!current())return;
+    if(doc.game&&doc.game.phase!=='done')page='play';
+    else if(doc.table&&doc.table.reply==null)page='table';
+    position();draw();
+  }
+  function act(id){
+    const [,cmd,key]=id.split(':'),i=Number(key);
+    if(cmd==='open')return open();
+    if(!current()||!show()||busy)return;
+    message='';inspect=false;
+    const game=doc.game;
+    if(cmd==='tab'){if(!tabs.includes(key)&&!['store','log'].includes(key))return;if(key==='store')back=page;page=key;choice='';selected=-1;position()}
+    else if(cmd==='view'){el.classList.toggle('yd-wide');measure();return}
+    else if(cmd==='invite')return trip.share(true);
+    else if(cmd==='choose')choice=key;
+    else if(cmd==='shade')blue=!!i;
+    else if(cmd==='animal')pet=i;
+    else if(cmd==='leaveAsk')inspect=true;
+    else if(cmd==='stay')inspect=false;
+    else if(cmd==='visit'){
+      if(game?.kind!=='silver'||game.step>=3)return;
+      visit(game);
+      message='Передай улику или дождись друга';
+    }
+    else if(cmd==='bone'){
+      const piece=game.hand[i],a=game.board[0]?.[0],c=game.board.at(-1)?.[1];
+      if(a!=null&&piece.includes(a)&&piece.includes(c))selected=i;
+      else return read('tile',{i,right:a!=null&&!piece.includes(a)});
+    }else if(cmd==='left'||cmd==='right')return read('tile',{i,right:cmd==='right'});
+    else if(cmd==='pet')return read(cmd,{i,name:el.querySelector('input').value});
+    else if(cmd==='start')return read(cmd,{kind:key});
+    else if(cmd==='build')return read(cmd,{key,blue});
+    else if(cmd==='red')return read('plant',{i,red:true});
+    else return read(cmd,{i});
+    draw();
+  }
+  function tick(){
+    const r=state();
+    if(!r||room&&r.room!==room){
+      if(room){doc=null;room=null;clear()}
+      return;
+    }
+    if(busy?.token!==r.room&&Date.now()>nextRead&&r.yardRev>(doc?.rev||0))read();
+    if(!show()||!current())return;
+    if(!doc.game||doc.game.kind!=='silver'||doc.game.phase!=='play'||page!=='play'){
+      if(!p.court)position();
+    }
+    if(now()-lastMoment>200){
+      lastMoment=now();measure();
+      if(document.activeElement?.matches('.yd-name input'))return;
+      const names=r.peers.filter(o=>o.court).map(o=>o.pid).join('.');
+      if(seen!==names){seen=names;draw(true);return}
+      for(const tag of el.querySelectorAll('[data-wait]')){
+        const n=time(Number(tag.dataset.wait));
+        if(!n){draw(true);break}
+        tag.textContent=n+' с';
+      }
+    }
+  }
+  return {entry,act,tick,hide,clear,open,goal};
+};
+</script>
+<script>
 // Telegram Mini App. One character, camera and network session across the whole village.
 (async()=>{
   const $=id=>document.getElementById(id),el=$('day'),play=$('play'),canvas=$('land');
@@ -26370,6 +27237,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   const wallet=()=>'<b>'+data.silver+' ✦</b>',para=x=>'<p>'+x+'</p>';
   function reset(){EngineSound.stop();keys.clear();touches.clear();driveKeys.clear();showHolds();touchX=touchY=0;drag=null;p.speed=p.turn=0;if($('stick'))$('stick').firstChild.style.transform=''}
   function close(next){
+    if(opened==='yard')court.hide();
     dismiss();
     if(S.circle)partner=null;
     if(opened==='cafeTale'&&next!=='cafeTale')voice.stop('cafe');
@@ -26544,6 +27412,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(run){run=null;toast('Маршрут прерван')}
     close();p.stolen=false;p.car=driving&&i!==16?h.auto:-1;p.paint=h.paint[h.auto]||0;
     place(...(driving&&i===15?[24.8,29.85,.5435]:driving&&i===1?KubachiCafe.parking:driving&&i===3?KubachiPlot.points.parking:driving&&i===0?[-18.8,7.58,.454]:spots[i]));
+    if(i===3)court.clear();
     if(i>=18)panorama(i);
     if(i===16&&trip.state){
       const slot=trip.state.mine?0:1+[trip.state.me,...trip.state.peers.filter(u=>!u.host).map(u=>u.pid)].sort().indexOf(trip.state.me);
@@ -26643,6 +27512,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       });
     }
   });
+  const court=KubachiYard({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,place,travel,opened:()=>opened,ping,spots,
+    blocked:()=>!!(run||p.car>=0||p.ride||p.hit||p.climb||p.hover||law.rank()||crew.open()||convoy.open()||custody.active||duel.active())});
   const phases=['Забрать узелок','Знак под мостом','Ключ хранительницы','Тайник у башни','Брошь для невесты','Вызов пальтара','Парная лезгинка','Вручить брошь','Свадьба удалась'];
 
   const path=()=>trip.state?.stage??story.steps().findIndex(a=>!a[2]);
@@ -26803,6 +27674,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
         list(b(r?'crewList':'hostStory','Выбрать общее задание','main'),b(r?'convoy':'hostKeys','Угон вместе · 2–4 игрока'),r?b('team','Пропавшая застёжка　›'):'')+
         (r?.team?.status==='done'?crew.summary():'');
     }else body=para('Закончи текущее дело, чтобы выбрать следующее.');
+    if(tab===0&&!active)body=court.entry()+body;
     sheet(r?'Компания · '+(r.peers.length+1)+'/4':'Вместе в Кубачи','<div class="company">'+tabs+'<div class="company-content">'+active+body+'</div></div>','friends','Кубачи　/　С друзьями');
     if(old)el.querySelector('.company-content').scrollTop=old;
   }
@@ -26822,6 +27694,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
           return duel.panel();
         }
         const host=r.peers.find(u=>u.host)||r.peers[0];
+        if((host?.court||yardInvite)&&!crew.open()&&!convoy.open())return court.open();
         if(host){meet(host)}else close();
         if(crew.open())return crew.page();
         if(r.chase?.phase==='invite')return convoy.panel();
@@ -27057,7 +27930,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       '<div class="row seals">'+signs.map((s,i)=>b('sign'+i,s)).join('')+'</div>'+row(b('do1','Сбросить'),b('hintStory','Подсказка')),'team','Каменный мост');
   }
   const missions=KubachiMissions;
-  const activeGoal=()=>testDrive||convoy.open()&&convoy.member()?null:crew.goal()||news.goal()||missions.goal(data,path(),cargoId(),!!trip.state);
+  const activeGoal=()=>testDrive||convoy.open()&&convoy.member()?null:crew.goal()||court.goal()||news.goal()||missions.goal(data,path(),cargoId(),!!trip.state);
   const targetOf=g=>run?.finish??marker??g?.at;
   function within(g){
     return !!g&&(g.at==null||!p.inside&&!p.ride&&!p.climb&&!keep.roof(p)&&!p.hover&&
@@ -27188,7 +28061,9 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(i===1){cafeYaw=cam.yaw;coffee.enter();cam.pitch=.015}
     walk.reset();p.inside=i===3&&farm.flooring?2:interiors[i];
     const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,.05,0],8:[-.88,.05,0],11:[-.93,1.48,.38],12:[-.9,-1,.38]};
-    [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];cam.yaw=p.a;trip.send();
+    [p.ix,p.iz,p.a]=entrances[i]||[-.8,0,0];
+    if(i===3&&trip.state){const ids=[trip.state.me,...trip.state.peers.map(a=>a.pid)].sort();p.iz=(ids.indexOf(trip.state.me)-(ids.length-1)/2)*.72}
+    cam.yaw=p.a;trip.send();
   }
   function party(){
     const here=nearCircle(p);
@@ -27448,10 +28323,11 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     credit(income,'Утро · день '+h.day);family.surprise();
   }
   function home(){
+    court.clear();
     const here=distance(3)<16,up=upgrades.filter(([key])=>farm[key]).length;
     sheet('Семейный дом','<div class="property"><img src="highland/fleet/house.webp" alt="Крыльцо и двор"><span>'+
       (here?'Вы дома':Math.round(distance(3))+' м от вас')+'</span></div>'+
-      row(b('travel3',here?'Во двор':'К дому','main'),b('build','Строить · '+up+'/6'),b('mark3','Маршрут'))+
+      court.entry()+row(b('travel3',here?'Во двор':'К дому','main'),b('build','Строить · '+up+'/6'),b('mark3','Маршрут'))+
       '<div class="grid">'+b('enter3','Войти в дом')+b('terrace','На террасу')+b('well','К колодцу')+b('gate','К воротам')+
       (farm.upper?b('loft','Второй этаж'):'')+b('furniture','Интерьер')+b('rest','До утра','',!here)+'</div>'+
       (farm.paltar?para('Свадебная маска · подарок пальтара'):'')+
@@ -27682,7 +28558,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     }
   }
 
-  const invite=/^trip_[a-zA-Z0-9_-]{24}$/.test(tg.param)?tg.param.slice(5):'';
+  const invite=/^(?:trip|yard)_[a-zA-Z0-9_-]{24}$/.test(tg.param)?tg.param.slice(5):'';
+  const yardInvite=!!invite&&tg.param.startsWith('yard_');
   const hold=(id,text,ico)=>'<button aria-label="'+text+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+icon(ico,31)+('ws'.includes(id)?text:'')+'</button>';
   const round=(id,label,ico)=>'<button aria-label="'+label+'" data-go="'+id+'" class="round">'+icon(ico,24)+'</button>';
   const sprintButton=()=>'<button data-go="sprint" class="round" aria-label="Ускоренный бег ×2" aria-pressed="'+sprint+'">'+icon('sprint',26)+'<span aria-hidden="true">×2</span></button>';
@@ -27701,6 +28578,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   function nextAction(g=activeGoal()){
     const i=closest();
     const invitation=convoy.prompt();
+    if(g?.page==='yd:open'&&marker==null&&within(g)&&p.car<0&&!p.action)return ['yd:open',g.title];
     if(invitation&&!p.inside&&!p.ride&&p.car<0)return invitation;
     if(nearCar())return ['passenger','Пассажир'];
     const intervene=!run&&!law.rank()&&roadside.prompt();
@@ -28016,7 +28894,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       }
       return;
     }
-    if(opened==='phone'&&e.target.tagName==='INPUT'&&e.key!=='Escape')return;
+    if((opened==='phone'||opened==='yard')&&e.target.tagName==='INPUT'&&e.key!=='Escape')return;
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
@@ -28319,6 +29197,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
   function act(id){
     if(custody.active)return;
+    if(id?.startsWith('yd:'))return court.act(id);
     if(id?.startsWith('duel'))return duel.act(id);
     if(duel.active()&&id!=='face')return;
     if(id==='phone'||id==='phLead'||id==='phCup'||id?.startsWith('ph')&&opened==='phone'){
@@ -28578,7 +29457,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=trip.frame(dt);
-    phone.tick(dt);
+    phone.tick(dt);court.tick();
     if(opened==='convoy')convoy.refresh();
     benches.frame(t,!duel.active()&&!opened&&!p.inside&&!run&&!p.climb&&!cam.survey&&!law.rank()&&!custody.active&&!p.ride&&!p.action);
     if(custody.active){
@@ -28671,7 +29550,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   play.hidden=false;
   if(chaseDemo)return scenario();
   if(testDrive)return startTesla();
-  if(invite)sheet('Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram и имена героев, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
+  if(invite)sheet(yardInvite?'Вас зовут в общий двор':'Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram и имена героев, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
   else if(tg.chapter==='yard'||tg.goal)travel(16);
   else if(tg.chapter==='tower')travel(2);
   else if(tg.chapter==='next')campaign();
