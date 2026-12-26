@@ -232,7 +232,7 @@
   let weddingLevel=0;
   const radio=KubachiRadio(EngineSound,()=>h.quiet,()=>{
     h.quiet=false;EngineSound.setMuted(false);hearYard();music.unlock();save();
-  },()=>trip.radioNow(),()=>trip.send());
+  },()=>trip.radioNow(),()=>trip.send(),cloud.profile);
   function hearYard(){
     const chapter=S.circle;
     // Two speaker stacks either side of the keyboard, in listener space.

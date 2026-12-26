@@ -1,9 +1,11 @@
 import {busy,contest,visibleDuel,standings} from './duel.mjs';
 import {convoy,expireConvoy,roadPose,visibleChase,ongoing} from './chase.mjs';
+import {bulletins} from './fm.mjs';
 import {coordinate} from './crew.mjs';
 // Stable built-in station identifiers and upper bounds in milliseconds.
 const songs=new Map([['glaza',338901],['ridge',71769],['vkus',178784],
   ['valley',77727],['night',80952],['dargin2',169019]]);
+bulletins.forEach(([,ms],i)=>songs.set('fm'+(i+1),ms));
 // The invitation is a bearer capability. Live snapshots never disclose Telegram IDs,
 // private saves, or the invitation itself. A trip lives at most two hours.
 export async function createTrips(sql){

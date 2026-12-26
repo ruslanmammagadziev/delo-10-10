@@ -851,6 +851,15 @@ body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
 #car-radio[data-listener] [data-fm=toggle]:disabled{background:#ffffff0d;color:#d7e0ea}
 #car-radio[data-listener] .fm-row{gap:8px}
 #car-radio [data-fm=library],#car-radio [data-fm=mix]{color:#dce7ee}
+#car-radio .fm-modes{
+  display:grid;grid-template-columns:repeat(3,1fr);align-items:center;background:#070e174d;
+  border-radius:15px;margin:4px 0 7px;padding:2px
+}
+#car-radio .fm-modes button{font-size:13px;min-height:40px;border-radius:13px;color:#e7eef2}
+#car-radio .fm-modes [aria-pressed=true]{
+  background:linear-gradient(145deg,#fff2cd2c,#fed09112);box-shadow:inset 0 0 0 1px #ffd89245;
+  color:var(--amber)
+}
 #car-radio .fm-mix label{display:grid;grid-template-columns:64px 1fr 30px;align-items:center;min-height:44px;padding:0 9px;font-size:13px}
 #car-radio input[type=range]{min-width:0;width:100%;height:40px;accent-color:var(--amber);touch-action:none}
 #car-radio output{text-align:right;color:var(--amber)}
@@ -865,12 +874,14 @@ body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
 }
 #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{left:var(--edge);right:auto;top:var(--top)}
 @media(max-width:570px){
- #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 116px)}
+ #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 168px)}
  #game:has(#car-radio[data-page="mix"]:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 198px)}
  #game:has(#car-radio[data-page="library"]:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + min(25vh,185px) + 121px)}
 }
 @media(max-height:460px){
  #car-radio{width:250px;padding:3px 6px 4px;max-height:calc(100% - var(--top) - var(--bottom) - 115px)}
+ #car-radio .fm-modes{margin:0}
+ #car-radio .fm-modes button{min-height:35px}
  #car-radio .fm-mix label{min-height:35px}
  #car-radio input[type=range]{height:31px;margin:0}
  #car-radio .fm-info small{font-size:11px}
@@ -969,6 +980,7 @@ window.KubachiIntro=(()=>{
 })();
 
 </script>
+<script>window.KubachiBulletins=[["Пропал туман",9260,"weather"],["Чайная остановка",10640,"road"],["Второй портрет",10730,"market"],["Ключ от ворот",9110,"yard"],["Серебряный свисток",10930,"sport"],["Почта с балкона",10940,"yard"],["Салон красоты",11930,"travel"],["Чемпион по нардам",10750,"sport"],["Тонкая работа",8920,"craft"],["Мамино такси",10040,"road"],["Карта от дяди",11810,"road"],["Шахматный обед",8870,"sport"],["Подменный ослик",11250,"road"],["Морской прогноз",10720,"weather"],["Заявка в эфир",9740,"radio"],["Короткий рецепт",10900,"food"],["Весь двор в сборе",10960,"yard"],["Снимок класса",11890,"family"],["Столик на двоих",10530,"food"],["Бесплатная доставка",11220,"market"],["Окно выдачи",10210,"food"],["Вратарь и мама",11750,"sport"],["Путеводитель",11440,"travel"],["Гость из города",9720,"travel"],["Письмо в редакцию",10270,"radio"],["Вишнёвая улица",8840,"food"],["Приём у мастера",9840,"craft"],["Свидание на крыше",10620,"yard"],["Большая стирка",12770,"family"],["Чуду пополам",9720,"food"],["Кружок тишины",9840,"culture"],["Сулакская рыбалка",10110,"travel"],["Один километр",10410,"sport"],["Лишний билет",10120,"family"],["Часовой мастер",10590,"craft"],["Голос перевала",11360,"weather"],["Джурабы на заказ",10980,"craft"],["Большой экран",11430,"culture"],["Один цвет",12070,"market"],["Третий этаж",9530,"food"],["Салон с пробегом",10730,"road"],["Запись на море",10280,"travel"],["Легенда борьбы",10260,"sport"],["Проверка связи",11410,"radio"],["Хозяин в доме",11310,"animals"],["Песочный рекорд",11100,"travel"],["Посылка в горы",11490,"weather"],["Тайный покупатель",10010,"market"],["Новый орнамент",10100,"craft"],["В соседнем дворе",10620,"yard"],["Короткая дорога",9870,"road"],["Секретный рецепт",11540,"food"],["Мягкая посадка",10600,"travel"],["Цена вопроса",11370,"market"],["Мастера",11300,"craft"],["Белые туфли",10280,"road"],["Семейный чат",11660,"family"],["Урожай абрикосов",11130,"food"],["Парадная посуда",11360,"family"],["Красный шарф",11640,"culture"],["Тихий двор",11040,"yard"],["Точный вес",10450,"market"],["Кубок двора",10490,"sport"],["Рейс на закате",11710,"road"],["Пробное занятие",11990,"sport"],["Кофе с рисунком",10940,"food"],["Живая очередь",11130,"yard"],["Корова в кадре",10050,"animals"],["Две половинки",11050,"craft"],["Снег на заказ",11680,"weather"],["Первый пассажир",11290,"road"],["Почётный круг",11430,"sport"],["Место у печки",9850,"weather"],["Голос из ущелья",9540,"travel"],["Надпись на кольце",11460,"craft"],["Няня на час",10590,"family"],["Потом расскажу",11250,"yard"],["Юный пекарь",10530,"food"],["Для своих",11550,"market"],["Загадка узора",11840,"craft"],["Проверка тормозов",10630,"road"],["Футбольный прогноз",10440,"sport"],["Ужин вслепую",9680,"food"],["Чужой голос",10500,"animals"],["Шум в мастерской",11240,"craft"],["Клад на полке",11430,"family"],["Чистая посуда",9980,"food"],["Следы на снегу",10440,"family"],["Громкая премьера",11050,"culture"],["Урок географии",11670,"family"],["Семейное фото",11860,"family"],["Новая профессия",10310,"travel"],["Подкова на счастье",10020,"yard"],["Дело о пропаже",9660,"radio"],["Книга отзывов",12100,"food"],["Сувенир с гор",10560,"travel"],["Школа танцев",10040,"culture"],["Домашний концерт",12340,"culture"],["Прогноз на завтра",12650,"weather"],["Звонок с башни",11060,"travel"],["Вести с гор",6370],["Вести с гор",5260],["Вести с гор",6700],["Вести с гор",6680],["Вести с гор",6990],["Вести с гор",5810],["Вести с гор",6910],["Вести с гор",6030],["Вести с гор",6620],["Вести с гор",6950],["Вести с гор",7250],["Вести с гор",5360],["Вести с гор",6460],["Вести с гор",6070],["Вести с гор",5780],["Вести с гор",6050],["Кубачи FM",3320],["Кубачи FM",3330],["Кубачи FM",3600],["Кубачи FM",3410],["Кубачи FM",4530],["Кубачи FM",4150],["Кубачи FM",2790],["Кубачи FM",4500]];</script>
 <script>
 /**
  * @license
@@ -1407,7 +1419,54 @@ window.EngineSound=(()=>{
 })();
 </script><script>
 // In-car tuner. Personal tracks never leave this WebView.
-window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>{}){
+// FM uses permanent clip numbers. Draw only one item ahead so that leaving
+// during an introduction doesn't consume unseen reports. Never send history.
+window.KubachiBroadcast=function(profile){
+  const key='kubachi.fm.v1.'+(profile||'local');
+  const ranges={story:[1,100,18],intro:[101,116,5],outro:[117,124,3]};
+  let mode='air',memory={};
+  try{
+    memory=JSON.parse(localStorage.getItem(key))||{};
+    if(['air','music','news'].includes(memory.mode))mode=memory.mode;
+  }catch{}
+  const decks={};
+  for(const [type,[lo,hi,gap]] of Object.entries(ranges)){
+    const valid=list=>Array.isArray(list)?[...new Set(list.filter(i=>Number.isInteger(i)&&i>=lo&&i<=hi))]:[];
+    decks[type]={seen:valid(memory[type]?.seen),recent:valid(memory[type]?.recent).slice(-gap)};
+  }
+  function save(){
+    try{localStorage.setItem(key,JSON.stringify({mode,...decks}))}catch{}
+  }
+  function remember(id){
+    const type=id<101?'story':id<117?'intro':'outro';
+    const deck=decks[type],[lo,hi,gap]=ranges[type];
+    if(deck.recent.at(-1)===id)return;
+    if(deck.seen.length===hi-lo+1)deck.seen=[];
+    if(!deck.seen.includes(id))deck.seen.push(id);
+    deck.recent=deck.recent.filter(n=>n!==id).concat(id).slice(-gap);
+    save();
+  }
+  function draw(type){
+    const {seen,recent}=decks[type],[lo,hi]=ranges[type];
+    const candidates=[];
+    for(let id=lo;id<=hi;id++)if(seen.length===hi-lo+1||!seen.includes(id))candidates.push(id);
+    const fresh=candidates.filter(i=>!recent.includes(i));
+    let options=fresh.length?fresh:candidates;
+    // Prefer a different subject from either of the two previous stories.
+    // If the end of the deck has only one topic, uniqueness takes priority.
+    if(type==='story'){
+      const topic=id=>window.KubachiBulletins[id-1][2];
+      const last=recent.slice(-2).map(topic);
+      const diverse=options.filter(i=>!last.includes(topic(i)));
+      const different=options.filter(i=>topic(i)!==last.at(-1));
+      if(diverse.length||different.length)options=diverse.length?diverse:different;
+    }
+    return options[Math.floor(Math.random()*options.length)];
+  }
+  return {draw,remember,get mode(){return mode},set mode(v){mode=v;save()}};
+};
+
+window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>{},profile){
   const tracks=[
     ['glaza','Чёрные глаза','Айдамир Мугу'],
     ['ridge','Над перевалом','Кубачи · Инструментал'],
@@ -1416,11 +1475,21 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     ['night','Ночной серпантин','Кубачи · Инструментал'],
     ['dargin2','Древний Даргинский танец','Часть 2']
   ].map(([key,name,artist])=>({key,name,artist,url:'audio/road/'+key+'.mp3'}));
+  const musicCount=tracks.length;
+  const broadcast=window.KubachiBroadcast(profile);
+  for(const [i,[name]] of window.KubachiBulletins.entries()){
+    const id=i+1;
+    tracks.push({key:'fm'+id,id,name,artist:'Шуточные новости',url:'audio/fm/'+id+'.mp3'});
+  }
   const built=tracks.length;
+  const airIndex=id=>musicCount+id-1;
+  const byKey=new Map(tracks.map((t,i)=>[t.key,i]));
+  let remaining=0,first=true,backTo=0;
   let index=0,playing=false,inCar=false,stream,wire,blob='',message='',page='main',generation=0;
   let saved=0,pending=false;
   let shared=false,remote='',signal=null,quiet=false,blocked=false,ended=false,localIndex=0,loaded=-1;
-  try{index=Math.min(built-1,Math.max(0,Number(localStorage.kubachiStation)|0))}catch{}
+  try{index=Math.min(musicCount-1,Math.max(0,Number(localStorage.kubachiStation)|0))}catch{}
+  backTo=index;
   const pane=document.createElement('section');
   pane.hidden=true;pane.id='car-radio';pane.setAttribute('aria-label','Радио Кубачи');
   const paths={
@@ -1435,9 +1504,11 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   }
   const btn=(id,title,k=id)=>'<button type="button" data-fm="'+id+'" aria-label="'+title+'">'+ico(k)+'</button>';
   pane.innerHTML='<div class="fm-info">'+btn('up','Назад')+'<div aria-live="polite"><strong></strong><small></small></div>'+btn('close','Закрыть радио')+'</div>'+
+    '<div class="fm-modes" role="group" aria-label="Режим радио">'+
+    '<button data-fm="air">Эфир</button><button data-fm="news">Новости</button><button data-fm="music">Музыка</button></div>'+
     '<div class="fm-row">'+btn('library','Плейлист')+btn('back','Предыдущая песня','prev')+btn('toggle','Слушать','play')+
     btn('next','Следующая песня')+btn('mix','Громкость')+'</div>'+
-    '<div class="fm-mix" hidden>'+[['motor','Мотор'],['street','Улица'],['radio','Музыка']].map(([k,t])=>
+    '<div class="fm-mix" hidden>'+[['motor','Мотор'],['street','Улица'],['radio','Радио']].map(([k,t])=>
       '<label>'+t+'<input type="range" data-volume="'+k+'" min="0" max="100" value="'+Math.round(engine.volume(k)*100)+'"><output></output></label>').join('')+'</div>'+
     '<div class="fm-list" hidden><div class="fm-songs"></div><div class="fm-files"><button data-fm="add">＋ Свои песни</button><button data-fm="clear">Очистить</button></div></div>'+
     '<input hidden multiple type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav">';
@@ -1450,6 +1521,11 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(!open)return;
     const song=tracks[index],main=page==='main',list=page==='library';
     pane.dataset.page=page;pane.toggleAttribute('data-listener',!!remote);
+    find('.fm-modes').hidden=!main||!!remote;
+    for(const k of ['air','news','music'])find('[data-fm='+k+']').setAttribute('aria-pressed',String(broadcast.mode===k));
+    const opening=!remote&&first&&broadcast.mode!=='music';
+    find('[data-fm=next]').setAttribute('aria-label',broadcast.mode==='news'?'Следующая новость':'Следующая песня');
+    find('[data-fm=back]').setAttribute('aria-label',song.id?'Повторить заметку':'Предыдущая песня');
     find('.fm-row').hidden=!main;find('.fm-mix').hidden=page!=='mix';
     find('.fm-list').hidden=!list;find('[data-fm=up]').hidden=main;
     find('strong').textContent=main?song.name:list?'Плейлист':'Громкость';
@@ -1457,6 +1533,10 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
       list?'Свои песни на устройстве':'Кубачи FM · '+song.name);
     if(shared&&main&&!isMuted()&&!message)
       find('small').textContent=!song.key?'Этот файл слышишь только ты':playing?'Общий эфир · '+song.artist:'Общий эфир на паузе';
+    if(opening&&main&&!message){
+      find('strong').textContent=broadcast.mode==='news'?'Вести с гор':'Кубачи FM';
+      find('small').textContent=broadcast.mode==='news'?'100 шуточных новостей':'Песни и шуточные новости';
+    }
     toggle.setAttribute('aria-label',playing&&!isMuted()?'Пауза':'Слушать');
     toggle.innerHTML=ico(playing&&!isMuted()?'pause':'play');
     for(const k of ['library','back','next'])find('[data-fm='+k+']').hidden=!!remote;
@@ -1464,7 +1544,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(remote&&main){
       find('strong').textContent=signal?song.name:'Радио водителя';
       find('small').textContent=message||(isMuted()?'Звук выключен':!signal?'Ждём музыку водителя':
-        !signal.on?'Водитель поставил на паузу':quiet?'Без звука у тебя':'Вместе с водителем');
+        !signal.on?'Водитель поставил на паузу':quiet?'Без звука у тебя':song.id?'Шуточные новости · Вместе':'Вместе с водителем');
       toggle.disabled=!signal?.on;
       const action=toggle.disabled?'Ждём эфира':playing?'Заглушить у себя':'Слушать вместе';
       toggle.setAttribute('aria-label',action);
@@ -1474,11 +1554,12 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     find('[data-fm=clear]').hidden=tracks.length===built;
     const menu=find('.fm-songs');
     menu.replaceChildren(...tracks.map((t,i)=>{
+      if(t.id)return null;
       const button=document.createElement('button');
       button.dataset.fm='song';button.dataset.index=i;
       button.setAttribute('aria-current',String(index===i));
       button.textContent=t.name;return button;
-    }));
+    }).filter(Boolean));
   }
   const close=()=>{if(!pane.hidden){pane.hidden=true;refresh()}};
   function url(){
@@ -1504,7 +1585,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   function fail(){
     if(!playing)return;
     blocked=true;
-    message=remote?'Повторить подключение':'Не играет · выбери другую песню';pause();
+    message=remote?'Повторить подключение':'Нет связи · нажми ▶ ещё раз';pause();
   }
   function start(change){
     if(!inCar||remote&&(!signal?.on||quiet||isMuted()||blocked))return;
@@ -1515,12 +1596,16 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
       stream=new Audio();stream.preload='none';stream.playsInline=true;
       stream.onended=()=>{
         if(!playing||!inCar)return;
-        if(!remote)choose(index+1);
+        if(!remote)advance();
         else{ended=true;pause()}
       };
       stream.onerror=fail;
       stream.onwaiting=notice;
-      stream.onplaying=()=>{if(remote)align(true);else notice()};
+      stream.onplaying=()=>{
+        if(!playing||loaded!==index)return;
+        if(tracks[index].id)broadcast.remember(tracks[index].id);
+        if(remote)align(true);else notice();
+      };
       stream.onloadedmetadata=()=>{if(remote)align(true)};
       stream.onseeked=()=>{if(remote)align(false);else notice()};
       try{
@@ -1547,11 +1632,52 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     });
     refresh();notice();
   }
+  // A bulletin is assembled as it airs. Only the driver advances the show.
+  // Keep personal music outside the fixed FM section of the track table.
+  function select(i){
+    first=false;index=i;page='main';start(true);
+  }
   function choose(i){
-    if(remote)return;
-    index=(i+tracks.length)%tracks.length;page='main';
-    if(index<built)try{localStorage.kubachiStation=index}catch{}
-    start(true);
+    if(remote||!tracks[i]||tracks[i].id)return;
+    backTo=i;
+    if(i<musicCount)try{localStorage.kubachiStation=i}catch{}
+    select(i);
+  }
+  function shiftSong(i,offset){
+    const count=tracks.length-built+musicCount;
+    const position=i>=built?i-built+musicCount:i;
+    const next=(position+offset+count)%count;
+    return next<musicCount?next:next-musicCount+built;
+  }
+  function report(type){
+    select(airIndex(broadcast.draw(type)));
+  }
+  function begin(){
+    remaining=broadcast.mode==='news'?3:2;
+    report('intro');
+  }
+  function advance(){
+    const id=tracks[index].id;
+    if(!id){
+      backTo=shiftSong(index,1);
+      return broadcast.mode==='air'&&index<musicCount?begin():choose(backTo);
+    }
+    if(remaining>0){remaining--;return report('story')}
+    if(broadcast.mode==='news')return begin();
+    if(id<117)return report('outro');
+    choose(backTo);
+  }
+  function tune(mode){
+    if(broadcast.mode===mode&&!first){
+      if(!playing||isMuted())start(false);
+      return;
+    }
+    broadcast.mode=mode;
+    if(mode==='music'){
+      if(tracks[index].id||first)choose(backTo);
+      else if(!playing||isMuted())start(false);
+      else refresh();
+    }else begin();
   }
   function position(){
     const elapsed=signal.on?Math.max(0,roomNow()-signal.at):0;
@@ -1576,7 +1702,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   function follow(driver){
     const next=driver?.pid===remote&&driver.car>=0&&!driver.inside&&!driver.ride&&
       roomNow()-driver.at<4500?driver.fm:null;
-    const ix=next?tracks.findIndex(t=>t.key&&t.key===next.id):-1;
+    const ix=next?(byKey.get(next.id)??-1):-1;
     const previous=signal;
     const fresh=previous!==next;
     signal=ix<0?null:next;
@@ -1639,7 +1765,8 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     const files=Array.from(file.files||[]).filter(f=>f.size&&f.size<=64*1024*1024);
     file.value='';
     if(!files.length){message='Выбери аудио до 64 МБ';refresh();return}
-    const first=tracks.length;append(files);choose(first);save();
+    if(broadcast.mode==='news')broadcast.mode='music';
+    const slot=tracks.length;append(files);choose(slot);save();
   };
   // A second finger on the radio need not generate a compatibility click
   // while the first is holding a pedal. Do not steal the pedal capture.
@@ -1666,13 +1793,29 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(action==='close')return close();
     if(remote&&action==='toggle')return passengerToggle();
     if(remote&&action!=='mix'&&action!=='up')return;
-    if(action==='toggle')return playing&&!isMuted()?pause():start(false);
-    if(action==='next'||action==='back')return choose(index+(action==='next'?1:-1));
-    if(action==='song')return choose(Number(b.dataset.index));
+    if(['news','air','music'].includes(action))return tune(action);
+    if(action==='toggle'){
+      if(first&&broadcast.mode!=='music')return begin();
+      first=false;
+      return playing&&!isMuted()?pause():start(false);
+    }
+    if(action==='next'||action==='back'){
+      if(first&&broadcast.mode==='news')return begin();
+      if(tracks[index].id&&action==='back')return start(true);
+      if(broadcast.mode==='news'){
+        remaining=2;return report('story');
+      }
+      choose(tracks[index].id?backTo:shiftSong(index,action==='next'?1:-1));return;
+    }
+    if(action==='song'){
+      if(broadcast.mode==='news')broadcast.mode='music';
+      return choose(Number(b.dataset.index));
+    }
     if(action==='add')return file.click();
     if(action==='clear'){
       if(pending)return;
       if(b.textContent!=='Удалить свои?'){b.textContent='Удалить свои?';return}
+      if(backTo>=built)backTo=0;
       if(index>=built){
         pause();index=0;stream?.removeAttribute('src');stream?.load();url();
       }
@@ -1714,7 +1857,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   }
   function debug(){
     return {index,currentTime:stream?.currentTime||0,paused:!stream||stream.paused,remote,
-      drift:signal&&stream?position()-stream.currentTime:null,playing,track:tracks[index]?.key};
+      mode:broadcast.mode,drift:signal&&stream?position()-stream.currentTime:null,playing,track:tracks[index]?.key};
   }
   return {sync,close,snapshot,debug,get audible(){return playing&&stream&&!stream.paused&&stream.readyState>=2&&engine.volume('radio')>0},get visible(){return !pane.hidden},toggle(){
     if(!inCar)return;
@@ -30097,7 +30240,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
   let weddingLevel=0;
   const radio=KubachiRadio(EngineSound,()=>h.quiet,()=>{
     h.quiet=false;EngineSound.setMuted(false);hearYard();music.unlock();save();
-  },()=>trip.radioNow(),()=>trip.send());
+  },()=>trip.radioNow(),()=>trip.send(),cloud.profile);
   function hearYard(){
     const chapter=S.circle;
     // Two speaker stacks either side of the keyboard, in listener space.

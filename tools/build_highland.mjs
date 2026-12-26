@@ -1,5 +1,6 @@
 // Telegram uses a separate entry point. Do not load the legacy map or its actors.
 import {readFileSync as file,writeFileSync as write} from 'node:fs';
+import {bulletins} from '../server/fm.mjs';
 import {districts} from './pack_circle.mjs';
 const read=f=>file(f,'utf8').replaceAll('\r\n','\n');
 export function buildHighland(out,fonts){
@@ -37,6 +38,7 @@ ${['atlas','people','d7_7','rooms','../circle/square'].map(k=>'<link rel="preloa
   <p role="status" hidden>Загружаем село…</p><button id="introRetry" hidden>Повторить</button>
 </section>
 ${js('village/intro')}
+<script>window.KubachiBulletins=${safe(JSON.stringify(bulletins))};</script>
 ${js('vendor/three.min')+js('vendor/fflate.min')+js('village/road_sound')+js('village/car_radio')+js('village/eagles')+modules.map(f=>js('village/'+f)).join('\n')}
 <script>for(const s of document.scripts)if(s.textContent.length>16000)s.textContent='';</script></body></html>`;
   write(out,html);console.log(out,html.length);

@@ -64,7 +64,19 @@ if(!live){
   assert.equal(await heard(car),undefined);
   assert.equal(await heard({...riding,ride:join.me}),undefined);
   assert.deepEqual(await heard(),fm);
-  const paused={...fm,on:false,ms:55101};
+  for(const id of ['fm1','fm99','fm100','fm101','fm124']){
+    const news={id,on:true,ms:530,at:Date.now()};
+    await send(a,{...car,fm:news});
+    assert.equal(await heard(car),undefined);
+    assert.deepEqual(await heard(),news);
+  }
+  for(const id of ['fm0','fm007','fm125','fm-1','fm/1','fm1.mp3']){
+    await send(a,{...car,fm:{...fm,id,ms:150}});
+    assert.equal(await heard(),undefined);
+  }
+  await send(a,{...car,fm:{...fm,id:'fm1',ms:90000}});
+  assert.equal(await heard(),undefined);
+  const paused={...fm,on:false,ms:55101,at:Date.now()};
   await send(a,{...car,fm:paused});
   assert.deepEqual(await heard(),paused);
   // The next pose clears stale metadata, including after a switch to a

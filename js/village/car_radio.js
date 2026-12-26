@@ -1,5 +1,52 @@
 // In-car tuner. Personal tracks never leave this WebView.
-window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>{}){
+// FM uses permanent clip numbers. Draw only one item ahead so that leaving
+// during an introduction doesn't consume unseen reports. Never send history.
+window.KubachiBroadcast=function(profile){
+  const key='kubachi.fm.v1.'+(profile||'local');
+  const ranges={story:[1,100,18],intro:[101,116,5],outro:[117,124,3]};
+  let mode='air',memory={};
+  try{
+    memory=JSON.parse(localStorage.getItem(key))||{};
+    if(['air','music','news'].includes(memory.mode))mode=memory.mode;
+  }catch{}
+  const decks={};
+  for(const [type,[lo,hi,gap]] of Object.entries(ranges)){
+    const valid=list=>Array.isArray(list)?[...new Set(list.filter(i=>Number.isInteger(i)&&i>=lo&&i<=hi))]:[];
+    decks[type]={seen:valid(memory[type]?.seen),recent:valid(memory[type]?.recent).slice(-gap)};
+  }
+  function save(){
+    try{localStorage.setItem(key,JSON.stringify({mode,...decks}))}catch{}
+  }
+  function remember(id){
+    const type=id<101?'story':id<117?'intro':'outro';
+    const deck=decks[type],[lo,hi,gap]=ranges[type];
+    if(deck.recent.at(-1)===id)return;
+    if(deck.seen.length===hi-lo+1)deck.seen=[];
+    if(!deck.seen.includes(id))deck.seen.push(id);
+    deck.recent=deck.recent.filter(n=>n!==id).concat(id).slice(-gap);
+    save();
+  }
+  function draw(type){
+    const {seen,recent}=decks[type],[lo,hi]=ranges[type];
+    const candidates=[];
+    for(let id=lo;id<=hi;id++)if(seen.length===hi-lo+1||!seen.includes(id))candidates.push(id);
+    const fresh=candidates.filter(i=>!recent.includes(i));
+    let options=fresh.length?fresh:candidates;
+    // Prefer a different subject from either of the two previous stories.
+    // If the end of the deck has only one topic, uniqueness takes priority.
+    if(type==='story'){
+      const topic=id=>window.KubachiBulletins[id-1][2];
+      const last=recent.slice(-2).map(topic);
+      const diverse=options.filter(i=>!last.includes(topic(i)));
+      const different=options.filter(i=>topic(i)!==last.at(-1));
+      if(diverse.length||different.length)options=diverse.length?diverse:different;
+    }
+    return options[Math.floor(Math.random()*options.length)];
+  }
+  return {draw,remember,get mode(){return mode},set mode(v){mode=v;save()}};
+};
+
+window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>{},profile){
   const tracks=[
     ['glaza','Чёрные глаза','Айдамир Мугу'],
     ['ridge','Над перевалом','Кубачи · Инструментал'],
@@ -8,11 +55,21 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     ['night','Ночной серпантин','Кубачи · Инструментал'],
     ['dargin2','Древний Даргинский танец','Часть 2']
   ].map(([key,name,artist])=>({key,name,artist,url:'audio/road/'+key+'.mp3'}));
+  const musicCount=tracks.length;
+  const broadcast=window.KubachiBroadcast(profile);
+  for(const [i,[name]] of window.KubachiBulletins.entries()){
+    const id=i+1;
+    tracks.push({key:'fm'+id,id,name,artist:'Шуточные новости',url:'audio/fm/'+id+'.mp3'});
+  }
   const built=tracks.length;
+  const airIndex=id=>musicCount+id-1;
+  const byKey=new Map(tracks.map((t,i)=>[t.key,i]));
+  let remaining=0,first=true,backTo=0;
   let index=0,playing=false,inCar=false,stream,wire,blob='',message='',page='main',generation=0;
   let saved=0,pending=false;
   let shared=false,remote='',signal=null,quiet=false,blocked=false,ended=false,localIndex=0,loaded=-1;
-  try{index=Math.min(built-1,Math.max(0,Number(localStorage.kubachiStation)|0))}catch{}
+  try{index=Math.min(musicCount-1,Math.max(0,Number(localStorage.kubachiStation)|0))}catch{}
+  backTo=index;
   const pane=document.createElement('section');
   pane.hidden=true;pane.id='car-radio';pane.setAttribute('aria-label','Радио Кубачи');
   const paths={
@@ -27,9 +84,11 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   }
   const btn=(id,title,k=id)=>'<button type="button" data-fm="'+id+'" aria-label="'+title+'">'+ico(k)+'</button>';
   pane.innerHTML='<div class="fm-info">'+btn('up','Назад')+'<div aria-live="polite"><strong></strong><small></small></div>'+btn('close','Закрыть радио')+'</div>'+
+    '<div class="fm-modes" role="group" aria-label="Режим радио">'+
+    '<button data-fm="air">Эфир</button><button data-fm="news">Новости</button><button data-fm="music">Музыка</button></div>'+
     '<div class="fm-row">'+btn('library','Плейлист')+btn('back','Предыдущая песня','prev')+btn('toggle','Слушать','play')+
     btn('next','Следующая песня')+btn('mix','Громкость')+'</div>'+
-    '<div class="fm-mix" hidden>'+[['motor','Мотор'],['street','Улица'],['radio','Музыка']].map(([k,t])=>
+    '<div class="fm-mix" hidden>'+[['motor','Мотор'],['street','Улица'],['radio','Радио']].map(([k,t])=>
       '<label>'+t+'<input type="range" data-volume="'+k+'" min="0" max="100" value="'+Math.round(engine.volume(k)*100)+'"><output></output></label>').join('')+'</div>'+
     '<div class="fm-list" hidden><div class="fm-songs"></div><div class="fm-files"><button data-fm="add">＋ Свои песни</button><button data-fm="clear">Очистить</button></div></div>'+
     '<input hidden multiple type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav">';
@@ -42,6 +101,11 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(!open)return;
     const song=tracks[index],main=page==='main',list=page==='library';
     pane.dataset.page=page;pane.toggleAttribute('data-listener',!!remote);
+    find('.fm-modes').hidden=!main||!!remote;
+    for(const k of ['air','news','music'])find('[data-fm='+k+']').setAttribute('aria-pressed',String(broadcast.mode===k));
+    const opening=!remote&&first&&broadcast.mode!=='music';
+    find('[data-fm=next]').setAttribute('aria-label',broadcast.mode==='news'?'Следующая новость':'Следующая песня');
+    find('[data-fm=back]').setAttribute('aria-label',song.id?'Повторить заметку':'Предыдущая песня');
     find('.fm-row').hidden=!main;find('.fm-mix').hidden=page!=='mix';
     find('.fm-list').hidden=!list;find('[data-fm=up]').hidden=main;
     find('strong').textContent=main?song.name:list?'Плейлист':'Громкость';
@@ -49,6 +113,10 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
       list?'Свои песни на устройстве':'Кубачи FM · '+song.name);
     if(shared&&main&&!isMuted()&&!message)
       find('small').textContent=!song.key?'Этот файл слышишь только ты':playing?'Общий эфир · '+song.artist:'Общий эфир на паузе';
+    if(opening&&main&&!message){
+      find('strong').textContent=broadcast.mode==='news'?'Вести с гор':'Кубачи FM';
+      find('small').textContent=broadcast.mode==='news'?'100 шуточных новостей':'Песни и шуточные новости';
+    }
     toggle.setAttribute('aria-label',playing&&!isMuted()?'Пауза':'Слушать');
     toggle.innerHTML=ico(playing&&!isMuted()?'pause':'play');
     for(const k of ['library','back','next'])find('[data-fm='+k+']').hidden=!!remote;
@@ -56,7 +124,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(remote&&main){
       find('strong').textContent=signal?song.name:'Радио водителя';
       find('small').textContent=message||(isMuted()?'Звук выключен':!signal?'Ждём музыку водителя':
-        !signal.on?'Водитель поставил на паузу':quiet?'Без звука у тебя':'Вместе с водителем');
+        !signal.on?'Водитель поставил на паузу':quiet?'Без звука у тебя':song.id?'Шуточные новости · Вместе':'Вместе с водителем');
       toggle.disabled=!signal?.on;
       const action=toggle.disabled?'Ждём эфира':playing?'Заглушить у себя':'Слушать вместе';
       toggle.setAttribute('aria-label',action);
@@ -66,11 +134,12 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     find('[data-fm=clear]').hidden=tracks.length===built;
     const menu=find('.fm-songs');
     menu.replaceChildren(...tracks.map((t,i)=>{
+      if(t.id)return null;
       const button=document.createElement('button');
       button.dataset.fm='song';button.dataset.index=i;
       button.setAttribute('aria-current',String(index===i));
       button.textContent=t.name;return button;
-    }));
+    }).filter(Boolean));
   }
   const close=()=>{if(!pane.hidden){pane.hidden=true;refresh()}};
   function url(){
@@ -96,7 +165,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   function fail(){
     if(!playing)return;
     blocked=true;
-    message=remote?'Повторить подключение':'Не играет · выбери другую песню';pause();
+    message=remote?'Повторить подключение':'Нет связи · нажми ▶ ещё раз';pause();
   }
   function start(change){
     if(!inCar||remote&&(!signal?.on||quiet||isMuted()||blocked))return;
@@ -107,12 +176,16 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
       stream=new Audio();stream.preload='none';stream.playsInline=true;
       stream.onended=()=>{
         if(!playing||!inCar)return;
-        if(!remote)choose(index+1);
+        if(!remote)advance();
         else{ended=true;pause()}
       };
       stream.onerror=fail;
       stream.onwaiting=notice;
-      stream.onplaying=()=>{if(remote)align(true);else notice()};
+      stream.onplaying=()=>{
+        if(!playing||loaded!==index)return;
+        if(tracks[index].id)broadcast.remember(tracks[index].id);
+        if(remote)align(true);else notice();
+      };
       stream.onloadedmetadata=()=>{if(remote)align(true)};
       stream.onseeked=()=>{if(remote)align(false);else notice()};
       try{
@@ -139,11 +212,52 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     });
     refresh();notice();
   }
+  // A bulletin is assembled as it airs. Only the driver advances the show.
+  // Keep personal music outside the fixed FM section of the track table.
+  function select(i){
+    first=false;index=i;page='main';start(true);
+  }
   function choose(i){
-    if(remote)return;
-    index=(i+tracks.length)%tracks.length;page='main';
-    if(index<built)try{localStorage.kubachiStation=index}catch{}
-    start(true);
+    if(remote||!tracks[i]||tracks[i].id)return;
+    backTo=i;
+    if(i<musicCount)try{localStorage.kubachiStation=i}catch{}
+    select(i);
+  }
+  function shiftSong(i,offset){
+    const count=tracks.length-built+musicCount;
+    const position=i>=built?i-built+musicCount:i;
+    const next=(position+offset+count)%count;
+    return next<musicCount?next:next-musicCount+built;
+  }
+  function report(type){
+    select(airIndex(broadcast.draw(type)));
+  }
+  function begin(){
+    remaining=broadcast.mode==='news'?3:2;
+    report('intro');
+  }
+  function advance(){
+    const id=tracks[index].id;
+    if(!id){
+      backTo=shiftSong(index,1);
+      return broadcast.mode==='air'&&index<musicCount?begin():choose(backTo);
+    }
+    if(remaining>0){remaining--;return report('story')}
+    if(broadcast.mode==='news')return begin();
+    if(id<117)return report('outro');
+    choose(backTo);
+  }
+  function tune(mode){
+    if(broadcast.mode===mode&&!first){
+      if(!playing||isMuted())start(false);
+      return;
+    }
+    broadcast.mode=mode;
+    if(mode==='music'){
+      if(tracks[index].id||first)choose(backTo);
+      else if(!playing||isMuted())start(false);
+      else refresh();
+    }else begin();
   }
   function position(){
     const elapsed=signal.on?Math.max(0,roomNow()-signal.at):0;
@@ -168,7 +282,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   function follow(driver){
     const next=driver?.pid===remote&&driver.car>=0&&!driver.inside&&!driver.ride&&
       roomNow()-driver.at<4500?driver.fm:null;
-    const ix=next?tracks.findIndex(t=>t.key&&t.key===next.id):-1;
+    const ix=next?(byKey.get(next.id)??-1):-1;
     const previous=signal;
     const fresh=previous!==next;
     signal=ix<0?null:next;
@@ -231,7 +345,8 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     const files=Array.from(file.files||[]).filter(f=>f.size&&f.size<=64*1024*1024);
     file.value='';
     if(!files.length){message='Выбери аудио до 64 МБ';refresh();return}
-    const first=tracks.length;append(files);choose(first);save();
+    if(broadcast.mode==='news')broadcast.mode='music';
+    const slot=tracks.length;append(files);choose(slot);save();
   };
   // A second finger on the radio need not generate a compatibility click
   // while the first is holding a pedal. Do not steal the pedal capture.
@@ -258,13 +373,29 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(action==='close')return close();
     if(remote&&action==='toggle')return passengerToggle();
     if(remote&&action!=='mix'&&action!=='up')return;
-    if(action==='toggle')return playing&&!isMuted()?pause():start(false);
-    if(action==='next'||action==='back')return choose(index+(action==='next'?1:-1));
-    if(action==='song')return choose(Number(b.dataset.index));
+    if(['news','air','music'].includes(action))return tune(action);
+    if(action==='toggle'){
+      if(first&&broadcast.mode!=='music')return begin();
+      first=false;
+      return playing&&!isMuted()?pause():start(false);
+    }
+    if(action==='next'||action==='back'){
+      if(first&&broadcast.mode==='news')return begin();
+      if(tracks[index].id&&action==='back')return start(true);
+      if(broadcast.mode==='news'){
+        remaining=2;return report('story');
+      }
+      choose(tracks[index].id?backTo:shiftSong(index,action==='next'?1:-1));return;
+    }
+    if(action==='song'){
+      if(broadcast.mode==='news')broadcast.mode='music';
+      return choose(Number(b.dataset.index));
+    }
     if(action==='add')return file.click();
     if(action==='clear'){
       if(pending)return;
       if(b.textContent!=='Удалить свои?'){b.textContent='Удалить свои?';return}
+      if(backTo>=built)backTo=0;
       if(index>=built){
         pause();index=0;stream?.removeAttribute('src');stream?.load();url();
       }
@@ -306,7 +437,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   }
   function debug(){
     return {index,currentTime:stream?.currentTime||0,paused:!stream||stream.paused,remote,
-      drift:signal&&stream?position()-stream.currentTime:null,playing,track:tracks[index]?.key};
+      mode:broadcast.mode,drift:signal&&stream?position()-stream.currentTime:null,playing,track:tracks[index]?.key};
   }
   return {sync,close,snapshot,debug,get audible(){return playing&&stream&&!stream.paused&&stream.readyState>=2&&engine.volume('radio')>0},get visible(){return !pane.hidden},toggle(){
     if(!inCar)return;

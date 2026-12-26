@@ -48,6 +48,15 @@
 #car-radio[data-listener] [data-fm=toggle]:disabled{background:#ffffff0d;color:#d7e0ea}
 #car-radio[data-listener] .fm-row{gap:8px}
 #car-radio [data-fm=library],#car-radio [data-fm=mix]{color:#dce7ee}
+#car-radio .fm-modes{
+  display:grid;grid-template-columns:repeat(3,1fr);align-items:center;background:#070e174d;
+  border-radius:15px;margin:4px 0 7px;padding:2px
+}
+#car-radio .fm-modes button{font-size:13px;min-height:40px;border-radius:13px;color:#e7eef2}
+#car-radio .fm-modes [aria-pressed=true]{
+  background:linear-gradient(145deg,#fff2cd2c,#fed09112);box-shadow:inset 0 0 0 1px #ffd89245;
+  color:var(--amber)
+}
 #car-radio .fm-mix label{display:grid;grid-template-columns:64px 1fr 30px;align-items:center;min-height:44px;padding:0 9px;font-size:13px}
 #car-radio input[type=range]{min-width:0;width:100%;height:40px;accent-color:var(--amber);touch-action:none}
 #car-radio output{text-align:right;color:var(--amber)}
@@ -62,12 +71,14 @@
 }
 #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{left:var(--edge);right:auto;top:var(--top)}
 @media(max-width:570px){
- #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 116px)}
+ #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 168px)}
  #game:has(#car-radio[data-page="mix"]:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 198px)}
  #game:has(#car-radio[data-page="library"]:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + min(25vh,185px) + 121px)}
 }
 @media(max-height:460px){
  #car-radio{width:250px;padding:3px 6px 4px;max-height:calc(100% - var(--top) - var(--bottom) - 115px)}
+ #car-radio .fm-modes{margin:0}
+ #car-radio .fm-modes button{min-height:35px}
  #car-radio .fm-mix label{min-height:35px}
  #car-radio input[type=range]{height:31px;margin:0}
  #car-radio .fm-info small{font-size:11px}
