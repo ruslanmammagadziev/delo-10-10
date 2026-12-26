@@ -631,7 +631,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     let rolled=0;
     if(p.engineDead){gas=0;steering=0;brake=true}
     clock+=dt;scanIn-=dt;
-    if(scanIn<=0){scanIn=.42;scan()}
+    if(!p.duelling&&scanIn<=0){scanIn=.42;scan()}
     think-=dt;if(think<=0){think=.1;plan()}
     const driver=p.car>=0&&!p.ride;
     if(driver&&p.vy==null)groundCar(p);

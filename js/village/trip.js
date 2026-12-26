@@ -117,7 +117,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(!old&&previous)toast(p.name+' теперь с нами');
     }
     for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid))view.delete(pid);
-    if(!previous||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
+    if(!previous||r.duel?.rev!==previous.duel?.rev||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
       r.chase?.members.length!==previous.chase?.members.length||r.team?.rev!==previous.team?.rev||r.stage!==previous.stage||r.ending!==previous.ending||r.cargo!==previous.cargo||r.peers.length!==previous.peers.length)onChange(r,previous);
   }
   function cancel(){
@@ -138,6 +138,12 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(run!==serial)return;
       errors=0;
       accept(r,t);
+      if(sent.duel){
+        const {action,id}=sent.duel,d=r.duel;
+        if(action==='go'&&d?.phase==='invite')toast('Проверь, что все на связи, на улице и без розыска');
+        if(action==='join'&&!d?.members.includes(r.me))toast('Войти не получилось. Проверь свободные места и статус матча');
+        if(['open','again'].includes(action)&&id===d?.id)toast('Не удалось открыть матч. Заверши текущее дело и попробуй ещё раз');
+      }
       if(sent.chase&&sent.chase.action==='go'&&r.chase?.phase==='invite')toast('Пусть все подойдут к машине и подтвердят посадку');
       if(sent.team&&sent.team.rev===r.team?.rev&&!String(sent.team.value).startsWith('dance'))toast('Проверь роль и место задания. Попробуй ещё раз.');
       if(sent.stage&&r.stage<sent.stage&&sent.stage!==7)toast('Подойди к месту задания и повтори');
@@ -155,7 +161,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
         const inAir=player.hit||player.lift>.02||player.action==='jump'||state?.peers.some(p=>p.flight||p.reaction||p.walk?.[1]>.02);
         const close=state?.peers.some(u=>Math.hypot(u.x-player.x,u.z-player.z)<14);
         const driving=player.car>=0||state?.peers.some(u=>u.car>=0);
-        const interval=state?.chase?.phase==='live'||inAir||driving&&motion?110:
+        const interval=['grid','live'].includes(state?.duel?.phase)||state?.chase?.phase==='live'||inAir||driving&&motion?110:
           motion||close?145:state?.chase?.phase==='invite'?240:460;
         schedule(errors?Math.min(4000,240*2**Math.min(4,errors-1)):kick?0:
           state?.peers.length?Math.max(16,interval-(Date.now()-t)):1100);
@@ -242,12 +248,12 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   function link(){return state?.invite?'https://t.me/delo1010_bot/delo?startapp=trip_'+state.invite:''}
   function share(){
     if(!link())return;
-    const url='https://t.me/share/url?'+new URLSearchParams({url:link(),text:state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
+    const url='https://t.me/share/url?'+new URLSearchParams({url:link(),text:state.duel?.phase==='invite'?(state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }
   window.addEventListener('pagehide',()=>{if(room)remember()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);if(room)remember()}else send()});
   window.addEventListener('online',()=>send());
-  return {enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
+  return {now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
 };

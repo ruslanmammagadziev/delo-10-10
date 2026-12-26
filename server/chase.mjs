@@ -133,7 +133,8 @@ export async function convoy(sql,row,id,event,now,nonce){
     if(!next)return row;
     next.rev=old+1;
     const [saved]=await sql`UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'chase'],${JSON.stringify(next)}::jsonb)
-      WHERE room=${row.room} AND players ? ${id} AND expires>now()
+      WHERE room=${row.room}
+        AND coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','invite','live') AND players ? ${id} AND expires>now()
       AND coalesce((players->owner->'chase'->>'rev')::int,0)=${old} RETURNING *`;
     if(saved)return saved;
     [row]=await sql`SELECT * FROM kb_trips WHERE room=${row.room} AND players ? ${id} AND expires>now()`;

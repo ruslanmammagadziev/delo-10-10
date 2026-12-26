@@ -1,3 +1,4 @@
+import {busy,contest,visibleDuel} from './duel.mjs';
 import {convoy,expireConvoy,roadPose,visibleChase,ongoing} from './chase.mjs';
 import {coordinate} from './crew.mjs';
 // The invitation is a bearer capability. Live snapshots never disclose Telegram IDs,
@@ -126,7 +127,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     [row]=await sql`UPDATE kb_trips t SET
       players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
         ARRAY[owner,'freight'],to_jsonb(coalesce((players->owner->>'freight')::float,0::float)+
-        CASE WHEN cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
+        CASE WHEN coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','live') AND cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
           AND NOT ((players->${id}::text) ? 'flight') THEN (
             SELECT CASE WHEN point(x,z) <-> point(${state.x},${state.z}) <= least(55,2+0.045*greatest(0,${now}::bigint-stamp))
               THEN greatest(0,(point(x,z) <-> dest) - (point(${state.x},${state.z}) <-> dest))
@@ -146,12 +147,13 @@ export async function trip(sql,{id,name},q,check,nonce){
       WHERE room=${room} AND expires>now() AND players ? ${id} RETURNING *`;
   }
   if(row)row=await expireConvoy(sql,row,id,now);
-  if(row&&op==='tripSync'&&q.chase)row=await convoy(sql,row,id,q.chase,now,nonce);
-  if(row&&op==='tripSync'&&q.team&&!ongoing(visibleChase(row,now)))row=await coordinate(sql,row,id,q.team,now,nonce);
+  if(row&&op==='tripSync'&&(q.duel||busy(row.players[row.owner].duel)))row=await contest(sql,row,id,q.duel,now,nonce);
+  if(row&&op==='tripSync'&&q.chase&&!busy(row.players[row.owner].duel))row=await convoy(sql,row,id,q.chase,now,nonce);
+  if(row&&op==='tripSync'&&q.team&&!busy(row.players[row.owner].duel)&&!ongoing(visibleChase(row,now)))row=await coordinate(sql,row,id,q.team,now,nonce);
   if(!row)closed();
   const mine=row.owner===id;
   return {room:row.room,mine,invite:mine?row.invite:undefined,me:row.players[id].pid,
-    chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
+    duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
-      .map(([uid,{team,chase,...v}])=>({...v,host:row.owner===uid}))};
+      .map(([uid,{team,chase,duel,...v}])=>({...v,host:row.owner===uid}))};
 }

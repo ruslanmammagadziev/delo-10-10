@@ -893,6 +893,7 @@ window.KubachiHighland=async function(canvas){
     const backX=x-dx*arm,backZ=z-dz*arm;
     const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
+    if(car&&p.duelling&&!cam.driver)camera.position.y+=(p.patrolRide?2.85:1.19)*Math.min(1,arm/5);
     if(car)camera.position.y+=(chase?.65:0)+cam.liftTail*3.2+cam.tailVan*3.1;
     if(car&&wedding&&!interior&&follow<2.4){
       // The chase boom must pass below the garlands, even with a UAZ behind it.

@@ -96,6 +96,7 @@
   const engine={driving:true,onGround:true};
   const motion=KubachiDriveMotion(world,p,(kind,severity,x,z,at)=>{
     window.EngineSound?.impact?.(kind,severity);
+    if(p.duelling)return;
     fleet.hit(kind,severity,x,z,at);
     if(run){run.bumps++;if(!run.foot&&jobs[run.i].cargo&&run.bumps<=5)toast('Удар −15 ✦ · За груз осталось '+(75-15*run.bumps)+' ✦')}
     ping();
@@ -316,11 +317,25 @@
       place(59.596-(7+6.7*index)*cos(a),-17.549-(7+6.7*index)*sin(a),a);
     },
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||crew.open()||custody.active});
+  const duel=KubachiDuel(T,world,p,cam,trip,motion,{b,list,row,para,sheet,html,close,toast,place,play,enter,friends,
+    hold:(...args)=>hold(...args),round:(...args)=>round(...args),
+    get opened(){return opened},get drag(){return drag},
+    blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active,
+    clear(){law.clear();removeBait();voice.stop();inspector.stop();if(custody.taking)custody.skip()},
+    take(from,done){
+      const owner={pid:'duelOwner',look:2,profile:0,x:p.x,z:p.z};
+      detained=p;play.hidden=true;
+      custody.seize(owner,from,()=>spoken('blue',KubachiRoadLines.owner),()=>{
+        detained=null;play.hidden=false;lastHUD='';done();
+      });
+    }
+  });
   const phases=['Забрать узелок','Знак под мостом','Ключ хранительницы','Тайник у башни','Брошь для невесты','Вызов пальтара','Парная лезгинка','Вручить брошь','Свадьба удалась'];
 
   const path=()=>trip.state?.stage??story.steps().findIndex(a=>!a[2]);
   function changed(r,prev){
     lastHUD='';
+    if(duel.receive(r,prev))return;
     convoy.receive(r,prev);
     if(!r){if(opened==='film')close();crew.received(null,prev);stopAction();p.look=h.look;return}
     if(p.ride&&!r.peers.some(u=>u.pid===p.ride)){p.ride='';p.lift=0}
@@ -434,25 +449,28 @@
       b('telegram','Открыть в Telegram','main'),'friends');
     const r=trip.state;
     if(!r)return sheet('Вместе в Кубачи',para('До четырёх человек по одной ссылке. Бегайте по селу, садитесь в одну машину и проходите историю вместе. Друзья увидят твоё имя из Telegram, имя героя и место в игре.')+
-      list(trip.remembered()?b('resume','Вернуться к друзьям','main'):'',b('host','Собрать друзей','main'),b('hostKeys','Угон вместе · 2–4 игрока'),b('address','Знакомые в Telegram')),'friends');
-    sheet('Наша компания · '+(r.peers.length+1)+'/4',(!crew.open()?row(b('convoy',convoy.active()?'Экипаж · погоня':convoy.open()?'Угон вместе · выбрать роль':'Угон вместе · 2–4 игрока','main')):'')+(crew.open()?crew.summary():b('crewList','Миссии с друзьями','main')+(r.team?.status==='done'?crew.summary():''))+(crew.open()?'':para('Общий маршрут · '+phases[r.stage]+' · '+r.stage+' / 8'))+
+      duel.menu()+list(trip.remembered()?b('resume','Вернуться к друзьям','main'):'',b('host','Собрать друзей','main'),b('hostKeys','Угон вместе · 2–4 игрока'),b('address','Знакомые в Telegram')),'friends');
+    const match=r.duel&&r.duel.phase!=='done';
+    sheet('Наша компания · '+(r.peers.length+1)+'/4',(!crew.open()&&!convoy.open()?duel.menu():'')+(match?'':(!crew.open()?row(b('convoy',convoy.active()?'Экипаж · погоня':convoy.open()?'Угон вместе · выбрать роль':'Угон вместе · 2–4 игрока','main')):'')+(crew.open()?crew.summary():b('crewList','Миссии с друзьями','main')+(r.team?.status==='done'?crew.summary():''))+(crew.open()?'':para('Общий маршрут · '+phases[r.stage]+' · '+r.stage+' / 8')))+
       (r.mine?row(b('share','Пригласить','main'),b('copy','Скопировать ссылку')):'')+
       (!r.peers.length?para('Ждём друзей. Ссылка действует два часа. Можешь свободно гулять по селу.'):'')+
       list(...r.peers.map(u=>b('meet'+u.pid,html(u.name)+(u.heroName?' ('+html(u.heroName)+')':'')+' · '+(r.now-u.at>2200?'нет связи':u.disabled?'машина заглохла':u.park?.hood?'у капота':u.inside===10?'Мархарай'+(u.cafe?.table?' · столик '+u.cafe.table:''):u.action==='dance'?'танцует':u.car>=0?cars[u.car]:u.ride?'пассажир':'пешком')+'<b>К другу ›</b>')),
-        b('team','Общее задание'),b('leave',r.mine?'Закончить для всех':'Выйти из компании')),'friends');
+        match?'':b('team','Общее задание'),b('leave',r.mine?'Закончить для всех':'Выйти из компании')),'friends');
   }
   async function enter(invite,heist=false){
     if(!cloud.ready)return friends();
     sheet('Соединяемся…',para('Ищем друзей в Кубачи.'));
     try{
       const r=await trip.enter(invite);if(!r)return friends();
+      if(duel.active())return;
       if(invite){
+        if(r.duel?.phase==='invite')return duel.panel();
         const host=r.peers.find(u=>u.host)||r.peers[0];
         if(host){meet(host)}else close();
         if(crew.open())return crew.page();
         if(r.chase?.phase==='invite')return convoy.panel();
         toast(host?.inside===10?'Вы вместе в Мархарае':'Вы вместе · '+phases[r.stage]);
-      }else if(heist)convoy.act('convoyOpen');else friends();
+      }else if(typeof heist==='string')duel.act(heist);else if(heist)convoy.act('convoyOpen');else friends();
     }catch(e){sheet('Не удалось войти',para(e.message==='closed'?'Все места заняты или поездка уже закончилась.':'Проверь связь и попробуй ещё раз.')+b(invite?'accept':'host','Повторить'))}
   }
   function meet(u){
@@ -1510,7 +1528,7 @@
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
     // it separately so releasing it cannot cancel the joystick's pointer.
-    const instant=e.target.closest('[data-go="jump"],[data-go="sprint"],[data-go="cover"]');
+    const instant=e.target.closest('[data-go="jump"],[data-go="sprint"],[data-go="cover"],[data-go="duelBoost"],[data-go="duelReset"]');
     if(instant&&!instant.disabled&&e.button===0){
       e.preventDefault();play.setPointerCapture(e.pointerId);
       touches.set(e.pointerId,'instant');act(instant.dataset.go);return;
@@ -1571,6 +1589,11 @@
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
     if(e.code==='Space'&&p.car>=0&&!p.hover&&!(testDrive&&p.car===11)){e.preventDefault();keys.add(e.code);return}
+    if(duel.active()){
+      if(!e.repeat&&['KeyE','KeyR','KeyV','KeyF','Escape'].includes(e.code))
+        return act({KeyE:'duelTake',KeyR:'duelReset',KeyV:'face',KeyF:'duelBoost',Escape:'duelQuit'}[e.code]);
+      keys.add(e.code);return;
+    }
     const cmd={KeyE:p.car>=0||p.ride?'exit':'auto',KeyM:'map',KeyF:nextAction()[0],KeyJ:chaseDemo?'demoMenu':testDrive?'teslaHelp':'board',Space:testDrive&&p.car===11?'flight':'jump',KeyR:'rescue',KeyV:'face'}[e.code];
     if(cmd&&!e.repeat){e.preventDefault();act(cmd);return}
     keys.add(e.code);
@@ -1624,6 +1647,11 @@
   }
 
   function update(dt){
+    if(duel.active()){
+      street=duel.step(dt,touchY+down('w','Up')-down('s','Down'),touchX+down('d','Right')-down('a','Left'),
+        driveKeys.has('h')||keys.has('Space')||keys.has('ShiftLeft')||keys.has('ShiftRight'),peers);
+      return;
+    }
     const wasWanted=law.rank();
     if(!p.ride&&!convoy.escort()){
       law.chaseTeam(peers,trip.state?.chase,trip.state?.me);
@@ -1856,6 +1884,8 @@
   }
   function act(id){
     if(custody.active)return;
+    if(id?.startsWith('duel'))return duel.act(id);
+    if(duel.active()&&id!=='face')return;
     if(id==='nextTale')return benches.next();
     if(id==='listenBench'){benches.listen();lastHUD='';return}
     if(/^benchAt[01]$/.test(id)){
@@ -1871,6 +1901,7 @@
       }
       return;
     }
+    if(trip.state?.duel&&trip.state.duel.phase!=='done'&&/^(convoy|crew|team)/.test(id))return duel.panel();
     if(id?.startsWith('convoy'))return convoy.act(id);
     if(convoy.member()&&convoy.open()&&/^(auto|passenger|exit|steal|job|drive|enter|travel|race|rideNow|party|towerDrive|yardDrive|heroGo|meet|visit|crew|dance|campaign|ascend|start|select)/.test(id))return convoy.panel();
     if(law.rank()&&(/^(travel|hill|scenario|teslaStart|teslaRoad|resume|rideNow|host|ascend|tripJoin|drive|yard|party|race|job|visit|gate|terrace|well|join|accept|meet|loft|family-|crew|portrait|watch|dance|campaign|cargo)/.test(id)||
@@ -2050,7 +2081,16 @@
       default:return activity(id,n);
     }
   }
-  for(const container of [play,el])container.onclick=e=>{const a=e.target.closest('[data-go]');if(a&&!a.disabled&&(e.detail===0||!['jump','sprint','cover'].includes(a.dataset.go)))act(a.dataset.go)};
+  // Releasing a held accelerator after the finish can synthesize a click
+  // on the sheet that replaced it. Require a press on the actual button.
+  let duelPress;
+  el.addEventListener('pointerdown',e=>{duelPress=e.target.closest('[data-go]')});
+  for(const container of [play,el])container.onclick=e=>{
+    const a=e.target.closest('[data-go]');
+    if(!a||a.disabled)return;
+    if(container===el&&opened==='duel'&&e.detail&&a!==duelPress)return;
+    if(!e.detail||!['jump','sprint','cover','duelBoost','duelReset'].includes(a.dataset.go))act(a.dataset.go);
+  };
   const stories=[...memory.editions,...family.events.map(([title,text,a,b])=>({title,text,options:[[a],[b]]}))];
   stories.street=memory.street;
   const crew=KubachiCrew({film,trip,p,h,data,q,html,para,list,row,b,card,badge,sheet,toast,ping,save,friend,
@@ -2112,7 +2152,7 @@
       peers.push(homeGuest);
     }else if(!p.inside){homeGuest=null;delete h.guest}
     if(p.ride&&!world.ready(p.x,p.z))update(0);
-    if(p.ride||p.climb||cam.survey||opened)street=village(0);
+    if(!duel.active()&&(p.ride||p.climb||cam.survey||opened))street=village(0);
     const needsYard=!p.inside&&dist(-6,-1)<19&&!world.party;
     const loading=!world.ready(p.x,p.z)||needsYard;
     const cover=$('arrival');
@@ -2145,11 +2185,11 @@
     else if(S.circle)S.circle.frame(dt);
     else{
       const g=activeGoal();
-      p.navigationGoal=spots[targetOf(g)];
+      p.navigationGoal=duel.active()?null:spots[targetOf(g)];
       const clock=trip.clock(),pulse=music.beat();
       if(opened==='film')film.frame(t,dt);
-      world.draw(p,peers.concat(street,benches.people()),dt,clock,cam,music.choreography(clock,pulse),pulse);
-      if(!opened)hud(g);
+      world.draw(p,duel.active()?peers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):peers.concat(street,benches.people()),dt,clock,cam,music.choreography(clock,pulse),pulse);
+      if(!opened){if(duel.active())duel.hud(peers);else hud(g)}
     }
     // Keep streaming the starting district until the first playable frame.
     // Then suspend the simulation and GPU while the viewer finishes the intro.

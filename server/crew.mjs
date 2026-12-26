@@ -172,6 +172,7 @@ export async function coordinate(sql,row,id,event,now,nonce){
     const [next]=await sql`UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'team'],${JSON.stringify(g)}::jsonb),
       step=${step},ending=${ending},cargo=${cargo}
       WHERE room=${row.room} AND players ? ${id} AND expires>now()
+        AND coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','invite','live')
         AND coalesce((players->owner->'team'->>'rev')::int,0)=${previous}
         AND step=${row.step} AND cargo=${row.cargo} RETURNING *`;
     if(next)return next;

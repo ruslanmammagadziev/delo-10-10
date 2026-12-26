@@ -1,0 +1,231 @@
+// One mounted driving HUD per round. Never replace a captured steering button
+// when the other player's position, the timer or a checkpoint changes.
+window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
+  const {b,list,row,para,sheet,html,toast,close,place,hold,round,play}=ui;
+  const $=id=>document.getElementById(id);
+  const state=()=>trip.state?.duel;
+  const my=()=>trip.state?.me;
+  const role=(d,id)=>!d.cop?'Гонщик':id===d.cop?'Патруль':'Угонщик';
+  const title=d=>d.cop?'Перехват':'Гонка по Кубачи';
+  const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+  const request=(action,mode)=>trip.send({duel:{id:state()?.id,action,mode}});
+  let original,roundId,taking=false,taken=false,retry=0,recovered=0,confirm=0;
+  const active=()=>!!original;
+
+  function menu(){
+    const d=state();
+    if(d&&d.phase!=='done')return list(b('duelLobby',title(d)+' · '+(d.phase==='invite'?'Лобби':'Идёт матч'),'main'));
+    return '<div class="vs-menu"><small>ДРУГ ПРОТИВ ДРУГА</small>'+row(
+      b('duelCop','Патруль<small>УАЗ-469</small>'),
+      b('duelRun','Угонщик<small>ВАЗ-2107</small>'),
+      b('duelRace','Гонка<small>2–4 игрока</small>'))+'</div>';
+  }
+  function panel(){
+    const d=state(),me=my();
+    if(!d)return ui.friends();
+    const mine=d.members.includes(me),host=d.host===me,full=d.members.length===(d.cop?2:4);
+    const result=d.phase==='done';
+    const roster=d.members.map((id,i)=>'<div><span>'+html(d.names[id])+(id===me?' · ты':'')+'</span><b>'+
+      (result&&d.winner===id?'Победа':d.cop?role(d,id):result?(d.points?.[id]||0)+' / '+d.gates.length:'№ '+(i+1))+'</b></div>').join('');
+    const board='<div class="vs-grid">'+roster+'</div>';
+    const over=title(d)+'　/　Раунд '+d.round;
+    if(result){
+      const reason={quit:'Игрок вышел',offline:'Потеряна связь с игроком',cancel:'Приглашение отменено',timeout:'Время вышло',caught:'Патруль задержал угонщика',escaped:'Угонщик ушёл от патруля',finish:'Финиш'}[d.reason];
+      return sheet(d.winner?(d.winner===me?'Победа!':html(d.names[d.winner])+' побеждает'):reason,
+        (d.winner?para(reason+' · '+(Math.max(0,d.end-d.start)/1000).toFixed(1)+' с'):'')+board+
+        list(mine&&d.reason!=='cancel'?b('duelAgain',d.cop?'Реванш · поменяться ролями':'Гонка ещё раз','main'):'',b('duelBack','В село')), 'duel',over);
+    }
+    if(d.phase!=='invite')return sheet(title(d),board+para('Матч уже идёт. Следующий заезд можно начать после финиша.'),'duel',over);
+    const seat=mine?role(d,me):!d.cop?'Гонщик':d.cop==='guest'?'Патруль':'Угонщик';
+    const rules=d.cop?'Угонщик забирает красную семёрку и уходит от погони 2 минуты. Патрулю нужно прижать её, замедлить до 12 км/ч и удержаться рядом 2,4 с. У обоих есть форсаж.':
+      'Одинаковые Приоры. Пройди 12 ворот по порядку и финишируй первым. Возврат на трассу стоит 2,5 с.';
+    sheet(mine||!full?'Твоя роль · '+seat:'Места заняты',para(rules)+board+
+      list(!mine&&!full?b('duelJoin','Участвовать','main'):'',
+        host?b('duelGo',d.members.length<2?'Ждём соперника':'На старт','main',d.members.length<2):mine?para('Ждём старта от '+html(d.names[d.host])):'',
+        !full&&trip.state.mine?row(b('share','Пригласить','main'),b('copy','Ссылка')):'',
+        mine?b('duelQuit',host?'Отменить матч':'Покинуть состав'):b('duelBack','В село')),'duel',over);
+  }
+  function act(id){
+    const mode={duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
+    if(id==='duelLobby')return panel();
+    if(id==='duelBack')return close();
+    if(id==='duelQuit'){
+      if(active()&&confirm<performance.now()){confirm=performance.now()+2500;return}
+      return request('quit');
+    }
+    if(active()){
+      const d=state();
+      if(id==='duelTake'&&d.phase==='grid'&&!taken&&!taking&&world.orderCar(0)){
+        taking=true;
+        const from={x:p.x,z:p.z};
+        seat(d);
+        ui.take(from,()=>{taking=false;taken=true});
+      }
+      if(d.phase==='live'&&trip.now()>=d.start){
+        if(id==='duelBoost'&&d.cop)request('boost');
+        if(id==='duelReset'&&!d.cop)request('reset');
+      }
+      return;
+    }
+    if(ui.blocked())return toast('Сначала заверши текущее дело и выйди на улицу');
+    if(mode&&!trip.state)return ui.enter(null,id);
+    if(mode||id==='duelAgain'){
+      if(trip.state.duel&&trip.state.duel.phase!=='done')return panel();
+      sheet('Собираем игроков…',para('Подключаемся к старту'),'duel');
+      return request(mode?'open':'again',mode);
+    }
+    if(id==='duelJoin')request('join');
+    if(id==='duelGo')request('go');
+  }
+  function seat(d){
+    const [x,z,a,car]=d.grid[my()];
+    Object.assign(p,{x,z,a,car,stolen:!!d.cop,patrolRide:car===7,paint:d.cop?(car===7?0:1):[1,2,3,0][d.members.indexOf(my())]});
+    cam.yaw=a;cam.driver=false;motion.reset();trip.send();
+  }
+  function start(d){
+    const [x,z,a,car]=d.grid[my()];
+    original=Object.fromEntries('x z a car paint park stolen patrolRide livery scars damage disabled engineDead flatMask loanDamage footY'.split(' ').map(k=>[k,p[k]]));
+    roundId=d.id;retry=recovered=confirm=0;
+    taken=car!==0||d.phase==='live'||d.ready.includes(my());
+    ui.clear();close();$('tags').replaceChildren();
+    for(const c of motion.traffic().slice())motion.remove(c);
+    Object.assign(p,{duelling:true,car:-1,patrolRide:false,stolen:false,damage:null,scars:[],flatMask:0,disabled:false,engineDead:false,loanDamage:null,livery:0,patrol:null,wanted:0,roadTrap:null});
+    world.orderCar(car);
+    if(taken){place(x,z,a);seat(d)}
+    else place(x-1.84*Math.sin(a),z+1.84*Math.cos(a),a-Math.PI/2);
+    play.className='';play.innerHTML='';
+  }
+  function restore(){
+    if(!original)return;
+    const o=original;original=null;roundId=null;
+    if(gate)gate.visible=false;
+    p.duelling=false;p.car=-1;
+    place(o.x,o.z,o.a,o.footY);
+    Object.assign(p,o);motion.reset();cam.yaw=p.a;
+    play.innerHTML='';trip.send();
+  }
+  function receive(r,prev){
+    const d=r?.duel,old=prev?.duel,mine=d?.members.includes(r.me);
+    if(mine&&['grid','live'].includes(d.phase)){
+      if(roundId!==d.id){restore();start(d)}
+      return true;
+    }
+    const had=active();
+    if(had){
+      restore();
+      if(d?.phase==='live'||d?.phase==='grid')toast('Заезд продолжается у остальных игроков');
+    }
+    if(!d){if(ui.opened==='duel')close();return false}
+    if(d.phase==='done'&&(had||mine&&old?.phase==='invite'&&ui.opened==='duel')){panel();return true}
+    if(d.phase==='invite'){
+      if(ui.opened==='duel'&&old?.id===d.id&&old?.members.includes(r.me)&&!mine){ui.friends();return true}
+      if(ui.opened==='duel'||ui.opened==='friends'&&old?.id!==d.id||mine&&old?.id!==d.id){panel();return true}
+      if(prev&&old?.id!==d.id)toast(title(d)+' · открой «Вместе», чтобы принять вызов',5200);
+    }
+    return false;
+  }
+  let gate;
+  function mark(d,i){
+    if(gate)gate.visible=false;
+    const q=d.gates?.[i];
+    if(!q)return;
+    const [x,z]=q,y=world.ground(x,z);
+    if(y==null)return;
+    if(!gate){
+      gate=new T.Group();
+      const box=new T.BoxGeometry(1,1,1);
+      function bar(parent,x,y,w,h,color,opacity=1){
+        const o=new T.Mesh(box,new T.MeshBasicMaterial({color,transparent:opacity<1,opacity,depthWrite:opacity===1}));
+        o.position.set(x,y,0);o.scale.set(w,h,.18);parent.add(o);return o;
+      }
+      for(const side of [-1,1]){
+        const stand=new T.Group();gate.add(stand);
+        bar(stand,0,1,.22,6,0xffcf64);
+        bar(stand,0,1.4,1.15,5,0xffca50,.19);
+        for(let j=0;j<3;j++)bar(stand,0,2+j*.52,.51,.18,0xfff7c9).rotation.z=side*.4;
+      }
+      bar(gate,0,4.1,11,.15,0xffd76f,.8);
+      const flag=new T.Group();gate.add(flag);
+      for(let j=0;j<20;j++)for(let k=0;k<2;k++)bar(flag,(j-9.5)*.55,4.45+.55*k,.55,.55,(j+k)%2?0xffffff:0x16262d);
+      world.scene.add(gate);
+    }
+    const prev=d.gates[i-1]||d.grid[my()],a=Math.atan2(z-prev[1],x-prev[0]);
+    gate.position.set(x,y,z);gate.rotation.y=-a-Math.PI/2;gate.visible=true;
+    for(const s of [-1,1]){
+      const side=gate.children[s===-1?0:1],off=s*5.4;
+      const floor=(world.ground(x-Math.sin(a)*off,z+Math.cos(a)*off)??y)-y;
+      side.position.x=off;
+      // Keep both tops fixed to the crossbar even across a steep camber.
+      const base=Math.min(2,floor)-.45;
+      for(const o of side.children.slice(0,2)){
+        o.scale.y=4.13-base;o.position.y=(base+4.13)*.5;
+      }
+    }
+    gate.children[3].visible=i===d.gates.length-1;
+  }
+  function step(dt,f,u,brake,peers){
+    const d=state(),me=my(),now=trip.now(),[x,z,a]=d.grid[me],n=d.points[me]||0;
+    const allLoaded=d.members.map(id=>world.orderCar(d.grid[id][3])).every(Boolean);
+    if(d.phase==='grid'&&taken&&allLoaded&&!d.ready.includes(me)&&performance.now()>retry){
+      retry=performance.now()+1200;request('ready');
+    }
+    mark(d,n);
+    if(!taken)return [{pid:'laneDuel',car:0,x,z,a,inside:0,look:2,profile:0,paint:1,speed:0}];
+    const back=d.recovery[me]||0;
+    if(back>recovered){
+      recovered=back;
+      const [X,Z]=d.gates[n-1]||[x,z],next=d.gates[n];
+      const angle=Math.atan2(next[1]-Z,next[0]-X);
+      p.car=-1;place(X,Z,angle);p.car=2;motion.reset();
+    }
+    if(now>=d.start&&now<d.until&&now-back>=2500){
+      const motor=now-d.boost[me]<3000?3:d.cop===me?1:0;
+      motion.step(dt,f,u,motor,0,brake,peers.filter(q=>d.members.includes(q.pid)));
+      EngineSound.update({driving:true,onGround:p.airY==null||p.supported,speed:p.speed,vmax:19+motor*2,throttle:Math.abs(f),braking:brake||f*p.speed<0},dt);
+      if(!ui.drag)cam.yaw+=Math.atan2(Math.sin(p.a-cam.yaw),Math.cos(p.a-cam.yaw))*Math.min(1,dt*5);
+    }
+    return [];
+  }
+  function hud(peers){
+    const d=state(),me=my(),now=trip.now(),cop=me===d.cop,n=d.points[me]||0;
+    const other=peers.find(u=>d.members.includes(u.pid)),q=d.cop?other&&[other.x,other.z]:d.gates[n];
+    if(!$('vs-top')){
+      play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
+        round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
+        '<div id="wheel">'+b('duelTake','Угнать семёрку','main')+
+        b(d.cop?'duelBoost':'duelReset',d.cop?'Форсаж':'На трассу','main')+'<button data-hold="h">Дрифт</button></div>'+
+        '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
+    }
+    const grid=d.phase==='grid',run=!grid&&now>=d.start,freeze=(d.recovery[me]||0)+2500-now;
+    const wait=Math.ceil(((d.cop?(d.boost[me]||0)+18000:(d.recovery[me]||0)+6000)-now)/1000);
+    const bind=(el,s)=>{if(el.textContent!==s)el.textContent=s};
+    const [take,boost,drift]=$('wheel').children;
+    take.hidden=taken;take.disabled=!world.orderCar(0);
+    drift.hidden=boost.hidden=$('hudbot').hidden=!taken;
+    boost.disabled=!run||wait>0;
+    bind(boost,(d.cop?wait>15?'Форсаж ⚡':'Форсаж':'На трассу')+(wait>0?' · '+wait:''));
+    bind($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
+    bind($('vs-clock'),(grid?'Старт':clock(Math.max(0,Math.ceil((d.until-Math.max(now,d.start))/1000))))+'　'+Math.round(Math.abs(p.speed||0)*3.6)+' км/ч');
+    let info;
+    if(d.cop){
+      info=d.lock?'Задержание · '+Math.floor(d.lock/24)+'%':cop?'Прижми семёрку':'Уходи от УАЗа';
+    }else{
+      const rank=d.places?.[me];
+      info=(!run?'Старт':rank?rank+'/'+d.members.length+' место':'Вровень')+' · '+(n===d.gates.length-1?'Финиш':'Ворота '+(n+1)+'/'+d.gates.length);
+    }
+    bind($('vs-goal'),trip.waiting||other?.stale?'Восстанавливаем связь…':info);
+    $('vs-line').firstChild.style.width=(d.cop?d.lock/24:100*n/d.gates.length)+'%';
+    const message=grid?!taken?'Забери машину':!d.ready.includes(me)?'Подготовка…':cop?'Ждём угона':'Ждём соперников':
+      !run?String(Math.ceil((d.start-now)/1000)):freeze>0?'Возврат · '+Math.ceil(freeze/1000):now<d.start+850?'Поехали!':now>d.until?'Финиш':'';
+    bind($('vs-count'),message);
+    $('vs-count').classList.toggle('digit',message.length===1);
+    const way=$('vs-way');way.hidden=!q||grid;
+    if(q){
+      const dx=q[0]-p.x,dz=q[1]-p.z;
+      way.firstChild.style.transform='rotate('+(Math.atan2(dz,dx)-cam.yaw)+'rad)';
+      const m=Math.round(Math.hypot(dx,dz));
+      bind(way.lastChild,(d.cop?(cop?'ВАЗ':'УАЗ')+' · ':'')+m+' м');
+    }
+  }
+  return {menu,panel,active,act,step,hud,receive};
+};
