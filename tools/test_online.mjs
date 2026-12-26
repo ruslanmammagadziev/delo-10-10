@@ -59,6 +59,14 @@ if(!live){
   const riding={x:10,z:2,a:0,car:-1,ride:open.me};
   const send=(who,pose)=>hop(who,10,2,{pose});
   const heard=async(pose=riding)=>(await send(b,pose)).peers[0].fm;
+  const hornAt=Date.now();
+  await send(a,{...car,hornAt});
+  assert.equal((await send(b,car)).peers[0].hornAt,hornAt);
+  assert.equal((await send(b,riding)).peers[0].hornAt,hornAt);
+  for(const invalid of [{car:-1},{ride:join.me},{hornAt:1},{hornAt:'12'},{hornAt:Date.now()+5000}]){
+    await send(a,{...car,hornAt,...invalid});
+    assert.equal((await send(b,car)).peers[0].hornAt,undefined);
+  }
   const fm={id:'dargin2',at:Date.now(),ms:32100,on:true};
   await send(a,{...car,fm:{...fm,url:'blob:unused',title:'не передавать'}});
   assert.equal(await heard(car),undefined);

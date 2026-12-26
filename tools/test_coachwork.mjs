@@ -104,6 +104,28 @@ for(let n=0;n<garage.garage.length;n++){
   const model=unpack('auto'+n);
   cars.set(n,model);
   const car=vehicle(n,0),{wheel,fascia}=verifyCabin(car,n);
+  if([2,4,5,9].includes(n)){
+    for(const g of [model.get(1),model.get(2)]){
+      assert.equal(g.attributes.coach.count,g.attributes.position.count);
+      assert(g.index.array.every(i=>i<g.attributes.position.count),'Out of range fleet vertex '+n);
+      assert(g.attributes.position.array.every(Number.isFinite));
+      for(const k of g.groups)assert(k.start+k.count<=g.index.count);
+    }
+    const hull=model.get(1);
+    assert.equal(hull.groups.length,3,'One glazing pass between solid groups');
+    assert.equal(hull.groups.reduce((total,g)=>total+g.count,0),hull.index.count);
+    assert(hull.index.count+4*model.get(2).index.count<160000*3,'Exterior triangle budget');
+    if(n===4){
+      // C-pillar joint and the return below the tail light were open on one side.
+      const mesh=new T.Mesh(hull,new T.MeshBasicMaterial({side:T.DoubleSide}));
+      for(const sign of [-1,1])for(const [x,y] of [[-1.18,1.125],[-2.035,.87]]){
+        const ray=new T.Raycaster(new T.Vector3(x,y,sign*2),new T.Vector3(0,0,-sign),0,1.2);
+        assert(ray.intersectObject(mesh,false).some(h=>hull.attributes.coach.getX(h.face.a)===0),
+          'Open Camry body joint on side '+sign+' at '+x);
+      }
+      mesh.material.dispose();
+    }
+  }
   if(n===7){
     assert.deepEqual(garage.garage[n].slice(0,5),['UAZ-469',4025,1785,2015,2380]);
     const patrol=vehicle(n,0,true),body=c=>c.root.children[0].children[0];

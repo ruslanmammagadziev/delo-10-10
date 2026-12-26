@@ -1296,7 +1296,7 @@
     if(data.silver<cost)return toast('Нужно ещё '+(cost-data.silver)+' ✦');
     data.silver-=cost;fn();save();ping();
   }
-  const carImage=i=>'<img src="highland/fleet/show'+i+'.webp" alt="">';
+  const carImage=i=>'<img src="highland/fleet/show'+i+'.webp?v=skin1" alt="">';
   function openHood(garageService=false){
     const car=garageService?null:p.car>=0?p:park.nearby()?p.park:null;
     const i=car?.car??h.auto,r=car?.stolen?car.loanDamage:fleet.data(i);
@@ -1338,7 +1338,7 @@
   function offer(i){
     if(!cars[i]||h.own.includes(i))return garage();
     const lack=price[i]-data.silver,[,l,w,height]=world.atlas.garage[i];
-    sheet(cars[i],'<img class="showcase" src="highland/fleet/show'+i+'.webp" alt="'+cars[i]+'">'+
+    sheet(cars[i],'<img class="showcase" src="highland/fleet/show'+i+'.webp?v=skin1" alt="'+cars[i]+'">'+
       para('Цена · '+price[i]+' ✦ &nbsp; / &nbsp; '+[l,w,height].map(n=>(n/1000).toFixed(2)).join(' × ')+' м')+
       (i===10?para('Giulia Quadrifoglio · красный спортседан с четырьмя выпускными патрубками.'):i===11?para('Летающий концепт · нажми «Взлёт», управляй стрелками и выбери «Посадка» над свободной дорогой.'):'')+
       (lack>0?para('Не хватает '+lack+' ✦. Можно заработать на заездах.')+(i>=10?row(b('business','Дело и серебро'),b('home','Хозяйство')):''):'')+
