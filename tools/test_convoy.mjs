@@ -26,6 +26,7 @@ try{
   const live=(await update('a','go')).chase;
   assert.equal(live.phase,'live');
   assert.deepEqual(new Set(live.members),new Set([me,...passengers.map(p=>p.me)]));
+  assert(!(await update('b','decoy',{ride:me})).chase.decoy,'passenger must wait for the patrol');
   const patrol={level:4,hidden:0,arrest:0,diversion:0,units:[[1,52,-17,2,8,-1]],heli:[60,12,-17,0,59,1,-17]};
   const driver={car:0,patrol},ride={ride:me};
   await update('a',null,driver);
@@ -38,6 +39,12 @@ try{
   await Promise.all(['c','d'].map(user=>update(user,'decoy',ride)));
   const decoy=(await update('b','decoy',ride)).chase.decoy;
   assert(passengers.slice(1).some(p=>p.me===decoy));
+  await sql`UPDATE kb_trips SET players=jsonb_set(players,'{a,chase,decoyAt}',to_jsonb(${Date.now()-35100}::bigint))`;
+  const second=(await update('b','decoy',ride)).chase;
+  assert.equal(second.decoy,passengers[0].me,'ability recharges once per crew');
+  assert.equal((await update('c','decoy',ride)).chase.rev,second.rev);
+  assert.equal((await update('a','escape',driver)).chase.phase,'live');
+  await sql`UPDATE kb_trips SET players=jsonb_set(players,'{a,chase,at}',to_jsonb(${Date.now()-121000}::bigint))`;
   assert.equal((await update('a','escape',driver)).chase.phase,'escape');
   assert.equal((await update('c')).chase.phase,'escape');
   const previous=id;

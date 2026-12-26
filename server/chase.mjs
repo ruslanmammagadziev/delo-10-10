@@ -46,8 +46,14 @@ export function roadPose(p,state){
   }
   const timer=(v,limit)=>finite(v)?round(Math.min(limit,Math.max(0,v))):0;
   const voice=typeof s.cue==='string'&&/^(first|turn|run|lost|found|car|foot|help|slow|ram|strip|flat|theft|siren|drive|idle|slope|walk|people|wedding)[1-8]?$/.test(s.cue)?{cue:s.cue}:{};
-  const trap=s.level>=3&&tuple(s.trap,4)&&xy(s.trap[0],s.trap[1])&&Math.hypot(s.trap[0]-state.x,s.trap[1]-state.z)<650&&s.trap[3]>=0&&s.trap[3]<=9?{trap:s.trap.map(round)}:{};
-  state.patrol={level:s.level,...trap,...voice,...(typeof s.target==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s.target)?{target:s.target}:{}),hidden:timer(s.hidden,42),arrest:timer(s.arrest,2.6),diversion:timer(s.diversion,3.2),
+  const trap=s.level>=3&&(tuple(s.trap,4)||tuple(s.trap,5)&&s.trap[4]>=3&&s.trap[4]<=5.1)&&xy(s.trap[0],s.trap[1])&&Math.hypot(s.trap[0]-state.x,s.trap[1]-state.z)<650&&s.trap[3]>=0&&s.trap[3]<=9?{trap:s.trap.map(round)}:{};
+  const cordon=finite(s.cordon)?{cordon:timer(s.cordon,145)}:{};
+  const gate=seen.has(2)&&(tuple(s.gate,2)||tuple(s.gate,3))&&s.gate[0]>=0&&s.gate[0]<=110?{gate:[Math.ceil(s.gate[0]),s.gate[1]===1?1:0,Math.sign(s.gate[2]||0)]}:{};
+  const door=seen.has(2)&&finite(s.door)&&Math.abs(s.door)<=1?{door:round(s.door)}:{};
+  const van=s.units.find(u=>u[0]===2),o=s.officer;
+  const officer=van&&tuple(o,8)&&xy(o[0],o[1])&&Math.hypot(o[0]-van[1],o[1]-van[2])<=6
+    &&Math.abs(o[3])<=14&&o.slice(4,7).every(n=>n>=0&&n<=1)&&o[7]>=-1&&o[7]<5?{officer:o.map(round)}:{};
+  state.patrol={level:s.level,...cordon,...gate,...door,...officer,...trap,...voice,...(typeof s.target==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s.target)?{target:s.target}:{}),hidden:timer(s.hidden,42),arrest:timer(s.arrest,2.6),diversion:timer(s.diversion,3.2),
     units:s.units.map(u=>u.map(round)),heli:s.level>=4&&tuple(s.heli,7)&&Math.hypot(s.heli[0]-state.x,s.heli[2]-state.z)<650?s.heli.map(round):null};
 }
 export const ongoing=g=>g&&['invite','live'].includes(g.phase);
@@ -86,11 +92,13 @@ function change(row,id,event,now,nonce){
   }else if(g.phase==='live'&&event.action==='cover'&&participates&&(driving||g.escorts.includes(me))&&seat.car>=0&&!seat.ride&&!seat.flight){
     const host=all.find(u=>u.pid===g.driver);
     if(!host?.patrol||!g.escorts.length||(g.calls?.[me]||0)>now-9000||host.patrol.target===me)return;
-    if(!host.patrol.units.some(u=>(u[0]===1||u[0]===2)&&Math.hypot(u[1]-seat.x,u[2]-seat.z)<35))return;
+    if(!host.patrol.units.some(u=>(u[0]===1||u[0]===2||u[0]===3)&&Math.hypot(u[1]-seat.x,u[2]-seat.z)<35))return;
     g.calls={...g.calls,[me]:now};g.cover={pid:me,at:now};
-  }else if(g.phase==='live'&&event.action==='decoy'&&participates&&!driving&&!g.decoy&&seat.ride===g.driver){
-    g.decoy=me;
+  }else if(g.phase==='live'&&event.action==='decoy'&&participates&&!driving&&now-(g.decoyAt||0)>=35000&&seat.ride===g.driver){
+    if(!all.find(u=>u.pid===g.driver)?.patrol?.units.length)return;
+    g.decoy=me;g.decoyAt=now;
   }else if(g.phase==='live'&&driving&&['escape','caught','cancel'].includes(event.action)){
+    if(event.action==='escape'&&now-g.at<120000)return;
     g.phase=event.action;g.at=now;
     if(g.phase==='caught'){
       g.fine=Number.isInteger(event.fine)?Math.min(200,Math.max(0,event.fine)):0;

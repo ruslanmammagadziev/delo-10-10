@@ -75,15 +75,16 @@ for(const fps of [15,30,60,120]){
     away.p.x+=165; // beyond the entire squad's tracking radius
     const delay=[0,12,16,23,31,42][stars];
     assert.equal(away.law.searchTime(),delay);
-    for(let i=0;i<fps*(delay+1);i++){
-      if(i<fps*(delay-1))assert.equal(away.law.rank(),stars);
+    const total=[0,12,16,23,120,145][stars];
+    for(let i=0;i<fps*(total+1);i++){
+      if(i<fps*(total-1.1))assert.equal(away.law.rank(),stars);
       away.tick(dt);
       assert(!away.law.snapshot()?.units.length,'no fresh patrol on top of a fleeing driver');
     }
     assert.equal(away.law.rank(),0);
     assert.equal(away.caught,0);
     b.p.inside=1;
-    for(let i=0;i<fps*delay+1;i++)b.tick(dt);
+    for(let i=0;i<fps*total+1;i++)b.tick(dt);
     assert.equal(b.law.rank(),0);assert(!b.p.chopper);
   }
 }

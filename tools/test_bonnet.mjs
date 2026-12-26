@@ -11,7 +11,11 @@ const gradient=()=>({addColorStop(pos,color){
   assert.ok(pos>=0&&pos<=1);
   assert.match(color,/^#[0-9a-f]{3,8}$/i);
 }});
-const painter=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},{
+const painter=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient,
+  arc(x,y,r,a,b){
+    assert.ok(r>=0&&[x,y,r,a,b].every(Number.isFinite),'finite canvas arc');
+  }
+},{
   get:(obj,name)=>obj[name]||noop
 });
 const window={addEventListener:noop,removeEventListener:noop};
@@ -57,6 +61,32 @@ for(const seed of [0,1,291491307,45103137,103,4567,291491303,6434130,2147483647,
   const scene=open('battery',seed);
   scene.start();assert.deepEqual(scene.results,[]);
   scene.close();scene.close();assert.deepEqual(scene.results,['close']);
+}
+
+for(let n=0;n<12;n++){
+  const layout=window.KubachiEngineLayout(n);
+  const marks=[],points=Object.values(layout.points).filter(Boolean);
+  for(const [x,y,s] of points){
+    assert.ok(x>0&&x<740&&y>82&&y<964&&s>.3);
+    for(const [u,v] of points)if(x!==u||y!==v)assert.ok(Math.hypot(u-x,v-y)>110,'separate touch targets');
+  }
+  assert.equal(new Set(points.map(p=>p.slice(0,2).join('/'))).size,n===11?3:4);
+  let last=Infinity;
+  const paint=new Proxy({},{
+    get:(_,type)=>(...args)=>{
+      const z=args[{mark:4,shape:1,disc:3,block:4,tube:2}[type]];
+      assert.ok(z<=last&&z>0,'stable back-to-front drawing order');
+      last=z;
+      if(type==='mark')marks.push(args[0]);
+      if(type==='tube'||type==='shape'){
+        assert.ok(args[0].length>=(type==='tube'?2:3));
+        assert.ok(args[0].flat().every(Number.isFinite));
+      }
+    }
+  });
+  window.KubachiEngineParts(n,layout,paint);
+  assert.ok(marks.length<=7,'all text fits in the 3D label texture');
+  if(n===11)assert.ok(marks.some(text=>text.includes('HV')));
 }
 
 for(let car=0;car<12;car++)for(const fault of ['fuse','belt','battery','coolant']){

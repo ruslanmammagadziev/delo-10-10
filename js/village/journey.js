@@ -70,7 +70,8 @@
     if(opened==='heroes')voice.stop('cast');
     if(opened==='family')voice.stop('family');
     tricks=inviteMenu=false;cleanup?.();cleanup=null;S.circle?.cleanup();opened='';el.innerHTML='';el.hidden=true;play.hidden=false;
-    $('tags').hidden=false;reset();lastHUD='';tg.back(null);
+    const coast=p.car>=0&&p.wanted&&trip.state?.chase?.phase==='live'?p.speed:0;
+    $('tags').hidden=false;reset();p.speed=coast;lastHUD='';tg.back(null);
   }
   function panel(id,content){
     close(id);opened=id;el.hidden=false;play.hidden=true;$('tags').hidden=true;
@@ -159,7 +160,7 @@
   });
   function demoMenu(){
     if(!chaseDemo)return;
-    sheet('Выбери погоню',para('Нажми «Угнать» у двери. Скройся за домами. Патруль ищет от 12 до 42 секунд в зависимости от звёзд. Не стой рядом с патрулём.')+
+    sheet('Выбери погоню',para('Нажми «Угнать» у двери. Скройся за домами. После угона дороги под наблюдением минимум две минуты. Объезжай посты и уходи из поля зрения. Когда слежка закончится, спрячься до конца поиска.')+
       list(...['Пеший патруль','УАЗ','Перехват и шипы','Частые заслоны','Блокада'].map((name,i)=>
         b('wantedStart'+(i+1),'<span style="color:var(--sun)">'+'★'.repeat(i+1)+'</span> '+name)))+
       para('Выбор уровня вернёт к машине. На скорости веди палец с газа на «Дрифт», удерживая поворот. На клавиатуре используй Shift.')+
@@ -189,7 +190,7 @@
     const owner={pid:'owner'+(++thefts),x:p.x,z:p.z,look:c?.look??2,profile:c?.profile||0,police:cop?'officer':undefined};
     const role=cop?'cop':id,lines=cop?KubachiTown.radio.theft:KubachiTown.owners[id];
     const words=lines[protests[role]%lines.length];
-    if(run||!law.take(c,chaseDemo?startStars:shared&&trip.state?.chase?.escorts?.length?2:1,owner)){toast('Подойди к двери медленной машины');return false}
+    if(run||!law.take(c,chaseDemo?startStars:shared?4:3,owner)){toast('Подойди к двери медленной машины');return false}
     if(c===bait)bait=null;
     stopAction();reset();walk.reset();motion.reset();
     voice.stop();inspector.stop();play.hidden=true;
@@ -373,7 +374,7 @@
       crew.received(r.team,prev);
     }
     if(opened==='friends'&&prev)friends();
-    if(opened==='convoy'&&prev)convoy.panel();
+    if(opened==='convoy'&&prev&&prev.chase?.rev!==r.chase?.rev)convoy.panel();
     if(!prev&&$('notify').textContent.includes('Вернуться к друзьям'))$('notify').hidden=true;
   }
   const residents=['Расул','Ахмед','Камиль','Мадина','Рамазан','Айшат','Шамиль','Патимат','Мурад'].map((name,i)=>{
@@ -1171,7 +1172,7 @@
         }
         return toast('Сначала уйди от патруля');
       case 'steal':return steal();
-      case 'wanted':return sheet('Розыск',para('Уйди за поворот или спрячься за домами. Патруль проверит место, где видел тебя в последний раз. На пяти звёздах экипажи проверяют выезды 42 секунды. Если заметят, отсчёт начнётся заново. Если тебя задержат, штраф составит до 40 ✦ за звезду.')+
+      case 'wanted':return sheet('Розыск',para('После угона или при ★★★★ облава длится минимум 2 минуты. На ★★★★★ — 2 минуты 25 секунд. Пока едешь по открытой дороге, на выездах могут ждать новые посты. Стрелка показывает, с какой стороны объехать УАЗ. Сверни с дороги и спрячься от патруля. Новый контакт сбрасывает только отсчёт поиска. Штраф до 40 ✦ за звезду.')+
         para('★ Пеший патруль<br>★★ УАЗ<br>★★★ Второй экипаж и шипы<br>★★★★ Частые заслоны<br>★★★★★ Блокада')+
         para('Угон, наезд и сильный таран повышают уровень. За время погони звёзды не добавляются.')+row(b('close','Продолжить','main')));
       case 'rideNow':close();if(p.inside||distance(16)<10)travel(0);return inCar(true);
@@ -1306,11 +1307,23 @@
   const hold=(id,text,ico)=>'<button aria-label="'+text+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+icon(ico,31)+('ws'.includes(id)?text:'')+'</button>';
   const round=(id,label,ico)=>'<button aria-label="'+label+'" data-go="'+id+'" class="round">'+icon(ico,24)+'</button>';
   const sprintButton=()=>'<button data-go="sprint" class="round" aria-label="Ускоренный бег ×2" aria-pressed="'+sprint+'">'+icon('sprint',26)+'<span aria-hidden="true">×2</span></button>';
-  const nearCar=()=>peers.find(u=>u.car>=0&&dist(u.x,u.z)<7);
+  function nearCar(){
+    if(!trip.state||p.car>=0||p.inside||p.climb||p.action||p.ride||p.hit||cam.bench||cam.survey||law.rank()||run)return;
+    let best=3.8,choice;
+    for(const u of peers){
+      if(u.car<0||u.stale||u.ride||u.inside||u.hover||u.lift>.26||abs(u.speed||0)>3)continue;
+      const d=dist(u.x,u.z);
+      if(d>=best||abs((p.footY??world.ground(p.x,p.z))-world.ground(u.x,u.z))>1.7)continue;
+      if(trip.state.chase?.phase==='live'&&trip.state.chase.members.includes(u.pid))continue;
+      best=d;choice=u;
+    }
+    return choice;
+  }
   function nextAction(g=activeGoal()){
     const i=closest();
     const invitation=convoy.prompt();
     if(invitation&&!p.inside&&!p.ride&&p.car<0)return invitation;
+    if(nearCar())return ['passenger','Пассажир'];
     const intervene=!run&&!law.rank()&&roadside.prompt();
     if(intervene)return intervene;
     const seat=!run&&!law.rank()&&!p.climb&&!cam.survey&&benches.prompt();
@@ -1335,7 +1348,6 @@
     if(dist(-6,-1)>=4.25&&dist(-6,-1)<8.8&&p.car<0&&!p.action&&!law.rank())return ['guestTalk','Гости свадьбы'];
     if(dist(-6,-1)<4.25)return ['dance',p.action==='dance'?'Остановиться':'Танцевать'];
     if(keep.near(p))return ['ascend','Подняться на башню'];
-    if(nearCar())return ['passenger','Пассажир'];
     if(cargoId()>=1&&cargoId()<=2&&distance(cargoId()+3)<18)return ['deliver','Передать ящик'];
     if(distance(3)<16)return ['home',distance(3)<1.5?'Обустройство':'У дома'];
     if(atCafe())return ['enter1','В Мархарай'];
@@ -1379,11 +1391,11 @@
     const inviteBar=yard?(invitationPanel()||prankPanel()):'';
     const panoramic=p.climb||cam.survey;
     const spare=!run&&!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
-    const id=[...act,benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
+    const id=[...act,benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.innerHTML='<header>'+(chaseDemo?
-        round('map','Карта','map')+b('newChase','Заново')+b('demoMenu','Уровень · '+startStars+' ★') : testDrive?
+        round('map','Карта','map')+b('newChase','Заново')+b('demoMenu','Уровень · '+(law.rank()||startStars)+' ★') : testDrive?
         round('map','Карта','map')+b('teslaStart','На старт')+b('teslaHelp','Тест-драйв') :
         b('board',icon('book')+'<span>Дневник</span>')+round('map','Карта','map')+
         round('home','Мой дом','house')+round('garage','Гараж','garage')+
@@ -1395,7 +1407,7 @@
         '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button>'+
         '<div id="look">'+round('face','Повернуть камеру','look')+'</div>'+
         (drive&&!convoy.guest()?'<div id="wheel">'+(fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+(p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+(convoy.mixed()?b('cover','На меня','main'):p.ride?'':b('rescue','На дорогу'))+(p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):b('exit','Выйти','main'))+'</div>':'')+
-        '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',r.chase.decoy?'След оставлен':'Ложный след','main',!!r.chase.decoy)+'</div>':b('friends','Вместе в машине'):drive?
+        '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':b('friends','Вместе в машине'):drive?
         '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
@@ -1405,10 +1417,18 @@
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
     const badge=$('wanted'),stars=convoy.remote?.level||law.rank();
+    if(convoy.guest()){
+      const button=play.querySelector('[data-go="convoyDecoy"]');
+      if(button){
+        const label=convoy.decoyLabel();
+        button.disabled=!convoy.started()||!!convoy.cooldown();
+        if(button.textContent!==label)button.textContent=label;
+      }
+    }
     const cover=play.querySelector('[data-go="cover"]');
     if(cover){
       const aimed=(convoy.remote||p.patrol)?.target===r.me,wait=convoy.wait();
-      cover.disabled=aimed||wait>0;const msg=aimed?'За мной':wait?'Сигнал · '+wait+' с':'На меня';
+      cover.disabled=!convoy.started()||aimed||wait>0;const msg=!convoy.started()?'Ждём старта':aimed?'За мной':wait?'Сигнал · '+wait+' с':'На меня';
       if(cover.textContent!==msg)cover.textContent=msg;
     }
     badge.hidden=!stars;
@@ -1574,7 +1594,7 @@
     if(p.inside===10)return coffee.visitors();
     if(p.inside||S.circle)return [];
     const witnesses=law.actors();
-    for(const u of witnesses)pedestrians.resident(u,[p,...motion.traffic()],dt,true);
+    for(const u of witnesses)if((u.exit??1)>.6)pedestrians.resident(u,[p,...motion.traffic()],dt,true);
     for(const q of roadside.actors()){
       if(q.hit)pedestrians.resident(q,[p,...motion.traffic()],dt,true);
       else pedestrians.resident(q,[p,...motion.traffic().filter(c=>!c.dispute)],dt,true);
@@ -1636,7 +1656,7 @@
       p.incident.step(dt,peers);
       if(!drag)cam.yaw+=diff(p.a,cam.yaw)*Math.min(1,dt*5);return;
     }
-    const waiting=convoy.escort()&&!convoy.active();
+    const waiting=convoy.escort()&&(!convoy.active()||!convoy.started());
     const u=touchX+down('d','Right')-down('a','Left'),f=touchY+down('w','Up')-down('s','Down');
     const old=p.speed,drive=p.car>=0;
     const wasAirborne=drive&&p.lift>.085;
@@ -2106,7 +2126,8 @@
       cover.querySelector('p').textContent=percent?'Собираются гости · '+percent+'%':'Загружаем квартал…';
       cover.querySelector('button').hidden=t-Number(cover.dataset.since)<5000;
     }else cover.hidden=true;
-    if(!opened&&!loading){
+    // One player's menu must not put everyone else's patrol on hold.
+    if((!opened||convoy.active())&&!loading){
       if(checkParking&&!p.inside&&p.car>=0){
         checkParking=false;
         if(!world.pass(p,p.x,p.z))rescue(true);

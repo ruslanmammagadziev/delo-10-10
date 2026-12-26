@@ -472,7 +472,7 @@ window.KubachiHighland=async function(canvas){
   const actors=new Map(),patrolArt=KubachiPatrolArt(T,scene);
   function remove(id){
     const actor=actors.get(id);
-    if(actor){actor.patrol?.dispose?.();actor.o.removeFromParent();actor.model.dispose?.();actors.delete(id)}
+    if(actor){actor.gateDoor?.remove();actor.patrol?.dispose?.();actor.o.removeFromParent();actor.model.dispose?.();actors.delete(id)}
   }
   function floorY(x,z){
     if(hypot(x+6,z+1)<6.75)return .454;
@@ -520,6 +520,24 @@ window.KubachiHighland=async function(canvas){
     }
     model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p);
     item.patrol?.(dt,p);
+    if(item.gateDoor&&(!p.door||Math.sign(p.door)!==item.hingeSide)){
+      item.gateDoor.remove();item.gateDoor=null;
+    }
+    if(p.door&&p.police==='uaz'&&arrest){
+      item.hingeSide=Math.sign(p.door);
+      item.gateDoor??=arrest.hingedDoor(model.root,0,atlas.garage[7][2]/2000,2,item.hingeSide,true);
+      item.gateDoor?.move(abs(p.door),false);
+    }
+    if(!car&&p.police==='officer'&&model.limbs&&!p.hit){
+      const lean=1-(p.exit??1);
+      model.body.rotation.z-=lean*.38;
+      o.position.y+=lean*.23;
+      if(p.signal&&!p.throwing){
+        const l=model.limbs[1];
+        l.arm.rotation.z+=p.signal*(1.97+.18*sin(t*6));
+        l.hand.rotation.z+=p.signal*.38;l.tailor();
+      }
+    }
     if(p.throwing&&model.limbs){
       const l=model.limbs[1];l.arm.rotation.z+=p.throwing*1.52;l.tailor();
       model.body.rotation.z-=p.throwing*.22;

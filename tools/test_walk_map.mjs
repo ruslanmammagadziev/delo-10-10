@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
 import {gunzipSync,deflateRawSync,inflateRawSync} from 'node:zlib';
-import {compileFunction} from 'node:vm';
+import {compileFunction,runInNewContext} from 'node:vm';
 import T from '../js/vendor/three.min.js';
 const source=id=>read('js/village/'+id+'.js','utf8').replaceAll('\r\n','\n');
 const meta=JSON.parse(read('art/kubachi/square.json'));
@@ -33,7 +33,11 @@ function section(src,first,end){
   assert(a>=0&&b>a,'Missing region '+first+' .. '+end);
   return src.slice(a,b);
 }
-const env={T,scene,matte,tiles,focus,atlas,scenery,mats:scenery.mats,window:hooks,...hooks};
+const benchScope={};
+benchScope.window=benchScope;
+runInNewContext(source('knitting'),benchScope);
+const benches=benchScope.KubachiKnitting(T,{scene},{},{},{},{},()=>{});
+const env={T,scene,matte,tiles,focus,atlas,scenery,benches,mats:scenery.mats,window:hooks,...hooks};
 const helpers=compileFunction(
   'const {abs,sin,cos,hypot,PI,floor}=Math,clamp=(x,a,b)=>Math.max(a,Math.min(x,b));\n'+
   section(highland,'  function index(','  const focus=')+

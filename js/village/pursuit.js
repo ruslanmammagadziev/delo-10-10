@@ -1,6 +1,86 @@
 // The driver simulates patrols and shares a bounded snapshot. Patrol vehicles take part in the same collision simulation
 // as traffic. No borrowed car or transient pursuit state enters the garage.
 window.KubachiSearchSeconds=stars=>[0,12,16,23,31,42][stars]||12;
+// Shared by the host HUD and remote passengers. The cordon is a minimum
+// duration since the alarm, while the sight timer restarts on visual contact.
+window.KubachiPursuitLabel=function(s){
+  const direction=s.gate?.[2]>0?' →':s.gate?.[2]<0?' ←':'';
+  if(s.trap&&s.trap[3]<2.15)return 'Шипы впереди!'+direction;
+  if(s.gate&&s.gate[0]>0)return (s.gate[1]?'Пост':'Заслон')+' · '+s.gate[0]+' м'+direction;
+  if(s.diversion>0)return 'Ложный след';
+  const search=Math.max(0,Math.ceil(window.KubachiSearchSeconds(s.level)-s.hidden));
+  if(s.cordon>search){
+    const n=Math.ceil(s.cordon);
+    return (s.hidden>.75?'Облава':'Перехват')+' · '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+  }
+  if(s.hidden>.75)return 'Ищут · '+search+' с';
+  return '';
+};
+
+// Index the actual map once. The rolling cordon follows connected road segments,
+// including hairpins. At junctions prefer the through road, not a nearby roof.
+function KubachiRadioRoads(roads){
+  const cells=new Map(),nodes=new Map();
+  const key=(x,z)=>Math.floor(x/32)*2048+Math.floor(z/32);
+  function point(x,z){
+    const k=x+','+z;
+    if(!nodes.has(k))nodes.set(k,{x,z,links:[]});
+    return nodes.get(k);
+  }
+  for(const [x,z,X,Z] of roads||[]){
+    const length=Math.hypot(X-x,Z-z);if(length<.05)continue;
+    const a=point(x,z),b=point(X,Z),u=(X-x)/length,v=(Z-z)/length;
+    const edge={a,b,u,v,length};
+    a.links.push(edge);b.links.push(edge);
+    const n=Math.ceil(length/20);
+    for(let i=0;i<=n;i++){
+      const k=key(x+(X-x)*i/n,z+(Z-z)*i/n);
+      if(!cells.has(k))cells.set(k,new Set());
+      cells.get(k).add(edge);
+    }
+  }
+  function nearest(x,z,yaw,reach=10){
+    let best=Infinity,result;
+    const k=key(x,z);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const bucket=cells.get(k+2048*i+j);if(!bucket)continue;
+      for(const edge of bucket){
+        const {a,u,v,length}=edge;
+        const t=Math.max(0,Math.min(length,(x-a.x)*u+(z-a.z)*v));
+        const X=a.x+u*t,Z=a.z+v*t,d=Math.hypot(X-x,Z-z);
+        if(d>reach)continue;
+        const dot=yaw==null?1:u*Math.cos(yaw)+v*Math.sin(yaw);
+        const score=d+(1-Math.abs(dot))*5;
+        if(score>=best)continue;
+        best=score;result={edge,x:X,z:Z,t,d,dir:dot>=0?1:-1};
+      }
+    }
+    return result;
+  }
+  function ahead(origin,meters){
+    let {edge,dir,t}=origin;
+    for(let i=0;i<64;i++){
+      const {a,b,u,v,length}=edge;
+      const left=dir>0?length-t:t;
+      if(meters<=left){
+        t+=dir*meters;
+        return {x:a.x+t*u,z:a.z+t*v,a:Math.atan2(dir*v,dir*u)};
+      }
+      meters-=left;
+      const node=dir>0?b:a;
+      let best=-.8,pick;
+      for(const next of node.links){
+        if(next===edge)continue;
+        const sign=next.a===node?1:-1;
+        const score=(next.u*u+next.v*v)*sign*dir;
+        if(score>best){best=score;pick=next}
+      }
+      if(!pick)return;
+      edge=pick;dir=edge.a===node?1:-1;t=dir>0?0:edge.length;
+    }
+  }
+  return {nearest,ahead};
+}
 window.KubachiPursuit=function(world,p,motion,notify,caught){
   const {abs,hypot,sin,cos,atan2,PI,min,max}=Math;
   const clamp=(x,a,b)=>max(a,min(b,x)),wrap=a=>atan2(sin(a),cos(a));
@@ -25,16 +105,133 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     diversion=3.2;
     notify('Ложный след · патруль сбавил ход');
   }
+  // A report can put a road team on an exit, but cannot reset the loss
+  // timer. Only an officer with a sight line can reacquire the suspect.
+  let roads;
+  const network=()=>roads??=KubachiRadioRoads(world.atlas.roads);
+  let cordon=0,post=null,wave=0,postAt=0,alarmAt=0;
+  const secondsLeft=()=>max(0,cordon-time);
+  function releasePost(){
+    if(!post)return;
+    const {van,officer}=post;
+    van.door=0;van.nav=0;van.departing=true;
+    if(officer&&officer.exit>.5){
+      officer.signal=0;
+      // Finish on the verge, out of the path of the accelerating van.
+      officer.exit=1;officer.throwing=0;officer.speed=0;officer.life=4;
+      bystanders.push(officer);
+    }
+    post=null;
+  }
+  function patrol(x,z,a,index,speed,idle=false){
+    const foot=index===0,type=foot?'officer':'uaz',id=++serial;
+    const u=foot?{x,z,a,car:-1,inside:0,speed:0}:motion.spawn(5000+id,x,z,a,7,speed);
+    Object.assign(u,{idle,police:type,pid:'patrol'+id,index,look:2,paint:0,age:0,stuck:0,reverse:0,nav:0,
+      onRam:()=>{if(time-lastRam>3){lastRam=time;raise('Таран патруля')}}});
+    (idle?beat:units).push(u);
+    return u;
+  }
+  function openRoad(){
+    if(p.car<0||p.hover||abs(p.speed)<3||diversion>0||!world.atlas.roads?.length)return;
+    const yaw=p.a+(p.speed<0?PI:0);
+    const spot=network().nearest(p.x,p.z,yaw,8);
+    if(!spot)return;
+    // A recognisable car on a public road can be reported. Avoid seeing
+    // through a building on a parallel alley or using a hidden driveway.
+    if(hidden>.8&&(spot.d>4.4||!world.pass({x:spot.x,z:spot.z,a:yaw,car:-1},spot.x,spot.z)||
+       !clearPath({x:spot.x,z:spot.z,a:yaw,car:-1},p.x,p.z,6)))return;
+    return spot;
+  }
+  function checkpoint(spot){
+    if(!world.orderCar(7))return;
+    const run=abs(p.speed),reach=clamp(run*3.8+20,69,106);
+    const side=wave%2?1:-1,rolling=wave%3===1;
+    for(const length of [reach,reach+10,reach-9,reach-18,reach-27]){
+      const q=network().ahead(spot,length);if(!q)continue;
+      const U=cos(q.a),V=sin(q.a),d=distance(q);
+      if(d>107||d<max(49,run*2.15)||!world.ready(q.x,q.z))continue;
+      // Avoid popping up behind the player after a bend was misidentified.
+      const yaw=p.a+(p.speed<0?PI:0);
+      if((q.x-p.x)*cos(yaw)+(q.z-p.z)*sin(yaw)<d*.32)continue;
+      for(const s of [side,-side]){
+        // Face incoming traffic. Swing the front corner into one lane and
+        // check the opposing lane at all three points before committing.
+        const a=wrap(q.a+PI+s*(rolling?.025:.21));
+        const x=q.x-s*V*1.24,z=q.z+s*U*1.24;
+        const probe={x,z,a,car:7,police:'uaz'};
+        if(!world.pass(probe,x,z)||!clearPath(probe,x+cos(a)*3,z+sin(a)*3,3))continue;
+        if(motion.traffic().some(b=>hypot(b.x-x,b.z-z)<8))continue;
+        const lane={...p,x:q.x,z:q.z,a:q.a,airY:undefined,lift:0};
+        const wide=[-3,0,3].every(t=>world.pass(lane,q.x+t*U+s*V*1.41,q.z+t*V-s*U*1.41));
+        if(!wide)continue;
+        const sign=-s;
+        const verge={x,z,a,car:-1};
+        if(!rolling&&!world.pass(verge,x-sin(a)*sign*1.95,z+cos(a)*sign*1.95))continue;
+        const van=patrol(x,z,a,2,rolling?5:.48);
+        post={van,sign,rolling,started:time,tempo:clamp(run/23,1,1.32),from:q,age:0,origin:{x,z},officer:null};
+        wave++;postAt=time+(level>=5?7:level>=4?9:12);
+        return true;
+      }
+    }
+  }
+  function gateInfo(){
+    if(!post)return;
+    const d=distance(post.van),a=p.a+(p.speed<0?PI:0);
+    const front=(post.van.x-p.x)*cos(a)+(post.van.z-p.z)*sin(a);
+    if(front>1&&d<108)return [Math.ceil(d),post.rolling?0:1,post.sign];
+  }
+  function holdPost(dt){
+    if(!post)return;
+    const {van:c,origin,sign,rolling}=post;
+    const d=distance(c),t=time-post.started;
+    if(!units.includes(c)||d>110||p.inside||t>12||c.hit||hypot(c.x-origin.x,c.z-origin.z)>(rolling?27:2.1)){
+      releasePost();return;
+    }
+    const angle=post.from.a;
+    const passed=(p.x-c.x)*cos(angle)+(p.z-c.z)*sin(angle);
+    if(passed>9||rolling&&d<12){releasePost();return}
+    if(rolling){
+      c.order={steer:0,speed:diversion?0:clamp((d-12)*.36,0,6.2)};
+      return;
+    }
+    c.order={steer:0,speed:0};
+    if(abs(c.speed)>.5)return;
+    const age=post.age+=dt*post.tempo;
+    const f=(x,l,h)=>clamp((x-l)/(h-l),0,1);
+    c.door=sign*(f(age,0,.36)-f(age,1.13,1.61));
+    if(age<.32)return;
+    const k=f(age,.32,1.12);
+    // Step past the front wing before deploying. The short strip covers
+    // the blocked lane only. Keep the checked gap open on the far side.
+    const walk=f(age,1.08,2.10);
+    const u=.11+2.61*walk,v=sign*(.68+1.04*k-.36*walk);
+    const x=c.x+cos(c.a)*u-sin(c.a)*v,z=c.z+sin(c.a)*u+cos(c.a)*v;
+    const o=post.officer??={pid:'post'+c.pid,look:2,car:-1,police:'officer',inside:0,x,z,a:c.a};
+    if(o.hit||o.bump)return;
+    if(o.exit!==1||o.speed||walk<1){
+      if(k>.56&&!world.pass(o,x,z)){releasePost();return}
+      Object.assign(o,{x,z,exit:k,speed:k<1?1.38:walk<1?2.59:0});
+    }
+    o.a=c.a+sign*PI*.5*(1-k)+wrap(atan2(p.z-o.z,p.x-o.x)-c.a)*k;
+    o.signal=age>2.1&&!o.throwing?clamp((age-2.1)*4,0,1):0;
+    o.visible=c.visible;
+  }
   function raise(reason,minimum=1){
     // One pile-up is a single offence, even if several guests fall at once.
     if(level&&reason===crimeKind&&time-crimeAt<1.65)return;
     crimeKind=reason;crimeAt=time;
+    const was=level;
     level=min(max(level+1,minimum),5);hidden=0;next=0;sweep=0;
+    // Start the clock only on a fresh alarm. Collisions during a chase
+    // never buy another full two minutes of compulsory pursuit.
+    if(!was)alarmAt=time;
+    if(level>=4)cordon=max(cordon,alarmAt+(level===5?145:120),was<4?time+120:0);
     remember(p);
     if(level>=2)world.orderCar(7);
     notify(reason+' · розыск '+level+' ★');
   }
   function clear(){
+    releasePost();cordon=wave=postAt=0;
     for(const c of units){
       c.idle=true;c.visible=false;c.throwing=0;c.nav=0;c.order={steer:0,speed:0};beat.push(c);
     }
@@ -43,7 +240,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;hold=0;recent.length=0;nearest='';p.chopper=null;
   }
   function canTake(c){
-    if(!c||c.police&&!(c.police==='uaz'&&(beat.includes(c)||units.includes(c)))||c.dispute||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
+    if(!c||c.door||c.police&&!(c.police==='uaz'&&(beat.includes(c)||units.includes(c)))||c.dispute||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
        c.lift>.16||abs(c.speed)>6.7||!motion.traffic().includes(c))return false;
     const dx=p.x-c.x,dz=p.z-c.z,car=world.atlas.garage[c.car];
     if(abs(dx*cos(c.a)+dz*sin(c.a))>car[1]/2000+.85||
@@ -59,6 +256,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   function take(car,minimum=1,owner){
     if(!canTake(car)||!motion.remove(car))return false;
+    if(post?.van===car)releasePost();
+    cordon=max(cordon,time+120);
     const a=atan2(car.z-p.z,car.x-p.x);
     const witness=Object.assign(owner||{pid:'owner'+(++serial),look:car.look??2,x:p.x,z:p.z},{car:-1,a,inside:0,speed:0,life:7,action:'talk'});
     if(car.police){
@@ -82,6 +281,10 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     if(c.police||c.onRam)return;
     c.onRam=()=>{if(time-lastRam>4){lastRam=time;raise('Опасное столкновение')}};
   }
+  function inDepartureLane(x,z){
+    const dx=x+18.8,dz=z-7.58;
+    return abs(.8987*dz-.4386*dx)<3.1&&abs(.8987*dx+.4386*dz-9)<18;
+  }
   function spawn(type,index,idle=false){
     const foot=type==='officer',car=foot?-1:7;
     if(!foot&&!world.orderCar(7))return;
@@ -95,6 +298,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         if(live&&!point)continue;
         const {x,z,a}=point||{x:bx,z:bz,a:wrap(direction+PI)};
         const dist=hypot(x-p.x,z-p.z);
+        // Do not park an off-duty patrol in the starting lane at the bazaar.
+        if(live&&idle&&inDepartureLane(x,z))continue;
         if(dist<range*.68||dist>range*1.54)continue;
         if(live&&(!idle||time>2)&&dist<((x-p.x)*cos(p.a)+(z-p.z)*sin(p.a)>0?51:32))continue;
         if(!world.ready(x,z)||!world.pass({x,z,a,car,police:type},x,z)||
@@ -103,11 +308,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         // Don't place a roadblock directly in a moving driver's braking path.
         if(index===2&&dist<33&&p.car>=0&&(x-p.x)*cos(p.a)+(z-p.z)*sin(p.a)>0&&
            abs((z-p.z)*cos(p.a)-(x-p.x)*sin(p.a))<2.8)continue;
-        const id=++serial;
-        const unit=foot?{x,z,a,car,inside:0,speed:0}:motion.spawn(5000+id,x,z,a,car,idle?2:5);
-        Object.assign(unit,{idle,police:type,pid:'patrol'+id,index,look:2,paint:0,age:0,stuck:0,reverse:0,nav:0,
-          onRam:()=>{if(time-lastRam>3){lastRam=time;raise('Таран патруля')}}});
-        (idle?beat:units).push(unit);return;
+        patrol(x,z,a,index,idle?2:foot?0:level>=3?min(14,max(6,abs(p.speed)*.7)):5,idle);return;
       }
     }
   }
@@ -134,7 +335,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       const U=cos(heading),V=sin(heading);
       const wait=[p,...motion.traffic()].some(b=>b!==c&&abs((b.z-c.z)*U-(b.x-c.x)*V)<(foot?1.6:2.2)&&
         (b.x-c.x)*U+(b.z-c.z)*V>0&&hypot(b.x-c.x,b.z-c.z)<step+2);
-      const free=!wait&&clearPath(c,c.x+step*U,c.z+step*V,step);
+      const free=!wait&&(!world.atlas.roads?.length||!inDepartureLane(c.x+step*U,c.z+step*V)||inDepartureLane(c.x,c.z))&&clearPath(c,c.x+step*U,c.z+step*V,step);
       if(foot){
         if(!free){c.a+=1.25;c.speed=0}
         else{c.a+=clamp(wrap(heading-c.a),-.33,.33);c.speed=.94}
@@ -148,16 +349,77 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     scan=world.orderCar(7)?2.8:.25;
     for(const i of [0,1])if(!beat.some(c=>c.index===i))spawn(i?'uaz':'officer',i,true);
   }
+  // Check the next stretches of the *last reported route*. Dispatching
+  // depends on where a car could have gone. Distance to the player only
+  // controls streaming. Turning off the route really does fool this team.
+  function roadSweep(){
+    if(!secondsLeft()||level<3||!world.atlas.roads?.length||diversion>0||pace<3||!world.orderCar(7))return;
+    const slot=[1,3].find(i=>(i===1||level>=4)&&!units.some(c=>c.index===i));
+    if(!slot)return;
+    const net=network(),start=net.nearest(lastSeen.x,lastSeen.z,heading,12);
+    if(!start)return;
+    for(const offset of slot===1?[79,96,-63]:[-65,-81,88]){
+      const meters=pace*hidden+offset;
+      if(meters<16)continue;
+      const q=net.ahead(start,meters);if(!q)continue;
+      const d=distance(q);
+      if(d<56||d>106||!world.ready(q.x,q.z))continue;
+      const a=wrap(q.a+(offset>0?PI:0)),u=cos(a),v=sin(a),x=q.x-1.24*v,z=q.z+1.24*u;
+      if(motion.traffic().some(b=>hypot(b.x-x,b.z-z)<8))continue;
+      const probe={x,z,a,car:7,police:'uaz'};
+      if(!world.pass(probe,x,z)||!clearPath(probe,x+5*u,z+5*v,5))continue;
+      const c=patrol(x,z,a,slot,offset>0?7:13);
+      c.sweeping=true;return;
+    }
+  }
+  // Search parties cover road sectors even if the projected exit was wrong.
+  // Pick two fixed streets per loaded district, independent of the hidden
+  // driver's heading and position inside it. They need visual contact again.
+  function sectorSweep(){
+    if(level<3||hidden<4||!world.atlas.roads?.length||diversion>0||!world.orderCar(7))return;
+    const slot=[3,1].find(i=>(i===1||level>=4)&&!units.some(c=>c.index===i));
+    if(!slot)return;
+    const net=network(),X=Math.round(p.x/64)*64,Z=Math.round(p.z/64)*64;
+    const phase=Math.floor(time/15)+Math.round(X/64)+Math.round(Z/64)+slot;
+    for(let i=0;i<12;i++){
+      const yaw=(phase+i*5)*PI/6;
+      const q=net.nearest(X+cos(yaw)*77,Z+sin(yaw)*77,null,21);
+      if(!q||distance(q)<57||distance(q)>104||!world.ready(q.x,q.z))continue;
+      const {u,v}=q.edge;
+      const dir=u*(X-q.x)+v*(Z-q.z)<0?-1:1;
+      const a=atan2(dir*v,dir*u),x=q.x-1.25*dir*v,z=q.z+1.25*dir*u;
+      if(motion.traffic().some(b=>hypot(b.x-x,b.z-z)<10))continue;
+      const probe={x,z,a,car:7,police:'uaz'};
+      if(!world.pass(probe,x,z)||!clearPath(probe,x+dir*6*u,z+dir*6*v,6))continue;
+      patrol(x,z,a,slot,7).sweeping=true;
+      break;
+    }
+  }
   function dispatchUnits(dt){
     next-=dt;
-    if(next>0||p.inside||p.climb||hidden>3)return;
-    next=.64;
-    for(const i of (level===1?[0]:level===2?[1,0]:level===5?[1,0,2,3]:[1,0,2])){
+    if(next>0||p.inside||p.climb)return;
+    next=.56;
+    const road=level>=3&&(hidden<=3||secondsLeft()>0)?openRoad():null;
+    if((hidden>3||hidden>.25&&!units.length&&!p.inside&&distance(lastSeen)>105)&&!road){
+      const before=units.length;
+      roadSweep();
+      if(units.length===before)sectorSweep();
+      return;
+    }
+    const high=level>=4;
+    // A late plate report summons a reserve on the public road. Never
+    // redirect an existing search car to the hidden player's coordinates.
+    if(road&&!post&&time>=postAt&&!units.some(c=>c.index===2)){
+      if(checkpoint(road))return;
+      postAt=time+1.25;
+    }
+    for(const i of (level===1?[0]:level===2?[1,0]:high?[1,3,0,2]:[1,0,2])){
       if(units.some(c=>c.index===i))continue;
+      if(i===2&&world.atlas.roads?.length||i===0&&hidden>3)continue;
       const pick=beat.find(c=>c.index===i);
       if(pick){
         beat.splice(beat.indexOf(pick),1);
-        Object.assign(pick,{nav:0,visible:false,idle:false,age:0,stuck:0,reverse:0});
+        Object.assign(pick,{nav:0,departing:false,sweeping:false,visible:false,idle:false,age:0,stuck:0,reverse:0});
         units.push(pick);continue;
       }
       const size=units.length;
@@ -176,17 +438,11 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   // Project a dispatch point onto a real road instead of materialising
   // a van crosswise in a courtyard. Pedestrians use the near verge.
   function approach(x,z,foot,subject=p){
-    let best=Infinity,out;
-    for(const [x0,z0,x1,z1] of world.atlas.roads||[]){
-      const dx=x1-x0,dz=z1-z0,l=hypot(dx,dz);
-      if(!l)continue;
-      const u=dx/l,v=dz/l,s=clamp((x-x0)*u+(z-z0)*v,0,l);
-      const X=x0+u*s,Z=z0+v*s,r=hypot(X-x,Z-z);
-      if(r>=best||r>10)continue;
-      const dir=(subject.x-X)*u+(subject.z-Z)*v<0?-1:1,w=(foot?1.85:.42)*dir;
-      best=r;out={x:X-w*v,z:Z+w*u,a:atan2(dir*v,dir*u)};
-    }
-    return out;
+    const near=network().nearest(x,z);
+    if(!near)return;
+    const {u,v}=near.edge,X=near.x,Z=near.z;
+    const dir=(subject.x-X)*u+(subject.z-Z)*v<0?-1:1,w=(foot?1.85:.42)*dir;
+    return {x:X-w*v,z:Z+w*u,a:atan2(dir*v,dir*u)};
   }
   function steer(c,dt,d){
     const foot=c.car<0;
@@ -200,7 +456,15 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       if(c.visible){c.seenX=p.x;c.seenZ=p.z;c.sighted=time}
       const search=(!c.visible||diversion>0);
       let x=search?lastSeen.x:p.x,z=search?lastSeen.z:p.z;
-      if(search&&!diversion&&level>=3&&hidden>.35&&hypot(c.x-x,c.z-z)<22){
+      if(!search||hidden<.2)c.sweeping=false;
+      if(search&&c.sweeping){
+        const net=network(),origin=net.nearest(c.x,c.z,c.a);
+        const road=origin&&net.ahead(origin,17);
+        if(road){
+          x=road.x-sin(road.a)*1.23;z=road.z+cos(road.a)*1.23;
+        }else c.sweeping=false;
+      }
+      if(search&&!c.sweeping&&!diversion&&level>=3&&hidden>.35&&hypot(c.x-x,c.z-z)<22){
         // Split at the last sighting. Check the exit and the side streets.
         const phase=Math.floor(hidden/5);
         const branch=[0,1,-1,0][(phase+c.index+3)%4];
@@ -385,21 +649,24 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       return;
     }
     if(level<3||cool>0||p.car<0||p.hover||abs(p.speed)<3||hidden>1||p.flatMask===15)return;
-    for(const u of units){
-      if(u.hit||!u.visible)continue;
+    const postOfficer=post?.officer;
+    for(const u of postOfficer?[postOfficer,...units]:units){
+      if(u.hit||!u.visible||post&&u!==postOfficer||u===post?.van||u===postOfficer&&(u.exit<1||u.speed>0))continue;
       const dx=u.x-p.x,dz=u.z-p.z,f=p.a+(p.speed<0?PI:0);
       const along=dx*cos(f)+dz*sin(f),side=dz*cos(f)-dx*sin(f);
-      if(along<max(7,abs(p.speed)*1.15)||along>32||abs(side)>5)continue;
+      if(along<max(7,abs(p.speed)*1.26)||along>max(32,abs(p.speed)*1.8)||abs(side)>5)continue;
       // The passenger throws out of the open side, or the officer on foot
       // unfolds the portable barrier. Aim across the actual line of travel.
-      const a=f+(side>0?PI:0),v=u.car<0?0:1.08;
+      const staged=u===postOfficer;
+      const a=staged?post.from.a+(post.sign<0?PI:0):f+(side>0?PI:0),v=u.car<0?0:1.08;
       const x=u.x-sin(a)*v,z=u.z+cos(a)*v;
-      if(!clearPath({x,z,a,car:-1},x-4.5*sin(a),z+4.5*cos(a),5))continue;
-      strip={x,z,a,age:0,unit:u};cool=level>=4?12:20;priority='strip';return;
+      const length=staged?3.65:5.06;
+      if(!clearPath({x,z,a,car:-1},x-length*sin(a),z+length*cos(a),length))continue;
+      strip={x,z,a,age:0,unit:u,length};cool=level>=4?18:26;priority='strip';return;
     }
   }
   function roadStrip(){
-    return strip?[strip.x,strip.z,strip.a,strip.age]:null;
+    return strip?[strip.x,strip.z,strip.a,strip.age,strip.length]:null;
   }
   function cross(c,s){
     if(!s||s[3]<1.04||s[3]>9||!c.sweepFrom||c.car<0||c.hover||c.ride||c.lift>.085)return;
@@ -418,7 +685,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       const [b,j]=wheel(old),[d,k]=wheel(c);
       if(b*d>0&&min(abs(b),abs(d))>.13)continue;
       const t=j+(k-j)*clamp(b/(b-d||1),0,1);
-      if(t<-.12||t>5.15)continue;
+      if(t<-.12||t>(s[4]??5.06)+.09)continue;
       const ground=world.ground(x-V*t,z+U*t);
       const y=(c.roadY??world.ground(c.x,c.z))+sin(c.roadPitch||0)*u-sin(c.roadRoll||0)*v;
       if(ground!=null&&abs(ground-y)<.45)mask|=1<<i;
@@ -503,17 +770,29 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     if(!level)return;
     diversion=max(0,diversion-dt);
     dispatchUnits(dt);
+    holdPost(dt);
     let watched=false,close=false,closest=Infinity,observer;
     for(let i=units.length-1;i>=0;i--){
       const c=units[i],d=distance(c);
       c.age+=dt;
-      if(d>112){
+      if(d>112||c.departing&&d>(level===5?60:84)){
         units.splice(i,1);if(c.car>=0)motion.remove(c);
         // Losing a patrol buys a head start, don't teleport it back.
-        next=max(next,13);continue;
+        if(level<3)next=max(next,13);
+        else if(!world.atlas.roads?.length)next=max(next,3.1);
+        continue;
       }
       if(!world.ready(c.x,c.z)||p.inside||c.hit){c.speed=0;continue}
-      if(!(strip?.unit===c&&strip.age<1.04&&c.car<0))steer(c,dt,d);
+      if(post?.van===c){
+        c.nav-=dt;
+        if(c.nav<=0){
+          c.nav=.14;
+          c.visible=d<sight(c)&&clearPath({...c,car:-1},p.x,p.z,d);
+          if(c.visible){c.seenX=p.x;c.seenZ=p.z;c.sighted=time}
+        }
+      }else if(c.departing){
+        c.visible=false;c.order={steer:0,speed:abs(c.speed)<.6?0:3.4};
+      }else if(!(strip?.unit===c&&strip.age<1.04&&c.car<0))steer(c,dt,d);
       const dy=abs((p.airY??p.roadY??p.footY??world.ground(p.x,p.z))-(c.airY??world.ground(c.x,c.z)));
       if(dy>3.8+.39*d||!c.visible)continue;
       if(d<closest){closest=d;nearest=c.police==='officer'?'Полицейский':'УАЗ'}
@@ -538,13 +817,14 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     }
     if(watched)hidden=0;
     else hidden+=dt;
-    if(hidden>=searchTime()){clear();notify('Погоня окончена · ты ушёл от патруля')}
+    if(hidden>=searchTime()&&!secondsLeft()){clear();notify('Погоня окончена · ты ушёл от патруля')}
   }
-  function actors(){return [...bystanders,...[...beat,...units].filter(c=>c.car<0)]}
+  function actors(){return [...bystanders,...(post?.officer?[post.officer]:[]),...[...beat,...units].filter(c=>c.car<0)]}
   function label(){
-    if(strip&&strip.age<2.15&&p.car>=0&&!p.flatMask)return 'Шипы впереди!';
+    if(strip&&strip.age<2.15&&p.car>=0&&!p.flatMask)return window.KubachiPursuitLabel({gate:gateInfo(),trap:roadStrip()});
     if(arrest>0)return (target?'Ловят друга · ':'Задержание · ')+Math.ceil(arrest*100/2.6)+'%';
-    if(hidden>.75)return 'Ищут · '+Math.ceil(searchTime()-hidden)+' с';
+    const status=window.KubachiPursuitLabel({level,hidden,cordon:secondsLeft(),gate:gateInfo(),diversion});
+    if(status)return status;
     if(target)return 'Друг отвлекает УАЗ';
     if(dispatch&&dispatch<36&&units.some(c=>c.index===2&&c.visible)&&dispatch>9)return 'Перехват · '+Math.ceil(dispatch)+' м';
     return dispatch&&dispatch<36?nearest+' · '+Math.ceil(dispatch)+' м':titles[level];
@@ -553,7 +833,9 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     if(!level)return;
     const trap=roadStrip();
     const encode=c=>[c.index,c.x,c.z,c.a,c.speed,c.hit?.age??-1];
-    return {level,hidden,arrest,diversion,...(time-spoke<2.7&&cue?{cue}:{}),target:target||lead,units:units.map(encode),
+    const o=post?.officer;
+    return {level,hidden,arrest,diversion,cordon:secondsLeft(),gate:gateInfo(),door:post?.van.door,
+      officer:o?[o.x,o.z,o.a,o.speed,o.exit,o.throwing||0,o.signal||0,o.hit?.age??-1]:undefined,...(time-spoke<2.7&&cue?{cue}:{}),target:target||lead,units:units.map(encode),
       trap,heli:null};
   }
   return {step,cross,roadStrip,listen,chaseTeam,distract,snapshot,nearby,take,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};

@@ -7,9 +7,8 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
   for(const c of String(seed))rnd=Math.imul(rnd^c.charCodeAt(0),16777619)>>>0;
   const random=()=>((rnd=Math.imul(1664525,rnd)+1013904223>>>0)/4294967296);
   const models=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ-469','Газель','Mercedes W124','Giulia','Roadster'];
-  const lacquer=['#a42f28','#314b61','#575849','#3f514d','#ddd3b4','#53443e','#303339','#878a73','#beb69f','#6c6972','#b72229','#d1d3da'][car];
-  const body=['','#a43e39','#485b73','#5c6c4c','#bd9762','#343638','#7c455e'][paint]||lacquer||'#87322c';
-  const layout=window.KubachiEngineLayout(car),anchors=layout.points;
+  const layout=window.KubachiEngineLayout(car,paint),anchors=layout.points;
+  const body='#'+layout.body.toString(16).padStart(6,'0');
   const locations={fuse:[199,277],battery:[538,277],belt:[199,750],coolant:[538,750]};
   const fuses=[10,15,20],wire=['#dc4934','#2487bc','#f0ae28'],slots=[0,1,2,rnd%3];
   for(let i=3;i>0;--i){const j=Math.floor(random()*(i+1));[slots[i],slots[j]]=[slots[j],slots[i]]}
@@ -92,27 +91,7 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
   // Static hardware is rasterized once. Only moving assemblies redraw.
   g.scale(2,2);g.translate(10,40);
   box(-10,-40,760,1100,0,'#191a18');
-  for(let i=0;i<38;i++){
-    const x=random()*665,y=45+random()*900,w=35+random()*94;
-    box(x,y,w,w*.68,6,hard(x,y,w,w),'#07090a',5);
-    for(let j=0;j<5;j++)line([x+9+j*.15*w,y+7,x+9+j*.15*w,y+w*.57],'#0c0d0e',3);
-  }
-  for(const x of [0,663]){
-    box(x,0,77,1006,11,linear(x,0,77,0,'#130f0c',body,'#b8a386',body,'#130e0a'));
-    for(let i=0;i<10;i++)hex(x+34,43+98*i,8);
-  }
-  for(const x of [111,617]){
-    disk(x,109,77,body,'#101110',4);disk(x,109,56,hard(x-40,65,90,90),'#151615',6);
-    for(let i=0;i<6;i++)hex(x+40*cos(i*PI/3),109+40*sin(i*PI/3),7);
-    hex(x,109,18);
-  }
-  for(const s of [-1,1]){
-    const p=370+s*175;
-    cable([p,154,p,105,p-s*61,72,370,72],35,'#393935',true);
-    cable([p,109,p+s*129,201,p+s*149,491,p+s*108,541,p+s*151,712,p+s*123,910,366,971],19,'#4e4941');
-    cable([p,148,p+s*147,219,p+s*112,386,p+s*152,508,p+s*118,737],12,'#813725');
-    cable([p+s*100,839,p+s*107,907,p+s*11,944,364,905],37,'#383835',true);
-  }
+  for(const x of [0,663])box(x,0,77,1006,11,linear(x,0,77,0,'#130f0c',body,'#b8a386',body,'#130e0a'));
   housing(44,19,652,52);
   for(let i=0;i<40;i++)box(58+15.7*i,26,7,36,3,'#070808','#4b4a46',.8);
   // Draw the same castings as the 3D engine, from the same side as the player.
@@ -133,17 +112,20 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     if(r>=40)cast(12);
     disk(x,y+3,r,shadeOf(c,-15),'#07090b',2);clear();
     disk(x,y,r,linear(x-r,y-r,r*.76,r*2,shadeOf(c,27),shadeOf(c),shadeOf(c,-19),shadeOf(c,16)),shadeOf(c,37),1.4);
-    disk(x,y,r-4,null,'#0004',2);
-    if(r===155)for(let i=0;i<70;i++){
+    if(r>4)disk(x,y,r-4,null,'#0004',2);
+    if(r===165)for(let i=0;i<70;i++){
       const a=i*TAU/70;
-      line([x+151*cos(a),y+151*sin(a),x+157*cos(a+.014),y+157*sin(a+.014)],'#262929',5);
+      line([x+161*cos(a),y+161*sin(a),x+167*cos(a+.014),y+167*sin(a+.014)],'#262929',5);
     }
   }
   function tube(path,width,z,c){
-    if(c===0x999f9f&&width>31){
+    if(width>=31&&hypot(path[0][0]-path[1][0],path[0][1]-path[1][1])<11){
       const [[x,y],[u,v]]=path;
       // A crimp band is a short perpendicular strip, not a capped hose.
       around((x+u)/2,(y+v)/2,atan2(v-y,u-x),()=>{
+        if(c!==0x999f9f){
+          box(-2,-width*.5,4,width,1,'#111418','#565959');return;
+        }
         box(-4,-width*.5,8,width,1,metal(-4,-width*.5,8,width),'#0a0b0b',1);
         box(-6,-6,13,11,1,'#797d78','#252729',1);hex(0,0,3);
       });
@@ -151,12 +133,27 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     }
     cable(path.flat(),width,shadeOf(c),width>=34&&c===0x24282b);
   }
-  function mark(words,x,y,size){
-    const w=words.length*size*.64+17;
-    box(x-w/2,y-size*.81,w,size*1.62,6,'#121415d9','#8d8b83');
-    tag(words,x,y,size,'#ddd9ca');
+  function shape(points,z,c,b=6){
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+    const u=min(...xs),v=min(...ys),w=max(...xs)-u,h=max(...ys)-v;
+    const color=(...colors)=>linear(u,v,w*.41,h,...colors.map(k=>shadeOf(c,k)));
+    const loop=(y,bg,edge,t)=>{
+      g.beginPath();points.forEach(([a,d],i)=>i?g.lineTo(a,d+y):g.moveTo(a,d+y));g.closePath();
+      g.lineJoin='round';path(bg,edge,t);
+    };
+    cast(19);loop(6,shadeOf(c,-24),'#08090a',3);clear();
+    loop(0,color(16,-4,-14,14,-15),color(40,16,-24,12,-25),b);
+    g.save();g.clip();
+    loop(0,null,color(42,23,-8,10,-20),b*1.35);
+    loop(0,null,'#0005',2.3);
+    g.restore();
   }
-  window.KubachiEngineParts(car,layout,{block,disc,tube,mark});
+  function mark(words,x,y,size,z,color='#dbdbce',weight=700){
+    tag(words,x+.9,y+1.5,size,'#0008',weight);
+    tag(words,x,y,size,color,weight);
+  }
+  layout.fuses=slots.map(k=>parseInt(wire[k].slice(1),16));
+  window.KubachiEngineParts(car,layout,{block,disc,tube,shape,mark});
   housing(84,931,577,66);
   for(let i=0;i<72;i++)box(96+7.76*i,942,4,43,1,'#090a09','#51534d',.6);
   for(const y of [2,1000])box(0,y,740,16,6,linear(0,y,0,16,'#191c1b',body,'#796759',body,'#080909'));
@@ -480,7 +477,47 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
       g.save();g.translate(X,Y);g.scale(s,s);g.translate(-u,-v);
       all[key]();g.restore();
     }
-    for(const key in all)if(key!==focus)renderPart(key);
+
+    // Keep the inspection view mechanical. Failures are physical changes on
+    // the corresponding casting, also visible before it is touched.
+    function faults(){
+      if(blown>=0&&used<0||removed>=0){
+        const [u,v,s]=anchors.fuse;
+        for(let i=0;i<4;i++){
+          if(i!==removed&&!(i===blown&&used<0))continue;
+          const a=u+(i-1.5)*48*s,b=v+23*s;
+          box(a-17*s,b-36*s,34*s,69*s,2,'#130e09');
+          if(i!==removed){
+            disk(a,b,16*s,'#47251a');
+            line([a-7*s,b-28*s,a+7*s,b-17*s,a-s,b-6*s],'#e4a870',3);
+            line([a-2*s,b+24*s,a+7*s,b+11*s],'#b2744d',3);
+          }
+        }
+      }
+      if(unplugged||turns<3){
+        const [u,v,s]=anchors.battery,d=batterySide?1:-1;
+        const a=u+d*78*s,b=v-(layout.amp?69:0)*s;
+        if(unplugged){
+          disk(a,b,35*s,'#161818');disk(a,b,22*s,metal(a-12,b-12,20,23));
+          disk(a,b,13*s,'#676765');
+          cable([a+d*17,b-15,a+d*22,b+12,a+d*9,b+48*s],9,d<0?'#b73627':'#3c4649');
+          disk(a+d*5,b+53*s,18*s,null,'#c7b99f',5);
+        }else hex(a,b+9,5);
+      }
+      if(level<.8||!sealed){
+        const [u,v,s]=anchors.coolant;
+        box(u-87*s,v+37*s,174*s,44*s,5,'#8c8376');
+        if(!sealed)disk(u-3,v-41*s,33*s,'#1a1917','#bdb292',2);
+        box(u-78*s,v+(73-38*level)*s,156*s,Math.max(2,43*level*s),1,grade[0]);
+      }
+      if(slack&&anchors.belt){
+        const [u,v,s]=anchors.belt;
+        if([1,2,4,6].includes(car)){
+          cable([u-23,v-36,u-17,v-59,u+7,v-53,u+25,v+14,u+13,v+27,u+8,v+11,u-18,v-13,u-23,v-36],8,'#343432');
+        }else cable([u-44,v-23,u-16,v-13,u+26,v-20,u+40,v,u+29,v+7,u-12,v+2,u-44,v-23],8,'#343432');
+      }
+    }
+    if(!focus)faults();
     if(focus){g.fillStyle='rgba(4,7,9,'+(transition?transition.k*.59:.59)+')';g.fillRect(-10,-40,760,1100);renderPart(focus)}
     const shade=g.createRadialGradient(x,y,33,x,y,focus?269:519);
     shade.addColorStop(.12,'#ffdbc009');shade.addColorStop(.73,'#0000000c');shade.addColorStop(1,'#04050880');

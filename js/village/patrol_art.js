@@ -340,14 +340,14 @@ window.KubachiPatrolArt=function(T,scene){
       }
     }
     ribbon.visible=true;
-    const [x,z,a,t]=s,travel=Math.min(1,Math.max(0,(t-.21)/.83));
+    const [x,z,a,t,length=5.06]=s,travel=Math.min(1,Math.max(0,(t-.21)/.83));
     const y=ground(x,z)??0;
     for(const [i,m] of ribbon.children.entries()){
-      const d=(i+.5)*.253*travel,X=x-sin(a)*d,Z=z+cos(a)*d;
+      const d=(i+.5)*(length/20)*travel,X=x-sin(a)*d,Z=z+cos(a)*d;
       const floor=ground(X,Z)??y;
       m.position.set(X,floor+(1-travel)*1.16+.37*sin(PI*travel)*(i/19),Z);
       m.rotation.set(0,-a,PI*2*(1-travel));
-      m.scale.z=Math.max(.07,travel);
+      m.scale.z=Math.max(.07,travel*length/5.06);
     }
   }
   function update(p,dt,ground){

@@ -14,7 +14,7 @@ Object.assign(globalThis,{
   THREE:T,fflate:require('../js/vendor/fflate.min.js')
 });
 Object.defineProperty(globalThis,'performance',{value:{now:()=>now+=120}});
-for(const name of ['circle_scene','gait','hands','portrait','panel_damage','crash','hood','bumpers','coachwork'])require('../js/village/'+name+'.js');
+for(const name of ['circle_scene','gait','hands','portrait','panel_damage','crash','hood','bumpers','coachwork','special_cars'])require('../js/village/'+name+'.js');
 const packed=name=>gunzipSync(read(new URL('../site/highland/'+name+'.kz',import.meta.url)));
 function unpack(name){
   const b=packed(name),raw=KubachiCircleScene.unpack(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));
@@ -22,6 +22,7 @@ function unpack(name){
 }
 const studio=KubachiPortraits(T,unpack('people'),canvas);
 const garage=JSON.parse(packed('atlas')),cars=new Map(),scene=new T.Scene();
+garage.garage.push(...KubachiSport.specs);
 const mirrors=new Set();
 let rider,passes=0;
 const renderer={
@@ -65,10 +66,44 @@ function verifyGrip(palm,column,radius,tube){
   assert(nearest>=0&&nearest<.007,'Unexpected palm-to-wheel clearance '+nearest);
   clearance=Math.min(nearest,clearance);
 }
+let maxFittings=0;
+function verifyCabin(car,n){
+  const fascia=car.root.getObjectByName('Fascia '+n),wheel=car.root.getObjectByName('Steering '+n);
+  assert(fascia&&wheel,'Missing interior tooling on '+n);
+  let triangles=0;
+  for(const m of [fascia,wheel]){
+    const g=m.geometry;
+    for(const k of ['position','normal','color'])assert(g.attributes[k].array.every(Number.isFinite));
+    assert(g.index.array.every(i=>i<g.attributes.position.count));
+    triangles+=g.index.count/3;
+  }
+  maxFittings=Math.max(maxFittings,triangles);
+  return {fascia,wheel};
+}
 for(let n=0;n<garage.garage.length;n++){
+  const cam=new T.PerspectiveCamera();
+  if(n>=10){
+    for(let look=0;look<6;look++){
+      rider=studio.person(look,0,0);
+      const special=KubachiSport(T,n,0,rider,vehicle.fitDriver,scene,()=>0);
+      scene.add(special.root);
+      const {wheel}=verifyCabin(special,n);
+      for(const turn of [-1,0,1]){
+        const p={turn,x:0,z:0,hour:13};
+        special.animate(.5,9,'',.21,p);
+        cam.aspect=turn?2.8:.55;
+        special.cockpit(cam,p);special.root.updateMatrixWorld(true);
+        assert(Math.abs(wheel.rotation.x-turn*.91)<.001);
+        assert(cam.projectionMatrix.elements.every(Number.isFinite));
+        for(const l of rider.limbs)verifyGrip(l.wrist.children[0],wheel.parent,.163,.02);
+      }
+      scene.remove(special.root);special.dispose();
+    }
+    continue;
+  }
   const model=unpack('auto'+n);
   cars.set(n,model);
-  const car=vehicle(n,0),cam=new T.PerspectiveCamera();
+  const car=vehicle(n,0),{wheel,fascia}=verifyCabin(car,n);
   if(n===7){
     assert.deepEqual(garage.garage[n].slice(0,5),['UAZ-469',4025,1785,2015,2380]);
     const patrol=vehicle(n,0,true),body=c=>c.root.children[0].children[0];
@@ -127,6 +162,8 @@ for(let n=0;n<garage.garage.length;n++){
     cam.aspect=turn?2.8:.55;
     car.cockpit(cam,{hour:6.75});
     car.root.updateMatrixWorld(true);
+    assert(wheel.visible&&fascia.visible);
+    assert(Math.abs(wheel.rotation.x-turn*.91)<.011);
     for(const l of rider.limbs)verifyGrip(l.wrist.children[0],column,radius,tube);
     assert.equal(renderer.target,null);
     assert(renderer.shadowMap.autoUpdate);
@@ -144,6 +181,7 @@ for(let n=0;n<garage.garage.length;n++){
   for(let k=0;k<70;k++)car.animate(.016,9,'',.5,{pid:'lane',x:k,z:0,turn:.5,look:2});
   assert.equal(passes,before,'Rendered rear views outside cockpit');
   assert(!rider.root.visible,'Distant traffic still draws the detailed driver');
+  assert(!wheel.visible&&!fascia.visible,'Distant traffic still draws detailed interior');
   car.root.traverse(o=>{
     if(!o.isMesh)return;
     o.geometry.computeBoundingBox();
@@ -154,4 +192,4 @@ for(let n=0;n<garage.garage.length;n++){
 assert.equal(mirrors.size,3);
 console.log('Fleet OK · '+garage.garage.length+' vehicles × 6 drivers × 3 turns · '+triangles+
   ' hand triangles sampled · minimum rim clearance '+(clearance*1000).toFixed(2)+
-  ' mm · lowest visible driver point '+lowest.toFixed(3)+' m · 3 rear views');
+  ' mm · lowest visible driver point '+lowest.toFixed(3)+' m · 3 rear views · '+maxFittings+' triangles in largest cabin casting');

@@ -446,5 +446,5 @@ window.KubachiArrest=function(T,world,player,voice){
     camera.position.copy(lens);camera.lookAt(focus);
     camera.fov=fov;camera.updateProjectionMatrix();camera.updateMatrixWorld();
   }
-  return {start,seize,step,get taking(){return !!s?.jack},get active(){return !!s},actors,pose,view,skip};
+  return {start,seize,step,hingedDoor,get taking(){return !!s?.jack},get active(){return !!s},actors,pose,view,skip};
 };
