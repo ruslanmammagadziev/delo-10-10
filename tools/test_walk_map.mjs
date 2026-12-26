@@ -109,9 +109,14 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
 const house=hooks.KubachiEstate(T,scene,{...plot,terrain,rooms:geometry('rooms'),loader});
 helpers.estate(house);
 {
+  const gate={...house.point(-6.38,12.67),car:-1,footY:plot.y-5.1};
+  assert(house.pull(gate));
+  for(let j=0;j<18;j++)house.update(gate,.05);
   // Do not use the highest ground ray on the return leg under the street.
   const stairs=Array.from({length:121},(_,i)=>[-7.65+1.27*Math.cos(i*Math.PI/60),11.83+1.27*Math.sin(i*Math.PI/60)]);
   const paths=[
+    [[-11.25,5],[-4.25,5.45],[-4.25,.87]],
+    [[7.144,-1.29],[8.731,-1.36],[9.41,-11.36]],
     [[-11.37,9.77],[-2.1,9.77],[-2.1,7.55],[-5.7,7.55],[-5.7,5.4],[-4.25,5.4],[-4.25,.87]],
     [[-2.1,10.02],[-6.38,9.75],...stairs,[-6.38,12.67],[-4,12.67],[1.38,12.39],[6.04,12.5],[6.04,7],[6.04,3.4]],
     [[9.705,-.945],[8.944,-10.82],[6.899,-11.16],[6.84,-3.41]],
@@ -141,7 +146,7 @@ helpers.estate(house);
       walk.step(dt,Math.cos(p.a)*p.speed,Math.sin(p.a)*p.speed);
       const [u,v]=plot.local(p.x,p.z);
       assert(!p.lift&&p.speed>0,'Stuck or falling on spiral');
-      if(Math.abs(u+6.38)<.32&&(dir===1?v>12.59&&p.footY<plot.y-5:v<10.35&&p.footY>plot.y-.66)){
+      if(Math.abs(u+6.38)<.32&&(dir===1?v>12.59&&p.footY<plot.y-5:v<10.35&&p.footY>plot.y-1.62)){
         exited=true;break;
       }
     }

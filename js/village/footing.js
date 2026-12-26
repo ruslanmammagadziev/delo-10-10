@@ -40,6 +40,7 @@ window.KubachiWalk=function(world,p,space){
     const ox=p.inside?p.ix:p.x,oz=p.inside?p.iz:p.z;
     const contact=space?.constrain(ox,oz,ox+dx,oz+dz,y,substep);
     if(contact){dx=contact[0]-ox;dz=contact[1]-oz}
+    if(p.inside===21)return KubachiRooms.move(p,dx,dz);
     if(p.inside){
       p.ix=max(-1.6,min(1.8,p.ix+dx));p.iz=max(-1.7,min(1.7,p.iz+dz));return true;
     }

@@ -17,9 +17,11 @@ window.KubachiEstate=(()=>{
     const strip=ramp(8.12,8.39,z)*ramp(-.56,.41,x);
     const soil=original+(lower-original)*max(ledge,strip);
     const apron=ramp(8.548,8.882,z)*ramp(-10.14,-9.13,x)*ramp(-.32,-1.33,x)*(1-ramp(10.21,10.672,z));
-    const court=soil+(-.543-soil)*apron;
+    const court=soil+(-1.574-soil)*apron;
     const cut=ramp(9.49,9.915,z)*ramp(-9.95,-9.482,x)*ramp(-5.28,-5.721,x);
-    return base+(court+(lower-court)*cut-base)*mask;
+    const lane=ramp(-11.56,-10.17,x)*ramp(-9.44,-9.72,x)*ramp(8.2,8.7,z)*(1-ramp(10.72,10.95,z));
+    const y=base+(court+(lower-court)*cut-base)*mask;
+    return y+lane*(-.95-.58*ramp(-10.32,-9.91,x)-y);
   }
   function build(T,scene,{x:X,y:Y,z:Z,a=0,rooms,terrain,loader}){
     const root=new T.Group(),cc=cos(a),ss=sin(a);
@@ -65,10 +67,10 @@ window.KubachiEstate=(()=>{
           float wet=smoothstep(.067,.221,m.g-g.b)*wear;
           float stain=smoothstep(.03,.231,drip)*smoothstep(.025,.237,grit);
           diffuseColor.rgb*=1.-.121*stain-.104*wet;
-          if(p.z>8.75&&p.z<8.9&&p.x>-3.1&&p.x<-1.05&&p.y>-.52&&p.y<1.38){
+          if(p.z>8.75&&p.z<8.9&&p.x>-3.1&&p.x<-1.05&&p.y> -1.54&&p.y<.416){
             float scale=grit*.137+fine*.169+drip*.123;
-            float bottom=1.-smoothstep(-.502,-.152,p.y-scale);
-            float oxidised=1.-smoothstep(-.489,-.384,p.y-scale*1.31);
+            float bottom=1.-smoothstep(-1.522,-1.172,p.y-scale);
+            float oxidised=1.-smoothstep(-1.509,-1.404,p.y-scale*1.31);
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.89,.887,.82),bottom*.85);
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.505,.236,.116),oxidised*.935);
           }
@@ -82,6 +84,12 @@ window.KubachiEstate=(()=>{
           float halo=1.53/(1.+dot(left,left)*1.59)+.39/(1.+dot(right,right)*2.18);
           totalEmissiveRadiance+=vec3(1.,.423,.079)*halo*estateDusk;
           diffuseColor.rgb*=mix(vec3(1.),vec3(.963,1.,.879),smoothstep(.78,.96,g.g)*wear);
+          if(eWear>2.9){
+            float rim=min(min(p.z,1.127-p.z),min(p.y-.03,1.72-p.y));
+            float tone=clamp(.48+grit*1.22+.88*fine+.36*drip,0.,1.);
+            float chips=smoothstep(.77,.925,tone+.51*(1.-smoothstep(.0,.057,rim))+.29*(1.-smoothstep(.0,.26,p.y)));
+            diffuseColor.rgb=mix(vColor.rgb*(.83+.29*tone),mix(vec3(.089,.031,.018),vec3(.334,.124,.047),tone),chips);
+          }
         }else if(eWear<-.15){
           float curtain=.46+.31*sin(63.*(q.x+.009*sin(q.y*4.)))+.127*sin(112.*q.x+1.1*q.y);
           float sky=.5+.5*sin(5.*q.y);
@@ -478,10 +486,9 @@ window.KubachiEstate=(()=>{
         y=v;
       }
     }
-    // The grey gate is on the street level, above both courtyards.
-    // It opens onto a short landing. The walk turns left down six risers.
-    const wx=1.38,wz=10.72,street=-.51,gx=-2.1,gz=8.77;
-    const cx=-7.65,cz=11.83,turns=27,inner=.59,outer=1.96;
+    // The upper gate and the grassy courtyard share a single grade.
+    const wx=1.38,wz=10.72,street=-1.53,gx=-2.1,gz=8.77;
+    const cx=-7.65,cz=11.83,turns=27,inner=.59,outer=1.96,rise=(street-lower)/turns;
     const cap=(x,y,z,w,d)=>box(x,y-.066,z,w,.132,d,0xa19985,.935);
     const slab=(x,y,z,w,d)=>box(x,y-.128,z,w,.256,d,0x897e6d,.86);
     // Retaining masonry, including a clear opening from the lower path to the beds.
@@ -492,62 +499,38 @@ window.KubachiEstate=(()=>{
     wall(0,8.523,-12.536,-5.135,0,[],true);
     for(let j=0;j<9;j++)cap(j+.47,-5.014,0,.952,.334);
     frame();rail(10.073,8.404,10.073,.011,lower);
-    for(let i=0;i<4;i++)slab(-10.86+.288*i,street-.092*(4-i),9.71,.294,1.912);
-    slab(1.67,street,9.64,5.16,2.163);
-    slab(-5.38,street,9.71,8.96,2.02);
+    // The cut above the lower garden is capped at grade. Keep the old
+    // street-side footpath to the porch open, including the left approach.
+    slab(-2.854,street,9.71,14.182,2.02);
     slab(-6.38,street,11.241,1.37,1.193);
-    for(let j=0;j<23;j++){
-      const x=-9.29+.594*j;
-      for(const z of [9.294,10.24])box(x,street-.017,z,.586,.036,.922,tint(0x998c78,.92+.175*random()),.95);
+    for(const [l,r] of [[-5.421,-3.122],[-1.078,-.48]]){
+      fieldstone(l,r,-1.88,-.34,gz);
+      cap((l+r)/2,-.24,gz,r-l+.04,.373);
+      frame(0,gz-.215,PI);wall(-r,-l,-1.69,-.323,0,[],true);frame();
     }
-    // Both faces of the upper fence are visible on foot.
-    for(const [l,r] of [[-9.56,-3.122],[-1.078,4.19]]){
-      fieldstone(l,r,-1.94,.966,gz);
-      cap((l+r)/2,1.085,gz,r-l+.05,.462);
-      frame(0,gz-.215,PI);wall(-r,-l,-1.62,.981,0,[],true);frame();
-    }
-    link([[-9.73,1.34,gz],[-3.57,1.34,gz],[-3.57,1.989,gz],[-3.51,2.049,gz],[-.73,2.049,gz],[-.669,1.989,gz],[-.669,1.34,gz],[4.52,1.34,gz]],.042,0xb89641,7);
-    for(const x of [-8.57,-3.57,-.669,3.62])rod([x,.994,gz],[x,1.36,gz],.031,rust,6);
     for(const side of [-1,1]){
       const x=gx+side*1.039;
-      box(x,.42,gz,.181,2.08,.386,0xa29783,.986);cap(x,1.546,gz,.286,.456);
+      box(x,street+.953,gz,.099,1.953,.149,0x76828b,.887);
       layer=side<0?'gateL':'gateR';
       const u=gx+.475*side;
-      box(u,.446,gz+.015,.94,1.917,.073,side<0?0xaab5be:0xabb6bf,.756);
-      for(const h of [-.445,1.375])box(u,h,gz+.064,.934,.048,.045,0x697480,.726);
-      for(const t of [-.437,0,.437])box(u+t,.45,gz+.071,.041,1.869,.047,0x747e85,.723);
-      for(const h of [-.16,1.136])box(gx+side*.912,h,gz+.123,.103,.158,.061,iron);
-      box(gx+side*.113,.415,gz+.117,.137,.049,.099,iron);
+      box(u,street+.956,gz+.015,.94,1.917,.073,side<0?0xaab5be:0xabb6bf,.756);
+      for(const h of [street+.065,street+1.885])box(u,h,gz+.064,.934,.048,.045,0x697480,.726);
+      for(const t of [-.437,0,.437])box(u+t,street+.96,gz+.071,.041,1.869,.047,0x747e85,.723);
+      for(const h of [street+.35,street+1.646])box(gx+side*.912,h,gz+.123,.103,.158,.061,iron);
+      box(gx+side*.113,street+.925,gz+.117,.137,.049,.099,iron);
       layer='shell';
     }
-    slab(-2.301,street,7.653,1.598,2.161);
-    rail(-1.508,6.59,-1.508,8.54,street);
-    rail(-3.099,6.59,-1.508,6.59,street);
-    for(let j=0;j<6;j++){
-      const h=street-.17*(j+1),x=-3.1-(j+.5)*.306;
-      slab(x,h,7.557,.312,1.931);cap(x-.121,h+.006,7.557,.073,1.95);
-    }
-    rail(-3.1,6.59,-4.941,6.59,street,-1.53);
-    rail(-9.48,10.72,-7.064,10.72,street);rail(-5.69,10.72,4.226,10.72,street);
-    rail(4.22,10.72,4.22,8.748,street);
-    for(const u of [-7.055,-5.694])rail(u,10.73,u,cz,street);
     // A single continuous clockwise flight. There is headroom under the entry
     // bridge so both the first and last steps occupy the same plan position.
     const helix=(r,t,h)=>[cx+r*cos(t),h,cz+r*sin(t)];
-    rod([cx,lower-.23,cz],[cx,street+.93,cz],.565,0x897660,20,.548,.932);
+    rod([cx,lower-.23,cz],[cx,street,cz],.565,0x897660,20,.548,.932);
     for(let j=0;j<turns;j++){
-      const a=tau*j/turns,b=tau*(j+1)/turns,h=street-.17*(j+1);
+      const a=tau*j/turns,b=tau*(j+1)/turns,h=street-rise*(j+1);
       const pts=y=>[helix(inner-.049,a,y),helix(inner-.049,b,y),helix(outer,b,y),helix(outer,a,y)];
       const top=pts(h),bottom=pts(h-.214);
       face(top,tint(0xad9e88,.918+random()*.138),1);face(bottom.slice().reverse(),0x594f43,.951);
       for(let k=0;k<4;k++)face([top[k],bottom[k],bottom[(k+1)%4],top[(k+1)%4]],0x847461,1);
       rod(top[1],top[2],.021,0xcebd9f,5);
-      for(const r of [inner,outer-.035]){
-        const P=(f,u)=>helix(r,a+(b-a)*f,h+.17*(1-f)+u);
-        for(const y of [.125,.936])rod(P(0,y),P(1,y),y>.5?.037:.017,y>.5?0x743d25:iron,7);
-        rod(P(0,-.205),P(0,.959),.025,iron,6);
-        if(r>1)rod(P(.5,-.16),P(.5,.937),.014,iron,5);
-      }
       if(j%3===0)rod([cx,h-.089,cz],[cx,h-.047,cz],.579,0xb9aa93,18);
     }
     // Stepped dry stone lining masks the almost vertical cut under the street.
@@ -605,19 +588,31 @@ window.KubachiEstate=(()=>{
       face([wave(i,a),wave(i,b),wave(i+1,b),wave(i+1,a)],tint(0x706e65,.89+.17*random()),.949);
       face([wave(i,a),wave(i+1,a),wave(i+1,a).map((v,j)=>j===1?v-.028:v),wave(i,a).map((v,j)=>j===1?v-.028:v)],0x47433d,.78);
     }
-    frame(-5.17,12.67,PI/2);
-    for(const v of [-.872,.872]){
-      box(v,lower+.933,0,.173,2.011,.293,0x8e806c,.943);
-      cap(v,lower+2.02,0,.282,.393);
+    // A single thin sheet hung from welded angles. Local +Z runs from
+    // the hinge to the latch. Its opening arc lies on the stair side.
+    const hingeX=-4.93,hingeZ=12.105,gateWidth=1.127;
+    frame(hingeX,12.67,PI/2);
+    wall(-1.966,-.598,lower-.18,lower+1.623,0,[],true);
+    wall(.598,2.653,lower-.18,lower+1.623,0,[],true);
+    for(const side of [-1,1]){
+      box(side*.59,lower+.851,0,.046,1.761,.057,0x544840,.817);
+      box(side*.59,lower+.851,.028,.056,1.761,.022,0x697b7a,.746);
     }
-    wall(-1.966,-.938,lower-.18,lower+1.623,0,[],true);
-    wall(.938,2.653,lower-.18,lower+1.623,0,[],true);
-    layer='gardenGate';
-    for(let j=0;j<11;j++)box(-.704+j*.141,lower+.895,.021,.134,1.751,.061,tint(0x586758,.882+.217*random()),.839);
-    for(const v of [.286,1.506])box(0,lower+v,.061,1.538,.113,.051,0x423428);
-    rod([-.66,lower+.302,.083],[.66,lower+1.506,.083],.047,0x433c2f,5);
-    box(.549,lower+.964,.126,.065,.146,.14,0x342823);
-    frame();layer='shell';
+    frame();layer='gardenGate';
+    box(0,.872,gateWidth*.5,.036,1.69,gateWidth,0x76b5d7,3);
+    for(const y of [.059,1.67])box(0,y,.562,.056,.041,gateWidth,0x5989a2,3);
+    for(const z of [.023,1.103])box(0,.857,z,.049,1.695,.036,0x6897ab,3);
+    for(const y of [.248,1.414]){
+      rod([0,y,-.002],[0,y+.139,-.002],.039,0x734532,8);
+      box(-.033,y+.07,.084,.018,.051,.176,0x93513b,.914);
+    }
+    for(const side of [-1,1]){
+      box(side*.027,.923,.978,.036,.179,.083,0x574d43,.856);
+      rod([side*.026,.951,.978],[side*.101,.951,.978],.026,0x393c3d,8);
+    }
+    layer='gardenHandle';
+    for(const side of [-1,1])rod([side*.101,0,.011],[side*.101,0,-.136],.021,0x35312c,8);
+    layer='shell';
     // A shallow red steel hatch inset into the masonry, not a freestanding shaft.
     layer='wellBase';
     const top=street+.022;
@@ -773,11 +768,22 @@ window.KubachiEstate=(()=>{
     layer='cow';
     box(1.913,lower+.198,4.674,1.765,.39,.349,0x715a43,.954);
     box(1.913,lower+.385,4.674,1.626,.036,.278,0xb8984b,.78);
-        const leaves={};
+    const leaves={};
+    let unlatched=0;
+    function handle(p){
+      if(p.car>=0||p.inside||p.ride||p.action||abs(p.x-X)>18||abs(p.z-Z)>18)return;
+      const [u,v]=local(p.x,p.z);
+      if(p.footY>Y-4.39||abs(v-12.67)>.864||abs(u-hingeX)>1.66)return;
+      if(unlatched<=0&&garden<.05)return u<hingeX?'Потянуть ручку':'Открыть калитку';
+    }
+    function pull(p){
+      if(!handle(p))return false;
+      unlatched=3.2;p.gardenPull=1.34;return true;
+    }
     let lid=0,gate=0,garden=0,open=false,drawn=false,fill=0;
     function doors(p,delta,peers){
       const [u,v]=local(p.x,p.z);
-      let doorNear=false,gardenNear=false,gateOpen=false,gardenOpen=false;
+      let doorNear=false,gateOpen=false,gardenOpen=false;
       // Share the door motion from the same interpolated poses as the avatars.
       // A friend below the bridge must not open the upper gate.
       function approach(q,x,z){
@@ -787,7 +793,8 @@ window.KubachiEstate=(()=>{
           gateOpen=true;doorNear||=abs(x-gx)<1.218&&abs(z-gz)<.524;
         }
         if(abs(z-12.67)<1.2&&x> -6.76&&x< -3.065&&h< -3.1){
-          gardenOpen=true;gardenNear||=abs(z-12.67)<1.1&&abs(x+5.17)<.73;
+          if(q.gardenPull>0)unlatched=max(unlatched,1.86);
+          if(garden>.15||unlatched>0)gardenOpen=true;
         }
       }
       approach(p,u,v);
@@ -797,10 +804,15 @@ window.KubachiEstate=(()=>{
       const dt=min(.09,max(.001,delta));
       const slide=(val,on,fast)=>fast?1:val+((on?1:0)-val)*(1-Math.exp(-dt*14));
       gate=slide(gate,gateOpen,doorNear);
-      garden=slide(garden,gardenOpen,gardenNear);
+      if(p.gardenPull>0)p.gardenPull=max(0,p.gardenPull-dt);
+      unlatched=max(0,unlatched-dt);
+      garden=min(1,max(0,garden+dt*((gardenOpen||unlatched>0)?1.23:-1.11)));
       lid=slide(lid,open,false);
       leaves.gateL.position.x=-1.039*gate;leaves.gateR.position.x=1.039*gate;
-      leaves.gardenGate.position.z=1.636*garden;
+      const angle=-1.544*ramp(.193,1,garden);
+      leaves.gardenGate.position.set(hingeX,lower,hingeZ);leaves.gardenGate.rotation.y=angle;
+      leaves.gardenHandle.position.set(hingeX+.978*sin(angle),lower+.951,hingeZ+.978*cos(angle));
+      leaves.gardenHandle.rotation.set(-.54*(ramp(0,.16,garden)-ramp(.16,.37,garden)),angle,0,'YXZ');
       leaves.wellHatch.position.set(wx-.569,lower+.888,wz+.241);
       leaves.wellHatch.rotation.y=-1.921*lid;
       if(!open)fill=0;
@@ -886,7 +898,7 @@ window.KubachiEstate=(()=>{
       geo.computeBoundingSphere();
       const glass=name==='drawHand'||name==='drawSleeve'?new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}):name==='flask'?new T.MeshLambertMaterial({vertexColors:true,transparent:true,opacity:.49,depthWrite:false,side:T.DoubleSide}):mat;
       const item=new T.Mesh(geo,glass);item.name=name;item.castShadow=item.receiveShadow=true;
-      if(['gateL','gateR','gardenGate','wellHatch','flask','waterLine','ring','drawHand','drawSleeve'].includes(name)){leaves[name]=item;long.add(item)}
+      if(['gateL','gateR','gardenGate','gardenHandle','wellHatch','flask','waterLine','ring','drawHand','drawSleeve'].includes(name)){leaves[name]=item;long.add(item)}
       else if(name==='detail')short.add(item);
       else if(name==='shell'||name==='wellBase')long.add(item);
       else{long.add(item);toggled.push(item)}
@@ -975,14 +987,11 @@ window.KubachiEstate=(()=>{
       const r=hypot(x-cx,z-cz);
       if(r<inner-.04||r>outer+.02)return;
       const phase=(Math.atan2(z-cz,x-cx)+tau)%tau;
-      return street-.17*(1+Math.floor(phase*turns/tau));
+      return street-rise*(1+Math.floor(phase*turns/tau));
     }
     function streetTop(x,z){
-      if(x>=-11.004&&x< -9.852&&z>=8.754&&z<=10.666)return street-.092*(4-Math.floor((x+11.004)/.288));
-      if(x>=-9.862&&x<=4.244&&z>=8.69&&z<=10.72)return street;
+      if(x>=-9.945&&x<=4.237&&z>=8.7&&z<=10.72)return street;
       if(abs(x+6.38)<=.691&&z>=10.703&&z<cz)return street;
-      if(z>=6.58&&z<=8.76&&x>=-3.1&&x<=-1.5)return street;
-      if(z>=6.58&&z<=8.556&&x>=-4.936&&x< -3.1)return street-.17*min(6,1+Math.floor((-3.1-x)/.306));
     }
     function walk(x,z){
       if(x>=6&&x<=11.1&&z>=-11.9&&z<=.096)return 0;
@@ -1062,22 +1071,24 @@ window.KubachiEstate=(()=>{
         (rect(-.539,6.318,4.923,6.43)||rect(-.539,8.1,4.923,8.181)))return true;
       if(y< -3.385&&rect(7.307,8.254,10.219,8.631))return true;
       if(y< -1.32&&rect(-.58,8.208,4.288,8.639))return true;
-      if(y<1.41&&(rect(-9.572,8.535,-3.01,8.908)||rect(-1.19,8.535,4.238,8.91)))return true;
-      if(y<.489){
-        if(rect(-3.13,6.547,-1.444,6.651)||rect(-1.561,6.59,-1.442,8.646))return true;
-        if(y<.485-ramp(-3.1,-4.943,x)*1.02&&rect(-4.962,6.541,-3.09,6.66))return true;
-        if(y>street-.33&&rect(-9.52,10.632,-7.036,10.802)||rect(-5.717,10.62,4.254,10.799)||rect(4.155,8.3,4.291,10.761))return true;
-      }
-      if(y<.61&&x< -5.29&&z>9.41&&!(y>street-.33&&z<10.715)){
-        const d=hypot(x-cx,z-cz),bridge=z<cz&&z>10.37&&x>cx&&y>street-.358;
-        const bottom=z>=cz-.015&&x>cx&&y<lower+1.11;
-        if(bridge||bottom){
-          if((bridge||z<cz+.45)&&abs(x+6.38)<1.36&&abs(x+6.38)>.652-r)return true;
-        }else if(d<inner+r+.025||abs(d-outer)<r+.055)return true;
-        if(y<street-.37&&z<cz&&x>cx&&d>outer&&x< -5.62)return true;
+      if(y<.446&&(rect(-5.43,8.535,-3.033,8.908)||rect(-1.137,8.535,-.48,8.91)))return true;
+      // Solid stone only. The exposed side of the steps has no invisible guard.
+      if(y<street-.056){
+        if(dot(cx,cz,.55))return true;
+        if(rect(-9.747,9.731,-9.541,15.386)||rect(-9.56,9.572,-5.767,9.804))return true;
+        if(rect(-5.71,10.47,4.246,10.791)||rect(4.137,8.397,4.287,10.705))return true;
       }
       if(y<lower+2.442&&rect(-7.305,14.472,-5.475,16.271))return true;
-      if(y<lower+2.048&&(rect(-5.318,10.658,-5.023,11.94)||rect(-5.318,13.386,-5.023,15.341)))return true;
+      if(y<lower+1.764){
+        if(rect(-5.055,10.658,-4.818,12.098)||rect(-5.055,13.244,-4.818,15.341))return true;
+        // Retain a closed threshold during the first half of the swing so
+        // a moving panel never traps the visitor against the stair spindle.
+        if(garden<.66&&rect(hingeX-.027,hingeZ,hingeX+.027,hingeZ+gateWidth))return true;
+        if(garden>=.66){
+          const a=leaves.gardenGate.rotation.y,t=min(gateWidth,max(0,(x-hingeX)*sin(a)+(z-hingeZ)*cos(a)));
+          if(dot(hingeX+t*sin(a),hingeZ+t*cos(a),.029))return true;
+        }
+      }
       if(y<lower+.825&&rect(-4.82,13.999,5.231,14.127))return true;
       if(y<lower+1.427&&rect(wx-.793,wz,wx+.793,wz+.381))return true;
       if(y< -4.076&&rect(10.011,-.09,10.28,8.542))return true;
@@ -1088,7 +1099,7 @@ window.KubachiEstate=(()=>{
       return false;
     }
     update({x:X,z:Z,hour:12});
-    return {root,point,local,update,surface,level,guide,barrier,prompt,water,get isOpen(){return open},get bend(){return sin(fill*PI)}};
+    return {root,point,local,update,surface,level,guide,handle,pull,grip:leaves.gardenHandle,barrier,prompt,water,get isOpen(){return open},get bend(){return sin(fill*PI)}};
   }
   build.grade=grade;return build;
 })();

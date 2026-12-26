@@ -54,6 +54,16 @@ route([-9.65,5.45],[-4.25,5.45]);route([-4.25,5.45],[-4.25,.87]);
 route([-3.86,5.867],[-1.05,5.867]);route([-1.05,5.867],[-1.05,7.26]);route([-1.05,7.26],[5.46,7.26]);route([5.46,7.26],[5.46,4.45]);route([8.42,-.85],[7.625,-6.43]);
 route([-2.1,10.02],[-2.1,7.55]);route([-2.1,7.55],[-5.61,7.55]);
 route([9.705,-.945],[9.41,-11.36]);route([9.41,-11.36],[6.88,-11.36]);
+const passer={...estate.point(-6.38,12.67),car:-1,footY:plot.y-5.1};
+const leaf=estate.root.getObjectByName('gardenGate');
+estate.update(passer,.05);
+assert.equal(estate.handle(passer),'Потянуть ручку');
+assert.equal(leaf.rotation.y+0,0);
+assert(test(-4.93,12.67,.2,passer.footY).blocked);
+assert(estate.pull(passer));
+for(let j=0;j<20;j++)estate.update(passer,.08);
+assert(leaf.rotation.y< -1.4);
+assert(!test(-4.93,12.67,.2,passer.footY).blocked);
 route([-6.38,12.65],[1.38,12.39],plot.y-5.1);
 assert(!test(6.874,4.431).blocked,'Obsolete round well still blocks the garden');
 for(const key of ['home','parking','porch','terrace','well','gate','beds','byre']){
@@ -82,13 +92,15 @@ for(const yes of [false,true]){
   assert.equal(test(8.74,2.23).blocked,yes);
 }
 const remote=(x,z,h)=>({...estate.point(x,z),footY:plot.y+h,car:-1,remote:true});
-const upper=remote(-2.1,8.77,-.51),garden=remote(-5.17,12.67,-5.1);
-estate.update(plot,.05,[upper,garden]);
+for(let j=0;j<80;j++)estate.update(plot,.08,[]);
+assert(Math.abs(leaf.rotation.y)<.01);
+const upper=remote(-2.1,8.77,-1.53),garden={...remote(-5.17,12.67,-5.1),gardenPull:1};
+for(let j=0;j<18;j++)estate.update(plot,.05,[upper,garden]);
 assert(estate.root.getObjectByName('gateL').position.x< -1);
-assert(estate.root.getObjectByName('gardenGate').position.z>1.6);
-for(let j=0;j<10;j++)estate.update(plot,.05,[{...upper,stale:true},{...garden,footY:plot.y-1}]);
+assert(leaf.rotation.y< -1.4);
+for(let j=0;j<80;j++)estate.update(plot,.05,[{...upper,stale:true},{...garden,footY:plot.y-1}]);
 assert(Math.abs(estate.root.getObjectByName('gateR').position.x)<.01);
-assert(estate.root.getObjectByName('gardenGate').position.z<.01);
+assert(Math.abs(leaf.rotation.y)<.01);
 const visitor={...estate.point(1.38,12.39),car:-1,footY:plot.y-5.1};
 assert.equal(estate.prompt(visitor),'Открыть колодец');
 estate.water(visitor);

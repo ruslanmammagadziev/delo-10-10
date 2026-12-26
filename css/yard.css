@@ -91,3 +91,26 @@ body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
   .yd-body article:has(button.main:only-of-type) small{max-width:none;text-align:left}
   #day[data-mode=court] .yd-body article>button.main:only-of-type{width:auto;flex:none;font-size:12px;max-width:48%;margin:0 0 0 auto}
 }
+
+#day[data-mode=decor]{padding:var(--top) 12px var(--bottom);align-items:center;justify-content:space-between;background:linear-gradient(180deg,#0c162438,transparent 28%,transparent 75%,#141b2459)}
+.hm-pick,.hm-title{width:min(100%,374px);display:flex;justify-content:space-between;gap:8px}
+.hm-pick{flex-direction:column;background:linear-gradient(130deg,#233338ee,#122127f0);border-radius:24px;padding:12px;border:1px solid #fff3;box-shadow:0 5px 26px #0004;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.hm-line,.hm-colors{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.hm-title button,.hm-pick button{min-height:43px;min-width:43px;font-size:14px;padding:8px 12px;border-radius:20px}
+.hm-title button{background:#162428cf}
+.hm-line strong{display:grid;font-size:16px;text-align:center;line-height:1.28}
+.hm-line small{font-size:12px;font-weight:600;color:#f5d599}
+.hm-pick .hm-line:first-child button{font:25px/1 Georgia}
+.hm-colors button{font-size:13px;flex:1;padding:6px}
+.hm-colors .picked{border-color:#ffdb90;color:#ffdfaa;background:#eab9682b}
+.hm-colors button:before{content:'';display:inline-block;vertical-align:middle;border-radius:50%;background:#d9a251;width:11px;height:11px;margin-right:4px}
+.hm-colors button:nth-child(2):before{background:#52b9ac}
+.hm-colors button:last-child:before{background:#be4f59}
+@media (orientation:landscape){
+ #day[data-mode=decor]{align-items:flex-end;justify-content:center;gap:9px;padding:6px max(10px,env(safe-area-inset-right));overflow-y:auto}
+ .hm-pick,.hm-title{width:min(47vw,288px);flex-shrink:0}
+ .hm-pick{padding:9px;gap:6px}
+ .hm-pick button,.hm-title button{font-size:13px;padding:6px 9px}
+ .hm-pick strong{font-size:15px}
+ .hm-colors button{font-size:12px;padding:5px 1px}
+}

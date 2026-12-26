@@ -117,13 +117,25 @@ try{
     assert.equal(d.game.phase,'done');
   }
   assert.equal(d.jobs,2);
+  const before=d.cash;
+  await step('a','furnish',{i:1,value:0},false);
+  await step('b','furnish',{i:1,value:4},false);
+  const simultaneous=await Promise.all(['a','b'].map(id=>req(id,'yard',{cmd:'furnish',arg:{i:1,value:2},rev:d.rev})));
+  assert.equal(simultaneous.filter(r=>!r.error).length,1);
+  d=await read('b');assert.equal(d.cash,before-100);assert.equal(d.decor[1],2);
+  await step('a','furnish',{i:1,value:0});
+  await step('b','furnish',{i:1,value:3});
+  assert.equal((await read('a')).decor[1],3);assert.equal(d.cash,before-100);
+  await req('a','tripSync',{pose:{...pose,inside:21,roomPos:[-6.28,-12.27]}});
+  const pal=(await req('b','tripSync')).peers.find(p=>p.host);
+  assert.equal(pal.inside,21);assert.deepEqual(pal.roomPos,[-6.28,-12.27]);
   await step('a','plant',{i:0});
   await step('a','feed',{i:1});
   assert(!('by' in d.beds[0])&&!('care' in d.pets[1]));
   const old=room;room=(await req('a','tripOpen')).room;
   const fresh=await read('a');
   assert.equal(fresh.cash,d.cash);assert(!fresh.game&&!fresh.table);assert.equal(fresh.cups,2);
-  assert.equal(fresh.pets[0].name,'Роза');
+  assert.equal(fresh.pets[0].name,'Роза');assert.equal(fresh.decor[1],3);
   d=fresh;
   const stock=d.bin.greens;
   await step('a','water',{i:0});t+=17000;await step('a','pick',{i:0});

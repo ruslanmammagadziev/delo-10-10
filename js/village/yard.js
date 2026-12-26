@@ -1,6 +1,6 @@
 // One shared homestead per organizer. The personal save is never used as
 // a temporary copy of somebody else's belongings.
-window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,place,travel,opened,blocked,ping,spots}){
+window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,place,travel,enter,opened,blocked,ping,spots}){
   let back='build',doc,room,page='build',choice='',pet=0,blue=false,busy=null,nextRead=0,active=false;
   let clockOffset=0,lastMoment=0,message='',seen=0,slot=0,spot='',inspect=false,selected=-1;
   const state=()=>trip.state,now=()=>Date.now()+clockOffset;
@@ -32,7 +32,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
   const entry=()=>b('yd:open',icon('house',20)+'<span>Общий двор<small>'+(state()?'Дом компании · '+(state().peers.length+1)+'/4':'Строить и жить с друзьями')+'</small></span><i>›</i>','yd-entry');
   function house(){
     const v=doc.project,w=doc.works,done=Object.keys(w).length;
-    const about=head('Общий дом',done+' из 6');
+    const about=head('Общий дом',done+' из 6')+primary('enter','Войти в дом');
     if(v){
       const final=v.step===2;
       const steps={porch:['Уложить доски','Повесить фонари'],well:['Укрепить нишу','Установить полку'],garden:['Сколотить борта','Заполнить землёй'],
@@ -267,6 +267,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
         if(before?.game?.phase!==doc.game?.phase&&page==='play')spot='';
         position();draw(!cmd&&before?.game?.phase===doc.game?.phase);
       }
+      return y;
     }catch(e){
       if(busy!==request||state()?.room!==token)return;
       nextRead=Date.now()+3200;
@@ -298,6 +299,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
   function act(id){
     const [,cmd,key]=id.split(':'),i=Number(key);
     if(cmd==='open')return open();
+    if(cmd==='enter'&&current()&&show())return enter();
     if(!current()||!show()||busy)return;
     message='';inspect=false;
     const game=doc.game;
@@ -326,12 +328,20 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     else return read(cmd,{i});
     draw();
   }
+  function inside(){
+    if(!state())return;
+    if(room!==state().room){doc=null;room=state().room;p.shared=null;nextRead=0}
+    active=true;
+    if(doc)apply(doc);
+    else if(Date.now()>nextRead)read();
+  }
   function tick(){
     const r=state();
     if(!r||room&&r.room!==room){
       if(room){doc=null;room=null;clear()}
       return;
     }
+    if(p.inside===21&&(!p.shared||!active))inside();
     if(busy?.token!==r.room&&Date.now()>nextRead&&r.yardRev>(doc?.rev||0))read();
     if(!show()||!current())return;
     if(!doc.game||doc.game.kind!=='silver'||doc.game.phase!=='play'||page!=='play'){
@@ -349,5 +359,5 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
       }
     }
   }
-  return {entry,act,tick,hide,clear,open,goal};
+  return {entry,act,tick,hide,clear,open,goal,inside,furnish:(i,value)=>read('furnish',{i,value})};
 };

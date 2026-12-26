@@ -60,6 +60,19 @@ function action(y,who,cmd,arg,players,now,host,uid){
   const use=recipe=>{for(const [k,n] of Object.entries(recipe))y.bin[k]-=n};
   const fail='Уже изменилось. Проверь двор',poor='В кассе мало серебра. Продай продукты';
   const playing=g&&g.phase!=='done';
+  if(cmd==='furnish'){
+    const titles=['Герань','Ковёр','Фонари','Гирлянда','Чеканный кувшин','Сундук','Картина','Верстак'];
+    const value=arg?.value;
+    if(i<0||i>=titles.length||![0,1,2,3].includes(value))return fail;
+    y.decor??={};
+    const owned=Object.hasOwn(y.decor,i);
+    if(!owned&&!value||y.decor[i]===value)return fail;
+    const price=owned?0:[60,100,140,180,220,260,310,390][i];
+    if(!pay(price))return poor;
+    y.decor[i]=value;
+    note(titles[i]+' · '+['убрано','охра','бирюза','гранат'][value]+(price?' −'+price:''));
+    return;
+  }
   if(cmd==='build'){
     const k=arg?.key;
     if(!Object.hasOwn(prices,k)||y.project||y.works[k])return fail;
