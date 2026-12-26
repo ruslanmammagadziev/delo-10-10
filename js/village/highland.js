@@ -600,14 +600,20 @@ window.KubachiHighland=async function(canvas){
   }
   let room,roomKey='',clearInterior;
   const indoorGlow=new T.PointLight(0xffd99a,1.45,9);indoorGlow.position.set(1.45,-497.5,.55);scene.add(indoorGlow);
-  function home(p){
+  function home(p,dt,peers){
     const near=hypot(p.x-plot.x,p.z-plot.z)<198;
     if(!estate&&near&&rooms&&tiles.has('6_7')){
       estate=KubachiEstate(T,scene,{...plot,rooms,terrain,loader});
+      // The first frame following fast travel can land on the raw hillside.
+      // Transfer stationary feet to the new support once its sector arrives.
+      if(p.car<0&&!p.inside&&!p.ride&&p.footY!=null&&!p.lift){
+        const height=estate.surface(p.x,p.z);
+        if(height!=null&&!estate.barrier(p.x,p.z,.18,height))p.footY=p.supportY=height;
+      }
     }
     if(estate){
       estate.root.visible=near&&!p.inside;
-      if(estate.root.visible)estate.update(p);
+      if(estate.root.visible)estate.update(p,dt,peers);
     }
   }
   let coffeeRoom;
@@ -670,6 +676,10 @@ window.KubachiHighland=async function(canvas){
   // One x,z can have a road, a vault and a deck. Select by the current
   // foot/head height, never by the highest ray hit from the sky.
   function surfaceAt(x,z,limit,overhead){
+    if(estate&&abs(x-plot.x)<18&&abs(z-plot.z)<18){
+      const step=estate.level(x,z,limit,overhead);
+      if(step!=null)return step;
+    }
     const base=ground(x,z);
     if(base==null)return overhead?Infinity:null;
     if(abs(x+6)<13&&abs(z+1)<13){
@@ -804,7 +814,7 @@ window.KubachiHighland=async function(canvas){
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
     if(!interior&&(performance.now()-lastCheck>320||!tiles.has(keyAt(x,z)))){lastCheck=performance.now();stream(x,z)}
-    scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p);
+    scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p,dt,peers);
     if(estate&&p.shared&&estate.root.visible)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
     household?.update(p,peers,clock);
     indoorGlow.visible=!!p.inside;
@@ -939,14 +949,53 @@ window.KubachiHighland=async function(canvas){
         camera.lookAt(x+dx*3.4,y+1.06-cam.pitch*3.4,z+dz*3.4);
         actors.get('me').o.visible=blend<.81&&arm>.82;
       }
-      const well=proximity(plot.points.well);
-      if(well>0){
-        // Keep the lens in front of the tree along the lower stair.
-        const offset=well*.94,back=Math.min(arm,2.16);
-        camera.position.lerp(v(x-dx*back-dz*offset,y+1.91+cam.pitch*back,z-dz*back+dx*offset),well);
-        camera.lookAt(x+dx*1.42-dz*offset*.32,y+1.14-cam.pitch*1.42,z+dz*1.42+dx*offset*.32);
+      const [u,w]=plot.local(x,z),level=y-plot.y;
+      const atGate=proximity(plot.points.gate);
+      if(atGate&&level> -1.04&&w>8.72){
+        const pull=atGate*atGate*(3-2*atGate);
+        camera.position.lerp(v(x-dx*2.07,y+1.98+cam.pitch*2,z-dz*2.07),pull);
+        camera.lookAt(x+dx*1.27,y+1.062-cam.pitch*1.27,z+dz*1.27);
+        if(pull>.4)actors.get('me').o.visible=true;
       }
-      camera.fov+=deck*16+well*9+proximity(plot.points.home)*10+proximity(plot.points.gate)*12;
+      const well=proximity(plot.points.well);
+      // Behind the final turn, ground() sees the upper landing. Place the lens
+      // on the same flight as the actor, entirely below the bridge soffit.
+      const spiral=clamp((3.52-hypot(u+7.65,w-11.83))*1.5,0,1);
+      const alley=clamp((w-10.57)*1.57,0,1)*clamp((-level-2.9)*1.25,0,1)*clamp((-u+5.68)*.71,0,1);
+      const low=Math.max(spiral,alley);
+      const entry=w>6.12&&w<9.16&&u> -5.53&&u< -1.27&&level> -1.94;
+      if(entry&&arm<1.33){
+        const close=Math.max(1.14,arm);
+        camera.position.set(x-dx*close,follow+2.163+cam.pitch*close,z-dz*close);
+        camera.lookAt(x+dx*1.54,follow+.965-cam.pitch*1.54,z+dz*1.54);
+        actors.get('me').o.visible=true;
+        camera.fov+=13;
+      }
+      if(low){
+        const drop=spiral*clamp((-level-.44)*1.63,0,1)*clamp((level+5.04)*1.4,0,1);
+        let back=1.62-.49*drop;
+        // Retract horizontally against the core, the gate and the retaining wall.
+        for(let k=.24;k<back;k+=.12)if(estate.barrier(x-k*dx,z-k*dz,.067,y+1.53)){back=k;break}
+        if(level< -4.68&&w>12.21||w>12.08&&u> -5.32)back=Math.max(1.076,back);
+        // At the foot the turn towards the garden runs the camera right into
+        // the stone spindle. Limit its arm against the actual cylinder.
+        if(level< -4.51){
+          const fx=u+7.65,fz=w-11.83,d=fx*cos(yaw-plot.a)+fz*sin(yaw-plot.a);
+          const disc=d*d-fx*fx-fz*fz+.722*.722;
+          if(d>0&&disc>0)back=Math.min(back,Math.max(.43,d-Math.sqrt(disc)));
+        }
+        camera.position.lerp(v(x-dx*back,follow+1.78+back*(.112+cam.pitch*.77)+drop*.108,z-dz*back),low);
+        camera.lookAt(x+dx*1.48,follow+1.028-cam.pitch*1.48-drop*.39,z+dz*1.48);
+        if(low>.6)actors.get('me').o.visible=back>.55||level< -4.51;
+      }
+      if(well>0){
+        const close=estate.isOpen;
+        const back=close?.09:Math.min(arm,1.63),offset=close?0:.46;
+        camera.position.lerp(v(x-dx*back-dz*offset,y+(close?1.472-estate.bend*.181:1.93)+cam.pitch*back,z-dz*back+dx*offset),well);
+        camera.lookAt(x+dx*1.56,y+(close?.946-estate.bend*.064:1.193)-cam.pitch*1.32,z+dz*1.56);
+        if(close&&well>.58)actors.get('me').o.visible=false;
+      }
+      camera.fov+=deck*16+well*12+proximity(plot.points.home)*10+proximity(plot.points.gate)*17+low*16;
       camera.updateProjectionMatrix();
     }
     // From the aisle the whole circle fits between the two rows of

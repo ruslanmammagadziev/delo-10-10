@@ -33,17 +33,17 @@ estate.root.traverse(o=>{
   triangles+=g.index.count/3;
 });
 assert(triangles<105000,'Estate exceeds close camera triangle target');
-function test(x,z,r=.233){
-  const pt=estate.point(x,z),height=estate.surface(pt.x,pt.z)??plot.y+localSoil(x,z);
+function test(x,z,r=.233,feet){
+  const pt=estate.point(x,z),height=(feet==null?null:estate.level(pt.x,pt.z,feet+.293,false))??estate.surface(pt.x,pt.z)??plot.y+localSoil(x,z);
   const [u,v]=estate.local(pt.x,pt.z);
   assert(Math.hypot(u-x,v-z)<1e-6,'Rotation mismatch');
   return {height,blocked:estate.barrier(pt.x,pt.z,r,height)};
 }
-function route(a,b){
-  const n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.074);let prev;
+function route(a,b,start){
+  const n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.074);let prev=start;
   for(let i=0;i<=n;i++){
     const x=a[0]+(b[0]-a[0])*i/n,z=a[1]+(b[1]-a[1])*i/n;
-    const {height,blocked}=test(x,z);
+    const {height,blocked}=test(x,z,.233,prev);
     assert(!blocked,'Blocked at '+[x,z]);
     if(prev!=null)assert(Math.abs(height-prev)<.23,'Excess step at '+[x,z]);
     prev=height;
@@ -51,20 +51,23 @@ function route(a,b){
 }
 // Walk from the terrace road to the door, then descend through the yard.
 route([-9.65,5.45],[-4.25,5.45]);route([-4.25,5.45],[-4.25,.87]);
-route([-3.8,7.1],[5.46,7.26]);route([5.46,7.26],[5.46,4.45]);route([8.42,-.85],[7.625,-6.43]);
-route([7.62,9.07],[4.24,9.07]);
-for(const key of ['home','parking','porch','terrace','well','gate']){
+route([-3.86,5.867],[-1.05,5.867]);route([-1.05,5.867],[-1.05,7.26]);route([-1.05,7.26],[5.46,7.26]);route([5.46,7.26],[5.46,4.45]);route([8.42,-.85],[7.625,-6.43]);
+route([-2.1,10.02],[-2.1,7.55]);route([-2.1,7.55],[-5.61,7.55]);
+route([9.705,-.945],[9.41,-11.36]);route([9.41,-11.36],[6.88,-11.36]);
+route([-6.38,12.65],[1.38,12.39],plot.y-5.1);
+assert(!test(6.874,4.431).blocked,'Obsolete round well still blocks the garden');
+for(const key of ['home','parking','porch','terrace','well','gate','beds','byre']){
   const [x,z]=plot.points[key];
   assert(!test(...plot.local(x,z),key==='parking'?.945:.235).blocked,key);
 }
-for(const p of [[1.75,-3.7],[-4.25,-.02],[-6.39,2.27],[6.874,4.431],[9.276,-4.83],[7.57,8.54],[4.24,8.54],[-3.31,2.83]])assert(test(...p).blocked,'Allowed crossing at '+p);
-for(const p of [[.571,5.59],[7.272,7.563],[9.278,7.464],[2.154,9.018]])assert(test(...p).blocked,'Walked through a tree at '+p);
+for(const p of [[1.75,-3.7],[-4.25,-.02],[-6.39,2.27],[1.38,10.92],[11.04,-4.83],[9.26,-11.83],[7.57,8.54],[4.24,8.54],[-6.38,14.565],[-5.17,11.55],[-7.65,11.83],[-4.5,8.77],[-3.31,2.83]])assert(test(...p).blocked,'Allowed crossing at '+p);
+for(const p of [[.571,5.59],[7.272,7.563],[9.278,7.464],[4.666,13.717]])assert(test(...p).blocked,'Walked through a tree at '+p);
 assert.equal(test(-4.25,.87).height,plot.y);
 assert.equal(test(8.42,-.85).height,plot.y);
 for(let u=-6;u<=5.99;u+=.35){
   assert(localSoil(u,-8.62)<-2.41,'Ground covers lower rear window at '+u);
 }
-for(const [u,v] of [[-10.01,6.5],[13.91,2.83],[0,13.06],[.5,-12.59]]){
+for(const [u,v] of [[-10.01,6.5],[13.91,2.83],[0,16.89],[.5,-12.59]]){
   assert.equal(build.grade(u,v,-3.12),-3.12,'Outside terrain changed');
 }
 const below=estate.point(7.7,-.867,-5.1);assert(estate.barrier(below.x,below.z,.2,below.y),'Entered annex from below');
@@ -78,8 +81,30 @@ for(const yes of [false,true]){
   assert.equal(test(2.52,3.209).blocked,yes);
   assert.equal(test(8.74,2.23).blocked,yes);
 }
+const remote=(x,z,h)=>({...estate.point(x,z),footY:plot.y+h,car:-1,remote:true});
+const upper=remote(-2.1,8.77,-.51),garden=remote(-5.17,12.67,-5.1);
+estate.update(plot,.05,[upper,garden]);
+assert(estate.root.getObjectByName('gateL').position.x< -1);
+assert(estate.root.getObjectByName('gardenGate').position.z>1.6);
+for(let j=0;j<10;j++)estate.update(plot,.05,[{...upper,stale:true},{...garden,footY:plot.y-1}]);
+assert(Math.abs(estate.root.getObjectByName('gateR').position.x)<.01);
+assert(estate.root.getObjectByName('gardenGate').position.z<.01);
+const visitor={...estate.point(1.38,12.39),car:-1,footY:plot.y-5.1};
+assert.equal(estate.prompt(visitor),'Открыть колодец');
+estate.water(visitor);
+for(let j=0;j<22;j++)estate.update(visitor,.04);
+assert(estate.root.getObjectByName('wellHatch').rotation.y< -1.8);
+assert.equal(estate.prompt(visitor),'Набрать воды');
+estate.water(visitor);
+for(let j=0;j<25;j++)estate.update(visitor,.04);
+assert(estate.root.getObjectByName('ring').visible);
+for(let j=0;j<22;j++)estate.update(visitor,.04);
+assert.equal(estate.prompt(visitor),'Закрыть створку');
+assert(estate.root.getObjectByName('waterLine').scale.y>.99);
+estate.water(visitor);
+assert.equal(estate.isOpen,false);
 estate.update({...plot,x:plot.x+210});
 assert(!estate.root.visible);
 estate.update({...plot,inside:1});
 assert(!estate.root.visible);
-console.log('Estate OK · '+triangles+' triangles, six arrival points, stairs, roof clearance, well and six improvements');
+console.log('Estate OK · '+triangles+' triangles, eight arrival points, stairs, roof clearance, well and six improvements');

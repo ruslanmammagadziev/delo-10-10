@@ -1080,7 +1080,7 @@
       row(b('close','В село','main'),b((foot?'race':'job')+i,'Повторить'),b(echo?'people':'jobs',echo?'К знакомым':'Забеги')),'result','Кошелёк · '+wallet()),null,!foot&&bumps>2);
   }
   const upgrades=[['flooring','Ремонт первого этажа',1200],['upper','Обустроить второй этаж',5200],
-    ['garden','Разбить огород',450],['cow','Купить корову',1350],['well','Навес над колодцем',680],['balcony','Мебель на террасу',980]];
+    ['garden','Разбить огород',450],['cow','Купить корову',1350],['well','Ремонт колодца',680],['balcony','Мебель на террасу',980]];
   const furnishings=[['Герань',60],['Ковёр',100],['Фонари',140],['Гирлянда',180],['Чеканный кувшин',220],['Сундук',260],['Картина',310],['Верстак',390]];
   function settings(){
     sheet('Настройки',para('Джойстик до упора — бег. Сдвинь немного, чтобы идти. Проведи пальцем по экрану, чтобы оглядеться.')+
@@ -1173,7 +1173,7 @@
       list(farm.veg?b('sellVeg','Продать овощи · '+(farm.veg*35)+' ✦'):'',farm.garden||farm.cow?b('harvest','Продать урожай и молоко','',h.crop===h.day):'',b('family-book','Семейная история')),'home');
   }
   function build(){
-    sheet('Стройка',para('Колодец уже во дворе внизу. Навес добавит 190 ✦ к продаже урожая и молока раз в день.')+
+    sheet('Стройка',para('Колодец в стене слева от садовой тропы, за красной створкой. Ремонт добавит 190 ✦ к продаже урожая и молока раз в день.')+
       list(...upgrades.map(([field,name,cost],i)=>b('improve'+i,name+'<b>'+(farm[field]?'Готово':cost+' ✦')+'</b>','',!!farm[field])))+
       (!farm.flooring?para('Для второго этажа сначала отремонтируй первый.'):'')+
       row(b('home','К дому'),b('jobs','Заработать')),'build');
@@ -1181,7 +1181,7 @@
   function yard(point){
     travel(3);
     if(point!=='home')place(...KubachiPlot.points[point]);
-    cam.pitch=point==='well'?.19:point==='gate'?-.13:.035;
+    cam.pitch=point==='well'?.049:point==='gate'?.081:.035;
   }
   const ventures=[['Ювелирная мастерская',2600,11],['Кафе',4500,1],['Гостиница',7900,5]];
   function business(){
@@ -1295,12 +1295,10 @@
         if(n===1&&!farm.flooring)return toast('Сначала нужен ремонт первого этажа');
         return buy(cost,()=>{
           farm[field]=true;
-          yard(['home','home','well','well','well','terrace'][n]);
+          yard(['home','home','beds','byre','well','terrace'][n]);
           if(!n){p.a=cam.yaw=KubachiPlot.a-1.65;cam.pitch=-.04}
-          if(n===3)p.a=cam.yaw=KubachiPlot.a-2.75;
-          if(n===2)p.a=cam.yaw=KubachiPlot.a-.58;
           toast(['Первый этаж отремонтирован','Второй этаж обустроен','Огород засажен',
-            'Корова во дворе','Навес над колодцем готов','Терраса обставлена'][n]);
+            'Корова во дворе','Колодец отремонтирован','Терраса обставлена'][n]);
         });
       }
       case 'sellVeg':
@@ -1417,6 +1415,8 @@
   function nextAction(g=activeGoal()){
     const i=closest();
     const invitation=convoy.prompt();
+    const water=!run&&!law.rank()&&world.estate?.prompt?.(p);
+    if(water)return ['wellWater',water];
     if(g?.page==='yd:open'&&marker==null&&within(g)&&p.car<0&&!p.action)return ['yd:open',g.title];
     if(invitation&&!p.inside&&!p.ride&&p.car<0)return invitation;
     if(nearCar())return ['passenger','Пассажир'];
@@ -1877,6 +1877,10 @@
       people.push(...street);
       if(!p.inside&&floor)people.push(...floor.cast,...world.crowdContacts);
       space.prepare(people,dt);
+      if(!down&&!drag&&f>.46&&abs(u)<.103&&world.estate){
+        const turn=world.estate.guide(p,dt);
+        if(turn){p.speed=turn.speed;cam.yaw+=diff(turn.angle,cam.yaw);p.a=cam.yaw}
+      }
       if(!down)walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
       const drivers=peers.filter(q=>q.remote&&!q.stale&&q.car>=0&&!q.inside&&!q.ride);
       pedestrians.player(p,drivers.length?motion.traffic().concat(drivers):motion.traffic(),dt,ox,oz);
@@ -2036,6 +2040,14 @@
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
   function act(id){
     if(custody.active)return;
+    if(id==='wellWater'){
+      const line=world.estate?.water(p);
+      if(line!=null){
+        const [x,z]=KubachiPlot.world(1.38,10.72,0);
+        p.a=cam.yaw=atan2(z-p.z,x-p.x);cam.pitch=.035;if(line)toast(line);
+      }
+      lastHUD='';return;
+    }
     if(id?.startsWith('yd:'))return court.act(id);
     if(id?.startsWith('duel'))return duel.act(id);
     if(duel.active()&&id!=='face')return;

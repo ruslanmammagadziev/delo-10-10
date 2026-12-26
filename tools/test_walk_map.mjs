@@ -106,7 +106,49 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
   if(key==='7_7')assert(g.getObjectByName('MarkharaiSign'),'Missing cafe on the bazaar tile');
   tiles.set(key,sector(g));
 }
-helpers.estate(hooks.KubachiEstate(T,scene,{...plot,terrain,rooms:geometry('rooms'),loader}));
+const house=hooks.KubachiEstate(T,scene,{...plot,terrain,rooms:geometry('rooms'),loader});
+helpers.estate(house);
+{
+  // Do not use the highest ground ray on the return leg under the street.
+  const stairs=Array.from({length:121},(_,i)=>[-7.65+1.27*Math.cos(i*Math.PI/60),11.83+1.27*Math.sin(i*Math.PI/60)]);
+  const paths=[
+    [[-11.37,9.77],[-2.1,9.77],[-2.1,7.55],[-5.7,7.55],[-5.7,5.4],[-4.25,5.4],[-4.25,.87]],
+    [[-2.1,10.02],[-6.38,9.75],...stairs,[-6.38,12.67],[-4,12.67],[1.38,12.39],[6.04,12.5],[6.04,7],[6.04,3.4]],
+    [[9.705,-.945],[8.944,-10.82],[6.899,-11.16],[6.84,-3.41]],
+    [[-3.86,5.867],[-1.05,5.867],[-1.05,7.26],[5.46,7.26],[5.46,4.45]]
+  ];
+  for(const path of paths)for(const route of [path,path.slice().reverse()]){
+    let height=ground(...plot.world(...route[0],0));
+    for(let i=1;i<route.length;i++){
+      const [u,v]=route[i-1],dx=route[i][0]-u,dz=route[i][1]-v,n=Math.ceil(Math.hypot(dx,dz)/.048);
+      for(let j=0;j<=n;j++){
+        const [x,z]=plot.world(u+j/n*dx,v+j/n*dz,0);
+        const y=helpers.walkFloor(x,z,height+.293);
+        assert(Math.abs(y-height)<.23&&helpers.footPass({car:-1,a:0,x,z},x,z,y),'Unwalkable courtyard at '+[x,y,z]);
+        height=y;
+      }
+    }
+  }
+  for(const fps of [15,24,60])for(const dir of [1,-1]){
+    const [x,z,a]=plot.world(-6.38,dir===1?10.2:13.01,dir*Math.PI/2),p={x,z,a,car:-1,speed:2};
+    const walk=hooks.KubachiWalk(helpers,p),dt=1/fps;
+    if(dir<0)walk.reset(plot.y-5.1);
+    let turns=0,exited=false;
+    for(let i=0;i<7*fps;i++){
+      const turn=house.guide(p,dt);
+      if(turn){p.a=turn.angle;turns++}
+      p.speed=turn?.speed||2;
+      walk.step(dt,Math.cos(p.a)*p.speed,Math.sin(p.a)*p.speed);
+      const [u,v]=plot.local(p.x,p.z);
+      assert(!p.lift&&p.speed>0,'Stuck or falling on spiral');
+      if(Math.abs(u+6.38)<.32&&(dir===1?v>12.59&&p.footY<plot.y-5:v<10.35&&p.footY>plot.y-.66)){
+        exited=true;break;
+      }
+    }
+    assert(exited&&turns>3*fps,'Incomplete turn at '+fps+' Hz, dir '+dir);
+  }
+  console.log('Estate paths and reverse paths, held-forward spiral at 15/24/60 Hz OK');
+}
 for(const key of ['square','road','tower','circle']){
   const [x,z,y]=meta.frames[key],g=group(x,y,z);
   g.add(new T.Mesh(geometry(key,'circle').get(100),scenery.mats[6]));

@@ -6,7 +6,7 @@ window.KubachiPlot=(()=>{
   const local=(X,Z)=>[(X-x)*c+(Z-z)*s,(Z-z)*c-(X-x)*s];
   function clear(X,Z){
     if(Math.abs(X-x)>19||Math.abs(Z-z)>19)return false;
-    const [u,v]=local(X,Z);return u>-9.8&&u<11&&v>-9.6&&v<10.8;
+    const [u,v]=local(X,Z);return u>-9.86&&u<11.31&&v> -12.08&&v<10.81||u> -9.86&&u<7.33&&v>=10.81&&v<16.42;
   }
   function grade(T,g,ox,oz){
     const source=g.attributes.position.array,colors=g.attributes.color.array,I=g.index.array;
@@ -63,9 +63,10 @@ window.KubachiPlot=(()=>{
     }
   }
   const points={
-    home:world(-3.8,7.1,-1.155),parking:world(-11.25,5,Math.PI/2-.3),
-    porch:world(-4.25,.87,-Math.PI/2),terrace:world(8.42,-.85,-1.775),
-    well:world(5.5,4.45,0),gate:world(5.95,13.4,-1.64)
+    home:world(-3.86,5.867,-1.288),parking:world(-11.25,5,Math.PI/2-.3),
+    porch:world(-4.25,.87,-Math.PI/2),terrace:world(9.705,-.945,-1.856),
+    beds:world(6.27,5.64,-.58),byre:world(5.5,4.45,-2.75),
+    well:world(1.38,12.39,-Math.PI/2),gate:world(-2.1,10.02,-Math.PI/2)
   };
   return {x,y,z,a,points,local,world,clear,prepare};
 })();

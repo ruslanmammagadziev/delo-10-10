@@ -5,7 +5,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
   let clockOffset=0,lastMoment=0,message='',seen=0,slot=0,spot='',inspect=false,selected=-1;
   const state=()=>trip.state,now=()=>Date.now()+clockOffset;
   const me=()=>state()?.me,show=()=>opened()==='yard';
-  const works={porch:['Крыльцо',90,'Настил и пара фонарей'],well:['Колодец',120,'Вдвое быстрее полив'],garden:['Вторая грядка',150,'Два урожая одновременно','well'],
+  const works={porch:['Крыльцо',90,'Настил и пара фонарей'],well:['Колодец',120,'Обновить нишу · полив ×2'],garden:['Вторая грядка',150,'Два урожая одновременно','well'],
     loft:['Мансарда',240,'Второй этаж для гостей','porch'],terrace:['Терраса',190,'Ковёр и +30 за застолье'],lodge:['Гостевой дом',300,'Сдавай комнату за 210','loft']};
   const tabs=['build','farm','pets','table','play'];
   const titles=['Стройка','Грядки','Животные','Застолье','Игры'];
@@ -35,7 +35,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     const about=head('Общий дом',done+' из 6');
     if(v){
       const final=v.step===2;
-      const steps={porch:['Уложить доски','Повесить фонари'],well:['Поднять стойки','Поставить ворот'],garden:['Сколотить борта','Заполнить землёй'],
+      const steps={porch:['Уложить доски','Повесить фонари'],well:['Укрепить нишу','Установить полку'],garden:['Сколотить борта','Заполнить землёй'],
         loft:['Подвести свет','Вставить окна'],terrace:['Собрать мебель','Расстелить ковёр'],lodge:['Сделать вывеску','Открыть гостям']};
       return head(works[v.key][0],'Этап '+(v.step+1)+' из 3')+text('Материалы оплатил двор. Начало работ · '+html(v.author)+'. Если друзья помогут, в кассу вернётся 40 ✦.')+
         primary('work:'+v.step,steps[v.key][final?1:0]);
@@ -210,7 +210,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     slot=[me(),...state().peers.map(o=>o.pid)].sort().indexOf(me());
     spot=n;p.court=n;
     const u=[-1.5,-.5,.5,1.5][slot]||0;
-    const local=n===1?[-4+u,6.3,-1.55]:n===2?[7.61,2.68+.77*u,0]:n===3?[2.4+u,5.68,-1.57]:[7.88,-1.8+.68*u,-1.6];
+    const local=n===1?[-4+u,5.93,-1.55]:n===2?[7.61,2.68+.77*u,0]:n===3?[2.4+u,5.68,-1.57]:[7.88,-1.8+.68*u,-1.6];
     const stay=page==='play'&&doc.game?.phase==='play'&&doc.game.kind==='silver';
     if(stay&&doc.game.ids.includes(me())){
       p.court=0;spot='hunt';
