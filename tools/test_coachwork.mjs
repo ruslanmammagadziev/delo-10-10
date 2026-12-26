@@ -88,6 +88,16 @@ for(let n=0;n<garage.garage.length;n++){
       const special=KubachiSport(T,n,0,rider,vehicle.fitDriver,scene,()=>0);
       scene.add(special.root);
       const {wheel}=verifyCabin(special,n);
+      if(!look){
+        let lid=false;
+        special.root.traverse(o=>{
+          const g=o.geometry;
+          if(!g?.attributes.position)return;
+          assert(g.attributes.position.array.every(Number.isFinite),'Invalid coordinates '+n);
+          if(g.attributes.coach?.array.includes(30))lid=true;
+        });
+        assert(lid,'Sports bonnet needs its own surface '+n);
+      }
       for(const turn of [-1,0,1]){
         const p={turn,x:0,z:0,hour:13};
         special.animate(.5,9,'',.21,p);
@@ -104,7 +114,7 @@ for(let n=0;n<garage.garage.length;n++){
   const model=unpack('auto'+n);
   cars.set(n,model);
   const car=vehicle(n,0),{wheel,fascia}=verifyCabin(car,n);
-  if([0,1,2,3,4,5,9].includes(n)){
+  if(n!==7){
     for(const g of [model.get(1),model.get(2)]){
       assert.equal(g.attributes.coach.count,g.attributes.position.count);
       assert(g.index.array.every(i=>i<g.attributes.position.count),'Out of range fleet vertex '+n);
@@ -115,6 +125,26 @@ for(let n=0;n<garage.garage.length;n++){
     assert.equal(hull.groups.length,3,'One glazing pass between solid groups');
     assert.equal(hull.groups.reduce((total,g)=>total+g.count,0),hull.index.count);
     assert(hull.index.count+4*model.get(2).index.count<160000*3,'Exterior triangle budget');
+    if([2,6,8].includes(n)){
+      const {position:p,coach}=hull.attributes;
+      const [,length,width,height,base,,,offset]=garage.garage[n];
+      assert.deepEqual([length,width,height,base,offset],{
+        2:[4350,1680,1420,2492,860],6:[4890,1895,1690,2790,1080],8:[5475,2075,2285,2900,1020]
+      }[n]);
+      const lid=new T.Box3(),glass=new T.Box3();
+      for(let i=0;i<p.count;i++){
+        if(coach.getX(i)===30)lid.expandByPoint(probe.fromBufferAttribute(p,i));
+        if(coach.getX(i)===5)glass.expandByPoint(probe.fromBufferAttribute(p,i));
+      }
+      const cowl={2:.95,6:1.055,8:1.91}[n];
+      assert(Math.abs(lid.min.x-cowl)<.01&&lid.max.x>length/2000-.08,'Bonnet endpoints '+n);
+      assert(glass.max.x>cowl-.08&&glass.min.z<-.66&&glass.max.z>.66,'Missing glazing '+n);
+      if(n===8){
+        let tyres=0;
+        car.root.traverse(o=>{if(o.geometry===model.get(2))tyres++});
+        assert.equal(tyres,6,'GAZ-2705 has twin rear wheels');
+      }
+    }
     if(n===0||n===1||n===3){
       const [,length,width,height,base,,,front]=garage.garage[n];
       const dimensions={

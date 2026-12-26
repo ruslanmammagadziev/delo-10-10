@@ -696,9 +696,9 @@ window.KubachiEngineParts=function(n,layout,draw){
 // Hinged front service panel. Cut the actual coachwork once, never the shared atlas.
 window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
   const ev=n===11,half=L*.5,layout=window.KubachiEngineLayout(n,paint);
-  const x0=half-[1.072,1.154,1.01,1.052,1.06,.99,1.02,1.198,.556,1.01,1.27,1.08][n];
+  const x0=half-[1.072,1.154,1.225,1.052,1.06,.99,1.39,1.198,.828,1.01,1.3075,1.152][n];
   const y0=[.945,.911,.953,1.084,.999,1.205,1.11,1.278,1.274,.978,.93,.763][n];
-  const endY=[.849,.741,.86,.975,.87,1.14,.95,1.174,1.095,.858,.751,.54][n];
+  const endY=[.849,.741,.76,.975,.87,1.14,.926,1.174,1.047,.858,.704,.523][n];
   const D=half-(n===0?.218:n===3?.168:n===1?.214:n===9?.176:ev?.174:.135)-x0,B=n===7?.71:n===0||n===3?.596:n===1?.561:W*(n>=10?.268:.32);
   const planes=[[0,x0,1],[0,x0+D,-1],[1,endY-.145,1]];
   planes.push([2,-B,1],[2,B,-1]);
@@ -739,7 +739,7 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
       outer:for(let it=group.start;it<group.start+group.count;it+=3){
         const i=idx[it],j=idx[it+1],k=idx[it+2];
         // The older VAZ models and the 469 have separate lids above fixed wings and radiators.
-        if(n===7||n===1||n===0||n===3){
+        if([0,1,2,3,6,7,8,10,11].includes(n)){
           (attrs.coach.array[i]===30||attrs.coach.array[i]===36?moving:rest).push(i,j,k);continue;
         }
         if(group.materialIndex===1||attrs.coach?.array[i]>=6){rest.push(i,j,k);continue}

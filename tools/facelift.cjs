@@ -11,6 +11,8 @@ const atlas='site/highland/atlas.kz';
 const metrics=gunzipSync(fs.readFileSync(atlas)).toString();
 const corrected=metrics
   .replace('"Hatch",4122,1650,1402,2460,1400,1370,810,','"Hatch",4122,1650,1402,2460,1400,1370,860,')
+  .replace('"Gazelle",5475,2075,2200,2900,1700,1560,1020,','"Gazelle",5475,2075,2285,2900,1700,1560,1020,')
+  .replace('"Priora",4350,1680,1420,2492,1410,1380,830,','"Priora",4350,1680,1420,2492,1410,1380,860,')
   .replace('"Classic",4145,1620,1446,2424,1365,1321,760,','"Classic",4145,1620,1435,2424,1365,1321,664,')
   .replace('"Taiga",3740,1680,1640,2200,1440,1420,735,','"Taiga",3740,1680,1640,2200,1440,1420,705,');
 if(metrics!==corrected)fs.writeFileSync(atlas,gzipSync(corrected,{level:9}));
@@ -20,13 +22,13 @@ vm.compileFunction(fs.readFileSync('js/village/circle_scene.js','utf8'),['window
 const C=w.KubachiCircleScene;
 const {abs,max,min,PI,sin,cos,hypot,exp,round}=Math;
 const both=[-1,1],clamp=t=>max(0,min(t,1)),ease=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
-for(const n of [0,1,2,3,4,5,9]){
+for(const n of [0,1,2,3,4,5,6,8,9]){
  const file='site/highland/auto'+n+'.kz',data=gunzipSync(base(file));
  const geo=C.parse(T,C.unpack(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))).geometries;
  const g=geo.get(1),P=g.attributes.position.array,N=g.attributes.normal.array,D=g.attributes.color.array,F=g.index.array;
  const M=[],layout=original[n][0];
  for(let i=0;i<layout.length;i+=3)for(let j=0;j<layout[i+1];j++)M.push(layout[i]);
- const rebuild=n===1?require('./samara.cjs'):n===0||n===3?require('./classic_vaz.cjs')(n,garage[n]):null;
+ const rebuild=[2,6,8].includes(n)?require('./touring.cjs')(n,garage[n]):n===1?require('./samara.cjs'):n===0||n===3?require('./classic_vaz.cjs')(n,garage[n]):null;
  const isP=n===2,isC=n===4,isL=n===5,isM=n===9;
  const spec=(p,c,l,m)=>isP?p:isC?c:isL?l:m;
  const L=garage[n][1]/2000,W=garage[n][2]/2000;
