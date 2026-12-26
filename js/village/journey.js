@@ -60,6 +60,7 @@
     road:'M7 21 9 3m8 18L15 3M12 4v3m0 4v3m0 4v3',
     x:'M6 6l12 12M6 18 18 6',
     downshift:'M2 18c5 0 1-4 5-4m-1 8c5 0 2-5 6-5M8 10l2-6h9l2 6v5H8zM8 10h13M10 15v2m9-2v2',
+    horn:'M3 10h4l9-5v14l-9-5H3zM6 14l1 5h3l-1-4M19 9q2 3 0 6M21 6q4 6 0 12',
     radio:'M3 8h18v12H3zM3 8l15-5M8 11.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M14 13h4M14 16h3',
     phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M10 5h4M11 19h2',
     sprint:'M17 4a1.8 1.8 0 1 1-3.6 0A1.8 1.8 0 0 1 17 4ZM4.8 10l3.3-3 4.6.8 3.5 4.2 4.2-.9M12.7 7.8l-3.3 5.1 5 2.5.9 5.8M8.1 15.4l-1.7 2.9-4.5-.5',
@@ -1864,7 +1865,7 @@
           (convoy.mixed()?b('cover','На меня','main'):p.ride||p.hover?'':'<button data-go="rescue" hidden>На дорогу</button>')+
           (fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+'</div>':'')+
         '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':b('friends','Вместе в машине'):drive?
-        '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
+        '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.orchardSeat?'<div id="pad">'+(garden.portions()?b('fruit:eat','Шашлык · '+garden.portions(),'main'):'')+(servedTea()?b('teaSip',p.teaAt?'Пьём чай':'Выпить чаю','main',!!p.teaAt):'')+b('teaStand','Встать',servedTea()?'':'main')+'</div>':
         p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
@@ -1989,7 +1990,7 @@
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['radio','menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['horn','radio','menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','duelBoost','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -2064,6 +2065,7 @@
     if((opened==='phone'||opened==='yard')&&e.target.tagName==='INPUT'&&e.key!=='Escape')return;
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
+    if(e.code==='KeyH'&&!e.repeat)return act('horn');
     if(e.code==='KeyT'&&!e.repeat)return act('radio');
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
     if(e.code==='Space'&&p.car>=0&&!p.hover&&!(testDrive&&p.car===11)){e.preventDefault();keys.add(e.code);return}
@@ -2376,8 +2378,34 @@
   const phone=KubachiPhone({p,h,cam,data,news,friend,trip,el,cloud,canvas,html,save,toast,close,panel,b,list,row,para,
     jobs,carImage,cars,price,names,spots,travel,buy,distance,residents,mode:duel.mode,near:within,locate(){marker=null;lastHUD=''},get opened(){return opened},
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
+  const honks=new Map();
+  function playHorn(driver){
+    const dx=driver.x-p.x,dz=driver.z-p.z,d=hypot(dx,dz);
+    if(d>50||p.inside||driver.car<0||driver.inside||driver.ride||driver.stale)return;
+    EngineSound.horn(driver,driver.pid&&driver.pid===p.ride?0:d,(dz*cos(cam.yaw)-dx*sin(cam.yaw))/(d+1));
+    if(duel.active())return;
+    const people=street.filter(u=>u.car<0);
+    for(const u of people)pedestrians.notice(u,driver);
+    motion.honk(driver,people);
+  }
+  function hearFriends(){
+    const at=trip.radioNow();
+    for(const [pid,last] of honks)if(last<at-5000)honks.delete(pid);
+    for(const u of peers){
+      if(!u.hornAt||at-u.hornAt>1600||u.hornAt-(honks.get(u.pid)||0)<640)continue;
+      honks.set(u.pid,u.hornAt);playHorn(u);
+    }
+  }
   function act(id){
     if(custody.active)return;
+    if(id==='horn'){
+      const at=Math.round(trip.radioNow());
+      if(p.car<0||p.ride||p.inside||p.hover||at-(p.hornAt||0)<720)return;
+      p.hornAt=at;playHorn(p);trip.send();
+      const button=play.querySelector('[data-go=horn]');
+      button?.classList.add('held');setTimeout(()=>button?.classList.remove('held'),240);
+      return;
+    }
     if(id==='radio')return radio.toggle();
     if(id==='teaSip'){
       if(servedTea()&&!p.teaAt){p.teaAt=trip.now();trip.send()}
@@ -2682,7 +2710,7 @@
   }
   let last=0,savedAt=0,loaded=false;
   function frame(t){
-    const dt=clamp((t-last)*.001,0,.077);last=t;peers=trip.frame(dt);
+    const dt=clamp((t-last)*.001,0,.077);last=t;peers=trip.frame(dt);hearFriends();
     phone.tick(dt);court.tick();
     p.gardener=trip.state?.me;garden.tick();
     if(trip.state&&(nearYard()||atMarket())){

@@ -55,8 +55,11 @@ window.KubachiFleet=function(h,p,save,toast){
     r.scars.unshift([zone,Math.round(force),Math.round(seed*1000)]);
     r.scars.length=Math.min(6,r.scars.length);
     r.hits++;
-    r.stress+=Math.max(2,force-1)*(kind==='landing'?1.15:1);
-    setWear(i,r,wear(i,r)+Math.max(1,Math.round(force*.65)));
+    r.stress+=.4*Math.max(2,force-1)*(kind==='landing'?1.15:1);
+    // Store fifths across impacts so even small taps count. Mileage and dents are independent.
+    const fifths=(r.impactCarry||0)+2*Math.max(1,Math.round(force*.65));
+    r.impactCarry=fifths%5;
+    setWear(i,r,wear(i,r)+Math.floor(fifths/5));
     log(r,zone,Math.round(force*3.6));
     if(r.stress>=44||wear(i,r)>=100)fail(i,r,zone);
   }
@@ -91,7 +94,7 @@ window.KubachiFleet=function(h,p,save,toast){
     const key=full?'body':r.fault;
     if(full){r.scars=[];delete r.damage}
     setWear(i,r,full?0:Math.min(75,wear(i,r)));
-    r.service=r.m;r.stress=0;r.repairs++;delete r.fault;delete r.seed;
+    r.service=r.m;r.stress=0;r.impactCarry=0;r.repairs++;delete r.fault;delete r.seed;
     log(r,key);
   }
   const fmt=m=>(m/1000).toFixed(3).replace('.',',')+' км';

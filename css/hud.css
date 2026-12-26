@@ -42,6 +42,10 @@
 #play.village-hud #wheel [data-hold=h]:not(.held){background:linear-gradient(135deg,#79502dae,#19232cbc);border:1px solid #ffdf9eaa}
 #play.village-hud.skid #wheel [data-hold=h]{background:#ffcf86;color:#15191e}
 #play.village-hud #ride button{border-radius:24px}
+#play #ride:has([data-go=horn]){gap:5px}
+#play #ride .rack button{width:clamp(43px,calc(25vw - 28px),80px)}
+#play #ride button[data-go=horn]{width:clamp(44px,12vw,54px);height:auto;aspect-ratio:1;min-height:0;border-radius:50%;flex:none;color:#ffdda0}
+#play #ride button[data-go=horn].held{background:#ffd18b;color:#222}
 #play.village-hud #ride button:not(.main,.held){background:var(--panel)}
 #play.village-hud:has(#duets) #pad{visibility:hidden}
 body:has(#play.village-hud:not([hidden])) #notify{top:calc(var(--top) + 63px);max-width:min(91%,440px)}

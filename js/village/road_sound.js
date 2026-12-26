@@ -117,7 +117,23 @@ window.EngineSound=(()=>{
     }
     const w=ac.createPeriodicWave(real,imag);waves.set(i,w);return w;
   }
+  const hornKey=i=>'horn'+([0,3,0,3,1,2,2,3,2,1,1,0][i]??0);
+  function horn(c,distance=0,balance=0){
+    if(hidden||muted||distance>=50||!context())return;
+    const i=c.car,key=hornKey(i),start=now(),buf=buffer(key);
+    function play(data){
+      if(!data||hidden||muted||now()-start>.7)return;
+      const pos=pan(distance?street:motor);
+      if(pos.pan)pos.pan.value=clamp(balance,-.95,.95);
+      const level=gain(pos,.52*Math.max(0,1-distance/50)/(1+distance*.066));
+      const s=source(data,low(level,Math.max(1200,6500-distance*98)),false);
+      s.playbackRate.value=[1.05,.97,1.12,1,.97,.87,.91,.93,.84,1,1.08,1.16][i]||1;
+      s.onended=()=>pos.disconnect();
+    }
+    if(buf)play(buf);else assets.get(key)?.promise.then(play);
+  }
   function voice(i,parent,isOwn){
+    if(isOwn)buffer(hornKey(i));
     const pos=pan(parent),bus=gain(pos),filter=low(bus,2200);
     const sample=gain(i===1||i===5||i===7||i===11?low(filter,i===5?255:i===1?660:i===7?490:700):filter);
     const nodes=[],v={i,pos,bus,filter,sample,nodes,rpm:cars[i][1],load:0,speed:0,gear:0,hold:0,shift:0};
@@ -395,7 +411,7 @@ window.EngineSound=(()=>{
     body.frequency.exponentialRampToValueAtTime(86,now()+.21);
     s.stop(now()+.45);s.onended=()=>node.disconnect();
   }
-  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,
+  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,horn,
     update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i)}},
     setMuted(v){const wake=muted&&!v;muted=!!v;master();if(wake)context()},
     get gear(){return muted||hidden?'':report.gear||''},debug:()=>({...report,muted})};

@@ -144,12 +144,22 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     p.a=h.from+atan2(sin(h.to-h.from),cos(h.to-h.from))*min(1,h.age*6);
     if(h.age>=(h.fall?3.35:.84)&&!p.lift)delete p.hit;
   }
+  function notice(u,car){
+    const u0=cos(car.a),v0=sin(car.a),x=u.x-car.x,z=u.z-car.z,d=hypot(x,z);
+    if(d>16||u.hit||u.bump||u.inside||u.police||u.sitting||u.car>=0)return;
+    const f=x*u0+z*v0,right=z*u0-x*v0;
+    if(f<0&&d>6||abs(world.ground(u.x,u.z)-world.ground(car.x,car.z))>1.7+.5*d)return;
+    const side=right>=0?1:-1,clear=(world.atlas.garage[car.car][2]/2000)+1.22;
+    const step=f>0?max(0,clear-abs(right)):0;
+    u.heard={car,age:0,wait:.12+.009*d,x:u.x-v0*step*side,z:u.z+u0*step*side,step};
+  }
   function resident(walk,cars,dt,live=false){
     let u=live?walk:memory.get(walk.pid);
     if(!u){u={...walk};memory.set(walk.pid,u)}
     if(dt<=0)return u;
     const ox=u.x,oz=u.z;
     if(u.hit)delete u.bump;
+    if(u.hit||u.bump)delete u.heard;
     if(u.bump){
       const r=u.bump;
       // Let the shoulder absorb the impact before the feet move.
@@ -160,6 +170,19 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       if(r.age<.48)u.a+=r.turn*Math.min(dt,.48-r.age)*.68;
       u.speed=hypot(u.x-ox,u.z-oz)/dt;
       if(r.age>=1.04){delete u.bump;u.yielded=true}
+    }else if(u.heard){
+      const h=u.heard,c=h.car;h.age+=dt;
+      const x=h.x-u.x,z=h.z-u.z,d=hypot(x,z);
+      const crossing=h.age>h.wait&&d>.025;
+      const delta=(crossing?atan2(z,x):atan2(c.z-u.z,c.x-u.x))-u.a;
+      u.a+=atan2(sin(delta),cos(delta))*min(1,dt*10);
+      if(crossing){
+        const k=min(1,dt*(1.6+min(1.4,h.step))/d);
+        move(u,x*k,z*k);
+        if(u.x===ox&&u.z===oz){h.x=u.x;h.z=u.z}
+      }
+      u.speed=hypot(u.x-ox,u.z-oz)/dt;
+      if(h.age>(h.step?2.6:1.2))delete u.heard;
     }else if(!u.hit){
       // After an encounter, resume the route around the person. Waiting
       // at its edge is preferable to repeatedly walking back into them.
@@ -209,7 +232,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     }
     return u;
   }
-  return {resident,player,contact,forget:id=>memory.delete(id)};
+  return {resident,player,contact,notice,forget:id=>memory.delete(id)};
 };
 window.KubachiImpactPose=function({body,head,limbs,gown},hit){
   if(!body||!hit)return;

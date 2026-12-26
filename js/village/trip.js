@@ -37,6 +37,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       if(player.bump?.age<.55)packet.shoulder=[player.bump.age,player.bump.side,player.bump.force];
       if(car>=0){packet.stolen=!!player.stolen;packet.livery=player.livery||0;packet.disabled=!!player.disabled}
     }
+    if(car>=0&&!inside&&!ride&&player.hornAt>radioNow()-1400)packet.hornAt=player.hornAt;
     if(car>=0&&!inside&&!ride&&radio){
       const fm=radio.snapshot(radioNow());
       if(fm)packet.fm=fm;

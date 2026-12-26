@@ -68,6 +68,8 @@ export async function trip(sql,{id,name},q,check,nonce){
   }
   // Only a driver's public song can travel with the vehicle. Never accept
   // a URL, title, local filename or arbitrary object from the client.
+  if(state.car>=0&&!state.ride&&!state.inside&&Number.isSafeInteger(p.hornAt)&&
+     p.hornAt>=now-1700&&p.hornAt<=now+300)state.hornAt=p.hornAt;
   const fm=p.fm;
   if(state.car>=0&&!state.ride&&!state.inside&&songs.has(fm?.id)&&
      Number.isSafeInteger(fm.ms)&&fm.ms>=0&&fm.ms<=songs.get(fm.id)&&

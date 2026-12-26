@@ -506,6 +506,53 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     }
     return 0;
   }
+  function honk(driver=p,people=[]){
+    if(driver.car<0||driver.ride||driver.inside||driver.hover||driver.lift>1)return 0;
+    const u=cos(driver.a),v=sin(driver.a);
+    let count=0;
+    for(const c of active){
+      if(!c.lane||c.police||c.dispute||c.finished||c.wait>0||c.back)continue;
+      const x=c.x-driver.x,z=c.z-driver.z,d=x*u+z*v;
+      if(d<2||d>24||abs(z*u-x*v)>1.45+.087*d||cos(c.a-driver.a)<.76)continue;
+      if(abs(world.ground(c.x,c.z)-world.ground(driver.x,driver.z))>1.65+.45*d)continue;
+      c.courtesy={driver,until:clock+5.2,ready:clock+.18+.009*d,people};
+      count++;
+    }
+    return count;
+  }
+  function giveWay(c,q,nearby,reach){
+    c.yieldRight=false;
+    if(!c.courtesy)return;
+    const {driver,until,ready,people}=c.courtesy;
+    if(driver!==p&&clock>until){delete c.courtesy;return}
+    const x=driver.x-c.x,z=driver.z-c.z,along=q.u*x+q.v*z,side=q.u*z-q.v*x;
+    if(driver.car<0||driver.ride||driver.hover||driver.stale||along>6||hypot(x,z)>32||
+       clock>until&&(abs(along)>5.8||abs(side)>4)){
+      delete c.courtesy;return;
+    }
+    if(clock<ready||c.bay||c.back||c.encounter)return;
+    // Sweep a corridor to the right. Do not drive onto a verge occupied by a pedestrian.
+    const w=hull(c).width,now=(c.z-q.z)*q.u-(c.x-q.x)*q.v;
+    const target=[w+hull(driver).width+.72,2.2,1.8,1.35,.85].find(d=>{
+      if(![0,reach*.32,reach*.68,reach,reach+2].every(k=>roomAt(c,k,d)))return false;
+      if(!roomAt(c,reach*.32,(d+now)*.5))return false;
+      for(const b of [...nearby,...people]){
+        if(b===c||b===driver||b.ride||b.inside||b.lift>1.3)continue;
+        const dx=b.x-q.x,dz=b.z-q.z,t=dx*q.u+dz*q.v,r=dz*q.u-dx*q.v;
+        const m=b.car>=0?hull(b):null;
+        if(t< -2.6-(m?.length||0)||t>reach+3+(m?.length||0))continue;
+        const margin=w+(m?.width||.4)+.28;
+        if(r>min(d,now)-margin&&r<max(d,now)+margin)return false;
+      }
+      return true;
+    });
+    if(target!=null){
+      c.yieldRight=true;c.offset=target;
+      c.limit=min(c.limit,target<1.7?3.5:now>1.75?1.35:3.05);
+    }else if(now>1&&abs(along)<5.8){
+      c.offset=now;c.limit=0;
+    }
+  }
   let think=0;
   function plan(){
     const cars=active.filter(c=>c.lane&&!c.finished&&!c.dispute);
@@ -591,6 +638,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       if(!c.encounter||c.encounter.b!==c.bay?.b)c.bay=null;
       // Check the swept approach before committing to the outside of a bend.
       const reach=clamp(3+c.speed*.78,3,7.5);
+      giveWay(c,q,nearby,reach);
       if(!c.back&&(!c.bay||c.limit>1)){
         const safe=w=>roomAt(c,reach,w)&&roomAt(c,reach*.55,w);
         if(!safe(c.offset)){
@@ -748,5 +796,5 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(c.lane)lastSeen.set(c.id,clock+45);
     return true;
   }
-  return {step,reset,remove,toggleFlight,traffic:()=>active,spawn,impact,surface};
+  return {step,reset,remove,honk,toggleFlight,traffic:()=>active,spawn,impact,surface};
 };
