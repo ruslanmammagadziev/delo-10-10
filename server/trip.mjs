@@ -1,9 +1,12 @@
-import {busy,contest,visibleDuel} from './duel.mjs';
+import {busy,contest,visibleDuel,standings} from './duel.mjs';
 import {convoy,expireConvoy,roadPose,visibleChase,ongoing} from './chase.mjs';
 import {coordinate} from './crew.mjs';
 // The invitation is a bearer capability. Live snapshots never disclose Telegram IDs,
 // private saves, or the invitation itself. A trip lives at most two hours.
 export async function createTrips(sql){
+  await sql`CREATE TABLE IF NOT EXISTS kb_cup(
+    uid text NOT NULL,season integer NOT NULL,mode text NOT NULL,wins integer NOT NULL,
+    PRIMARY KEY(uid,season,mode))`;
   await sql`CREATE TABLE IF NOT EXISTS kb_trips(
     owner text PRIMARY KEY, room text UNIQUE NOT NULL, invite text UNIQUE NOT NULL,
     players jsonb NOT NULL, step smallint NOT NULL DEFAULT 0, ending text, cargo smallint NOT NULL DEFAULT 0,
@@ -14,6 +17,7 @@ export async function trip(sql,{id,name},q,check,nonce){
   const token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{24}$/.test(v);
   const closed=()=>check(false,409,'closed');
   if(op!=='tripOpen'&&op!=='tripJoin')check(token(room));
+  if(op==='tripCup')return standings(sql,room,id);
   if(op==='tripLeave'){
     await sql`DELETE FROM kb_trips WHERE room=${room} AND owner=${id}`;
     await sql`UPDATE kb_trips SET players=players-${id}::text WHERE room=${room} AND players ? ${id}`;
@@ -90,6 +94,18 @@ export async function trip(sql,{id,name},q,check,nonce){
     state.cafe={ix:round(ix),iz:round(iz),table,drink,round:story,reply:story?reply:0};
     if(table&&reply&&story&&p.cafe.seen===story)state.cafe.seen=story;
     if(table&&drink&&Number.isFinite(p.cafe.sip)&&p.cafe.sip>0&&p.cafe.sip<=7200)state.cafe.sip=p.cafe.sip;
+  }
+  if(op==='tripSync'&&q.say){
+    // A second send can overtake a slow room poll. Include a small bounded
+    // window so the recipient can de-duplicate and recover the missed lines.
+    const packet=Array.isArray(q.say)?q.say.slice(-5):[{id:now,text:q.say}];
+    const recent=[];
+    for(const msg of packet){
+      if(typeof msg?.text!=='string'||!Number.isSafeInteger(msg.id)||msg.id<=0)continue;
+      const text=Array.from(msg.text.replace(/[\p{Cc}\p{Cf}<>]/gu,' ').trim()).slice(0,100).join('');
+      if(text)recent.push({text,id:msg.id});
+    }
+    if(recent.length)state.bubble={text:recent.at(-1).text,at:now,recent};
   }
   roadPose(p,state);
   const raw=JSON.stringify(state);

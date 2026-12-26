@@ -25,6 +25,10 @@ export function identity(raw,key=telegramKey){
 }
 export async function schema(sql){
   await createTrips(sql);
+  await sql`CREATE TABLE IF NOT EXISTS kb_silver (
+    ref text PRIMARY KEY, uid text NOT NULL, target text NOT NULL, amount integer NOT NULL,
+    sender text NOT NULL, recipient text NOT NULL, claimed boolean NOT NULL DEFAULT false,
+    created timestamptz NOT NULL DEFAULT now())`;
   await sql`CREATE TABLE IF NOT EXISTS kb_players (
     uid text PRIMARY KEY, nick text NOT NULL, rev integer NOT NULL DEFAULT 0,
     state jsonb, changed timestamptz NOT NULL DEFAULT now())`;
@@ -52,7 +56,7 @@ function pose(p,name){
 export async function play(sql,{id,name},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
-  if(['tripOpen','tripJoin','tripSync','tripLeave'].includes(op))return trip(sql,{id,name},q,check,nonce);
+  if(['tripOpen','tripJoin','tripSync','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='load'){
     const [p]=await sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})
       ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING rev,state`;
@@ -66,6 +70,43 @@ export async function play(sql,{id,name},q){
     const [p]=await sql`UPDATE kb_players SET rev=rev+1,changed=now(),state=${text}::jsonb
       WHERE uid=${id} AND rev=${q.rev} RETURNING rev`;
     check(p,409,'conflict');return p;
+  }
+  if(op==='bank'){
+    const history=await sql`SELECT ref,amount,claimed,uid=${id} AS sent,CASE WHEN uid=${id} THEN recipient ELSE sender END AS nick
+      FROM kb_silver WHERE uid=${id} OR target=${id}
+      ORDER BY (target=${id} AND NOT claimed) DESC, created DESC LIMIT 20`;
+    return {history};
+  }
+  // The sender debits one saved profile. The recipient explicitly collects
+  // into their own revision. A retry cannot debit or collect twice.
+  if(op==='give'||op==='collect'){
+    const {rev,ref,amount,peer}=q;
+    check(Number.isSafeInteger(rev)&&rev>=0);
+    let row;
+    if(op==='give'){
+      check(Number.isInteger(amount)&&amount>=1&&amount<=5000&&[peer,room].every(s=>typeof s==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s)));
+      [row]=await sql`WITH person AS (
+        SELECT f.key AS target,f.value->>'name' AS nick FROM kb_trips t, jsonb_each(t.players) f
+        WHERE room=${room} AND expires>now() AND players ? ${id} AND f.key<>${id} AND f.value->>'pid'=${peer}
+        LIMIT 1
+      ), paid AS (
+        UPDATE kb_players p SET state=jsonb_set(state,'{silver}',to_jsonb((state->>'silver')::numeric-${amount}::numeric)),
+          rev=rev+1, changed=now() FROM person WHERE uid=${id} AND rev=${rev} AND (state->>'silver')::numeric>=${amount}
+        RETURNING person.target,person.nick
+      ) INSERT INTO kb_silver(ref,uid,target,amount,sender,recipient)
+        SELECT ${nonce()},${id},target,${amount},${name},nick FROM paid RETURNING -amount AS delta`;
+    }else{
+      check(typeof ref==='string'&&/^[A-Za-z0-9_-]{24}$/.test(ref));
+      [row]=await sql`WITH letter AS (
+        SELECT amount FROM kb_silver WHERE ref=${ref} AND target=${id} AND NOT claimed FOR UPDATE
+      ), paid AS (
+        UPDATE kb_players SET state=jsonb_set(state,'{silver}',to_jsonb((state->>'silver')::numeric+letter.amount)),
+          rev=rev+1, changed=now() FROM letter WHERE uid=${id} AND rev=${rev} AND state IS NOT NULL
+        RETURNING uid
+      ) UPDATE kb_silver SET claimed=true WHERE ref=${ref} AND EXISTS(SELECT 1 FROM paid) RETURNING amount AS delta`;
+    }
+    check(row,409,'declined');
+    return {rev:rev+1,delta:row.delta};
   }
   if(op==='friends'){
     const rows=await sql`SELECT p.nick, CASE WHEN r.seen>now()-interval '40 seconds' AND r.until_at>now()

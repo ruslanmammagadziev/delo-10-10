@@ -106,7 +106,18 @@ window.KubachiCloud=(()=>{
   window.addEventListener('online',flush);
   window.addEventListener('pagehide',flush);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
-  return {api,invite,invitation,boot:load(),queue,flush,resolve,
+  async function transfer(op,args,state){
+    if(!ready||writing||conflict)throw Error('wait');
+    await flush();
+    if(writing||conflict||pending)throw Error('wait');
+    writing=true;
+    try{
+      const result=await api(op,{...args,rev});
+      rev=result.rev;state.silver+=result.delta;
+      queue(state);
+    }finally{writing=false;if(pending)flush()}
+  }
+  return {api,invite,invitation,transfer,boot:load(),queue,flush,resolve,
     get profile(){return account?.profile},get active(){return !!launch()},get ready(){return ready},get label(){return label},
     get conflict(){return conflict},get saved(){return ready&&!conflict&&!pending&&!writing}};
 })();

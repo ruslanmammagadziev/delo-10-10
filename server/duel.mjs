@@ -1,3 +1,4 @@
+import {special,duration,pair,setup,playRound} from './rounds.mjs';
 // The room owns one contest. Clients supply driving poses, never elapsed
 // time, the next gate, the winner, or the arrest percentage.
 const origin=[59.596,-17.549,-2.574];
@@ -22,11 +23,12 @@ function step(row,id,req,now,nonce){
   const cmd=(old?.id??null)===(req?.id??null)?req?.action:null;
   if(!busy(old)){
     const again=cmd==='again'&&old?.members.includes(me);
-    if(!again&&!(cmd==='open'&&['cop','run','race'].includes(req.mode)))return;
+    if(!again&&!(cmd==='open'&&(['cop','run','race'].includes(req.mode)||special(req.mode))))return;
     const host=row.players[row.owner];
     if(!drive(player)||player.patrol||['live','invite'].includes(host.chase?.phase)||['live','invite'].includes(host.team?.status))return;
     const cop=again?old.cop?(old.cop===me?'guest':me):null:req.mode==='cop'?me:req.mode==='run'?'guest':null;
-    return {id:nonce(),phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
+    const mode=again?(old.mode||(old.cop?'cop':'race')):req.mode;
+    return {id:nonce(),mode,prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
   }
   const d=structuredClone(old),mine=d.members.includes(me),host=d.host===me;
   function done(reason,winner=null){
@@ -34,7 +36,7 @@ function step(row,id,req,now,nonce){
   }
   if(d.phase==='invite'){
     if(now-d.at>300000||!lookup(d.host)||cmd==='quit'&&host)return done('cancel');
-    if(cmd==='join'&&!mine&&d.members.length<(d.cop?2:4)&&drive(player)&&!player.patrol){
+    if(cmd==='join'&&!mine&&d.members.length<(d.cop||pair(d.mode)?2:4)&&drive(player)&&!player.patrol){
       d.members.push(me);d.names[me]=name(player);
       if(d.cop==='guest')d.cop=me;
       return d;
@@ -44,31 +46,42 @@ function step(row,id,req,now,nonce){
       d.members=members;if(!members.includes(d.cop)&&d.cop)d.cop='guest';return d;
     }
     if(cmd!=='go'||!host||members.length<2||!members.every(pid=>fresh(lookup(pid))&&drive(lookup(pid))&&!lookup(pid).patrol))return;
-    return {...d,phase:'grid',at:now,grid:grid(d),ready:[],points:{},recovery:{},boost:{},lock:0};
+    const positions=setup(d,grid(d),gates);
+    return {...d,phase:'grid',at:now,grid:positions,ready:[],points:{},recovery:{},boost:{},lock:0};
   }
   const gone=d.members.filter(pid=>!fresh(lookup(pid))||cmd==='quit'&&pid===me);
   if(gone.length){
     const rest=d.members.filter(pid=>!gone.includes(pid));
-    if(!d.cop&&rest.length>=2){
+    if(!d.cop&&!pair(d.mode)&&rest.length>=2){
       d.members=rest;
+      if(!rest.includes(d.host))d.host=rest[0];
+      if(special(d.mode)){
+        if(!rest.includes(d.lead))d.lead=rest[0];
+        if(!rest.includes(d.mate)||d.mate===d.lead)d.mate=rest.find(id=>id!==d.lead);
+        if(gone.includes(d.it)){d.it=d.lead;d.lastHit=now}
+        if(gone.includes(d.claim))d.claim=null;
+        for(const id of gone)delete d.score[id];
+      }
       d.ready=d.ready.filter(pid=>rest.includes(pid));
       if(d.phase==='grid'&&d.ready.length===rest.length){
-        d.phase='live';d.start=now+3500;d.until=d.start+150000;
+        d.phase='live';d.start=now+3500;d.until=d.start+duration(d);
       }
       return d;
     }
-    return done(cmd==='quit'?'quit':'offline',rest.length===1&&d.phase==='live'?rest[0]:null);
+    return done(cmd==='quit'?'quit':'offline',rest.length===1&&d.phase==='live'&&!['Nav','Kin'].includes(d.mode)?rest[0]:null);
   }
   if(d.phase==='grid'){
     if(now-d.at>65000)return done('timeout');
-    if(!mine||cmd!=='ready'||d.ready.includes(me)||!drive(player)||player.car!==d.grid[me][3]||dist(player,d.grid[me])>2.6)return;
+    const navigator=d.mode==='Nav'&&d.mate===me;
+    if(!mine||cmd!=='ready'||d.ready.includes(me)||!(navigator?player.ride===d.lead:drive(player))||player.car!==d.grid[me][3]||dist(player,d.grid[me])>2.6)return;
     d.ready.push(me);
     if(d.ready.length===d.members.length){
-      d.phase='live';d.start=now+3500;d.until=d.start+(d.cop?120000:150000);
+      d.phase='live';d.start=now+3500;d.until=d.start+duration(d);
     }
     return d;
   }
   if(now<d.start)return;
+  if(special(d.mode))return playRound(d,lookup,me,cmd,now,done);
   if(now>=d.until)return done(d.cop?'escaped':'timeout',d.cop?d.members.find(pid=>pid!==d.cop):null);
   if(!mine)return;
   const elapsed=now-d.start;
@@ -108,7 +121,7 @@ function step(row,id,req,now,nonce){
 }
 export function visibleDuel(row){
   const d=get(row);
-  if(!d||d.cop)return d;
+  if(!d||d.cop||special(d.mode))return d;
   // Compare samples on one clock. Don't claim a lead inside the margin
   // of a single network tick, especially during a side-by-side start.
   const places={};
@@ -128,18 +141,42 @@ export function visibleDuel(row){
   }
   return {...d,gates,places};
 }
+// Week starts Monday 00:00 on the village clock (UTC+3).
+const week=now=>Math.floor((now+10800000-345600000)/604800000);
+export async function standings(sql,room,id){
+  const k=week(Date.now());
+  const scores=await sql`WITH company AS (
+    SELECT p.key AS uid,p.value->>'pid' AS pid,p.value->>'name' AS nick
+    FROM kb_trips t,jsonb_each(t.players) p
+    WHERE room=${room} AND expires>now() AND players ? ${id}
+  ) SELECT pid,nick,coalesce(sum(least(wins,3)) FILTER(WHERE mode IS NOT NULL),0)::int AS points,
+    coalesce(jsonb_object_agg(mode,wins) FILTER(WHERE mode IS NOT NULL),'{}'::jsonb) AS results
+    FROM company LEFT JOIN (SELECT * FROM kb_cup WHERE season=${k}) current_cup USING(uid)
+    GROUP BY pid,nick ORDER BY points DESC,nick,pid`;
+  return {scores,until:(k+1)*604800000+345600000-10800000};
+}
 export async function contest(sql,row,id,req,now,nonce){
   for(let k=0;row&&k<4;k++){
     const prev=get(row);
     const result=step(row,id,req,now,nonce);
     if(!result)return row;
+    // Existing rooms from before the weekly cup only carried the cop flag.
+    result.mode||=result.cop?'cop':'race';
     result.rev=(prev?.rev||0)+1;
-    const [saved]=await sql`UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'duel'],${JSON.stringify(result)}::jsonb)
+    const winners=result.phase==='done'&&!['quit','offline','cancel'].includes(result.reason)
+      ?result.victors||(result.winner?[result.winner]:[]):[];
+    const [saved]=await sql`WITH saved AS (UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'duel'],${JSON.stringify(result)}::jsonb)
       WHERE room=${row.room} AND expires>now() AND players ? ${id}
       AND coalesce((players->owner->'duel'->>'rev')::int,0)=${prev?.rev||0}
       AND coalesce(players->owner->'team'->>'status','') NOT IN ('live','invite')
       AND coalesce(players->owner->'chase'->>'phase','') NOT IN ('live','invite')
-      RETURNING *`;
+      RETURNING *), ranked AS (
+        INSERT INTO kb_cup(uid,season,mode,wins)
+        SELECT p.key,${week(now)}::int,${result.cop?'chase':result.mode}::text,1
+        FROM saved,jsonb_each(saved.players) p
+        WHERE ${JSON.stringify(winners)}::jsonb ? (p.value->>'pid')
+        ON CONFLICT (uid,season,mode) DO UPDATE SET wins=kb_cup.wins+1
+      ) SELECT * FROM saved`;
     if(saved)return saved;
     [row]=await sql`SELECT * FROM kb_trips WHERE room=${row.room} AND players ? ${id} AND expires>now()`;
   }

@@ -280,7 +280,7 @@ window.KubachiKnitting=function(T,world,p,h,cam,voice,toast,save=()=>{}){
     if(i===6){q.ready=now+42;stop();return}
     const k=2*q.j+i%2,who=q.people[i%2],words=lines[i+1];
     s.wait=Infinity;
-    const heard=()=>{if(story===s&&!s.heard){s.heard=true;q.deck.mark(lines[0])}};
+    const heard=()=>{if(story===s&&!s.heard){s.heard=true;if(s.gossip)s.gossip.seen();else q.deck.mark(lines[0])}};
     const caption=()=>{if(story===s)toast(names[k]+' · '+words,Math.max(2500,words.length*64))};
     const fail=()=>{if(story===s){s.interrupted=false;heard();caption();s.wait=now+max(2.6,words.length*.064)}};
     const ok=voice.speak(roles[k],words,{pid:who.pid,group:'bench',background:true,
@@ -290,8 +290,8 @@ window.KubachiKnitting=function(T,world,p,h,cam,voice,toast,save=()=>{}){
     if(i<5)voice.warm(roles[2*q.j+1-i%2],lines[i+2]);
   }
   function begin(q){
-    const lines=q.deck.pick();
-    story={site:q,lines,i:0};tell(story);
+    const gossip=p.news?.bench(q.j),lines=gossip?.lines||q.deck.pick();
+    story={site:q,lines,gossip,i:0};tell(story);
   }
   function frame(t,allowed){
     now=t*.001;

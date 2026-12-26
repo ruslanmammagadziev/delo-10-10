@@ -1767,7 +1767,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     // Passengers of the shared 2107 use the same outfits as on foot.
     const occupants=[];
     function passengerSeats(roster,near,t){
-      for(let i=0;i<3;i++){
+      for(let i=0;i<4;i++){
         const u=roster?.[i],key=u&&[u.look,u.hero].join(':');
         let item=occupants[i];
         if(item&&item.key!==key){
@@ -1779,7 +1779,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           if(!item?.body||!item.limbs){item?.dispose?.();continue}
           item.key=key;occupants[i]=item;
           const side=i===1?-1:1;
-          item.root.position.set(seat-(i?.81:.013),eye-(i?.693:.638),side*(i?.343:.39));
+          item.root.position.set(seat-(i?.81:.013),eye-(i?.693:.638),i===3?0:side*(i?.343:.39));
           item.body.position.set(0,0,0);item.body.rotation.set(0,0,.025);
           for(const o of item.body.children)if(o.isMesh){
             if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
@@ -1878,7 +1878,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       const driver=!p.parked&&distance<12;
       if(driver)drivePose(p.cabDriver?.look??p.look??(p.paint||0)%6,p.cabDriver?0:p.hero||0,t);
       if(rider)rider.root.visible=driver;
-      if(n===0&&(p.passengers||occupants.length))passengerSeats(p.passengers,driver,t);
+      if((n===0||n===2)&&(p.passengers||occupants.length))passengerSeats(p.passengers,driver,t);
       if(!far&&root.parent){
         // Project each contact patch onto the same triangle sampled for the road.
         // Keep the body roll separate from unsprung wheel height and steering.

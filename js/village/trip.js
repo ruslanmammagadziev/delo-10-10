@@ -113,8 +113,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
         u.supportY=u.footY-u.lift;
       }
       view.set(p.pid,u);
-      if(p.ride===r.me&&old?.ride!==r.me)toast(p.name+' теперь пассажир');
-      if(!old&&previous)toast(p.name+' теперь с нами');
+      if(!player.duelling&&p.ride===r.me&&old?.ride!==r.me)toast(p.name+' теперь пассажир');
+      if(!player.duelling&&!old&&previous)toast(p.name+' теперь с нами');
     }
     for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid))view.delete(pid);
     if(!previous||r.duel?.rev!==previous.duel?.rev||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
@@ -235,6 +235,12 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     // The room's seat order is the same on every screen, including after escape.
     const g=state?.chase;
     player.passengers=null;
+    const d=state?.duel;
+    if(d?.mode==='Nav'&&['grid','live'].includes(d.phase)){
+      const driver=d.lead===state.me?player:view.get(d.lead);
+      const nav=d.mate===state.me?player:view.get(d.mate);
+      if(driver&&nav)driver.passengers=[{look:nav.look,hero:nav.hero}];
+    }
     if(g&&(g.phase==='live'||g.phase==='escape')){
       const find=id=>id===state.me?player:view.get(id);
       const driver=find(g.driver);
@@ -248,7 +254,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
   function link(){return state?.invite?'https://t.me/delo1010_bot/delo?startapp=trip_'+state.invite:''}
   function share(){
     if(!link())return;
-    const url='https://t.me/share/url?'+new URLSearchParams({url:link(),text:state.duel?.phase==='invite'?(state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
+    const url='https://t.me/share/url?'+new URLSearchParams({url:link(),text:state.duel?.phase==='invite'?(!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }

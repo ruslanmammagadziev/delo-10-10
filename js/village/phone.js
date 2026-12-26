@@ -1,0 +1,282 @@
+window.KubachiPhone=function(ui){
+  const {p,h,data,trip,cloud,news,canvas,cam,html,el,save,toast,close,panel,b,list,row,para,cars,price,carImage,names,spots}=ui;
+  const apps=[
+    ['phFeed','Село','#bf693c','M3 3h18v15H9l-6 4V3zm4 5h10M7 13h7'],
+    ['phMessages','Чаты','#22796f','M3 15a9 8 0 1 1 6 4l-6 2 1-5zM8 11h.2M12 11h.2M16 11h.2'],
+    ['phCamera','Камера','#526582','M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0'],
+    ['phBank','Серебро','#9b7938','M2 9l10-6 10 6H2zm3 3v6m5-6v6m4-6v6m5-6v6M3 21h18'],
+    ['phAuto','Кубачи Авто','#924340','M3 11l2-6h14l2 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2'],
+    ['phCab','Такси','#a26723','M12 22S4 14 4 10a8 8 0 0 1 16 0c0 4-8 12-8 12zm3-12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
+    ['phJobs','Работа','#326785','M3 7h18v13H3zM8 7V3h8v4M3 12q9 4 18 0M12 13v3'],
+    ['phRank','Репутация','#735486','M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
+    ['friends','С друзьями','#3e7651','M2 20v-2a6 5 0 0 1 12 0v2M12 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0m4-4a4 4 0 0 1 0 8m1 2q5 1 5 7']
+  ];
+  const storage='kubachi.photos.'+(cloud.profile||'local');
+  let album=[];
+  try{album=JSON.parse(localStorage.getItem(storage)||'[]').filter(u=>/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(u)).slice(0,6)}catch{}
+  const label=x=>'<small class="ph-label">'+x+'</small>';
+  const time=n=>[Math.floor(n)%24,Math.floor(n*60)%60].map(v=>String(v).padStart(2,'0')).join(':');
+  const icon=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+  let screen='',pendingShot=false,flip=false,transfer=false,epoch=0,unread=0,chat=[],room='',seen={},outbox=[],danced=0;
+  const page=(name,title,body,back='phone')=>{
+    const pos=++epoch;screen=name;
+    document.getElementById('notify').hidden=true;
+    panel('phone','<section class="ph-shell '+(title?'':'ph-start')+'"><div class="ph-head">'+
+      (title?b(back,'‹','ph-icon'):'<strong>Кубачи</strong>')+'<strong>'+title+'</strong>'+b('close','×','ph-icon')+'</div><div class="ph-body">'+body+'</div></section>');
+    el.dataset.mode='phone';
+    el.querySelector('.ph-head button:last-child').ariaLabel='Закрыть телефон';
+    if(title)el.querySelector('.ph-head button').ariaLabel='Назад';
+    return pos;
+  };
+  function home(){
+    const first=news.book.posts[0],count=news.unseen();
+    page('phone','','<div class="ph-status"><div>'+time(h.hour)+'</div><span>День '+h.day+'　·　'+data.silver+' ✦</span></div>'+
+      b('phFeed',label(count?'Сельский чат · новое　'+count:'Сельский чат')+'<strong>'+(first?news.describe(first).line:'Патимат зовёт на лавочку. Говорит, разговор на минутку…')+'</strong>','ph-story')+
+      '<div class="ph-apps">'+apps.map(([id,text,color,path])=>{
+        const n=id==='phFeed'?count:id==='phMessages'?unread:0;
+        return b(id,'<i style="--tint:'+color+'">'+icon(path)+(n?'<em>'+n+'</em>':'')+'</i>'+text);
+      }).join('')+'</div>');
+  }
+  const leadLink=i=>{
+    if(i==null||news.book.finished?.[i]||news.book.lead&&news.book.lead.i!==i)return '';
+    return b('phLead'+i,(news.book.lead?'Продолжить':'Проверить слух')+' · '+news.leads[i][0]+'　›','ph-lead');
+  };
+  function board(){
+    const {finished={},lead}=news.book;
+    const links=lead?leadLink(lead.i):news.options().map(leadLink).join('');
+    const archive=Object.keys(finished).length?b('phArchive','Чем всё кончилось · '+Object.keys(finished).length+' / 6'):'';
+    return links||archive?'<article>'+label('По следам слухов')+links+archive+'</article>':'';
+  }
+  function archive(){
+    const list=Object.entries(news.book.finished||{}).reverse().map(([i,o])=>{
+      const s=news.leads[i],a=s[5+o.branch];
+      return '<article>'+label('День '+o.day+' · '+names[a[1]])+'<h3>'+s[0]+'</h3>'+para(a[5])+para(news.ranks[a[2]]+' +2　·　'+ui.residents[a[3]].name+' +1　·　+'+o.sum+' ✦')+'</article>';
+    });
+    page('phArchive','Развязки',list.join(''),'phFeed');
+  }
+  function leadPage(i){
+    const current=news.book.lead;
+    if(current)i=current.i;
+    else if(!news.options().includes(i))return feed();
+    const s=news.leads[i],g=news.hint(i),near=ui.near(g)&&!!current;
+    const pay=a=>a[4]+news.bonus(a)+' ✦';
+    const start='<article>'+label((g.option?'Развязка　/　2':'Встреча　/　1')+' из 2')+'<h3>'+g.title+'</h3>'+para(s[3])+'</article>';
+    const detail=near?(g.option?para('Место встречи · '+names[g.at])+b('phResolve',g.option[0]+' · '+pay(g.option),'main'):
+      para(s[4])+list(...s.slice(5).map((a,n)=>b('phBranch'+n,a[0]+'<small>'+names[a[1]]+' · '+news.ranks[a[2]]+' +2 · '+pay(a)+'</small>')))):
+      label('Встреча на улице')+'<h3>'+names[g.at]+' · '+Math.ceil(ui.distance(g.at))+' м</h3>'+
+      (g.option?para('Решение · '+g.option[0])+para('Награда · '+pay(g.option)+'　/　'+news.ranks[g.option[2]]+' +2'):
+        para('На месте тебя ждёт '+ui.residents[s[2]].name+'. Два варианта развязки.'))+
+      b('phRoute'+i,current?'К маршруту':'Проверить слух','main');
+    page('phLead','По следам слухов',start+'<article>'+detail+'</article>'+(current?.tracking?b('phPause','Вернуть прежний маршрут'):'')+b('phFeed','Сельский чат'),'phFeed');
+  }
+  function route(i){
+    if(ui.blocked())return toast('Выйди на улицу и заверши текущее дело');
+    news.follow(i);const g=news.goal();
+    if(!g)return;
+    ui.locate();
+    if(ui.near(g))return leadPage(i);
+    close();toast(g.title+' · '+names[g.at]);
+  }
+  function feed(){
+    const items=news.book.posts.map(o=>{
+      const {title,k,words,source,line}=news.describe(o);
+      return '<article>'+label('День '+o.day+' · '+time(o.hour)+'　/　'+source)+'<h3>'+title+'</h3>'+
+        words.slice(0,k+1).map((s,i)=>'<p><b>'+news.reporters[(o.seq+i)%4]+'</b>　'+s+'</p>').join('')+
+        (o.answer!=null?'<p class="ph-mine">Ты　'+words[3+o.answer]+'</p>'+para(line):
+        list(b('phHonest'+o.seq,words[3]),b('phJoke'+o.seq,words[4])))+(news.book.posts.find(x=>x.kind===o.kind)===o?leadLink(news.leadFor(o)):'')+'</article>';
+    }).join('');
+    news.read();
+    page('phFeed','Сельский чат',(items||'<article><h3>У лавочки</h3>'+para('Патимат　Вай, Зайнаб! Где все?')+para('Зайнаб　На базаре танцуют. Сходи в круг, к вечеру уже весь двор будет обсуждать.')+b('travel16','На свадьбу','main')+'</article>')+
+      (news.book.finished?b('phArchive','Чем всё кончилось'):'')+row(b('benchAt0','К лавочке'),b('phRank','Репутация')));
+  }
+  async function cup(){
+    const room=trip.state?.room;
+    if(!room)return page('phCup','Кубок недели',para('Собери компанию, чтобы сравнить результаты. Победы остаются с тобой до понедельника, даже если поменять компанию.')+b('friends','Собрать друзей','main'));
+    const pos=page('phCup','Кубок недели',para('Сверяем победы…'));
+    try{
+      const {scores,until}=await cloud.api('tripCup',{room});
+      if(epoch!==pos||ui.opened!=='phone')return;
+      if(!scores.length||room!==trip.state?.room)return home();
+      const d=new Date(until+10800000),date=[d.getUTCDate(),d.getUTCMonth()+1].map(v=>String(v).padStart(2,'0')).join('.');
+      const all=scores.map((q,i)=>{
+        const me=q.pid===trip.state.me,place=1+scores.findIndex(u=>u.points===q.points);
+        const details=Object.keys(q.results).map(k=>'<div><span>'+ui.mode(k)+'</span><b>'+Math.min(3,q.results[k])+' / 3</b></div>').join('');
+        return '<article class="cup-entry">'+label((place===1&&q.points?'★ ':'')+place+' место'+(me?' · ты':''))+
+          '<h3>'+html(q.nick)+'<b>'+q.points+' / 36</b></h3>'+(details?'<div class="vs-grid">'+details+'</div>':'')+'</article>';
+      }).join('');
+      page('phCup','Кубок недели',label('Твоя компания · до '+date+'　00:00 мск')+
+        para('В каждом режиме первые три победы за неделю дают по очку. За совместную победу очко получают оба. Выход соперника не засчитывается.')+
+        all+row(b('friends','К играм','main'),b('phCup','Обновить'))+para('Считаются твои победы во всех компаниях. Таблицу видят только участники этой поездки.'));
+    }catch{if(epoch===pos&&ui.opened==='phone')page('phCup','Кубок недели',para('Не удалось получить результаты.')+b('phCup','Повторить'))}
+  }
+  function rank(){
+    page('phRank','Репутация',b('phCup','★　Кубок недели　›','ph-lead')+para('Соседи запоминают поступки. Спокойный ответ в чате ценят старшие, за остроумный тебя полюбит молодёжь. В историях «По следам слухов» каждый положительный балл у нужной группы добавляет 5 ✦ к награде, максимум 50 ✦.')+
+      news.ranks.map((s,i)=>{
+        const v=news.book.score[i];
+        return '<article><strong>'+s+'　'+(v>0?'+':'')+v+'</strong><div class="ph-scale"><i style="width:'+Math.min(50,Math.abs(v)*4)+'%;'+(v<0?'right:50%;background:#f0956a':'left:50%')+'"></i></div>'+
+          label(['Подвози соседей','Танцуй и играй с друзьями','Езди без происшествий','Выигрывай заезды','Наноси гравировку','О тебе говорят на лавочках'][i])+'</article>';
+      }).join('')+b('phFeed','Ответить в чате'));
+  }
+  const thread=()=>chat.slice(-18).map(o=>'<p class="'+(o.own?'ph-mine':'')+'"><b>'+html(o.by)+'</b>　'+html(o.text)+'</p>').join('');
+  function messages(){
+    unread=0;
+    page('phMessages','Чаты',
+      (trip.state?'<article><h3>Ваша компания</h3><div id="ph-thread">'+thread()+'</div><form><input maxlength="100" required placeholder="Сообщение друзьям" aria-label="Сообщение друзьям"><button type="submit" class="main">↑</button></form></article>':
+        para('Для переписки с друзьями собери компанию.')+b('friends','Пригласить друзей','main'))+
+      '<article>'+label('Личные сообщения')+list(...ui.residents.map((r,i)=>b('phTalk'+i,r.name+'<small>'+html(r.p.log[0]||'Написать')+'</small>')))+'</article>');
+    const form=el.querySelector('form');
+    if(form)form.onsubmit=e=>{
+      e.preventDefault();
+      const text=form.elements[0].value.trim().replace(/[<>]/g,'');
+      if(!text||!trip.state)return;
+      const id=Math.max(Date.now(),(outbox.at(-1)?.id||0)+1);
+      outbox=[...outbox,{id,text}].slice(-5);
+      chat.push({by:'Ты',text,own:true});trip.send({say:outbox});form.reset();refresh();
+    };
+    refresh();
+  }
+  function refresh(){
+    const threadEl=document.getElementById('ph-thread');
+    chat=chat.slice(-18);
+    if(threadEl){threadEl.innerHTML=thread();threadEl.scrollTop=threadEl.scrollHeight}
+  }
+  function talk(i){
+    const r=ui.residents[i],latest=news.book.posts[0],text=latest?news.describe(latest).line:'Заглядывай, чай на столе.';
+    const response=h.notes?.[i];
+    page('talk',r.name,'<article>'+para('Салам! '+text)+(response?'<p class="ph-mine">'+['Как дела?','Жду в гости','Где тебя найти?'][response.n]+'</p>'+para(response.text):'')+'</article>'+
+      list(b('phAsk'+i,'Как дела?'),b('invite'+i,'Позвать к себе'),b('town-person'+i,'Зайти в гости или поговорить'),b('phFeed','Что говорят в селе?')),'phMessages');
+  }
+  async function bank(){
+    const head='<article>'+label('Баланс')+'<h3>'+data.silver+' ✦</h3></article>';
+    const pos=page('phBank','Серебро',head+para(cloud.ready?'Проверяем переводы…':'Переводы доступны в Telegram.'));
+    if(!cloud.ready)return;
+    try{
+      const {history}=await cloud.api('bank');
+      if(screen!=='phBank'||ui.opened!=='phone'||epoch!==pos)return;
+      const peers=trip.state?.peers||[];
+      page('phBank','Серебро',head+label('Перевести другу в компании')+
+        (peers.length?list(...peers.map(o=>b('phGive'+o.pid,html(o.name)+'　›'))):para('Позови друга в компанию для перевода.')+b('friends','Вместе'))+
+        '<article><h3>Переводы</h3>'+(history.length?history.map(o=>para(html(o.nick)+'　'+(o.sent?'−':'+')+o.amount+' ✦　'+(o.claimed?'получено':o.sent?'в пути':b('phCollect'+o.ref,'Забрать','main')))).join(''):para('Здесь будут входящие и отправленные переводы.'))+'</article>'+b('phBank','Обновить'));
+    }catch{if(epoch===pos&&ui.opened==='phone')page('phBank','Серебро',head+b('phBank','Повторить'))}
+  }
+  async function pay(op,args){
+    if(transfer)return;
+    transfer=true;
+    try{
+      save();await cloud.transfer(op,args,data);
+      transfer=op==='give'?'Отправлено · друг заберёт серебро в телефоне':'Серебро получено';
+    }catch(e){transfer=e.message==='wait'?'Дождись сохранения и повтори':'Проверь баланс и историю переводов'}
+    finally{const msg=transfer;transfer=false;if(ui.opened==='phone'&&screen==='phBank')await bank();toast(msg)}
+  }
+  function camera(){
+    page('phCamera','Камера',row(b('phSnap','Снять кадр','main'),b('phSelf','Селфи'))+para('Шесть последних кадров хранятся на этом устройстве.')+
+      '<div class="ph-album">'+album.map((u,i)=>b('phPhoto'+i,'<img src="'+u+'" alt="Фото '+(i+1)+'">')).join('')+'</div>');
+  }
+  function capture(){
+    if(!pendingShot)return;
+    pendingShot=false;
+    try{
+      const c=document.createElement('canvas'),k=Math.min(1,980/Math.max(canvas.width,canvas.height));
+      c.width=Math.round(canvas.width*k);c.height=Math.round(canvas.height*k);
+      c.getContext('2d').drawImage(canvas,0,0,c.width,c.height);
+      album=[c.toDataURL('image/jpeg',.84),...album].slice(0,6);
+      try{localStorage.setItem(storage,JSON.stringify(album))}catch{toast('Не хватает места. Снимок доступен до выхода.')}
+      if(ui.opened==='phone')photo(0);
+    }finally{if(flip)cam.yaw-=Math.PI;flip=false}
+  }
+  function photo(n){
+    if(!album[n])return camera();
+    page('photo','Кубачи','<img class="ph-print" src="'+album[n]+'" alt="Кадр из игры">'+row(b('phCamera','В альбом'),b('phSnap','Ещё кадр','main')),'phCamera');
+  }
+  const responses=['Пока считал абрикосы, половина семьи «по одному» попробовала.','Мяч на крыше. Жду, пока ветер сменится.','Сегодня на башню за тишиной поднялся. Там уже экскурсия.','В школе звонок сломался. Зайнаб и без него всех построила.','В отеле тихо. Один гость спрашивает, во сколько у нас включают туман.','Нашла старый эскиз. Загляни на комбинат!','Беру хлеб. Уже четвёртый сосед просит прихватить и ему.','Ты на лавочку приходи. В телефоне всего не расскажешь.','Машину помыл. Теперь точно дождь будет.'];
+  function act(id){
+    const n=Number(id.match(/\d+$/)?.[0]);
+    if(id==='phone')return home();
+    if(id==='phFeed')return feed();
+    if(id.startsWith('phLead'))return leadPage(n);
+    if(id.startsWith('phRoute'))return route(n);
+    if(id==='phPause'){news.pause();save();close();return}
+    if(id==='phArchive')return archive();
+    if(id.startsWith('phBranch')){
+      if(ui.blocked()||!news.choose(n,ui.near))return leadPage(n);
+      return route(news.book.lead.i);
+    }
+    if(id==='phResolve'){
+      if(ui.blocked())return toast('Выйди на улицу и заверши текущее дело');
+      const sum=news.settle(ui.near);
+      if(!sum)return leadPage();
+      data.silver+=sum;news.note('care');save();return archive();
+    }
+    if(id==='phCup')return cup();
+    if(id==='phRank')return rank();
+    if(id==='phMessages')return messages();
+    if(id==='phCamera')return camera();
+    if(id==='phSnap'||id==='phSelf'){
+      if(id==='phSelf'&&(p.inside||cam.survey||cam.bench||cam.driver||p.ride))return toast('Для селфи выйди на улицу и включи вид от третьего лица');
+      if(!pendingShot){flip=id==='phSelf';if(flip)cam.yaw+=Math.PI;pendingShot=true}
+      return;
+    }
+    if(id.startsWith('phPhoto'))return photo(n);
+    if(id.startsWith('phTalk'))return talk(n);
+    if(id.startsWith('phAsk')){
+      const r=ui.residents[n],notes=h.notes||={};
+      if(notes[n]?.day!==h.day)ui.friend(n,1,'Переписывались в телефоне.');
+      const text=notes[n]?.text===responses[n]?'В сельском чате уже всё написали. '+(news.book.posts.length?news.describe(news.book.posts[0]).line:'Приходи на чай!'):responses[n];
+      notes[n]={n:0,text,day:h.day};save();return talk(n);
+    }
+    if(/^ph(Honest|Joke)/.test(id)){
+      const joke=id.startsWith('phJoke');
+      news.answer(n,+joke);feed();toast(joke?'Молодёжь +1 · известность +1':'Старшие +1 · Патимат запомнит ответ');return;
+    }
+    if(id==='phBank')return bank();
+    if(id.startsWith('phGive')){
+      const pid=id.slice(6),peer=trip.state?.peers.find(o=>o.pid===pid);
+      if(!peer)return bank();
+      return page('phBank','Перевод',para('Получатель · '+html(peer.name))+para('Доступно '+data.silver+' ✦')+
+        list(...[25,100,500].map(v=>b('phConfirm'+pid+'~'+v,v+' ✦','',v>data.silver))),'phBank');
+    }
+    if(id.startsWith('phConfirm')){
+      const [pid,amount]=id.slice(9).split('~'),peer=trip.state?.peers.find(o=>o.pid===pid);
+      if(!peer)return bank();
+      return page('phBank','Подтверди перевод',para(html(peer.name)+' получит '+amount+' ✦. Отменить перевод нельзя.')+row(b('phBank','Отмена'),b('phSend'+pid+'~'+amount,'Отправить','main')),'phBank');
+    }
+    if(id.startsWith('phSend')){
+      const [peer,amount]=id.slice(6).split('~');
+      if(trip.state)return pay('give',{room:trip.state.room,peer,amount:Number(amount)});
+    }
+    if(id.startsWith('phCollect'))return pay('collect',{ref:id.slice(9)});
+    if(id==='phAuto')return page(id,'Кубачи Авто',label('Автосалон　/　'+data.silver+' ✦')+
+      '<div class="ph-cars">'+cars.map((name,i)=>b(h.own.includes(i)?'garage':'select'+i,carImage(i)+name+'<small>'+(h.own.includes(i)?'В гараже':price[i]+' ✦')+'</small>')).join('')+'</div>');
+    if(id==='phJobs')return page(id,'Работа',board()+label('Сегодня в селе')+list(...ui.jobs.map((j,i)=>b('jobInfo'+i,j.name+'<b>от '+j.reward+' ✦</b>')),b('jobs','Все поручения'),b('business','Своё дело'),b('phCab','Такси')));
+    if(id==='phCab')return page(id,'Такси',label('За рулём')+list(b('jobInfo2','Развезти команду · от 230 ✦'),b('jobInfo3','Заказ из школы · от 940 ✦'))+
+      '<article><h3>Куда едем?</h3>'+para('Быстрая поездка · 15 ✦')+list(...[0,1,2,3,4,5,6].map(i=>b('phRide'+i,names[i], '',ui.distance(i)<8)))+'</article>');
+    if(id.startsWith('phRide')&&n>=0&&n<=6){
+      if(ui.blocked())return toast('Заверши поездку и выйди на улицу');
+      return ui.buy(15,()=>{ui.travel(n);toast('Приехали · '+names[n]+'　−15 ✦')});
+    }
+  }
+  function tick(dt){
+    if(!ui.opened&&!p.duelling&&p.action==='dance'){
+      if((danced+=dt)>6)news.note('dance');
+    }else danced=0;
+    const r=trip.state;
+    if(room!==(r?.room||'')){chat=[];seen={};outbox=[];unread=0;room=r?.room||''}
+    if(r)for(const q of r.peers){
+      if(!q.bubble||seen[q.pid]?.at===q.bubble.at)continue;
+      const prev=seen[q.pid]?.ids||[];
+      const recent=q.bubble.recent||[{id:q.bubble.at,text:q.bubble.text}];
+      seen[q.pid]={at:q.bubble.at,ids:recent.map(m=>m.id)};
+      const fresh=recent.filter(m=>!prev.includes(m.id));
+      if(!fresh.length)continue;
+      for(const m of fresh)chat.push({by:q.name,text:m.text});
+      if(!document.getElementById('ph-thread')){
+        unread+=fresh.length;
+        if(!p.duelling&&!ui.opened)toast(q.name+' · '+q.bubble.text);
+      }
+      refresh();
+    }
+    const btn=document.querySelector('#look [data-go=phone]');
+    if(btn)btn.classList.toggle('ph-new',!!(news.unseen()+unread));
+  }
+  return {act,tick,capture};
+};
