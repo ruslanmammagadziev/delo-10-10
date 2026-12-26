@@ -169,6 +169,41 @@ for(let car=0;car<atlas.garage.length;car++)for(const reverse of [false,true])fo
     assert(p.speed>18&&!p.drifting);
   }
 }
+// This verge used to produce two false launches in 32 metres. Check the
+// sprung body as well as tyre contact, and keep a genuine crest as control.
+{
+  const g=new T.Group();g.position.set(350,0,50);
+  for(const [id,geo] of meshes('d8_7'))g.add(new T.Mesh(geo,mats[id]));
+  mWorld.tiles.set('8_7',{g,grid:mWorld.index(g,true,true)});
+  function passAt([x,z,a],offset,car,fps,pace,run){
+    const p={car,x:x-Math.sin(a)*offset,z:z+Math.cos(a)*offset,a,speed:pace,duelling:true};
+    const m=hooks.KubachiDriveMotion(mWorld,p,()=>assert.fail('Impact '+[x,offset,car,fps]));
+    let jumps=0,gap=0,roll=0;
+    for(let j=0;j<fps*run/pace;j++){
+      const prev=p.chassis?.roll,air=p.airY!=null;
+      m.step(1/fps,p.speed<pace?1:0,0);
+      if(!air&&p.airY!=null)jumps++;
+      if(prev!=null)roll=Math.max(roll,Math.abs(p.chassis.roll-prev)*fps);
+      gap=Math.max(gap,p.lift);
+      assert(!p.sway&&!p.drifting&&p.a===a);
+    }
+    assert(p.speed>pace-.7);
+    return {car,fps,jumps,gap,roll};
+  }
+  const west=[-112.651,-65.569,.587],ridge=[379.1,20.021,3.128];
+  for(const fps of [15,30,60,120]){
+    for(let car=0;car<12;car++){
+      const row=passAt(west,-2.6,car,fps,18,32);
+      assert(row.jumps===0&&row.roll<1.2,JSON.stringify(row));
+    }
+    for(const [car,pace] of [[2,12],[7,18]]){
+      const row=passAt(west,-3.4,car,fps,pace,32);
+      assert(row.jumps===0&&row.roll<1.4,JSON.stringify(row));
+    }
+    const row=passAt(ridge,2.6,7,fps,18,38);
+    assert(row.jumps===1&&row.gap>.15&&row.gap<.65,JSON.stringify(row));
+  }
+}
 const peak=k=>short(Math.max(...playerDrives.map(r=>r[k])));
 console.log('Gate player OK · '+playerDrives.length+' runs at 15/30/60 fps',
   {maxSeconds:peak('time'),maxPitch:peak('pitch'),maxRoll:peak('roll'),maxLift:peak('lift'),maxKmh:peak('speed')*3.6});

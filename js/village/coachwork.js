@@ -1818,8 +1818,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       speedBefore=speed;
       lean+=k*(clamp(accel,-10,7)*.0023-lean);
       shell.position.y=p.dip||0;
-      shell.rotation.z=lean+(p.pitchKick||0);
-      shell.rotation.x+=k*((p.lift?0:clamp(turn*speed*.0041,-.055,.055))+(p.bank||0)-shell.rotation.x);
+      shell.rotation.z=(p.chassis?.nod??lean)+(p.pitchKick||0);
+      if(p.chassis)shell.rotation.x=-p.chassis.lean+(p.bank||0);
+      else shell.rotation.x+=k*((p.lift?0:clamp(turn*speed*.0041,-.055,.055))+(p.bank||0)-shell.rotation.x);
       // Compress steering travel to the range achievable without crossing
       // the forearms on the compact mobile rig.
       steeringWheel.rotation.x=turn*.91;
@@ -1849,7 +1850,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       let bumpStop=0;
       for(const wh of wheels){
         const {x,z,j,axle,tyre,shadow}=wh;
-        axle.rotation.y=j?0:-turn*.475;
+        axle.rotation.y=j?0:-(p.wheelAngle??turn*.475);
         tyre.rotation.z=roll;
         let offset=0;
         if(!far&&ground&&root.parent){
@@ -1866,10 +1867,11 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             const alignment=Math.max(.48,normal.y);
             const crown=.35*width*abs(normal.z);
             const travel=(gap+r*(1-alignment)+crown)/alignment;
-            offset=Math.max(p.lift?-.058:-.122,travel);
+            const reach=p.chassis?.travel;
+            offset=Math.max(p.lift?-.058:reach?-reach-.063:-.122,travel);
             // Compression beyond the bump stop supports the sprung mass.
             // Clipping a tyre's travel here buries it below the surface.
-            bumpStop=Math.max(bumpStop,offset-.071);
+            if(!reach)bumpStop=Math.max(bumpStop,offset-.071);
             point.y=h;point.applyMatrix4(inv);
             shadow.position.copy(point).addScaledVector(normal,.012);
             shadow.quaternion.setFromUnitVectors(up,normal);

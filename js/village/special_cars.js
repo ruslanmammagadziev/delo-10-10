@@ -612,7 +612,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     }
   }
   box(black,-half+.007,ev?.552:.606,0,.031,.142,.568);
-  const wheels=[],jets=[];
+  const wheels=[],jets=[],contact=V(),tyreNormal=V(),localQ=new T.Quaternion();
   for(const d of [-1,1])for(const x of [f,r]){
     const hub=new T.Group(),spin=new T.Group();hub.add(spin);root.add(hub);
     hub.position.set(x,D,d*(x===f?F:R)/2);
@@ -709,11 +709,31 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     fit?.update((p.turn||0)*.91,min(1,max(0,1.6*sin(((p.hour??12)-6)*PI/13))),true);
     steerHands?.((p.turn||0)*.91,p.turn||0,t);
     if(driver?.head)driver.head.rotation.y=-(p.turn||0)*.21;
+    if(p.chassis&&ground){
+      root.updateWorldMatrix(true,false);
+      root.getWorldQuaternion(localQ).invert();
+    }
     for(const {hub,spin,front} of wheels){
-      hub.rotation.y=front?-(p.turn||0)*.41:0;
+      hub.rotation.y=front?-(p.wheelAngle??(p.turn||0)*.41):0;
+      hub.position.y=D;
+      if(p.chassis&&ground){
+        contact.set(hub.position.x,0,hub.position.z).applyMatrix4(root.matrixWorld);
+        const {x,y,z}=contact,h=ground(x,z)??y,reach=p.chassis.travel;
+        // A wide, low-profile tyre touches a bank at its shoulder. Solve
+        // for the necessary translation along the local suspension axis.
+        tyreNormal.set((ground(x-.13,z)??h)-(ground(x+.13,z)??h),.26,
+          (ground(x,z-.13)??h)-(ground(x,z+.13)??h)).normalize();
+        const gap=(h-y)*tyreNormal.y;
+        tyreNormal.applyQuaternion(localQ);
+        const alignment=max(.48,tyreNormal.y),angle=hub.rotation.y;
+        const lateral=abs(tyreNormal.z*cos(angle)+tyreNormal.x*sin(angle));
+        const travel=(gap+D*(1-alignment)+(ev?.0896:.0798)*lateral)/alignment;
+        hub.position.y+=max(p.lift?-.058:-reach-.063,travel);
+      }
       spin.rotation.z-=speed*dt/D;
     }
-    shell.position.y=p.dip||0;shell.rotation.x=p.bank||0;shell.rotation.z=p.pitchKick||0;
+    shell.position.y=p.dip||0;shell.rotation.x=(p.bank||0)-(p.chassis?.lean||0);
+    shell.rotation.z=(p.pitchKick||0)+(p.chassis?.nod||0);
     if(ev)root.userData.pool.intensity=p.lift>.08?1.3*max(0,1-p.lift/3.9):0;
     for(const j of jets){
       j.visible=j.userData.core.visible=p.lift>.08;

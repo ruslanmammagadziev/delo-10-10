@@ -508,7 +508,11 @@ window.KubachiHighland=async function(canvas){
     if(ready){
       const U=cos(a),V=sin(a),h=(u,w)=>ground(x+u*U-w*V,z+u*V+w*U)??y;
       const flying=p.lift>0;
-      if(p.roadY!=null){
+      const pose=p.chassis;
+      if(pose&&pose.car===p.car){
+        o.rotation.z=pose.pitch;o.rotation.x=pose.roll;
+        o.position.y=pose.y+.009;
+      }else if(p.roadY!=null){
         o.rotation.z=p.roadPitch;o.rotation.x=p.roadRoll;
         o.position.y=p.roadY+.009;
       }else{
@@ -516,7 +520,7 @@ window.KubachiHighland=async function(canvas){
         o.rotation.z=Math.atan2(front-back,2.42);o.rotation.x=Math.atan2(h(0,-.7)-h(0,.7),1.4);
         o.position.y=(front+back)*.5+.009;
       }
-      if(flying){
+      if(flying&&!pose){
         o.position.y+=p.lift;
         o.rotation.z=p.flightPitch??o.rotation.z;o.rotation.x=p.flightRoll??o.rotation.x;
       }
@@ -914,7 +918,7 @@ window.KubachiHighland=async function(canvas){
     performanceFrame=closeYard&&p.floor?p.floor.frame(beat,p,peers,dt):null;
     const f=performanceFrame;
     if(f)p.incident?.direct(f);
-    const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
+    const y=interior?-500:car?(p.chassis?.y??p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
     if(!car&&!interior){
       const aim=y-Math.min(.43,(p.lift||0)*.55);
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
@@ -1022,9 +1026,23 @@ window.KubachiHighland=async function(canvas){
         }
       }
     }
+    // Retract for solids immediately but ease back out past a row of trees.
+    if(car&&!cam.driver){
+      if(cam.carArm!=null&&dt)arm=Math.min(arm,cam.carArm+(dist-cam.carArm)*(1-Math.exp(-dt*5)));
+      cam.carArm=arm;
+    }else cam.carArm=null;
     if(actors.get('me'))actors.get('me').o.visible=arm>.82;
     const backX=x-dx*arm,backZ=z-dz*arm;
-    const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
+    const follow=cam.walkY??y,behind=interior||stage?follow:ground(backX,backZ)??follow;
+    // The ground under the end of the boom can be a completely different
+    // verge. Follow the car, filter only the extra clearance behind it.
+    let high=Math.max(follow,behind);
+    if(car&&!cam.driver&&!interior){
+      const target=high-follow;
+      if(cam.extraY==null||!dt||abs(cam.extraY-target)>2.6)cam.extraY=target;
+      cam.extraY+=(target-cam.extraY)*(1-Math.exp(-dt*6));
+      high=Math.max(behind-.86,follow+cam.extraY);
+    }else cam.extraY=null;
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
     if(car&&p.duelling&&!cam.driver)camera.position.y+=(p.patrolRide?2.85:1.19)*Math.min(1,arm/5);
     if(car)camera.position.y+=(chase?.65:0)+cam.liftTail*3.2+cam.tailVan*3.1;
@@ -1201,7 +1219,18 @@ window.KubachiHighland=async function(canvas){
         if(depth<arm-1.04&&abs(lateral)<1.36)actor.o.visible=false;
       }
     }
-    if(car&&cam.driver&&!p.ride)actors.get('me')?.model.cockpit?.(camera,p);
+    if(car&&cam.driver&&!p.ride){
+      actors.get('me')?.model.cockpit?.(camera,p);
+      // Let the driver's gaze absorb quick pitch changes without adding
+      // steering lag or moving the eye through the headrest/dashboard.
+      const angle=Math.asin(clamp(camera.getWorldDirection(v()).y,-1,1));
+      if(!dt||cam.cabinCar!==p.car||cam.gaze==null)cam.gaze=angle;
+      cam.cabinCar=p.car;
+      const delta=angle-cam.gaze;
+      const rate=11+Math.max(0,abs(delta)-.05)*70;
+      cam.gaze+=delta*(1-Math.exp(-dt*rate));
+      camera.rotateX(cam.gaze-angle);
+    }else cam.gaze=null;
     if(!car&&!interior)KubachiTower.view(p,cam,camera,actors.get('me')?.o);
     scenery.stairOpen.value=p.climb?1:0;
     towerRig?.(p);

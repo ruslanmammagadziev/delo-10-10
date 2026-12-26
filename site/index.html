@@ -7589,8 +7589,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       speedBefore=speed;
       lean+=k*(clamp(accel,-10,7)*.0023-lean);
       shell.position.y=p.dip||0;
-      shell.rotation.z=lean+(p.pitchKick||0);
-      shell.rotation.x+=k*((p.lift?0:clamp(turn*speed*.0041,-.055,.055))+(p.bank||0)-shell.rotation.x);
+      shell.rotation.z=(p.chassis?.nod??lean)+(p.pitchKick||0);
+      if(p.chassis)shell.rotation.x=-p.chassis.lean+(p.bank||0);
+      else shell.rotation.x+=k*((p.lift?0:clamp(turn*speed*.0041,-.055,.055))+(p.bank||0)-shell.rotation.x);
       // Compress steering travel to the range achievable without crossing
       // the forearms on the compact mobile rig.
       steeringWheel.rotation.x=turn*.91;
@@ -7620,7 +7621,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       let bumpStop=0;
       for(const wh of wheels){
         const {x,z,j,axle,tyre,shadow}=wh;
-        axle.rotation.y=j?0:-turn*.475;
+        axle.rotation.y=j?0:-(p.wheelAngle??turn*.475);
         tyre.rotation.z=roll;
         let offset=0;
         if(!far&&ground&&root.parent){
@@ -7637,10 +7638,11 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             const alignment=Math.max(.48,normal.y);
             const crown=.35*width*abs(normal.z);
             const travel=(gap+r*(1-alignment)+crown)/alignment;
-            offset=Math.max(p.lift?-.058:-.122,travel);
+            const reach=p.chassis?.travel;
+            offset=Math.max(p.lift?-.058:reach?-reach-.063:-.122,travel);
             // Compression beyond the bump stop supports the sprung mass.
             // Clipping a tyre's travel here buries it below the surface.
-            bumpStop=Math.max(bumpStop,offset-.071);
+            if(!reach)bumpStop=Math.max(bumpStop,offset-.071);
             point.y=h;point.applyMatrix4(inv);
             shadow.position.copy(point).addScaledVector(normal,.012);
             shadow.quaternion.setFromUnitVectors(up,normal);
@@ -8298,7 +8300,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     }
   }
   box(black,-half+.007,ev?.552:.606,0,.031,.142,.568);
-  const wheels=[],jets=[];
+  const wheels=[],jets=[],contact=V(),tyreNormal=V(),localQ=new T.Quaternion();
   for(const d of [-1,1])for(const x of [f,r]){
     const hub=new T.Group(),spin=new T.Group();hub.add(spin);root.add(hub);
     hub.position.set(x,D,d*(x===f?F:R)/2);
@@ -8395,11 +8397,31 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     fit?.update((p.turn||0)*.91,min(1,max(0,1.6*sin(((p.hour??12)-6)*PI/13))),true);
     steerHands?.((p.turn||0)*.91,p.turn||0,t);
     if(driver?.head)driver.head.rotation.y=-(p.turn||0)*.21;
+    if(p.chassis&&ground){
+      root.updateWorldMatrix(true,false);
+      root.getWorldQuaternion(localQ).invert();
+    }
     for(const {hub,spin,front} of wheels){
-      hub.rotation.y=front?-(p.turn||0)*.41:0;
+      hub.rotation.y=front?-(p.wheelAngle??(p.turn||0)*.41):0;
+      hub.position.y=D;
+      if(p.chassis&&ground){
+        contact.set(hub.position.x,0,hub.position.z).applyMatrix4(root.matrixWorld);
+        const {x,y,z}=contact,h=ground(x,z)??y,reach=p.chassis.travel;
+        // A wide, low-profile tyre touches a bank at its shoulder. Solve
+        // for the necessary translation along the local suspension axis.
+        tyreNormal.set((ground(x-.13,z)??h)-(ground(x+.13,z)??h),.26,
+          (ground(x,z-.13)??h)-(ground(x,z+.13)??h)).normalize();
+        const gap=(h-y)*tyreNormal.y;
+        tyreNormal.applyQuaternion(localQ);
+        const alignment=max(.48,tyreNormal.y),angle=hub.rotation.y;
+        const lateral=abs(tyreNormal.z*cos(angle)+tyreNormal.x*sin(angle));
+        const travel=(gap+D*(1-alignment)+(ev?.0896:.0798)*lateral)/alignment;
+        hub.position.y+=max(p.lift?-.058:-reach-.063,travel);
+      }
       spin.rotation.z-=speed*dt/D;
     }
-    shell.position.y=p.dip||0;shell.rotation.x=p.bank||0;shell.rotation.z=p.pitchKick||0;
+    shell.position.y=p.dip||0;shell.rotation.x=(p.bank||0)-(p.chassis?.lean||0);
+    shell.rotation.z=(p.pitchKick||0)+(p.chassis?.nod||0);
     if(ev)root.userData.pool.intensity=p.lift>.08?1.3*max(0,1-p.lift/3.9):0;
     for(const j of jets){
       j.visible=j.userData.core.visible=p.lift>.08;
@@ -8438,6 +8460,7 @@ window.KubachiSport.specs=[
   ['Giulia',4639,1873,1426,2820,1555,1607,795,337,245,0xba1021,730,835,99,1150],
   ['Roadster',4580,2058,1263,2840,1680,1710,870,354,285,0xe4e6eb,615,710,56,1020]
 ];
+
 </script>
 <script>
 // Derived from the CC0 Quaternius/KinemIQ cycles. Rebuild with tools/gait.py.
@@ -21543,7 +21566,11 @@ window.KubachiHighland=async function(canvas){
     if(ready){
       const U=cos(a),V=sin(a),h=(u,w)=>ground(x+u*U-w*V,z+u*V+w*U)??y;
       const flying=p.lift>0;
-      if(p.roadY!=null){
+      const pose=p.chassis;
+      if(pose&&pose.car===p.car){
+        o.rotation.z=pose.pitch;o.rotation.x=pose.roll;
+        o.position.y=pose.y+.009;
+      }else if(p.roadY!=null){
         o.rotation.z=p.roadPitch;o.rotation.x=p.roadRoll;
         o.position.y=p.roadY+.009;
       }else{
@@ -21551,7 +21578,7 @@ window.KubachiHighland=async function(canvas){
         o.rotation.z=Math.atan2(front-back,2.42);o.rotation.x=Math.atan2(h(0,-.7)-h(0,.7),1.4);
         o.position.y=(front+back)*.5+.009;
       }
-      if(flying){
+      if(flying&&!pose){
         o.position.y+=p.lift;
         o.rotation.z=p.flightPitch??o.rotation.z;o.rotation.x=p.flightRoll??o.rotation.x;
       }
@@ -21949,7 +21976,7 @@ window.KubachiHighland=async function(canvas){
     performanceFrame=closeYard&&p.floor?p.floor.frame(beat,p,peers,dt):null;
     const f=performanceFrame;
     if(f)p.incident?.direct(f);
-    const y=interior?-500:car?(p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
+    const y=interior?-500:car?(p.chassis?.y??p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
     if(!car&&!interior){
       const aim=y-Math.min(.43,(p.lift||0)*.55);
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
@@ -22057,9 +22084,23 @@ window.KubachiHighland=async function(canvas){
         }
       }
     }
+    // Retract for solids immediately but ease back out past a row of trees.
+    if(car&&!cam.driver){
+      if(cam.carArm!=null&&dt)arm=Math.min(arm,cam.carArm+(dist-cam.carArm)*(1-Math.exp(-dt*5)));
+      cam.carArm=arm;
+    }else cam.carArm=null;
     if(actors.get('me'))actors.get('me').o.visible=arm>.82;
     const backX=x-dx*arm,backZ=z-dz*arm;
-    const follow=cam.walkY??y,high=interior||stage?follow:Math.max(follow,ground(backX,backZ)??follow);
+    const follow=cam.walkY??y,behind=interior||stage?follow:ground(backX,backZ)??follow;
+    // The ground under the end of the boom can be a completely different
+    // verge. Follow the car, filter only the extra clearance behind it.
+    let high=Math.max(follow,behind);
+    if(car&&!cam.driver&&!interior){
+      const target=high-follow;
+      if(cam.extraY==null||!dt||abs(cam.extraY-target)>2.6)cam.extraY=target;
+      cam.extraY+=(target-cam.extraY)*(1-Math.exp(-dt*6));
+      high=Math.max(behind-.86,follow+cam.extraY);
+    }else cam.extraY=null;
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
     if(car&&p.duelling&&!cam.driver)camera.position.y+=(p.patrolRide?2.85:1.19)*Math.min(1,arm/5);
     if(car)camera.position.y+=(chase?.65:0)+cam.liftTail*3.2+cam.tailVan*3.1;
@@ -22236,7 +22277,18 @@ window.KubachiHighland=async function(canvas){
         if(depth<arm-1.04&&abs(lateral)<1.36)actor.o.visible=false;
       }
     }
-    if(car&&cam.driver&&!p.ride)actors.get('me')?.model.cockpit?.(camera,p);
+    if(car&&cam.driver&&!p.ride){
+      actors.get('me')?.model.cockpit?.(camera,p);
+      // Let the driver's gaze absorb quick pitch changes without adding
+      // steering lag or moving the eye through the headrest/dashboard.
+      const angle=Math.asin(clamp(camera.getWorldDirection(v()).y,-1,1));
+      if(!dt||cam.cabinCar!==p.car||cam.gaze==null)cam.gaze=angle;
+      cam.cabinCar=p.car;
+      const delta=angle-cam.gaze;
+      const rate=11+Math.max(0,abs(delta)-.05)*70;
+      cam.gaze+=delta*(1-Math.exp(-dt*rate));
+      camera.rotateX(cam.gaze-angle);
+    }else cam.gaze=null;
     if(!car&&!interior)KubachiTower.view(p,cam,camera,actors.get('me')?.o);
     scenery.stairOpen.value=p.climb?1:0;
     towerRig?.(p);
@@ -22670,9 +22722,29 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   const {abs,hypot,sin,cos,atan2,min,max,exp,PI}=Math;
   const clamp=(v,lo,hi)=>max(lo,min(v,hi)),angle=v=>atan2(sin(v),cos(v));
   const G=9.81, masses=[1075,1005,1110,1285,1570,2585,2110,1920,2200,1450,1580,2020];
+  // Village-scale tuning. Acceleration is net at 0 / 8 / 19 m/s on level
+  // ground. Keep the race governors separate from the shape of the pull.
+  //    launch mid  high  brake coast lock° rack/s grip  spring /s ζ  travel  lean   slide
+  const setups=[
+    [3.28,2.75,1.72, 7.4,2.03, 30, 12.8,.960, 10.6,.88,.135, .058,1.78], // 2107, live rear axle
+    [3.65,3.12,2.06, 8.0,1.95, 31, 15.9,1.05, 12.8,.87,.116, .043,1.49], // 2114
+    [3.75,3.68,2.52, 8.5,1.90, 30, 15.0,1.02, 12.0,.92,.125, .046,1.51], // Priora 16V
+    [3.61,2.43,1.48, 7.1,2.65, 29, 13.4,.948,  9.5,.92,.193, .075,1.44], // Niva, short wheelbase
+    [4.35,4.19,3.23, 9.1,1.52, 33, 13.6,1.01,  8.6,.96,.157, .041,1.45], // Camry 2.5
+    [4.98,4.00,2.82, 8.2,1.82, 32, 11.7,.915,  8.0,.90,.225, .071,1.35], // LC200 V8
+    [5.15,4.62,3.39, 8.9,1.66, 32, 13.3,.985,  9.2,1.0,.179, .052,1.41], // RX 350
+    [3.42,2.00,1.05, 6.7,2.90, 27, 11.4,.885, 11.4,.83,.205, .082,1.52], // 469, leaf springs
+    [2.64,1.89,1.19, 6.4,2.36, 33, 10.9,.865, 13.6,.87,.149, .064,1.59], // 2705, light load
+    [4.03,4.41,3.07, 8.6,1.71, 35, 12.4,.976,  9.8,.88,.164, .050,1.69], // W124 300E
+    [6.90,8.23,7.04,10.7,2.19, 34, 17.4,1.15, 16.7,.94,.091, .026,1.85], // Giulia Q
+    [12.1,11.1,8.65,11.3,3.46, 32, 16.1,1.11, 15.5,1.0,.099, .022,1.38] // Roadster concept, regen
+  ];
   const models=world.atlas.garage.map((spec,i)=>{
     const [L,W,H,B,F,R,O]=spec.slice(1,8).map(x=>x*.001),m=masses[i]||1300;
+    const [launch,mid,high,brakes,coast,lock,rack,grip,spring,damping,travel,lean,slide]=setups[i]||setups[0];
+    const curvature=Math.tan(lock*PI/180)/B;
     return {length:L*.5,width:W*.5,height:H,wheelbase:B,front:L*.5-O,rear:L*.5-O-B,
+      launch,mid,high,brakes,coast,curvature,rack,grip,spring,damping,travel,lean,slide,
       trackF:F*.5,trackR:R*.5,invm:1/m,invi:12/(m*(L*L+W*W))};
   });
   function surface(c){
@@ -22682,11 +22754,12 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const fl=at(m.front,-m.trackF),fr=at(m.front,m.trackF);
     const rl=at(m.rear,-m.trackR),rr=at(m.rear,m.trackR);
     const front=(fl+fr)*.5,rear=(rl+rr)*.5,slope=(front-rear)/m.wheelbase;
-    const height=clamp(rear-slope*m.rear,mid-.082,mid+.59);
+    const height=clamp(rear-slope*m.rear,mid-.16,mid+.59);
     return {height,pitch:clamp(Math.atan(slope),-.77,.77),
       roll:clamp(atan2(fl+rl-fr-rr,2*(m.trackF+m.trackR)),-.58,.58)};
   }
   function groundCar(c){
+    c.chassis=null;c.wheelAngle=undefined;c.lastDriveSpeed=undefined;c.guide=0;
     c.sway=c.spin=c.vy=c.shock=c.dip=c.bank=c.pitchKick=c.pitchRate=0;c.airY=undefined;
     c.roadY=c.roadPitch=c.roadRoll=undefined;
     c.flightPitch=c.flightRoll=c.rollRate=c.lift=c.airTime=c.hitDelay=0;
@@ -22694,6 +22767,51 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   }
   function setRoad(c,r){
     c.roadY=r.height;c.roadPitch=r.pitch;c.roadRoll=r.roll;
+  }
+  // A road sample belongs to the unsprung wheels. Integrate a separate
+  // heave, pitch and roll at physics frequency, also for the cockpit. A
+  // constant grade is feed-forward so the car never lags down a long hill.
+  function bodyStep(c,h){
+    if(c.roadY==null)return;
+    const air=c.airY!=null&&!c.supported;
+    const y=c.airY??c.roadY, pitch=air?c.flightPitch:c.roadPitch, roll=air?c.flightRoll:c.roadRoll;
+    const m=models[c.car],w=m.spring,k=w*w,d=2*m.damping*w;
+    let b=c.chassis;
+    if(!b||b.car!==c.car||abs(y-b.y)>1.6){
+      b=c.chassis={car:c.car,y,pitch,roll,v:c.vy,dp:0,dr:0,lean:0,nod:0,travel:m.travel};
+    }
+    if(air){
+      b.y=y;b.v=c.vy;b.pitch=pitch;b.roll=roll;b.dp=b.dr=0;
+    }else{
+      b.dp+=(k*(pitch-b.pitch)-d*b.dp)*h;
+      b.dr+=(k*(roll-b.roll)-d*b.dr)*h;
+      b.pitch+=h*b.dp;b.roll+=h*b.dr;
+      const grade=c.speed*Math.tan(pitch)-c.sway*Math.tan(roll);
+      const error=y-b.y;
+      // Progressive bump stops take up extra load without a discontinuity
+      // as a wheel reaches the end of its travel.
+      const stop=error-clamp(error,-m.travel,m.travel);
+      b.v+=h*(k*(error+3*stop)+d*(grade-b.v));
+      b.y+=b.v*h;
+      // Project front and rear stroke into the suspension envelope. Use
+      // a compliant end stop before a hard limit, and remove the velocity
+      // that would otherwise keep driving the strut through its stop.
+      const intercept=y-b.y,delta=pitch-b.pitch;
+      const reach=m.travel,soft=1-exp(-h*26);
+      const adjust=e=>clamp(e+soft*(clamp(e,-.48*reach,.37*reach)-e),-.78*reach,.58*reach);
+      const front=intercept+m.front*delta,rear=intercept+m.rear*delta;
+      const df=front-adjust(front),dr=rear-adjust(rear);
+      if(df||dr){
+        const rotation=(df-dr)/m.wheelbase;
+        b.y+=df-rotation*m.front;b.pitch+=rotation;
+        b.v+=(grade-b.v)*soft;b.dp*=1-soft;
+      }
+    }
+    const accel=clamp((c.speed-(c.lastDriveSpeed??c.speed))/h,-11,10);
+    c.lastDriveSpeed=c.speed;
+    const load=1-exp(-h*w*.72);
+    b.nod+=((air?0:accel*m.lean*.046)-b.nod)*load;
+    b.lean+=((air?0:clamp((c.yawRate||0)*c.speed/G,-1.18,1.18)*m.lean)-b.lean)*load;
   }
   function strike(c,amount,kind,nx=0,nz=0,px,pz){
     if(c.hitDelay>0||amount<2.3)return;
@@ -22707,10 +22825,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   }
   function suspension(c,h){
     // Damped compression belongs to the sprung mass only.
-    c.shock+=h*(-255*c.dip-16*c.shock);
-    c.dip=clamp(c.dip+h*c.shock,-.104,.055);
+    const m=models[c.car],w=m.spring+4;
+    c.shock+=h*(-w*w*c.dip-1.34*m.damping*w*c.shock);
+    c.dip=clamp(c.dip+h*c.shock,-.82*m.travel,.42*m.travel);
     c.bank*=exp(-h*5.4);
-    c.pitchRate+=h*(-155*c.pitchKick-14*c.pitchRate);
+    c.pitchRate+=h*(-w*m.spring*c.pitchKick-1.45*m.damping*m.spring*c.pitchRate);
     c.pitchKick=clamp(c.pitchKick+h*c.pitchRate,-.063,.063);
     if(abs(c.dip)+abs(c.shock)+abs(c.pitchKick)+abs(c.pitchRate)<.0001)
       c.shock=c.dip=c.pitchKick=c.pitchRate=0;
@@ -22767,18 +22886,29 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   // falling away under the axles along the current trajectory.
   function leavingRoad(c,r,h){
     const forward=c.speed,side=c.sway||0;
-    const t=clamp(2.9/abs(forward),.095,.18);
-    const x=c.x+t*(cos(c.a)*forward-sin(c.a)*side);
-    const z=c.z+t*(sin(c.a)*forward+cos(c.a)*side);
-    const ahead=surface({x,z,a:c.a,car:c.car});
-    if(!ahead)return true;
-    const slopeV=forward*Math.tan(c.roadPitch)-side*Math.tan(c.roadRoll);
-    const launch=clamp(c.vy,slopeV-.85,slopeV+.85);
-    const gap=c.roadY+launch*(t+h)-.5*G*(t+h)**2-ahead.height;
-    // A bank change may be entirely on one side of the car. Keep the
-    // wheels on the high side loaded until that side also clears.
-    const bank=min(.19,abs(ahead.roll-r.roll)*models[c.car].trackF);
-    return gap>.135+bank||c.roadY-r.height>.18;
+    const m=models[c.car],body=c.chassis;
+    const along=cos(c.a)*forward-sin(c.a)*side,across=sin(c.a)*forward+cos(c.a)*side;
+    const t=clamp(3.45/abs(forward),.12,.26);
+    // Judge a crest from the loaded chassis, not the derivative of one
+    // triangle at the tyre. Check both verges of the projected track.
+    const grade=forward*Math.tan(body?.pitch??c.roadPitch)-side*Math.tan(body?.roll??c.roadRoll);
+    const launch=clamp(c.vy,grade-.5,grade+.38);
+    function gap(dt){
+      const ahead=surface({x:c.x+dt*along,z:c.z+dt*across,a:c.a,car:c.car});
+      if(!ahead)return 0;
+      const bank=abs(Math.tan(ahead.roll)-Math.tan(body?.roll??c.roadRoll))*m.trackF;
+      return c.roadY+launch*(dt+h)-.5*G*(dt+h)**2-ahead.height-bank;
+    }
+    const near=gap(t);
+    if(near>.248+m.travel*.65&&gap(t*1.56)>.34+m.travel)return true;
+    // A rounded crest can unload both axles gradually. Check the change
+    // in grade across several wheelbases as well as ballistic separation.
+    // A single pothole has already recovered at the far sample.
+    if(near<.036||abs(forward)<13||abs(c.turn)>.3)return false;
+    const far=min(.39,7.5/abs(forward));
+    const end=surface({x:c.x+far*along,z:c.z+far*across,a:c.a,car:c.car});
+    if(!end||(r.pitch-end.pitch)*Math.sign(forward)<.19||abs(end.roll-r.roll)>.085)return false;
+    return gap(far)>.135+m.travel*.45;
   }
   function integrateHeight(c,h){
     const r=surface(c);if(!r)return;
@@ -22822,10 +22952,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     }
     if(fall){
       if(!airborne){
-        c.flightPitch=c.roadPitch;
-        c.flightRoll=c.roadRoll;
+        c.flightPitch=c.chassis?.pitch??c.roadPitch;
+        c.flightRoll=c.chassis?.roll??c.roadRoll;
         // Carry the changing bank of the last loaded axle off the edge.
-        c.rollRate=clamp((r.roll-c.roadRoll)/h,-.65,.65);
+        c.rollRate=clamp(c.chassis?.dr??(r.roll-c.roadRoll)/h,-.65,.65);
         c.airTime=0;
       }
       c.airTime+=h;
@@ -22962,7 +23092,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   function graze(c,h,vx,vz){
     const speed=hypot(vx,vz);
     if(speed<1.35)return false;
-    const a=atan2(vz,vx),probe=.18;
+    const a=atan2(vz,vx),probe=.42;
     const clear=q=>world.pass(c,c.x+probe*cos(q),c.z+probe*sin(q));
     let side=0,hi=0,lo=0;
     for(const turn of [.13,.36,.7]){
@@ -22982,6 +23112,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const along=min(projected,5.2/max(.001,abs(sin(q-c.a))));
     if(!displace(c,c.x+tx*h*along,c.z+tz*h*along))return false;
     setVelocity(c,tx*along,tz*along);
+    // The front corner scraping a verge tends to align the nose with
+    // the free tangent. Only pivot into clear space and retain momentum.
+    const delta=angle(q-c.a-(c.speed<0?PI:0));
+    if(abs(delta)<.23)c.guide=delta*.86;
     if(hit>3.8)strike(c,hit,'wall',vx-tx*along,vz-tz*along);
     return true;
   }
@@ -22991,7 +23125,17 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const flying=c.airY!=null&&!c.supported;
     c.drifting=false;
     const roadDriver=c===p&&!flying&&!c.hover&&!c.handbrake;
-    const v=abs(c.speed);
+    if(!roadDriver)c.guide=0;
+    if(c.guide){
+      const correction=clamp(c.guide*(1-exp(-h*21)),-h*.92,h*.92);
+      const [x,z]=velocity(c);
+      if(rotate(c,c.a+correction)){
+        setVelocity(c,x,z);
+        c.guide=abs(c.guide-correction)<.001?0:c.guide-correction;
+      }else c.guide=0;
+    }
+    const v=abs(c.speed),m=models[c.car];
+    c.yawRate=0;
     // Preserve low-speed impact momentum. Blend in stability control
     // at road speed or immediately when the driver counter-steers.
     const assist=roadDriver?max(clamp((v-10)/7,0,1),clamp(-steer*c.spin,0,1)):0;
@@ -23002,7 +23146,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         // and clear the previous lock before leaning into the other turn.
         const opposite=c.turn*steer<0;
         c.lockTime=steer?(opposite?h:min(.65,(c.lockTime||0)+h)):0;
-        const response=opposite?32:steer?14-3*fast:28;
+        const response=opposite?38:steer?m.rack-1.6*fast:34;
         c.turn+=(steer-c.turn)*(1-exp(-h*response));
       }else{
         c.lockTime=0;
@@ -23011,19 +23155,27 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       const skid=c.handbrake&&!c.hover&&c.speed>3.2;
       const bend=roadDriver?clamp((c.lockTime-.12)/.33,0,1):0;
       const progressive=fast*bend*bend*(3-2*bend);
-      const yaw=c.hover?1.12:clamp(c.speed*.72,-1.58,1.58)/(1+v*.052);
-      const rate=c.turn*yaw*(1+progressive*(.245+.012*clamp(v-19,0,22)));
+      // Bicycle geometry at parking speed. Blend into a tyre-limited
+      // steering envelope, retaining smaller corrections on long straights.
+      const limit=(10.85-1.48*progressive)*m.grip;
+      const slow=v*m.curvature;
+      const corner=slow/Math.pow(1+Math.pow(v*slow/limit,4),.25);
+      const yaw=c.hover?1.12:c===p?Math.sign(c.speed)*corner:
+        clamp(c.speed*.72,-1.58,1.58)/(1+v*.052);
+      const rate=c.turn*yaw;
+      c.yawRate=rate;
+      c.wheelAngle=c===p?Math.atan(m.wheelbase*(v>.05?rate/c.speed:c.turn*m.curvature)):undefined;
       // With the rear axle locked, yaw the body faster than the velocity vector.
       if(skid){
         const [x,z]=velocity(c);
-        if(rotate(c,c.a+rate*h*1.62))setVelocity(c,x,z);
+        if(rotate(c,c.a+rate*h*m.slide))setVelocity(c,x,z);
         c.sway*=exp(-1.38*h);
       }else{
         if(abs(rate)>.0001){
           if(roadDriver)streetTurn(c,h*rate);
           else rotate(c,c.a+h*rate);
         }
-        const grip=7.7+assist*6.3;
+        const grip=7.7+assist*6.3*m.grip;
         c.sway-=clamp(c.sway,-h*grip,h*grip);
         c.sway*=exp(-(1.16+assist*1.64)*h);
       }
@@ -23052,6 +23204,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     }else if(c.lane&&abs(c.speed)>.3)c.stalled=0;
     if(c===p&&!c.hover)unpin(c,h,gas,steer);
     integrateHeight(c,h);
+    if(c===p)bodyStep(c,h);
   }
   // Oriented rectangles in the ground plane, with vertical overlap checked
   // separately so a jump above another car does not hit its invisible roof.
@@ -23471,6 +23624,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       steering=clamp(steering*(1-.09*count)+pull*.16,-1,1);
     }
     const top=((p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
+    const model=models[p.car];
     // A peer owns its next packet. Resolve both chassis on local copies,
     // retaining the swept path even when the other client brakes mid-frame.
     const contacts=[];
@@ -23490,20 +23644,30 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     for(let i=0;i<n;i++){
       if(driver){
         if(p.airY==null||p.supported||p.hover){
-          const thrust=gas/(1+.31*count)*(gas*p.speed<0?14:(p.car===11?12.1:p.car===10?9.2:6.8)+motor);
+          const v=abs(p.speed),braking=gas*p.speed<0;
+          const pull=v<8?model.launch+(model.mid-model.launch)*v/8:
+            model.mid+(model.high-model.mid)*min(1,(v-8)/11);
+          // Reverse stays in its low gear. Do not shift through the forward
+          // torque curve while backing out of a tight alley.
+          const traction=gas<0?min(model.launch,3.65):pull;
+          // Handbrake locks the rear. Do not feed full engine thrust into
+          // the slide, even on a tuned electric car.
+          const force=braking?model.brakes:p.handbrake?min(traction*.21,1.65):
+            traction+v*.12+motor*.74;
+          const thrust=gas/(1+.31*count)*force;
           const slope=p.hover?0:sin(p.roadPitch||0)*3.2;
           const before=p.speed;
-          let acceleration=thrust-p.speed*.12-slope;
+          let acceleration=thrust-(braking?0:p.speed*.12)-slope;
           // Scrub speed gradually in a sustained hard bend. Lane changes,
           // counter-steering, manual drift, reverse and flight stay free.
           if(gas>0&&p.speed>11&&p.turn*steering>.72&&!p.handbrake&&!p.hover){
-            const lock=clamp((p.lockTime-.24)/.37,0,1)*clamp((abs(p.turn)-.72)/.28,0,1);
-            const target=-min(5.4,(p.speed-11)*.58);
+            const lock=clamp((p.lockTime-.20)/.32,0,1)*clamp((abs(p.turn)-.72)/.28,0,1);
+            const target=-min(5.8,(p.speed-11)*.68);
             acceleration+=min(0,target-acceleration)*lock;
           }
           p.speed+=h*acceleration;
           if(p.handbrake)p.speed-=clamp(p.speed,-h*3.4,h*3.4);
-          else if(!gas)p.speed-=clamp(p.speed,-4*h,4*h);
+          else if(!gas)p.speed-=clamp(p.speed,-model.coast*h,model.coast*h);
           // A downhill pull can exceed drag even at the governor. Only an
           // existing overspeed (e.g. a rear impact) may decay over time.
           if(p.speed>top)p.speed=min(p.speed,max(top,before-h*9));

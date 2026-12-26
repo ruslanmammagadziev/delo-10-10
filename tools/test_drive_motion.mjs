@@ -213,17 +213,86 @@ for(const fps of [15,30,60,120])for(let car=0;car<garage.length;car++){
   const drive=(seconds,u)=>{for(let j=0;j<Math.round(seconds*fps);j++)m.step(dt,1,u)};
   drive(.2,1);
   const right=p.a;
-  assert(right>.05&&right<.18,'Short tap response '+[fps,car,right]);
+  // Compare lateral velocity rather than demanding the same yaw at 68
+  // and 126 km/h. A fixed minimum angle required more than 2g at speed.
+  const lateral=top*Math.sin(right);
+  assert(lateral>.96&&lateral<1.95,'Short tap response '+[fps,car,right,lateral]);
   drive(.067,-1);
   assert(p.turn<-.18&&p.a<right,'Steering reversed late '+[fps,car]);
   drive(.14,0);
   assert(!p.drifting&&Math.abs(p.turn)<.03&&Math.abs(p.sway)<.01);
   near(p.speed,top);
-  drive(1,1);
-  assert(p.speed<top-1&&p.speed>top-4.9&&p.a>right+.58,'Long bend '+[fps,car,p.speed,p.a]);
+  const start=p.a;
+  for(let j=0;j<fps;j++){
+    const before=p.a;
+    m.step(dt,1,1);
+    assert((p.a-before)*p.speed/dt<12.6,'Excess lateral acceleration '+[fps,car]);
+  }
+  const sweep=top*(p.a-start);
+  assert(p.speed<top-1&&p.speed>top-4.9&&sweep>7.1&&sweep<11.4,'Long bend '+[fps,car,p.speed,sweep]);
   drive(.8,0);
   assert(p.speed>top-2,'Throttle did not recover');
 }
+
+// Fully tuned cars still have steering on washboard, a narrow ridge across
+// both tracks and repeated potholes on the outside wheels.
+for(const fps of [15,30,60,120])for(let car=0;car<garage.length;car++){
+  const ground=(x,z)=>.022*Math.sin(10*x)+(Math.abs(x-6)<.32?.065:0)
+    -(z<0&&x%3.7<.63?.083:0);
+  const {p,m,impacts}=fixture(ground);
+  p.car=car;p.speed=(car===11?35:car===10?30:19)+6;
+  let vibration=0;
+  for(let j=0;j<2*fps;j++){
+    const t=j/fps,before=p.a;
+    m.step(1/fps,1,t<.45?0:t<.7?1:t<1?-1:0,3);
+    assert(p.airY==null&&!p.drifting&&!p.sway,'False flight or skid '+[car,fps,t]);
+    if(t>=.5&&t<.7)assert(p.a>before);
+    if(t>=.8&&t<1)assert(p.a<before);
+    vibration+=p.chassis.y**2;
+  }
+  assert(Math.sqrt(vibration/(2*fps))<.018&&!impacts.length,'Chassis vibration '+[car,fps]);
+  m.reset();assert.equal(p.chassis,null);
+}
+// Full pedal and full brake, no tuning. Sample elapsed time at the target
+// speed rather than at the end of a display frame.
+const sprint=[],stopping=[],turning=[],ride=[];
+for(let car=0;car<garage.length;car++){
+  const {p,m}=fixture();
+  p.car=car;
+  for(let j=0;j<600;j++){
+    const v=p.speed;
+    m.step(1/60,1);
+    if(p.speed>=50/3.6){sprint.push((j+(50/3.6-v)/(p.speed-v))/60);break}
+  }
+  p.x=0;p.speed=14;
+  for(let j=0;j<240&&p.speed>0;j++)m.step(1/60,-1);
+  assert(p.speed<=0);
+  stopping.push(p.x);
+  p.a=0;p.speed=3;
+  for(let j=0;j<120;j++){p.speed=3;m.step(1/60,.15,1)}
+  const a=p.a;
+  p.speed=3;m.step(1/60,.15,1);
+  turning.push(3/((p.a-a)*60));
+  assert(turning[car]>3.8&&turning[car]<5.3);
+  p.speed=14;
+  for(let j=0;j<36;j++)m.step(1/60,1,1,0,0,true);
+  assert(p.speed<13&&p.drifting,'Power through locked rear axle '+car);
+  const bump=fixture(x=>x<4?0:x<5?.066:0);
+  bump.p.car=car;bump.p.speed=14;
+  let amplitude=0;
+  for(let j=0;j<80;j++){
+    bump.m.step(1/60,.3);
+    amplitude=Math.max(amplitude,Math.abs(bump.p.chassis.y));
+  }
+  ride.push(amplitude);
+}
+assert.equal(new Set(sprint.map(t=>t.toFixed(2))).size,12);
+assert.equal(new Set(stopping.map(t=>t.toFixed(2))).size,12);
+assert(sprint[11]<sprint[10]&&sprint[10]<sprint[6]&&sprint[6]<sprint[2]&&sprint[2]<sprint[0]&&sprint[0]<sprint[8]);
+assert(stopping[8]>stopping[7]&&stopping[7]>stopping[4]&&stopping[4]>stopping[10]);
+assert(turning[3]<turning[5]&&turning[3]<turning[8]);
+assert(ride[4]<ride[2]&&ride[5]<ride[7]&&ride[4]<ride[10]);
+console.log('Fleet 0–50 km/h (s)',sprint.map(t=>+t.toFixed(2)));
 
 // Contact at six degrees should scrub only the normal velocity. Changing
 // the compass direction must not change the severity of the same graze.
