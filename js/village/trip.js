@@ -28,9 +28,33 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   // The joint animation loops every 30 seconds. Keep the full room time
   // for music, including when a friend joins a performance in progress.
   const songTime=()=>state?.started?Math.max(0,(Date.now()+offset-state.started)/1000):null;
+  let sequence=0,probing=false;
+  const nextSample=()=>sequence=Math.max(sequence+1,Date.now());
+  // One lightweight in-flight request at most. A normal fast round trip
+  // cancels the timer before it fires. The signed sync is still authoritative.
+  async function sample(run){
+    if(probing||run!==serial||!room||document.hidden||!state?.peers.length||errors>1)return;
+    if(!player.ride&&!player.speed&&!state.peers.some(u=>u.run||u.car>=0)&&player.car<0)return;
+    probing=true;
+    const t=Date.now();
+    try{
+      const {x,z,a,car,ride,inside,run:moving,seq,velocity,walk,flight}=pose();
+      const r=await cloud.api('tripPulse',{room,pose:{x,z,a,car,ride,inside,run:moving,seq,velocity,walk,flight}});
+      if(run!==serial||!state||!r.poses)return;
+      const poses=[];
+      for(const f of r.poses){
+        const old=view.get(f.pid),base=old?.to;
+        if(!base||base.ride||base.inside||base.action||base.reaction||base.orchardSeat||
+           f.car!==base.car||!f.seq||f.seq<=(base.seq||0)||f.at<=base.at)continue;
+        poses.push({...base,...f,walk:f.walk,flight:f.flight,travelSpeed:Math.abs(f.velocity?.[0]||0)});
+      }
+      updateView(poses,r.now,t,state.me,false);
+    }catch{/* Main sync handles retries and reports connection status. */}
+    finally{if(run===serial)probing=false}
+  }
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
-    const packet={x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
+    const packet={seq:nextSample(),x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
     if(!ride){
       packet.velocity=[speed||0,car>=0?player.sway||0:0].map(v=>Math.round(v*100)/100);
       if(inside&&inside!==10)packet.roomPos=[player.ix||0,player.iz||0];
@@ -82,16 +106,9 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       packet.walk=[player.footY,player.lift||0];
     return packet;
   }
-  function accept(r,t){
-    offset=r.now-(Date.now()+t)/2;
-    if(state?.room!==r.room)delays.length=0;
-    delays.push({rtt:Date.now()-t,offset});
-    if(delays.length>32)delays.shift();
-    const best=delays.slice().sort((a,b)=>a.rtt-b.rtt).slice(0,4);
-    radioOffset=best.reduce((s,d)=>s+d.offset,0)/best.length;
-    const previous=state;room=r.room;state=r;if(!previous)remember();
+  function updateView(poses,serverTime,t,me,previous){
     const now=performance.now();
-    for(const p of r.peers){
+    for(const p of poses){
       const old=view.get(p.pid);
       // Repeated polls of one pose must not restart its motion clock.
       if(old&&p.at!=null&&old.at>=p.at)continue;
@@ -99,9 +116,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       const jump=!old||p.orchardSeat!==old.orchardSeat||p.inside!==old.inside||p.car!==old.car||p.ride!==old.ride||
         Math.hypot(old.to.x-p.x,old.to.z-p.z)>Math.max(6,(p.car>=0?48:15)*dt+2);
       const from=jump?p:old;
-      const delay=Math.max(0,(r.now-(p.at||r.now)+(Date.now()-t)*.5)/1000);
+      const delay=Math.max(0,(serverTime-(p.at||serverTime)+(Date.now()-t)*.5)/1000);
       const speed=p.velocity?.[0]??p.travelSpeed??(p.run?4:0),sway=p.velocity?.[1]||0;
-      const u={...p,peer:true,remote:true,time:now,dt,delay,speed,sway,x:from.x,z:from.z,a:from.a,to:p,
+      const silence=Math.max(0,(serverTime-(p.at||serverTime))/1000);
+      const cadence=jump ? .14 : Math.min(1.16,Math.max(.075,(old.cadence||.14)*.4+.6*dt));
+      const u={...p,peer:true,remote:true,time:now,dt,delay,silence,cadence,v:speed,slide:sway,speed,sway,x:from.x,z:from.z,a:from.a,to:p,
         ix:jump?p.roomPos?.[0]??1.1:old.ix,iz:jump?p.roomPos?.[1]??0:old.iz};
       if(!jump&&dt<.6){
         const turn=p.a-old.to.a;
@@ -112,6 +131,15 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
         u.ix=snap?p.cafe.ix:old.ix;u.iz=snap?p.cafe.iz:old.iz;
       }
       if(!jump&&old.bump)u.bump=old.bump;
+      if(!jump&&p.run&&old.to.run&&dt<1.12){
+        const turn=p.a-old.to.a;
+        const dx=p.x-old.to.x,dz=p.z-old.to.z;
+        const along=dx*Math.cos(p.a)+dz*Math.sin(p.a);
+        if(Math.abs(speed-old.v)<1.2&&Math.cos(turn)>.987&&Math.abs(sway)<1&&
+           Math.abs(along-speed*dt)<Math.max(.48,Math.abs(speed)*dt*.46)){
+          u.steady=Math.min(1,(old.steady||0)+.5);
+        }
+      }
       if(p.shoulder&&(!u.bump||u.bump.age>.55)){
         const [age,side,force]=p.shoulder;
         u.bump={age:age+delay,side,force,runner:true};
@@ -136,9 +164,19 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
         u.supportY=u.footY-u.lift;
       }
       view.set(p.pid,u);
-      if(!player.duelling&&p.ride===r.me&&old?.ride!==r.me)toast(p.name+' теперь пассажир');
+      if(!player.duelling&&p.ride===me&&old?.ride!==me)toast(p.name+' теперь пассажир');
       if(!player.duelling&&!old&&previous)toast(p.name+' теперь с нами');
     }
+  }
+  function accept(r,t){
+    offset=r.now-(Date.now()+t)/2;
+    if(state?.room!==r.room)delays.length=0;
+    delays.push({rtt:Date.now()-t,offset});
+    if(delays.length>32)delays.shift();
+    const best=delays.slice().sort((a,b)=>a.rtt-b.rtt).slice(0,4);
+    radioOffset=best.reduce((s,d)=>s+d.offset,0)/best.length;
+    const previous=state;room=r.room;state=r;if(!previous)remember();
+    updateView(r.peers,r.now,t,r.me,previous);
     for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid))view.delete(pid);
     // A spectator's menu must stay mounted while other drivers bank points.
     const spectator=r.duel?.phase==='live'&&previous?.duel?.phase==='live'&&r.duel.id===previous.duel.id&&
@@ -148,7 +186,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   }
   function cancel(){
     const old=room;
-    serial++;clearTimeout(timer);state=room=null;event={};view.clear();busy=kick=false;errors=0;player.ride='';
+    serial++;clearTimeout(timer);state=room=null;event={};view.clear();probing=busy=kick=false;errors=0;player.ride='';
     remember();if(old)onChange(null,old);
     return old;
   }
@@ -158,6 +196,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     if(busy){kick=true;return}
     busy=true;
     const run=serial,t=Date.now(),sent=event;
+    const half=state?.peers.length?setTimeout(()=>sample(run),Math.min(460,Math.max(190,(delays.at(-1)?.rtt||0)*.48))):null;
     event={};
     try{
       const r=await cloud.api('tripSync',{room,pose:pose(),...sent});
@@ -181,6 +220,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       event={...sent,...event};
       if(++errors===2)toast('Потеряна связь с друзьями. Подключаемся…');
     }finally{
+      clearTimeout(half);
       if(run===serial){
         busy=false;
         const motion=player.speed||player.ride||player.action||state?.peers.some(p=>p.run||p.action);
@@ -189,7 +229,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
         const driving=player.car>=0||state?.peers.some(u=>u.car>=0);
         const interval=['grid','live'].includes(state?.duel?.phase)||state?.chase?.phase==='live'||inAir||driving&&motion?110:
           motion||close?145:state?.chase?.phase==='invite'?240:460;
-        schedule(errors?Math.min(4000,240*2**Math.min(4,errors-1)):kick?0:
+        schedule(errors?Math.min(2200,100*2**Math.min(5,errors-1)):kick?0:
           (state?.peers.length||['grid','live'].includes(state?.duel?.phase))?Math.max(16,interval-(Date.now()-t)):1100);
         kick=false;
       }
@@ -220,26 +260,39 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       if(u.bump&&(u.bump.age+=dt)>1)delete u.bump;
       u.sweepFrom={x:u.x,z:u.z,a:u.a,ix:u.ix,iz:u.iz};
       if(u.hit&&(u.hit.age+=dt)>(u.hit.fall?3.35:.84))delete u.hit;
-      const age=(performance.now()-u.time)*.001+u.delay;
-      const k=1-Math.exp(-dt*(u.car>=0?10:17));
-      u.stale=age>2.1;
-      if(age>.55){u.speed=u.sway=u.travelSpeed=0;u.run=false}
+      // Arrival age and transit latency are different clocks. An 800 ms
+      // round trip is common on mobile. A late *new* pose must still move.
+      const elapsed=Math.max(0,(performance.now()-u.time)*.001);
+      const gap=u.cadence;
+      u.stale=elapsed+u.silence>Math.max(2.1,2.65*gap);
+      const horizon=Math.max(.38,Math.min(1.14,gap*1.45+.08));
+      const coast=Math.min(1,Math.max(0,(elapsed+u.silence-horizon)/.26));
+      const moving=u.stale?0:1-coast;
+      u.speed=u.v*moving;u.sway=u.slide*moving;
+      u.travelSpeed=(u.to.travelSpeed||0)*moving;
+      u.run=!!u.to.run&&moving>.1;
+      const follow=gap>.24?Math.max(3.4,2.35/gap):u.car>=0?10:17;
+      const k=1-Math.exp(-dt*follow);
       if(u.roomPos){u.ix+=(u.roomPos[0]-u.ix)*k;u.iz+=(u.roomPos[1]-u.iz)*k}
       if(u.cafe&&!u.cafe.table){
         u.ix+=(u.cafe.ix-u.ix)*k;u.iz+=(u.cafe.iz-u.iz)*k;
       }
-      // Project only a short distance. Stale peers stop at their last known pose.
-      const lead=u.inside||u.hit||u.ride||u.to.action==='dance'?0:
-        Math.min(age,.47);
-      const a=u.to.a+(u.car>=0?(u.turnRate||0)*lead:0);
-      const dx=lead*(u.speed*Math.cos(a)-u.sway*Math.sin(a));
-      const dz=lead*(u.speed*Math.sin(a)+u.sway*Math.cos(a));
+      // Use bounded motion between updates. On a gap, settle at the last
+      // projected position instead of reversing towards the old packet.
+      // Compensate the upload leg only after consecutive steady samples.
+      // A brake, impact or corner immediately removes the extra lead.
+      const steady=u.steady||0;
+      const advance=steady*Math.min(.43,Math.max(0,u.delay-.14)*.94);
+      const lead=u.inside||u.hit||u.ride||u.to.action==='dance'||!u.to.run?0:
+        Math.min(.87+.39*steady,Math.min(.31,u.delay)+advance+Math.min(horizon,elapsed));
+      const da=u.car>=0?(u.turnRate||0)*Math.min(.34,lead):0;
+      const a=u.to.a+da,mid=u.to.a+da*.5;
+      const dx=lead*(u.v*Math.cos(mid)-u.slide*Math.sin(mid));
+      const dz=lead*(u.v*Math.sin(mid)+u.slide*Math.cos(mid));
       const ex=u.to.x+dx-u.x,ez=u.to.z+dz-u.z;
       const distance=Math.hypot(ex,ez);
-      // Bound catch-up velocity after packet loss. A parked or stale peer
-      // never sweeps across a pedestrian at the reconciliation velocity.
       const cap=u.car>=0?Math.max(10,1.47*Math.abs(u.speed)+5):Math.max(6,Math.abs(u.speed)*1.5);
-      const blend=age>.55&&u.to.run?0:Math.min(k,dt*cap/(distance||1));
+      const blend=u.stale?0:Math.min(k,dt*cap/(distance||1));
       u.x+=ex*blend;u.z+=ez*blend;
       u.a+=Math.atan2(Math.sin(a-u.a),Math.cos(a-u.a))*k;
       if(u.to.walk){
@@ -261,6 +314,24 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     // The room's seat order is the same on every screen, including after escape.
     const g=state?.chase;
     player.passengers=null;
+    const bySeat=new Map();
+    const passenger=(pid,u)=>{
+      if(!u.ride)return;
+      const driver=u.ride===state?.me?player:view.get(u.ride);
+      if(!driver||driver.car<0||driver.ride||driver.inside)return;
+      // Passenger position is derived from the driver's current frame,
+      // not a second independent stream that is one trip behind.
+      if(u!==player){
+        u.x=driver.x;u.z=driver.z;u.a=driver.a;
+        u.speed=driver.speed;u.lift=driver.lift||0;
+      }
+      if(!bySeat.has(driver))bySeat.set(driver,[]);
+      bySeat.get(driver).push({pid,look:u.look,hero:u.hero});
+    };
+    if(state)passenger(state.me,player);
+    for(const u of list){u.passengers=null;passenger(u.pid,u)}
+    for(const [driver,occupants] of bySeat)
+      driver.passengers=occupants.sort((a,b)=>a.pid<b.pid?-1:a.pid===b.pid?0:1);
     const d=state?.duel;
     if(d?.mode==='Nav'&&['grid','live'].includes(d.phase)){
       const driver=d.lead===state.me?player:view.get(d.lead);
@@ -287,5 +358,6 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   window.addEventListener('pagehide',()=>{if(room)remember()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);if(room)remember()}else send()});
   window.addEventListener('online',()=>send());
+  window.addEventListener('pageshow',e=>{if(e.persisted)send()});
   return {radioNow,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
 };

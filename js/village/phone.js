@@ -117,28 +117,128 @@ window.KubachiPhone=function(ui){
           label(['Подвози соседей','Танцуй и играй с друзьями','Езди без происшествий','Выигрывай заезды','Наноси гравировку','О тебе говорят на лавочках'][i])+'</article>';
       }).join('')+b('phFeed','Ответить в чате'));
   }
-  const thread=()=>chat.slice(-18).map(o=>'<p class="'+(o.own?'ph-mine':'')+'"><b>'+html(o.by)+'</b>　'+html(o.text)+'</p>').join('');
+  // Threads use room seat IDs. A late joiner never expands a private selection.
+  const contacts=new Map(),drafts=new Map(),unseen=new Map();
+  let selected='',snapshot,roster='',lastId=0;
+  const nick=pid=>contacts.get(pid)||'Друг';
+  const threadKey=ids=>[...new Set(ids)].sort().join('.');
+  const selectedIds=()=>selected?selected.split('.'):[];
+  const namesOf=ids=>ids.map(nick).join(', ');
+  const live=()=>trip.state?.peers.filter(v=>trip.now()-v.at<5500)||[];
+  const destinations=()=>selected?selectedIds():live().map(v=>v.pid);
+  const chatOpen=()=>ui.opened==='chat'&&el.querySelector('#ph-thread');
+  const groupName=key=>key?namesOf(key.split('.')):'Вся компания';
   function messages(){
-    unread=0;
     page('phMessages','Чаты',
-      (trip.state?'<article><h3>Ваша компания</h3><div id="ph-thread">'+thread()+'</div><form><input maxlength="100" required placeholder="Сообщение друзьям" aria-label="Сообщение друзьям"><button type="submit" class="main">↑</button></form></article>':
+      (trip.state?b('openChat','Чат с друзьями'+(unread?' · '+unread:''),'main'):
         para('Для переписки с друзьями собери компанию.')+b('friends','Пригласить друзей','main'))+
-      '<article>'+label('Личные сообщения')+list(...ui.residents.map((r,i)=>b('phTalk'+i,r.name+'<small>'+html(r.p.log[0]||'Написать')+'</small>')))+'</article>');
-    const form=el.querySelector('form');
-    if(form)form.onsubmit=e=>{
-      e.preventDefault();
-      const text=form.elements[0].value.trim().replace(/[<>]/g,'');
-      if(!text||!trip.state)return;
-      const id=Math.max(Date.now(),(outbox.at(-1)?.id||0)+1);
-      outbox=[...outbox,{id,text}].slice(-5);
-      chat.push({by:'Ты',text,own:true});trip.send({say:outbox});form.reset();refresh();
-    };
-    refresh();
+      '<article>'+label('Жители села')+list(...ui.residents.map((r,i)=>b('phTalk'+i,r.name+'<small>'+html(r.p.log[0]||'Написать')+'</small>')))+'</article>');
   }
-  function refresh(){
-    const threadEl=document.getElementById('ph-thread');
-    chat=chat.slice(-18);
-    if(threadEl){threadEl.innerHTML=thread();threadEl.scrollTop=threadEl.scrollHeight}
+  function pick(key){
+    selected=key;
+    const box=el.querySelector('#ph-compose input');
+    box.value=drafts.get(key)||'';
+    refresh(true);
+  }
+  function refresh(scroll=false){
+    const body=chatOpen();
+    if(!body)return;
+    if(unseen.has(selected)){unread-=unseen.get(selected);unseen.delete(selected)}
+    const users=live(),ids=selectedIds(),missing=ids.some(id=>!users.some(v=>v.pid===id));
+    const target=el.querySelector('#ph-target'),box=el.querySelector('#ph-compose');
+    const chip=(key,name,active)=>'<button type="button" data-peer="'+key+'" aria-pressed="'+active+'">'+(active?'✓ ':'')+html(name)+'</button>';
+    target.innerHTML=chip('','Все',!selected)+users.map(v=>chip(v.pid,nick(v.pid),ids.includes(v.pid))).join('');
+    el.querySelector('#ph-new').innerHTML=[...unseen].map(([key,n])=>
+      '<button type="button" data-thread="'+key+'">'+html(groupName(key))+' · +'+n+'</button>').join('');
+    el.querySelector('#ph-scope').textContent=missing?'Нет связи · '+groupName(selected):!users.length?'Ждём друзей в игре':
+      !selected?'Все в игре · '+users.length:ids.length===1?'Лично · '+groupName(selected):'Только · '+groupName(selected);
+    const submit=box.querySelector('button');
+    submit.disabled=missing||!users.length;
+    submit.ariaLabel='Отправить · '+groupName(selected);
+    const nearBottom=body.scrollHeight-body.scrollTop-body.clientHeight<38;
+    const log=chat.filter(o=>o.key===selected);
+    body.innerHTML=log.map(o=>'<p class="'+(o.own?'ph-mine':'')+'"><b>'+html(o.by)+'</b><span>'+html(o.text)+'</span>'+
+      (o.own?'<small>'+(o.failed?'Не все в сети':o.sent?'Отправлено':'Отправляем…')+'</small>':'')+'</p>').join('')||
+      '<div class="ph-empty">'+icon(apps[1][3])+'<strong>'+html(groupName(selected))+'</strong>'+
+      (selected?'Сообщения увидят только выбранные друзья.':'Выбери одно или несколько имён для отдельного разговора.')+'</div>';
+    if(scroll||nearBottom)body.scrollTop=body.scrollHeight;
+  }
+  function openChat(){
+    if(!trip.state)return messages();
+    collect();
+    document.getElementById('notify').hidden=true;
+    ui.panel('chat','<section class="ph-shell ph-live"><div class="ph-head"><strong>Чат с друзьями</strong>'+
+      '<button type="button" class="ph-icon" aria-label="Закрыть чат" data-go="close">×</button></div>'+
+      '<div id="ph-target" aria-label="Получатели"></div><small id="ph-scope"></small><div id="ph-new"></div>'+
+      '<div id="ph-thread" role="log" aria-live="polite"></div>'+
+      '<form id="ph-compose"><input maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="Сообщение" aria-label="Текст сообщения">'+
+      '<button type="submit" class="main">'+icon('M12 20V4M5 11l7-7 7 7')+'</button></form></section>');
+    el.dataset.mode='chat';
+    const form=el.querySelector('#ph-compose'),box=form.querySelector('input');
+    box.oninput=()=>drafts.set(selected,box.value);
+    el.querySelector('#ph-target').onclick=e=>{
+      const seat=e.target.closest('[data-peer]')?.dataset.peer;
+      if(seat===undefined)return;
+      const ids=new Set(selectedIds());
+      if(ids.has(seat))ids.delete(seat);else ids.add(seat);
+      pick(seat?threadKey(ids):'');
+    };
+    el.querySelector('#ph-new').onclick=e=>{
+      const key=e.target.closest('[data-thread]')?.dataset.thread;
+      if(key!==undefined)pick(key);
+    };
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const text=box.value.replace(/[\p{Cc}\p{Cf}<>]/gu,' ').trim(),to=destinations();
+      if(!text||!trip.state||room!==trip.state.room||!to.length||to.some(id=>!live().some(v=>v.pid===id)))return refresh();
+      if(outbox.length>=12&&chat.some(o=>o.own&&o.id===outbox[0].id&&!o.sent&&!o.failed))return toast('Подожди, отправляем предыдущие сообщения');
+      const id=lastId=Math.max(Date.now(),lastId+1);
+      outbox=[...outbox,{id,text,to,group:!selected}].slice(-12);
+      chat.push({id,by:'Ты',text,own:true,key:selected});
+      trip.send({say:outbox});box.value='';drafts.delete(selected);refresh(true);
+    };
+    pick(unseen.keys().next().value??selected);
+    fitKeyboard();box.focus({preventScroll:true});
+  }
+  function collect(){
+    const r=trip.state;
+    if(room!==(r?.room||'')){
+      if(chatOpen())close();
+      chat=[];seen={};outbox=[];unread=0;contacts.clear();drafts.clear();unseen.clear();
+      selected=roster='';room=r?.room||'';
+    }
+    if(!r)return;
+    const people=live(),key=people.map(v=>v.pid).join('.');
+    let dirty=key!==roster;
+    roster=key;
+    if(r!==snapshot){
+      snapshot=r;
+      for(const u of r.peers){
+        const same=r.peers.some(v=>v.pid!==u.pid&&v.name===u.name);
+        const name=u.name+(same?' · '+(u.heroName||'игрок')+' '+u.pid.slice(0,3):'');
+        if(contacts.get(u.pid)!==name){dirty=true;contacts.set(u.pid,name)}
+      }
+      for(const ack of r.ack||[]){
+        const o=chat.find(o=>o.own&&o.id===ack.id);
+        if(o&&!o.sent&&!o.failed){o.sent=ack.ok;o.failed=!ack.ok;dirty=true}
+      }
+      for(const q of r.peers){
+        if(!q.bubble||seen[q.pid]?.at===q.bubble.at)continue;
+        const prev=seen[q.pid]?.ids||[];
+        const recent=q.bubble.recent||[{id:q.bubble.at,text:q.bubble.text}];
+        seen[q.pid]={at:q.bubble.at,ids:recent.map(m=>m.id)};
+        for(const m of recent){
+          if(prev.includes(m.id)||m.to&&!m.to.includes(r.me))continue;
+          const key=m.to&&!m.group?threadKey([q.pid,...m.to.filter(pid=>pid!==r.me)]):'';
+          chat.push({key,by:nick(q.pid),text:m.text});dirty=true;
+          if(chatOpen()&&key===selected)continue;
+          unread++;unseen.set(key,(unseen.get(key)||0)+1);
+          if(!p.duelling&&!ui.opened)toast(nick(q.pid)+(key?' · личный чат':'')+' · '+m.text,3000);
+        }
+      }
+      if(chat.length>100)chat=chat.slice(-100);
+    }
+    if(dirty)refresh();
   }
   function talk(i){
     const r=ui.residents[i],latest=news.book.posts[0],text=latest?news.describe(latest).line:'Заглядывай, чай на столе.';
@@ -259,24 +359,25 @@ window.KubachiPhone=function(ui){
     if(!ui.opened&&!p.duelling&&p.action==='dance'){
       if((danced+=dt)>6)news.note('dance');
     }else danced=0;
-    const r=trip.state;
-    if(room!==(r?.room||'')){chat=[];seen={};outbox=[];unread=0;room=r?.room||''}
-    if(r)for(const q of r.peers){
-      if(!q.bubble||seen[q.pid]?.at===q.bubble.at)continue;
-      const prev=seen[q.pid]?.ids||[];
-      const recent=q.bubble.recent||[{id:q.bubble.at,text:q.bubble.text}];
-      seen[q.pid]={at:q.bubble.at,ids:recent.map(m=>m.id)};
-      const fresh=recent.filter(m=>!prev.includes(m.id));
-      if(!fresh.length)continue;
-      for(const m of fresh)chat.push({by:q.name,text:m.text});
-      if(!document.getElementById('ph-thread')){
-        unread+=fresh.length;
-        if(!p.duelling&&!ui.opened)toast(q.name+' · '+q.bubble.text);
-      }
-      refresh();
-    }
+    collect();
     const btn=document.querySelector('#look [data-go=phone]');
     if(btn)btn.classList.toggle('ph-new',!!(news.unseen()+unread));
+    const quick=document.querySelector('#play [data-go=openChat]');
+    if(quick&&quick.dataset.unread!==String(unread)){
+      quick.classList.toggle('ph-new',!!unread);
+      quick.dataset.unread=String(unread);
+      quick.ariaLabel='Чат с друзьями'+(unread?' · '+unread:'');
+    }
   }
-  return {act,tick,capture};
+  function fitKeyboard(){
+    if(!chatOpen())return;
+    const view=window.visualViewport;
+    if(view){
+      el.style.setProperty('--kb-h',view.height+'px');
+      el.style.setProperty('--kb-top',view.offsetTop+'px');
+    }
+  }
+  window.visualViewport?.addEventListener('resize',fitKeyboard);
+  window.visualViewport?.addEventListener('scroll',fitKeyboard);
+  return {act,tick,capture,openChat};
 };

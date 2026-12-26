@@ -94,6 +94,35 @@ export async function trip(sql,{id,name},q,check,nonce){
     check(p.walk.every(Number.isFinite)&&Math.abs(height)<=3000&&lift>=0&&lift<=250);
     state.walk=[round(height),round(lift)];
   }
+  // A slow network can take a full frame of motion between two ordinary
+  // room replies. Keep the optional intermediate sample separate from game
+  // state so reordering cannot roll back a seat, mission or chat message.
+  if(Number.isSafeInteger(p.seq)&&p.seq>0)state.seq=p.seq;
+  const movement=v=>{
+    const f=v.pulse;
+    const pose=f&&v.seq&&f.seq>v.seq&&now-f.at<2200&&f.car===v.car&&
+      !v.ride&&!v.inside&&!v.reaction&&!v.action&&!v.orchardSeat?f:v;
+    const {x,z,a,at,seq,velocity,walk,flight,run}=pose;
+    return {pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at:Math.max(v.at,at),seq,velocity,walk,flight,run};
+  };
+  if(op==='tripPulse'){
+    check(state.seq&&token(room));
+    let current;
+    if(!state.ride&&!state.inside&&state.velocity){
+      const sample=JSON.stringify(movement(state));
+      [current]=await sql`UPDATE kb_trips SET players=jsonb_set(players,
+        ARRAY[${id}::text,'pulse'],${sample}::jsonb)
+        WHERE room=${room} AND expires>now() AND players ? ${id}
+        RETURNING players`;
+    }else{
+      [current]=await sql`SELECT players FROM kb_trips
+        WHERE room=${room} AND expires>now() AND players ? ${id}`;
+    }
+    if(!current)closed();
+    return {now,poses:Object.entries(current.players)
+      .filter(([uid,v])=>uid!==id&&v.at>now-4500&&!v.ride&&!v.inside&&!v.action&&!v.reaction&&!v.orchardSeat)
+      .map(([,v])=>movement(v))};
+  }
   // Invitations are transient poses, scoped to the outdoor wedding.
   // A client can only set its own half of a duet, never another player's.
   if(!state.inside&&!state.ride&&state.car<0&&Math.hypot(p.x+6,p.z+1)<4.3){
@@ -122,12 +151,17 @@ export async function trip(sql,{id,name},q,check,nonce){
   if(op==='tripSync'&&q.say){
     // A second send can overtake a slow room poll. Include a small bounded
     // window so the recipient can de-duplicate and recover the missed lines.
-    const packet=Array.isArray(q.say)?q.say.slice(-5):[{id:now,text:q.say}];
+    const packet=Array.isArray(q.say)?q.say.slice(-12):[{id:now,text:q.say}];
     const recent=[];
     for(const msg of packet){
       if(typeof msg?.text!=='string'||!Number.isSafeInteger(msg.id)||msg.id<=0)continue;
       const text=Array.from(msg.text.replace(/[\p{Cc}\p{Cf}<>]/gu,' ').trim()).slice(0,100).join('');
-      if(text)recent.push({text,id:msg.id});
+      // A malformed private envelope must never fall back to a broadcast.
+      if(!text||recent.some(item=>item.id===msg.id))continue;
+      if(Object.hasOwn(msg,'to')){
+        if(!Array.isArray(msg.to)||!msg.to.length||msg.to.length>3||!msg.to.every(token))continue;
+        recent.push({text,id:msg.id,to:[...new Set(msg.to)],group:msg.group===true});
+      }else recent.push({text,id:msg.id}); // Legacy room broadcasts.
     }
     if(recent.length)state.bubble={text:recent.at(-1).text,at:now,recent};
   }
@@ -166,7 +200,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const driving=state.car>=0&&!state.ride&&!state.inside&&!state.flight;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'hornAt' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'seq' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'hornAt' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
         ARRAY[owner,'freight'],to_jsonb(coalesce((players->owner->>'freight')::float,0::float)+
         CASE WHEN coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','live') AND cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
           AND NOT ((players->${id}::text) ? 'flight') THEN (
@@ -192,11 +226,19 @@ export async function trip(sql,{id,name},q,check,nonce){
   if(row&&op==='tripSync'&&q.chase&&!busy(row.players[row.owner].duel))row=await convoy(sql,row,id,q.chase,now,nonce);
   if(row&&op==='tripSync'&&q.team&&!busy(row.players[row.owner].duel)&&!ongoing(visibleChase(row,now)))row=await coordinate(sql,row,id,q.team,now,nonce);
   if(!row)closed();
-  const mine=row.owner===id;
-  return {room:row.room,mine,invite:mine?row.invite:undefined,me:row.players[id].pid,
+  const mine=row.owner===id,me=row.players[id].pid;
+  const active=new Set(Object.values(row.players).filter(v=>v.at>now-18000&&v.pid!==me).map(v=>v.pid));
+  const ack=state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
+  return {room:row.room,mine,invite:mine?row.invite:undefined,me,ack,
     yardRev:row.players[row.owner]?.yardRev||0,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
-      .map(([uid,{team,chase,duel,yardRev,fm,...v}])=>{
+      .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,...v}])=>{
+        // Filter before serialization, including the preview. A recipient is
+        // a room-specific random seat, never a client-supplied account ID.
+        if(bubble){
+          const recent=(bubble.recent||[{id:bubble.at,text:bubble.text}]).filter(m=>!m.to||m.to.includes(me));
+          if(recent.length)v.bubble={at:bubble.at,text:recent.at(-1).text,recent};
+        }
         if(fm&&state.ride===v.pid&&state.car<0&&!state.inside&&v.car>=0&&!v.ride&&!v.inside)v.fm=fm;
         return {...v,host:row.owner===uid};
       })};

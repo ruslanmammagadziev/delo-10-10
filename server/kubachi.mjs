@@ -58,7 +58,7 @@ function pose(p,name){
 export async function play(sql,{id,name},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
-  if(['tripOpen','tripJoin','tripSync','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
+  if(['tripOpen','tripJoin','tripSync','tripPulse','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='yard')return yard(sql,id,q,check);
   if(op==='load'){
     const [p]=await sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})

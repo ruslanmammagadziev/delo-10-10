@@ -81,6 +81,54 @@ try{
   await call('a','tripSync',{room});
   const burst=await call('b','tripSync',{room});
   assert.deepEqual(burst.peers[0].bubble.recent.map(x=>x.text),['Один','Два','Три']);
+  // Four seats, overlapping recipient lists. Check the complete response
+  // (including previews) and verify that changing pose cannot widen a thread.
+  const c=await call('c','tripJoin',{invite});
+  const d=await call('d','tripJoin',{invite});
+  const privateBurst=[
+    {id:4,text:'everyone',group:true,to:[guest.me,c.me,d.me]},
+    {id:5,text:'just-two',to:[guest.me,c.me]},
+    {id:6,text:'only-b',to:[guest.me]},
+    {id:7,text:'only-d',to:[d.me]},
+    {id:8,text:'no-recipient',to:[]},
+    {id:9,text:'not-valid',to:['invalid']},
+    {id:10,text:'not-valid-either',to:null}
+  ];
+  const accepted=await call('a','tripSync',{room,say:privateBurst});
+  assert.deepEqual(accepted.ack.map(m=>m.id),[4,5,6,7]);
+  assert(accepted.ack.every(m=>m.ok));
+  await call('a','tripSync',{room,pose:{...pose,x:22}});
+  for(const [viewer,ids,deny] of [['b',[4,5,6],['only-d']],['c',[4,5],['only-b','only-d']],['d',[4,7],['only-b','just-two']]]){
+    const reply=await call(viewer,'tripSync',{room});
+    const box=reply.peers.find(v=>v.pid===me).bubble;
+    assert.deepEqual(box.recent.map(m=>m.id),ids);
+    assert.equal(box.text,box.recent.at(-1).text);
+    for(const word of [...deny,'not-valid','no-recipient'])assert(!JSON.stringify(reply).includes(word));
+  }
+  const moving={...pose,car:2,velocity:[7,0],run:true,seq:100};
+  await call('a','tripSync',{room,pose:moving});
+  await call('a','tripPulse',{room,pose:{...moving,x:3,seq:101},say:'discard'});
+  const follow=()=>call('b','tripPulse',{room,pose:{...pose,ride:me,seq:202}});
+  const fast=await follow();
+  assert.equal(fast.poses.find(p=>p.pid===me).x,3);
+  assert(!/bubble|only-b|only-d|just-two|invite|fm/.test(JSON.stringify(fast)));
+  await assert.rejects(call('outside','tripPulse',{room,pose:moving}));
+  await call('a','tripSync',{room,pose:{...moving,x:7,seq:103}});
+  await call('a','tripPulse',{room,pose:{...moving,x:4,seq:102}});
+  assert.equal((await follow()).poses.find(p=>p.pid===me).x,7);
+  await call('a','tripSync',{room,pose:{...pose,x:5,seq:104}});
+  await call('a','tripPulse',{room,pose:{...moving,x:11,seq:105}});
+  const afterExit=(await follow()).poses.find(p=>p.pid===me);
+  assert.equal(afterExit.car,-1);assert.equal(afterExit.x,5);
+  await call('d','tripLeave',{room});
+  await call('c','tripLeave',{room});
+  const newcomer=await call('c','tripJoin',{invite});
+  assert.notEqual(newcomer.me,c.me);
+  assert(!newcomer.peers.find(v=>v.pid===me).bubble);
+  await call('c','tripLeave',{room});
+  const lost=await call('a','tripSync',{room,say:[{id:11,text:'missed',to:[d.me]}]});
+  assert.equal(lost.ack[0].ok,false);
+  assert(!JSON.stringify(await call('b','tripSync',{room})).includes('missed'));
   const pay={room,rev:1,amount:25,peer:guest.me};
   for(const changes of [{amount:-1},{peer:me},{amount:130},{peer:'bad'},{rev:0}])
     await assert.rejects(call('a','give',{...pay,...changes}));

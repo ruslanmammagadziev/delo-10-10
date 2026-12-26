@@ -71,3 +71,37 @@ body:has(#day[data-mode=phone]:not([hidden])) #notify{top:auto;bottom:var(--bott
 .sheet .bar:has(.round-name){flex-wrap:nowrap}.sheet .bar:has(.round-name) button{flex:none}
 .sheet .bar .over:has(.round-name){font-size:11px;letter-spacing:1px;line-height:1.28}
 #vs-count{max-width:93%;white-space:normal;text-align:center;overflow-wrap:anywhere}
+
+/* One shortcut while the room is active. No extra control in solo play. */
+#play.village-hud .v-top:has([data-go=openChat]) #route{max-width:min(320px,calc(100% - 162px))}
+#play [data-go=openChat]{position:relative;flex:none}
+#play [data-go=openChat].ph-new:after{content:attr(data-unread);display:grid;place-items:center;width:auto;min-width:18px;height:18px;top:-4px;right:-4px;border:1px solid #423827;background:#ffda91;color:#202734;font:700 11px/1 system-ui;border-radius:12px}
+#day[data-mode=chat]{position:fixed;top:var(--kb-top,0px);height:var(--kb-h,100%);align-items:flex-end;justify-content:center;padding:var(--top) 9px max(8px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#06101570);touch-action:pan-y}
+.ph-shell.ph-live{width:min(410px,100%);height:min(480px,100%,64vh);border-radius:24px;background:linear-gradient(155deg,#213b46f7,#0e202bef);backdrop-filter:blur(13px);-webkit-backdrop-filter:blur(13px);color:#fff;overflow:hidden}
+.ph-live .ph-head{padding:5px 9px 3px 17px}
+#ph-target,#ph-new{display:flex;gap:6px;overflow-x:auto;flex:none;scrollbar-width:none;padding:0 12px;touch-action:pan-x}
+#ph-target button,#ph-new button{padding:6px 12px;min-height:39px;flex:none;border-radius:22px;background:#fff1;box-shadow:none;font-size:13px;border:1px solid #ffffff35;max-width:200px;overflow:hidden;white-space:nowrap}
+#ph-target [aria-pressed=true]{color:#17222e;background:#ffd99b;border-color:#ffd99b}
+#ph-new button{color:#ffd99b;min-height:33px;margin-bottom:4px}
+#ph-scope{margin:6px 16px;color:#e7ce9e;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none}
+.ph-live #ph-thread{flex:1;min-height:0;max-height:none;overscroll-behavior:contain;touch-action:pan-y;padding:5px 14px;background:#06152140}
+#ph-thread p{width:fit-content;max-width:87%;border-radius:16px 16px 16px 3px;display:grid;gap:3px;background:#ffffff12;padding:8px 13px;margin:5px 0;font-size:15px;line-height:1.38}
+#ph-thread .ph-mine{border-radius:16px 16px 3px 16px;margin-left:auto;background:#285659}
+#ph-thread b{font-size:12px;color:#ffe0af}
+#ph-thread small{font-size:10px;text-align:right;color:#c4dfdb}
+#ph-thread .ph-empty{display:grid;justify-items:center;align-content:center;gap:6px;color:#bcd2d9;min-height:100%;font-size:14px;padding:8px 18px;text-align:center;overflow-wrap:anywhere}
+#ph-thread .ph-empty strong{color:white}
+#ph-thread svg{width:30px}
+#ph-compose{padding:10px;flex:none}
+#ph-compose input{min-height:44px;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+#ph-compose button{border-radius:50%;width:44px;height:44px;min-height:44px;padding:0;flex:none}
+#ph-compose svg{width:24px;height:24px}
+#play #vs-top:has([data-go=openChat]) .vs-card{flex:1;min-width:0;overflow:hidden}
+@media(max-height:500px){
+ #day[data-mode=chat]{padding:4px 8px}
+ .ph-shell.ph-live{height:100%;border-radius:18px}
+ .ph-live .ph-head{padding-block:1px}
+ #ph-compose{padding:5px}
+ #ph-scope{margin-block:2px}
+}
+@media(max-height:510px){#play.village-hud:has(#wanted:not([hidden])) .v-top [data-go=openChat]{position:absolute;top:55px;right:0}}

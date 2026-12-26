@@ -63,6 +63,7 @@
     horn:'M3 10h4l9-5v14l-9-5H3zM6 14l1 5h3l-1-4M19 9q2 3 0 6M21 6q4 6 0 12',
     radio:'M3 8h18v12H3zM3 8l15-5M8 11.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M14 13h4M14 16h3',
     phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M10 5h4M11 19h2',
+    chat:'M4 18a9 8.5 0 1 1 5 2L3 22zM8 12h.24M12 12h.24M16 12h.24',
     sprint:'M17 4a1.8 1.8 0 1 1-3.6 0A1.8 1.8 0 0 1 17 4ZM4.8 10l3.3-3 4.6.8 3.5 4.2 4.2-.9M12.7 7.8l-3.3 5.1 5 2.5.9 5.8M8.1 15.4l-1.7 2.9-4.5-.5',
     garage:'M2 20V7l10-5 10 5v13M5.5 18v-4l1.4-1.2 1.4-3.6h7.4l1.4 3.6 1.4 1.2v4zM7 12.8h10M8.3 15.5H9m6 0h.7M7 18v2m10-2v2',
     people:'M9 12a4 4 0 1 0-.01 0M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6',
@@ -79,6 +80,7 @@
   const wallet=()=>'<b>'+data.silver+' ✦</b>',para=x=>'<p>'+x+'</p>';
   function reset(){EngineSound.stop();keys.clear();touches.clear();driveKeys.clear();showHolds();touchX=touchY=0;drag=null;p.speed=p.turn=0;if($('stick'))$('stick').firstChild.style.transform=''}
   function close(next){
+    const wasChat=opened==='chat';
     if(opened==='fruit')p.gardenView=null;
     if(opened==='decor')p.preview=null;
     if(opened==='yard')court.hide();
@@ -88,7 +90,7 @@
     if(opened==='heroes')voice.stop('cast');
     if(opened==='family')voice.stop('family');
     tricks=inviteMenu=false;cleanup?.();cleanup=null;S.circle?.cleanup();opened='';el.innerHTML='';el.hidden=true;play.hidden=false;
-    const coast=p.car>=0&&p.wanted&&trip.state?.chase?.phase==='live'?p.speed:0;
+    const coast=p.car>=0&&(next==='chat'||wasChat||p.wanted&&trip.state?.chase?.phase==='live')?p.speed:0;
     $('tags').hidden=false;reset();p.speed=coast;lastHUD='';tg.back(null);
   }
   function panel(id,content){
@@ -1821,6 +1823,7 @@
     return '<header class="v-top"><div id="route">'+
       '<button data-go="map" class="compass" aria-label="Карта"><span id="bearing">↑</span>'+icon('map',21)+'</button>'+
       '<button id="task" data-go="'+page+'"><strong id="distance"></strong><span'+(title==='Базарная площадь'?' data-short="Базар"':'')+'>'+title+'</span></button></div>'+
+      (r?.peers.length?round('openChat','Чат с друзьями','chat'):'')+
       '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):round('phone','Телефон','phone'))+'</div>'+
       (testDrive?round('face','Повернуть камеру','look'):'<button class="round" aria-label="Меню" data-go="menu" aria-expanded="'+!tray.hidden+'">'+icon('menu',21)+
         (r?'<small>'+(r.peers.length+1)+'</small>':'')+'</button>')+'</header>'+
@@ -1926,7 +1929,7 @@
       bearing.style.transform='rotate('+diff(atan2(z-p.z,x-p.x),cam.yaw)+'rad)';
     }else bearing.style.transform='';
     const gear=!run&&!p.hover&&!p.ride&&EngineSound.gear;
-    const info=drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
+    const info=p.ride&&peers.some(u=>u.pid===p.ride&&u.stale)?'Ждём водителя…':drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
     const prefix=run?(run.tasks.length>1?(run.leg+1)+'/2 · ':'')+stamp(run.elapsed)+(drive?' · '+info:''):info;
     const freight=!run&&marker==null&&g?.page==='cargo'&&mileage()!=null?' · '+boxAmount(cargoId())+'%':'';
     $('distance').textContent=fleet.broken()?'Не заводится':prefix+freight+(target==null||arrived&&drive?'':arrived?' · На месте':' · '+meters+' м');
@@ -2065,6 +2068,7 @@
     if((opened==='phone'||opened==='yard')&&e.target.tagName==='INPUT'&&e.key!=='Escape')return;
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
+    if(e.code==='Enter'&&!e.repeat&&trip.state&&!radio.visible){e.preventDefault();return act('openChat')}
     if(e.code==='KeyH'&&!e.repeat)return act('horn');
     if(e.code==='KeyT'&&!e.repeat)return act('radio');
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
@@ -2398,6 +2402,8 @@
   }
   function act(id){
     if(custody.active)return;
+    if(id==='openChat'){radio.close();return phone.openChat()}
+    if(opened==='chat'&&id==='close')return close();
     if(id==='horn'){
       const at=Math.round(trip.radioNow());
       if(p.car<0||p.ride||p.inside||p.hover||at-(p.hornAt||0)<720)return;
@@ -2513,7 +2519,6 @@
       case 'friends':return friends();
       case 'company':return friends(n);
       case 'hostStory':return enter(null,'story');
-      case 'openChat':return phone.act('phMessages');
       case 'askLeave':return sheet(trip.state?.mine?'Закончить для всех?':'Выйти из компании?',para(trip.state?.mine?'Друзья вернутся в одиночную игру. Текущий раунд прервётся.':'Чтобы вернуться, открой ссылку приглашения.')+list(b('friends','Остаться','main'),b('leave',trip.state?.mine?'Закончить для всех':'Выйти')),'leave');
       case 'address':return address();
       case 'telegram':return window.open('https://t.me/delo1010_bot/delo','_blank','noopener');
@@ -2590,7 +2595,15 @@
         else toast('Для взлёта нужно открытое место');
         return;
       case 'exit':return inCar(false);
-      case 'passenger':if(nearCar()){walk.reset();p.ride=nearCar().pid;p.car=-1;$('notify').hidden=true;trip.send()}return;
+      case 'passenger':{
+        const driver=nearCar();
+        if(driver){
+          reset();motion.reset();walk.reset();cam.driver=false;
+          p.ride=driver.pid;p.car=-1;p.x=driver.x;p.z=driver.z;p.a=driver.a;
+          $('notify').hidden=true;trip.send();lastHUD='';
+        }
+        return;
+      }
       case 'sprint':
         sprint=!sprint;
         play.querySelector('[data-go="sprint"]')?.setAttribute('aria-pressed',String(sprint));
@@ -2781,7 +2794,7 @@
       cover.querySelector('button').hidden=t-Number(cover.dataset.since)<5000;
     }else cover.hidden=true;
     // One player's menu must not put everyone else's patrol on hold.
-    if((!opened||convoy.active())&&!loading){
+    if((!opened||opened==='chat'||p.ride||convoy.active())&&!loading){
       if(checkParking&&!p.inside&&p.car>=0){
         checkParking=false;
         if(!world.pass(p,p.x,p.z))rescue(true);

@@ -298,7 +298,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     if(!$('vs-top')){
       play.classList.toggle('circuit',!!p.nightRound);
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
-        (!foot&&!nav?round('face','Камера','look'):'')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
+        round('openChat','Чат с друзьями','chat')+(!foot&&!nav?round('face','Камера','look'):'')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
         '<div id="match-note"></div><div id="wheel"></div><div id="hudbot">'+
         (foot?'<div id="stick"><i></i></div><div id="pad">'+round('duelJump','Прыжок','jump')+'</div>':nav?
           '<div class="nav-signs">'+b('duelLeft','←')+b('duelForward','Прямо','main')+b('duelRight','→')+b('duelBrake','Стоп')+'</div>':

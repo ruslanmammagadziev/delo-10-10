@@ -27,10 +27,15 @@ async function run(type,jitters,fps){
     const env={window:win,document:{hidden:false,addEventListener(){}},navigator:{onLine:true},localStorage:{setItem(){},removeItem(){},getItem(){}},performance:{now:()=>now},Date:{now:()=>100000+now},setTimeout:post,clearTimeout:k=>jobs.delete(k),console,AbortController};
     vm.runInNewContext(src,env);
     const trip=win.KubachiTrip({ready:true,profile:letter,api(op,args){
-      const lag=jitters[index++%jitters.length],packet=JSON.parse(JSON.stringify(args.pose));
+      const lag=jitters[index++%jitters.length],packet=JSON.parse(JSON.stringify(args.pose||{}));
       return new Promise(resolve=>{post(()=>{
         const at=100000+now;
-        users.set(pid,{...packet,at,name:letter,pid});
+        if(op==='tripPulse'){
+          const poses=[...users.values()].filter(u=>u.pid!==pid&&!u.ride);
+          if(!packet.ride)users.set(pid,{...packet,at,name:letter,pid});
+          post(()=>resolve(JSON.parse(JSON.stringify({now:at,poses}))),lag*.54);return;
+        }
+        if(op!=='tripLeave')users.set(pid,{...packet,at,name:letter,pid});
         const r={room,invite:room,me:pid,now:at,mine:letter==='a',peers:[...users.values()].filter(u=>u.pid!==pid),started:100000,stage:0,cargo:0};
         post(()=>resolve(JSON.parse(JSON.stringify(r))),lag*.54)
       },lag*.46)})
@@ -38,7 +43,7 @@ async function run(type,jitters,fps){
     return {trip,player};
   }
 
-  const dt=1/fps,car=type==='cars'||type==='bumper',start=type==='bumper'?7:car?12:4;
+  const dt=1/fps,car=type==='cars'||type==='bumper'||type==='ride',start=type==='bumper'?7:car?12:4;
   const a=create('a',-start,car?0:-1),b=create('b',start,type==='cars'?0:-1);
   const players=[a,b];
   for(const [i,o] of players.entries()){
@@ -49,6 +54,40 @@ async function run(type,jitters,fps){
     if(p.car>=0)o.motion.reset();
   }
   a.trip.enter();await step(490);b.trip.enter(room);await step(900);
+  if(type==='ride'||type==='walk'){
+    const drive=type==='ride',v=drive?11:4;
+    a.player.car=drive?2:-1;
+    b.player.ride=drive?'a'.repeat(24):'';
+    let lastX,stall=0,longest=0,lag=0,seen=0,back=0;
+    for(let i=0;i<fps*14;i++){
+      a.player.x=v*i/fps;a.player.speed=v;
+      b.player.x=-a.player.x;b.player.speed=v;
+      const friend=a.trip.frame(dt)[0],lead=b.trip.frame(dt)[0];
+      if(i>fps*4){
+        assert(lead&&!lead.stale&&friend&&!friend.stale);
+        if(drive){
+          assert.equal(friend.x,a.player.x);
+          assert.equal(a.player.passengers?.length,1);
+        }else assert(Math.abs(friend.x-b.player.x)<14);
+        if(lastX!==undefined){
+          if(lastX>lead.x+.01)back++;
+          stall=Math.abs(lastX-lead.x)<.0005?stall+dt:0;
+          longest=Math.max(longest,stall);
+        }
+        lastX=lead.x;lag+=Math.abs(lead.x-a.player.x);seen++;
+      }
+      await step(1000/fps);
+    }
+    assert(longest<.72,'frozen '+type+' for '+longest);
+    assert(back<fps*.4,'large rollback count '+back);
+    assert(lag/seen<v*1.5,'lag '+lag/seen);
+    console.log(type+' at '+fps+' fps, mean lag '+(lag/seen/v).toFixed(2)+' s, longest pause '+longest.toFixed(2)+' s');
+    a.trip.leave();
+    for(let i=0;i<fps*5;i++){await step(1000/fps);b.trip.frame(dt)}
+    const stopped=b.trip.frame(dt)[0];
+    assert(stopped.stale&&!stopped.run&&stopped.speed===0);
+    return;
+  }
   let gap=100;
   for(let i=0;i<fps*3;i++){
     for(const o of players){
@@ -76,4 +115,5 @@ async function run(type,jitters,fps){
 }
 for(const fps of [15,30,60])for(const lag of [[72,95,63],[65,132,90,285,110]])
   for(const type of ['both','one','cars','bumper'])await run(type,lag,fps);
+for(const fps of [15,30,60])for(const type of ['ride','walk'])await run(type,[700,810,620,935,750],fps);
 console.log('24 peer contacts · sprint, stationary friend, opposing cars, pedestrian impact');
