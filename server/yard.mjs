@@ -1,3 +1,4 @@
+import fruit from '../js/village/fruit.js';
 import {randomInt} from 'node:crypto';
 
 // A homestead belongs to the organizer across trips. Only the transient part
@@ -60,6 +61,12 @@ function action(y,who,cmd,arg,players,now,host,uid){
   const use=recipe=>{for(const [k,n] of Object.entries(recipe))y.bin[k]-=n};
   const fail='Уже изменилось. Проверь двор',poor='В кассе мало серебра. Продай продукты';
   const playing=g&&g.phase!=='done';
+  if(cmd==='fruit'){
+    if(!live(me))return 'Подожди, пока восстановится связь';
+    const error=fruit.apply(y,who,arg,now);
+    if(error)return error;
+    note(y.grove.line);return;
+  }
   if(cmd==='orchard'){
     const key=['runner','samovar','garland'][i];
     if(!key||typeof arg.on!=='boolean')return fail;
@@ -276,7 +283,7 @@ export async function yard(sql,id,q,check){
   if(y.session?.room!==room)y.session={room};
   const show=(error)=>view(y,me.pid,r.rev,now,host.heroName||host.name,error);
   if(!cmd)return show();
-  if(!Number.isInteger(rev)||rev!==r.rev)return show('Друг успел первым · двор обновлён');
+  if(!Number.isInteger(rev)||rev!==r.rev)return {...show('Друг успел первым · двор обновлён'),conflict:true};
   const next=structuredClone(y);
   const err=action(next,me,cmd,q.arg,Object.values(r.players),now,r.owner===id,id);
   if(err)return show(err);
@@ -290,6 +297,6 @@ export async function yard(sql,id,q,check){
       WHERE kb_yards.rev=${rev} RETURNING owner,rev
   ) UPDATE kb_trips t SET players=jsonb_set(t.players,ARRAY[t.owner,'yardRev'],to_jsonb(stored.rev))
     FROM stored WHERE t.owner=stored.owner AND t.room=${room} RETURNING stored.rev`;
-  if(!ok)return {...await yard(sql,id,{room},check),error:'Двор изменился · проверь результат'};
+  if(!ok)return {...await yard(sql,id,{room},check),error:'Двор изменился · проверь результат',conflict:true};
   return view(next,me.pid,ok.rev,now,host.heroName||host.name);
 }

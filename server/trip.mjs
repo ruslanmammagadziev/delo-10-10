@@ -41,6 +41,8 @@ export async function trip(sql,{id,name},q,check,nonce){
   if(state.orchardSeat&&Number.isFinite(p.teaAt)&&Math.abs(p.teaAt-now)<3500)state.teaAt=p.teaAt;
   if(state.car<0&&!state.inside&&p.gardenPull===1&&Math.hypot(p.x+386,p.z-59)<21)state.gardenPull=1;
   if(state.car<0&&!state.inside&&!state.ride&&p.wellLid===1&&Math.hypot(p.x+386.92,p.z-60.31)<2.75)state.wellLid=1;
+  if(state.wellLid&&Number.isFinite(p.drawAt)&&p.drawAt<=now+550&&p.drawAt>now-5200)state.drawAt=p.drawAt;
+  if(state.wellLid&&p.bucketFull===1)state.bucketFull=1;
   if(state.car===0&&p.sliding===true&&!state.ride)state.sliding=true;
   if(!state.ride&&pair(p.velocity)){
     const max=state.car<0?13:46;
@@ -150,7 +152,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const driving=state.car>=0&&!state.ride&&!state.inside&&!state.flight;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
         ARRAY[owner,'freight'],to_jsonb(coalesce((players->owner->>'freight')::float,0::float)+
         CASE WHEN coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','live') AND cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
           AND NOT ((players->${id}::text) ? 'flight') THEN (

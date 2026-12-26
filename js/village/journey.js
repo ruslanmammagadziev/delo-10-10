@@ -76,6 +76,7 @@
   const wallet=()=>'<b>'+data.silver+' ✦</b>',para=x=>'<p>'+x+'</p>';
   function reset(){EngineSound.stop();keys.clear();touches.clear();driveKeys.clear();showHolds();touchX=touchY=0;drag=null;p.speed=p.turn=0;if($('stick'))$('stick').firstChild.style.transform=''}
   function close(next){
+    if(opened==='fruit')p.gardenView=null;
     if(opened==='decor')p.preview=null;
     if(opened==='yard')court.hide();
     dismiss();
@@ -238,7 +239,7 @@
   }
   let checkParking=false;
   function place(x,z,a,surface){
-    p.gateStep=null;p.gardenPull=0;p.wellLid=0;p.orchardSeat=0;p.teaAt=p.teaLift=0;
+    p.gateStep=null;p.gardenPull=0;p.drawStep=null;p.bucketFull=p.drawTime=p.drawAt=p.wellLid=0;p.orchardSeat=0;p.teaAt=p.teaLift=0;
     benches.stop();park.forget();roadside.end();
     if(run){run=null;toast('Перемещение прервало испытание')}
     p.climb=null;cam.survey=cam.zoom=cam.hill=false;
@@ -253,6 +254,14 @@
     if(run){run=null;toast('Маршрут прерван')}
     close();p.stolen=false;p.car=driving&&i!==16?h.auto:-1;p.paint=h.paint[h.auto]||0;
     place(...(driving&&i===15?[24.8,29.85,.5435]:driving&&i===1?KubachiCafe.parking:driving&&i===3?KubachiPlot.points.parking:driving&&i===0?[-18.8,7.58,.454]:spots[i]));
+    if(i===0&&!driving&&trip.state){
+      const slot=[trip.state.me,...trip.state.peers.map(j=>j.pid)].sort().indexOf(trip.state.me);
+      const [u,v,a]=spots[0];
+      const arrivals=[[0,0],[1.32,0],[0,1.25],[1.32,1.25]];
+      const [du,dv]=arrivals.map((_,i)=>arrivals[(i+slot)%4]).find(([x,z])=>
+        !trip.state.peers.some(q=>!q.stale&&!q.inside&&hypot(q.x-u-x,q.z-v-z)<.866))||arrivals[slot%4];
+      if(du||dv)place(u+du,v+dv,a);
+    }
     if(i===3)court.clear();
     if(i>=18)panorama(i);
     if(i===16&&trip.state){
@@ -980,6 +989,28 @@
   }
   // Step to the latch with ordinary collision checks. When pulling from
   // outside, take a short step back so the panel can clear the player's hips.
+  function wellStep(dt){
+    if(!p.drawStep&&!p.drawAt)return false;
+    if(!world.estate?.isOpen||p.hit||p.lift||p.inside||p.ride||p.car>=0){
+      p.drawStep=null;p.wellLid=p.drawTime=p.drawAt=0;return false;
+    }
+    const {wx,wz}=KubachiPlot.layout;
+    const [x,z,a]=KubachiPlot.world(wx+.648,wz+.173,PI);
+    const d=hypot(x-p.x,z-p.z);
+    if(p.drawStep&&d>.025){
+      if((p.drawStep.age+=dt)>1.85){
+        p.drawStep=null;p.wellLid=0;toast('Подойди к створке поближе');return false;
+      }
+      p.a=atan2(z-p.z,x-p.x);
+      p.speed=Math.min(1.73,d/Math.max(.001,dt));
+      walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
+    }else{
+      p.a=cam.yaw=a;p.speed=0;
+      if(p.drawStep){p.drawStep=null;p.drawTime=0;p.drawAt=trip.now();trip.send()}
+      walk.step(dt,0,0);
+    }
+    return true;
+  }
   function handleStep(dt){
     const step=p.gateStep;
     if(!step)return false;
@@ -1286,8 +1317,12 @@
   const teaPlaces=[[-.98,.562,0],[.98,.562,PI],[-.98,-.562,0],[.98,-.562,PI]]
     .map(([x,z,a])=>KubachiPlot.world(teaX+x,teaZ+z,a));
   const gardenItems=[['runner','Тканая дорожка',60],['samovar','Самовар и чай',120],['garland','Гирлянда',90]];
-  const inOrchard=()=>!p.inside&&p.car<0&&!p.ride&&!p.hit&&!p.climb&&!p.action&&!p.lift&&!run&&!law.rank()&&dist(...teaPoint)<6;
+  const inOrchard=()=>!p.inside&&p.car<0&&!p.ride&&!p.hit&&!p.climb&&!p.action&&!p.lift&&!run&&!law.rank()&&dist(...teaPoint)<6.1;
   const servedTea=()=>!!(p.orchardSeat&&(p.yardFarm||farm).orchard?.samovar);
+  const atMarket=()=>!p.inside&&p.car<0&&!p.ride&&!p.action&&!p.hit&&!p.lift&&!p.climb&&!run&&!law.rank()&&distance(0)<7;
+  const garden=KubachiGarden({p,data,trip,court,el,b,html,panel,row,list,para,save,ping,toast,
+    getPage:()=>opened,near:inOrchard,atMarket,sit:sitOutside,close,place,peers:()=>peers,travel,
+    resetHeight:()=>walk.step(0,0,0)});
   let arranging=false,orchardSeen;
   function teaMenu(){
     if(!inOrchard())return;
@@ -1298,9 +1333,14 @@
       const item=doc?.orchard?.[key],price=item==null?cost:0;
       return b('layTea'+i,label+'<b>'+(item?'Убрать':price?price+' ✦':'Поставить')+'</b>','',!doc||arranging||amount<price);
     });
-    sheet('В тени деревьев',row(b('teaSit','Сесть за стол','main',arranging))+
+    const kg=garden.bag();
+    const grill=KubachiFruit.barbecue(doc?.grove,Date.now()+(shared?p.courtClock||0:0)).state;
+    const flame=({turn:'Перевернуть',serve:'Шашлык готов',burnt:'Снять с огня',first:'На углях',second:'На углях'})[grill];
+    sheet('В тени деревьев','<div class="grid">'+b('fruitTrees','Деревья'+(kg?' · '+kg+' кг':''),'main',!doc||arranging)+
+      b('fruitGrill',flame||'Мангал','',!doc||arranging)+'</div>'+
+      row(b('teaSit',garden.portions()?'За стол · шашлык':'Сесть за стол','',arranging),kg?b('travel0','На базар','main',arranging):'')+
       (doc?list(...options):para('Открываем общий двор…'))+
-      para('За столом четыре места. Купленные вещи можно убирать и возвращать бесплатно.')+
+      para(shared?'Сажайте и готовьте по очереди. Урожай и выручка общие.':'Собери яблоки, продай на базаре и поставь мангал.')+
       (shared?'':row(b('yd:open','Пригласить друзей'))),'orchard',
       (shared?'Общий сад':'Мой сад')+' · '+amount+' ✦');
   }
@@ -1343,7 +1383,7 @@
   function home(){
     court.clear();
     const here=distance(3)<16,up=upgrades.filter(([key])=>farm[key]).length;
-    sheet('Семейный дом','<div class="property"><img src="highland/fleet/house.webp?v=a3" alt="Крыльцо и двор"><span>'+
+    sheet('Семейный дом','<div class="property"><img src="highland/fleet/house.webp?v=a4" alt="Крыльцо и двор"><span>'+
       (here?'Вы дома':Math.round(distance(3))+' м от вас')+'</span></div>'+
       court.entry()+row(b('travel3',here?'Во двор':'К дому','main'),b('build','Строить · '+up+'/6'),b('mark3','Маршрут'))+
       '<div class="grid">'+b('enter3','Войти в дом')+b('terrace','На террасу')+b('well','К колодцу')+b('gate','Вход с улицы')+b('orchard','В сад')+
@@ -1600,7 +1640,8 @@
   }
   function nextAction(g=activeGoal()){
     if(p.orchardSeat)return ['teaStand','Встать'];
-    if(inOrchard())return ['teaMenu','Сад · к столу'];
+    if(inOrchard())return ['teaMenu',garden.portions()?'Сад · к шашлыку':'Сад · к столу'];
+    if(atMarket()&&garden.bag())return ['fruit:sale','Продать · '+garden.bag()+' кг'];
     if(p.inside===21){
       const door=KubachiRooms.door(p);
       if(door)return door==='deck'?['toDeck','На балкон']:['outside','Во двор'];
@@ -1730,6 +1771,10 @@
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
   function hud(g){
+    if(p.drawStep||p.drawAt){
+      if(lastHUD!=='drawing'){lastHUD='drawing';play.innerHTML='';reset()}
+      return;
+    }
     const benchLine=benches.label();play.classList.toggle('listening',!!benchLine);
     const r=trip.state,drive=p.car>=0||!!p.ride,act=nextAction(g),target=targetOf(g);
     const arrived=!run&&marker==null&&within(g);
@@ -1744,7 +1789,7 @@
     const panoramic=p.climb||cam.survey;
     const spare=!run&&!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
     const roomName=p.inside===21&&KubachiRooms.name(p.ix,p.iz);
-    const id=[roomName,servedTea(),!!p.teaAt,...act,benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
+    const id=[roomName,garden.portions(),servedTea(),!!p.teaAt,...act,benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.classList.add('village-hud');
@@ -1765,7 +1810,7 @@
         '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':b('friends','Вместе в машине'):drive?
         '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
-        p.orchardSeat?'<div id="pad">'+(servedTea()?b('teaSip',p.teaAt?'Пьём чай':'Выпить чаю','main',!!p.teaAt):'')+b('teaStand','Встать',servedTea()?'':'main')+'</div>':
+        p.orchardSeat?'<div id="pad">'+(garden.portions()?b('fruit:eat','Шашлык · '+garden.portions(),'main'):'')+(servedTea()?b('teaSip',p.teaAt?'Пьём чай':'Выпить чаю','main',!!p.teaAt):'')+b('teaStand','Встать',servedTea()?'':'main')+'</div>':
         p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
         '<div id="pad">'+b(...act,'main')+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+'</div>':
         '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose','Закрыть капот'):'')+
@@ -1879,7 +1924,7 @@
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','teaSip','teaStand','wellWater',
+  const onPress=new Set(['menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','duelBoost','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -2102,7 +2147,7 @@
         const turn=world.estate.guide(p,dt);
         if(turn){p.speed=turn.speed;cam.yaw+=diff(turn.angle,cam.yaw);p.a=cam.yaw}
       }
-      if(!down&&(!p.gateStep||!handleStep(dt)))walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
+      if(!down&&!wellStep(dt)&&(!p.gateStep||!handleStep(dt)))walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
       const drivers=peers.filter(q=>q.remote&&!q.stale&&q.car>=0&&!q.inside&&!q.ride);
       pedestrians.player(p,drivers.length?motion.traffic().concat(drivers):motion.traffic(),dt,ox,oz);
       if(down!==!!p.hit&&trip.state)trip.send();
@@ -2266,6 +2311,9 @@
       return;
     }
     if(id==='teaStand')return leaveTea();
+    if(id==='fruitGrill')return garden.open(3);
+    if(id==='fruitTrees')return garden.open('trees');
+    if(id?.startsWith('fruit:'))return garden.act(id.slice(6));
     if(id==='teaMenu')return teaMenu();
     if(id==='teaSit')return sitOutside();
     if(id?.startsWith('layTea'))return layTea(Number(id.slice(6)));
@@ -2292,7 +2340,9 @@
       const line=world.estate?.water(p);
       if(line!=null){
         const [x,z]=KubachiPlot.world(KubachiPlot.layout.wx,KubachiPlot.layout.wz,0);
-        p.a=cam.yaw=atan2(z-p.z,x-p.x);cam.pitch=.035;trip.send();if(line)toast(line);
+        if(line==='draw'){p.drawStep={age:0};p.drawTime=0}
+        if(!p.wellLid)p.bucketFull=p.drawTime=0;
+        p.a=cam.yaw=atan2(z-p.z,x-p.x);cam.pitch=.035;trip.send();
       }
       lastHUD='';return;
     }
@@ -2440,7 +2490,7 @@
         sprint=!sprint;
         play.querySelector('[data-go="sprint"]')?.setAttribute('aria-pressed',String(sprint));
         return;
-      case 'jump':if(p.climb||cam.survey)return;if(p.action==='dance')stopAction();cam.show=false;if(walk.jump()){if(run&&distance(run.finish)<9)run.jumped=true;if(run?.called&&abs(p.speed)>2.5)run.keyJump=true;trip.send()}return;
+      case 'jump':if(p.climb||cam.survey||p.drawAt||p.drawStep)return;if(p.action==='dance')stopAction();cam.show=false;if(walk.jump()){if(run&&distance(run.finish)<9)run.jumped=true;if(run?.called&&abs(p.speed)>2.5)run.keyJump=true;trip.send()}return;
       case 'face':if(cam.service){cam.service=null;return}cam.show=false;if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
       case 'rescue':return rescue();
       case 'cancel':run=null;close();return;
@@ -2557,7 +2607,8 @@
   function frame(t){
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=trip.frame(dt);
     phone.tick(dt);court.tick();
-    if(trip.state&&inOrchard()){
+    p.gardener=trip.state?.me;garden.tick();
+    if(trip.state&&(inOrchard()||atMarket())){
       if(!p.shared)court.inside();
       if(opened==='orchard'&&!arranging&&orchardSeen!==p.shared)teaMenu();
     }
@@ -2570,6 +2621,14 @@
       requestAnimationFrame(frame);return;
     }
     coffee.frame(t,peers,opened);
+    if(p.drawAt||peers.some(u=>u.drawAt)){
+      const clock=trip.now();
+      for(const guest of [p,...peers]){
+        if(!guest.drawAt)continue;
+        guest.drawTime=clamp((clock-guest.drawAt)/4500,0,1);
+        if(guest===p&&guest.drawTime>=1){p.drawAt=0;p.bucketFull=1;trip.send()}
+      }
+    }
     if(p.teaAt||peers.some(u=>u.teaAt)){
       const clock=trip.now();
       for(const guest of [p,...peers]){

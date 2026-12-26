@@ -55,6 +55,13 @@ window.KubachiPlot=(()=>{
         if(i&&j)idx.push(id-pitch-1,id-1,id,id-pitch-1,id,id-pitch);
       }
     }
+    const arc=KubachiEstate.shoulder;
+    const vertex=p.length/3;
+    for(const [u,h,v] of [[arc[0][0],arc[0][1],arc.at(-1)[2]],...arc]){
+      const [X,Z]=world(u,v,0);
+      p.push(X-ox,y+h,Z-oz);tint.push(74,113,52);
+    }
+    for(let j=1;j<arc.length;j++)idx.push(vertex,vertex+j,vertex+j+1);
     g.setIndex(idx);g.setAttribute('position',new T.Float32BufferAttribute(p,3));
     g.setAttribute('color',new T.Uint8BufferAttribute(tint,3,true));g.deleteAttribute('normal');g.computeVertexNormals();
     g.computeBoundingBox();g.computeBoundingSphere();

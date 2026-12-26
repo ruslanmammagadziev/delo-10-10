@@ -5,7 +5,7 @@ import {readFileSync as read} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import T from '../js/vendor/three.min.js';
 const hooks={};
-for(const file of ['circle_scene','family_estate','estate_site']){
+for(const file of ['circle_scene','fruit','family_estate','estate_site']){
   const path='js/village/'+file+'.js';
   vm.compileFunction(read(path,'utf8'),['window','KUBACHI_SQUARE_META','KUBACHI_SQUARE_INLINE'],{filename:path})(hooks,{},null);
 }
@@ -54,7 +54,7 @@ function route(a,b,start){
 for(let z=-7.5;z<12;z+=.11)assert(test(-8.77,z).blocked,'Hole in the stone fence at '+z);
 route([-8.05,13.31],[-4.25,13.31]);
 route([-4.25,13.31],[-4.25,.87]);
-route([-2.72,13.31],[-2.72,9.64]);
+route([-2.72,13.31],[-2.72,12.2]);
 route([8.42,-.85],[7.625,-6.43]);
 route([9.705,-.945],[9.41,-11.36]);route([9.41,-11.36],[6.88,-11.36]);
 route([6.88,-11.36],[6.88,-1.25]);
@@ -87,13 +87,30 @@ for(const key of ['home','parking','porch','terrace','well','gate','beds','byre'
   const [x,z]=plot.points[key];
   assert(!test(...plot.local(x,z),key==='parking'?.945:.235).blocked,key);
 }
-for(const p of [[1.75,-3.7],[-4.25,-.02],[-5.574,2.27],[6.05,8.54],[-.307,1.78],[11.04,-4.83],[9.26,-11.83],[7.57,8.54],[4.24,8.54],[4.33,10.61],[5.852,10.65],[1.27,8.52],[-1.45,9.63],[-5.32,12.12],[-1.68,12.12],[-3.31,2.83]])assert(test(...p).blocked,'Allowed crossing at '+p);
+for(const p of [[1.75,-3.7],[-4.25,-.02],[-5.574,2.27],[6.05,8.54],[-.307,1.78],[11.04,-4.83],[9.26,-11.83],[7.57,8.54],[4.24,8.54],[4.33,10.61],[5.852,10.65],[1.27,8.52],[6.35,11.61],[-5.32,12.12],[-1.68,12.12],[-3.31,2.83]])assert(test(...p).blocked,'Allowed crossing at '+p);
 for(const p of [[6.84,10.61],[8.91,10.32],[12.08,4.82],[4.666,13.717]])assert(test(...p).blocked,'Walked through a tree at '+p);
 assert.equal(test(-4.25,.87).height,plot.y);
 route([-6.84,3.1],[-6.84,-.58]);
 assert(test(-6.84,-1.14).blocked&&test(-5.68,-.67).blocked,'Window wall or return missing');
 // The roadside opening is beside the grey panels, independent of both.
-for(const x of [-3.134,-2.72,-2.447])route([x,13.12],[x,9.67]);
+for(const x of [-3.134,-2.72,-2.447])route([x,13.12],[x,12.21]);
+for(let x=-1.84;x<6.42;x+=.08){
+  const q=estate.point(x,12.12);
+  for(const y of [-5.1,-3.1,-1.53,-.42])assert(estate.barrier(q.x,q.z,.21,plot.y+y),'Gap to street at '+[x,y]);
+}
+for(const r of [1.991,2.36,2.736]){
+  let previous=-1.53,steps=0;
+  for(let j=0;j<=179;j++){
+    const a=(j+.5)*Math.PI/360,x=-.36-r*Math.cos(a),z=12.215-r*Math.sin(a);
+    const q=estate.point(x,z),h=estate.surface(q.x,q.z)-plot.y;
+    assert(!test(x,z).blocked&&previous-h<.22&&previous>=h-1e-6);
+    if(previous-h>.1)steps++;
+    assert.equal(estate.level(q.x,q.z,plot.y-6,false),plot.y+h,'Tread is hollow');
+    assert.equal(estate.level(q.x,q.z,plot.y+h,true),Infinity,'Second flight overhead');
+    previous=h;
+  }
+  assert(steps===18&&Math.abs(previous+5.1)<.002);
+}
 assert(test(-3.557,12.12).blocked&&test(-1.82,12.12).blocked);
 for(const [i,pos] of plot.orchardArrivals.entries()){
   const [x,z]=plot.local(...pos);
@@ -151,21 +168,47 @@ for(let j=0;j<22;j++)estate.update(visitor,.04);
 assert(estate.root.getObjectByName('wellHatch').rotation.y< -1.8);
 assert.equal(estate.prompt(visitor),'Набрать воды');
 estate.water(visitor);
-for(let j=0;j<25;j++)estate.update(visitor,.04);
+const pail=estate.root.getObjectByName('pail');
+assert(!estate.root.getObjectByName('drawSleeve')&&!estate.root.getObjectByName('drawHand'));
+const resting=pail.position.y;
+for(let j=0;j<52;j++)estate.update(visitor,.04);
+assert(pail.position.y<resting-.18);
 assert(estate.root.getObjectByName('ring').visible);
-for(let j=0;j<22;j++)estate.update(visitor,.04);
+for(let j=0;j<27;j++)estate.update(visitor,.04);
+assert(pail.position.y>resting+.195);
+for(let j=0;j<36;j++)estate.update(visitor,.04);
+assert(Math.abs(pail.position.y+5.1-.362)<.01);
 assert.equal(estate.prompt(visitor),'Закрыть створку');
-assert(estate.root.getObjectByName('waterLine').scale.y>.99);
+assert(estate.root.getObjectByName('waterLine').visible);
 estate.water(visitor);
 assert.equal(estate.isOpen,false);
 const friend={...remote(1.62,1.79,-5.1),wellLid:1};
 for(let j=0;j<22;j++)estate.update(visitor,.04,[friend]);
 assert(estate.root.getObjectByName('wellHatch').rotation.y< -1.8);
-assert(!estate.isOpen&&!estate.root.getObjectByName('drawHand').visible,'Visitor took over the local camera or hand');
+assert(!estate.isOpen&&!estate.drawPose(visitor),'Visitor took over the local camera or hand');
 assert.equal(estate.prompt(visitor),'Набрать воды');
 for(let j=0;j<22;j++)estate.update(visitor,.04,[{...friend,stale:true}]);
 assert(Math.abs(estate.root.getObjectByName('wellHatch').rotation.y)<.01);
 assert.equal(estate.prompt(visitor),'Открыть колодец');
+// Harvest is already banked on the server while both cameras see the
+// reaching hand, detachment, a beat with the fruit and then release.
+const F=hooks.KubachiFruit;
+for(const [i,[x,z]] of F.sites.entries()){
+  const worker={...remote(x+.78,z+.07,estate.soilAt([x,z])),a:plot.a+Math.PI,car:-1,shared:true,gardener:'local'};
+  const start=Date.now();
+  const trees=F.sites.map((_,kind)=>({kind,mature:true,ready:0}));
+  worker.yardFarm={grove:{trees,grill:true,motion:[{by:'local',op:'pick',i,at:start}]}};
+  for(const ms of [567,1260,2500]){
+    worker.courtClock=ms-(Date.now()-start);
+    estate.update(worker,.03);
+    const pose=estate.drawPose(worker);
+    if(ms<900)assert(pose.handle&&!pose.picked);
+    else if(ms<2200)assert.equal(pose.picked.material.color.getHex(),F.varieties[i].tone);
+    else assert(!pose);
+  }
+  assert(test(x,z).blocked);
+  assert(test(...F.grill).blocked);
+}
 estate.update({...plot,x:plot.x+210});
 assert(!estate.root.visible);
 estate.update({...plot,inside:1});

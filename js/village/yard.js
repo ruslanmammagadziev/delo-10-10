@@ -228,7 +228,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     doc=y;p.courtClock=clockOffset=y.now-Date.now();
     if(active){
       p.shared=y;
-      p.yardFarm={shared:true,orchard:y.orchard,secondBed:!!y.works.garden,sheep:!!y.pets[1],hen:!!y.pets[2],flooring:!!y.works.porch,upper:!!y.works.loft,well:!!y.works.well,balcony:!!y.works.terrace,cow:!!y.pets[0]};
+      p.yardFarm={shared:true,grove:y.grove,orchard:y.orchard,secondBed:!!y.works.garden,sheep:!!y.pets[1],hen:!!y.pets[2],flooring:!!y.works.porch,upper:!!y.works.loft,well:!!y.works.well,balcony:!!y.works.terrace,cow:!!y.pets[0]};
     }
     if(y.rev!==prior?.rev){
       selected=-1;
@@ -359,5 +359,5 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
       }
     }
   }
-  return {entry,act,tick,hide,clear,open,goal,inside,orchard:(i,on)=>read('orchard',{i,on}),furnish:(i,value)=>read('furnish',{i,value})};
+  return {entry,act,tick,hide,clear,open,goal,inside,fruit:arg=>read('fruit',arg),orchard:(i,on)=>read('orchard',{i,on}),furnish:(i,value)=>read('furnish',{i,value})};
 };

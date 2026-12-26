@@ -12,7 +12,7 @@ const document={createElement(){
   const ctx=new Proxy({measureText:()=>({width:1})},{get:(o,k)=>o[k]??(()=>ctx)});
   return {getContext:()=>ctx};
 }};
-for(const id of ['circle_scene','family_estate','estate_site','markharai_sign','markharai','landscape','solids','footing']){
+for(const id of ['circle_scene','fruit','family_estate','estate_site','markharai_sign','markharai','landscape','solids','footing']){
   const env={window:hooks,document,KUBACHI_SQUARE_META:meta,KUBACHI_SQUARE_INLINE:null,...hooks};
   compileFunction(source(id),Object.keys(env),{filename:id+'.js'})(...Object.values(env));
 }
@@ -112,13 +112,26 @@ helpers.estate(house);
   const gate={...house.point(2.52,9.84),yardFarm:{shared:true,cow:true,hen:true,sheep:true,secondBed:true},car:-1,footY:plot.y-5.1};
   assert(house.pull(gate));
   for(let j=0;j<18;j++)house.update(gate,.05);
-  // Do not use the highest ground ray on the return leg under the street.
-  const stairs=Array.from({length:181},(_,i)=>[-1.45+1.27*Math.cos((i-60)*Math.PI/60),9.63+1.27*Math.sin((i-60)*Math.PI/60)]);
+  // Single right turn from the street. Launch from multiple headings
+  // and check each frame against the solid geometry, even in descent.
+  const stairs=Array.from({length:91},(_,i)=>[-.36-2.36*Math.cos(i*Math.PI/180),12.215-2.36*Math.sin(i*Math.PI/180)]);
+  for(const n of [3,22,45,69,85])for(const a of [0,1,-1,2]){
+    const [x,z,yaw]=plot.world(...stairs[n],n*Math.PI/180+a*Math.PI/2);
+    const p={x,z,a:yaw,car:-1,speed:4},walk=hooks.KubachiWalk(helpers,p);
+    assert(walk.jump());
+    for(let i=0;i<90;i++){
+      const speed=i<19?4:0;
+      walk.step(1/30,speed*Math.cos(yaw),speed*Math.sin(yaw));
+      const surface=house.surface(p.x,p.z);
+      if(surface!=null)assert(p.footY>=surface-.01,'Jump through stair '+[n,a,i]);
+    }
+    assert(!p.lift,'Did not land on solid ground');
+  }
   const paths=[
     [[-11.25,5],[-11.04,13.31],[-4.25,13.31],[-4.25,.87]],
     [[7.144,-1.29],[8.731,-1.36],[9.41,-11.36]],
     [[-11.37,13.31],[-4.25,13.31],[-4.25,.87]],
-    [[-2.72,13.31],...stairs,[-.18,10.47],[2.52,10.47],[2.52,7.08],[1.37,4.75],[1.169,1.78]],
+    [[-2.72,13.31],...stairs,[.36,10.47],[2.52,10.47],[2.52,7.08],[1.37,4.75],[1.169,1.78]],
     [[2.52,10.47],[2.52,7.52],[11.23,7.52],[13.35,5.8],[14.52,3.725]],
     [[11.15,7.52],[11.15,.904],[9.968,.904],[9.968,7.52]],
     [[13.57,3.73],[16.36,3.73],[16.36,.382],[12.54,.382],[12.54,3.73],[13.57,3.73]],
@@ -140,7 +153,7 @@ helpers.estate(house);
     }
   }
   for(const [speed,offset] of [[2,0],[4,-.21],[12,.21]])for(const fps of [15,24,60])for(const dir of [1,-1]){
-    const [x,z,a]=plot.world(dir===1?-2.72+offset:-.18,dir===1?13.31:10.81,-Math.PI/2),p={x,z,a,car:-1,speed};
+    const [x,z,a]=plot.world(dir===1?-2.72+offset:.97,dir===1?13.31:9.855+offset,dir===1?-Math.PI/2:Math.PI),p={x,z,a,car:-1,speed};
     const walk=hooks.KubachiWalk(helpers,p),dt=1/fps;
     if(dir<0)walk.reset(plot.y-5.1);
     let turns=0,exited=false;
@@ -151,11 +164,11 @@ helpers.estate(house);
       walk.step(dt,Math.cos(p.a)*p.speed,Math.sin(p.a)*p.speed);
       const [u,v]=plot.local(p.x,p.z);
       assert(!p.lift&&p.speed>0,'Stuck or falling on spiral');
-      if(Math.abs(u+(dir===1?.18:2.72))<.38&&(dir===1?v>10.39&&p.footY<plot.y-5:v>12.76&&p.footY>plot.y-1.72)){
+      if(dir===1?u>.48&&Math.abs(v-9.855)<.4&&p.footY<plot.y-5:Math.abs(u+2.72)<.38&&v>12.76&&p.footY>plot.y-1.72){
         exited=true;break;
       }
     }
-    assert(exited&&turns>3*fps,'Incomplete turn at '+fps+' Hz, dir '+dir+', speed '+speed);
+    assert(exited&&turns>1.43*fps,'Incomplete turn at '+fps+' Hz, dir '+dir+', speed '+speed);
   }
   // Trace the graded clay turn in both directions with full vehicle lengths.
   const bend=Array.from({length:42},(_,i)=>[-1.96+3.55*Math.sin(Math.PI*i/82),17.59-3.55*Math.cos(Math.PI*i/82)]);

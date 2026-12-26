@@ -1437,14 +1437,15 @@ window.KubachiPortraits=function(T,library,loader){
       springing=active>0;
       const walkWeight=stride*step,turn=cos(phase)*walkWeight;
       const incline=w?.007-at(2)*(.119+.052*pace)*walkWeight:-.012-.37*at(2)*walkWeight;
-      const tilt=incline-(hero===3?.029:hero===4?.023:0)*step-.168*crouch-.047*up-.019*fall-.184*land;
+      const bend=actor?.drawing?.bend||0;
+      const tilt=incline-bend-(hero===3?.029:hero===4?.023:0)*step-.168*crouch-.047*up-.019*fall-.184*land;
       const yaw=-at(3)*(.59-.12*pace)*walkWeight-.109*lead*up+.047*lead*fall;
-      const drop=.131*crouch+.139*land;
+      const drop=.131*crouch+.139*land+(actor?.drawing?.crouch||0);
       body.position.set(-.048*compress,.896+.003*sin(time*2.2)+walkWeight*(.76*at(0)-.025-.02*pace)-drop,
         (w?.526:.69)*(at(1)-.02+.04*pace)*walkWeight);
       body.rotation.set(clamp(-at(4)*.23,-.066,.066)*walkWeight+.029*lead*up,yaw,tilt);
       skull.rotation.set(.012*sin(time*1.39)-.67*body.rotation.x,-.73*yaw+(.113*sin(time*.82)+(hero===2?.018:0))*(1-stride)*step,
-        (w?.027:0)-.84*tilt+.009*cos(phase*2)*walkWeight+.052*up-.055*fall-.064*land);
+        (w?.027:0)-.84*tilt-.452*bend-.146*(actor?.drawing?.reach||0)+.009*cos(phase*2)*walkWeight+.052*up-.055*fall-.064*land);
       const beat=time%(3.97+.19*i+.061*family)-2.11;
       const blink=beat<0?ease(-.063,0,beat):1-ease(.013,.14,beat);
       // Brief fixations and a quick saccade. Gaze leads the head on a turn.
@@ -1542,6 +1543,23 @@ window.KubachiPortraits=function(T,library,loader){
         hem?.move();return;
       }
       hem?.move();
+      // The hips follow the torso, the lower cloth hangs with gravity.
+      // Wrap the front over both knees and gather the hem above the shoes.
+      if(bend>0&&(hem||gown)){
+        const mesh=gown||hem.o,pos=mesh.geometry.attributes.position;
+        const base=gown?mesh.userData.rest:null;
+        const knee=.405*sin(limbs[0].thigh.rotation.z+tilt);
+        for(let i=0;i<pos.count;i++){
+          const x=base?base[3*i]:pos.getX(i),y=base?base[3*i+1]:pos.getY(i);
+          const z=base?base[3*i+2]:pos.getZ(i),wrap=ease(.008,-.219,y);
+          const fold=ease(-.009,-.374,y),front=ease(-.145,.156,x);
+          const dx=x+(gown?(knee+.029)*front*fold*(1-.68*ease(-.41,-.82,y)):0);
+          const dy=y+(gown?drop*ease(-.132,-.844,y):0);
+          const a=bend*wrap;
+          pos.setXYZ(i,dx*cos(a)-dy*sin(a),dx*sin(a)+dy*cos(a),z);
+        }
+        pos.needsUpdate=true;return;
+      }
       if(gown){
         if(lastDance>=0){lastDance=-1;falloff.fill(0)}
         drape(phase,stride*(1-.87*active),pace*(1-.86*active),.844*up+.271*fall+.493*compress,false,dt);
