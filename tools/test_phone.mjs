@@ -45,6 +45,22 @@ for(const [i,kind] of ['delivery','dance','patrol','trade','work','roof'].entrie
   }
 }
 console.log('All six rumors and twelve endings, progress across reloads, location and payout checks OK');
+const profile={day:1,hour:12};
+const leads=window.KubachiNews(profile,()=>{},()=>{});
+for(const [topic,i] of [['key',5],['dance',1],['work',4]]){
+  leads.note(topic);leads.follow(i);assert(leads.choose(1,()=>true));assert(leads.settle(()=>true)>0);
+}
+const doc={getElementById:()=>({})};
+vm.runInNewContext(fs.readFileSync('js/village/phone.js','utf8'),{window,document:doc});
+let content='';
+window.KubachiPhone({
+ news:leads,cloud:{},el:{dataset:{},querySelector:()=>({})},residents:Array(9).fill({name:'Камиль'}),
+ names:[],b:()=>'',panel:(_,body)=>content=body,para:s=>s
+}).act('phArchive');
+const pos=[4,1,5].map(i=>content.indexOf(leads.leads[i][0]));
+assert(pos[0]>=0&&pos[0]<pos[1]&&pos[1]<pos[2]);
+assert.equal(content.match(/ph-award/g).length,3);
+console.log('Latest resolution comes first and each payout is present');
 const db=new PGlite();
 const sql=async(parts,...values)=>(await db.query(parts.reduce((s,p,i)=>s+(i?'$'+i:'')+p,''),values)).rows;
 const pose={x:0,z:0,a:0,car:-1};

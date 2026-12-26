@@ -48,9 +48,9 @@ window.KubachiPhone=function(ui){
     return links||archive?'<article>'+label('По следам слухов')+links+archive+'</article>':'';
   }
   function archive(){
-    const list=Object.entries(news.book.finished||{}).reverse().map(([i,o])=>{
+    const list=Object.entries(news.book.finished||{}).sort(([,a],[,b])=>b.day-a.day||(b.order||0)-(a.order||0)).map(([i,o])=>{
       const s=news.leads[i],a=s[5+o.branch];
-      return '<article>'+label('День '+o.day+' · '+names[a[1]])+'<h3>'+s[0]+'</h3>'+para(a[5])+para(news.ranks[a[2]]+' +2　·　'+ui.residents[a[3]].name+' +1　·　+'+o.sum+' ✦')+'</article>';
+      return '<article>'+label('День '+o.day+' · '+names[a[1]])+'<h3>'+s[0]+'</h3>'+para(a[5])+'<div class="ph-award"><b>+'+o.sum+' ✦</b><span>'+news.ranks[a[2]]+' +2</span><span>'+ui.residents[a[3]].name+' +1</span></div>'+'</article>';
     });
     page('phArchive','Развязки',list.join(''),'phFeed');
   }

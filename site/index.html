@@ -504,6 +504,7 @@ body:has(#play.listening:not([hidden])) #notify{top:auto;bottom:calc(var(--botto
 @media(max-height:500px){.ph-apps{grid-template-columns:repeat(5,1fr)}.ph-apps button{font-size:11px}.ph-status div{font-size:34px}}
 body:has(#day[data-mode=phone]:not([hidden])) #notify{top:auto;bottom:var(--bottom);background:#102c34f7;color:#ffdfab}
 .ph-shell .ph-lead{display:block;width:100%;text-align:left;background:#254953;color:#ffda90;padding:12px 14px;line-height:1.3;margin:8px 0}
+.ph-award{display:flex;flex-wrap:wrap;column-gap:12px;row-gap:5px;font-size:14px;color:#d9e7e3}
 .cup-entry h3{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .cup-entry h3 b{font-size:16px;flex:none;font-variant-numeric:tabular-nums}
 .ph-shell .cup-entry .vs-grid div{font-size:13px;align-items:center;padding:6px 0}
@@ -25075,7 +25076,7 @@ window.KubachiNews=function(h,save,friend){
     if(l?.branch==null||book.finished?.[l.i]||!near(hint(l.i)))return;
     const option=hint(l.i).option;
     const sum=option[4]+bonus(option);
-    (book.finished||={})[l.i]={branch:l.branch,day:h.day,sum};
+    (book.finished||={})[l.i]={branch:l.branch,day:h.day,sum,order:Object.keys(book.finished||{}).length+1};
     delete book.lead;
     book.score[option[2]]=cap(book.score[option[2]]+2);
     friend(option[3],1,leads[l.i][0]+' · '+option[5]);
@@ -25175,9 +25176,9 @@ window.KubachiPhone=function(ui){
     return links||archive?'<article>'+label('По следам слухов')+links+archive+'</article>':'';
   }
   function archive(){
-    const list=Object.entries(news.book.finished||{}).reverse().map(([i,o])=>{
+    const list=Object.entries(news.book.finished||{}).sort(([,a],[,b])=>b.day-a.day||(b.order||0)-(a.order||0)).map(([i,o])=>{
       const s=news.leads[i],a=s[5+o.branch];
-      return '<article>'+label('День '+o.day+' · '+names[a[1]])+'<h3>'+s[0]+'</h3>'+para(a[5])+para(news.ranks[a[2]]+' +2　·　'+ui.residents[a[3]].name+' +1　·　+'+o.sum+' ✦')+'</article>';
+      return '<article>'+label('День '+o.day+' · '+names[a[1]])+'<h3>'+s[0]+'</h3>'+para(a[5])+'<div class="ph-award"><b>+'+o.sum+' ✦</b><span>'+news.ranks[a[2]]+' +2</span><span>'+ui.residents[a[3]].name+' +1</span></div>'+'</article>';
     });
     page('phArchive','Развязки',list.join(''),'phFeed');
   }

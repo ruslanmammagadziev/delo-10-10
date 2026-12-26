@@ -82,7 +82,7 @@ window.KubachiNews=function(h,save,friend){
     if(l?.branch==null||book.finished?.[l.i]||!near(hint(l.i)))return;
     const option=hint(l.i).option;
     const sum=option[4]+bonus(option);
-    (book.finished||={})[l.i]={branch:l.branch,day:h.day,sum};
+    (book.finished||={})[l.i]={branch:l.branch,day:h.day,sum,order:Object.keys(book.finished||{}).length+1};
     delete book.lead;
     book.score[option[2]]=cap(book.score[option[2]]+2);
     friend(option[3],1,leads[l.i][0]+' · '+option[5]);
