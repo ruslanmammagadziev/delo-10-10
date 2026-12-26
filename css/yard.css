@@ -30,6 +30,9 @@
 .yd-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px}
 #day[data-mode=court] .yd-grid button{flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:9px 11px;min-height:57px}
 .yd-tile small{color:#f2cd8d;font-size:12px}.yd-tile span{overflow-wrap:anywhere}
+.yd-pulse{height:44px;display:grid;align-items:center;margin-top:6px}
+.yd-pulse:before{content:"";height:4px;background:linear-gradient(90deg,#f7c577,#fff0ce);border-radius:4px;transform-origin:left;animation:yd-pour 1.9s ease-out}
+@keyframes yd-pour{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .yd-row{margin-top:6px}.yd-row>*{flex:1}
 #day[data-mode=court] .yd-body>button,.yd-body article>button{width:100%;margin:3px 0}
 .yd-body button.yd-answer{text-align:left;justify-content:flex-start}
@@ -57,6 +60,9 @@
   #day[data-mode=court] .yd-dock{padding:3px 6px;gap:1px;max-height:57%}
   #day[data-mode=court] .yd-body button{font-size:13px;padding-inline:6px}
   .yd-head strong{font-size:18px}
+  #day[data-mode=court] .yd-body:has([data-go="yd:animal:0"]){padding-block:0}
+  #day[data-mode=court] .yd-body:has([data-go="yd:animal:0"]) :is(.yd-row,.yd-name,p){margin-block:2px}
+  #day[data-mode=court] .yd-body:has([data-go="yd:animal:0"]) p{font-size:13px;line-height:1.19}
   .yd-invite span{display:none}
 }
 @media(min-aspect-ratio:6/5) and (max-height:600px){

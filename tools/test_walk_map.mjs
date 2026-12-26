@@ -110,6 +110,13 @@ const house=hooks.KubachiEstate(T,scene,{...plot,terrain,rooms:geometry('rooms')
 helpers.estate(house);
 {
   const gate={...house.point(2.52,9.84),yardFarm:{shared:true,cow:true,hen:true,sheep:true,secondBed:true},car:-1,footY:plot.y-5.1};
+  // No attendant should leave the panel inside a different animal's
+  // collider. Check every place for a full group, with all animals present.
+  house.update(gate,.05);
+  for(let pet=0;pet<3;pet++)for(let slot=0;slot<4;slot++){
+    const [x,z,a]=plot.world(...hooks.KubachiFruit.attendant(pet,slot));
+    assert(helpers.footPass({car:-1,x,z,a},x,z,gate.footY),'Blocked pet position '+[pet,slot]);
+  }
   assert(house.pull(gate));
   for(let j=0;j<18;j++)house.update(gate,.05);
   // Single right turn from the street. Launch from multiple headings

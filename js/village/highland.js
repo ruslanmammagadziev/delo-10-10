@@ -524,7 +524,7 @@ window.KubachiHighland=async function(canvas){
       // The sun still casts the real silhouette on the terrain.
       o.children[0].visible=!(p.lift>.025);
     }
-    const pose=estate?.drawPose(p),drawing=pose?.bite?null:pose;
+    const pose=p.chorePose||estate?.drawPose(p),drawing=pose?.bite?null:pose;
     if(drawing)p={...p,drawing};
     model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p.orchardSeat?{...p,sitting:true,sip:pose?.eat||p.teaLift}:p);
     if(pose?.bite&&model.limbs&&pose.show){
@@ -559,13 +559,54 @@ window.KubachiHighland=async function(canvas){
       left.arm.rotation.x+=.13*drawing.reach;
       left.hand.rotation.z+=.23*drawing.reach;left.tailor();
       const right=model.limbs.find(l=>l.d===1);
-      reachTo(model,right,drawing.handle,1,drawing.reach);
+      if(drawing.left){
+        reachTo(model,left,drawing.left.clone(),-1,drawing.reach);
+        if(left.palm?.morphTargetInfluences)left.palm.morphTargetInfluences[0]=.837*drawing.reach;
+      }
+      reachTo(model,right,drawing.handle.clone(),1,drawing.reach);
+      if(drawing.tool){
+        const grip=right.wrist.localToWorld(v(0,-.113,.007));
+        drawing.tool.position.copy(drawing.tool.parent.worldToLocal(grip));
+      }
       if(drawing.picked){
         const item=drawing.picked;item.visible=true;
         item.position.copy(item.parent.worldToLocal(right.wrist.localToWorld(v(.008,-.112,-.018))));
       }
       const curl=right.palm?.morphTargetInfluences;
       if(curl)for(let i=0;i<3;i++)curl[i]+=((i===0?.938:0)-curl[i])*drawing.reach;
+    }
+    if(item.pail)item.pail.pivot.visible=item.pail.stream.visible=false;
+    const pouring=drawing?.pour!=null;
+    if(estate&&model.limbs&&(pouring||p.pail&&!p.drawAt&&!p.drawStep&&!p.wellLid&&!p.hit&&!p.sitting&&!inside&&!car&&!p.action&&!p.orchardSeat&&!p.gardenPull&&
+        !pose&&!p.court&&Math.abs(x-plot.x)<29&&Math.abs(z-plot.z)<24)){
+      const ease=(a,b,f)=>{const k=clamp((f-a)/(b-a),0,1);return k*k*(3-2*k)};
+      const right=model.limbs.find(l=>l.d===1);
+      const phase=t*6.23,weight=clamp(abs(p.speed||0)/3,0,1);
+      const f=drawing?.pour||0,tilt=ease(.211,.472,f)-ease(.645,.849,f);
+      const handle=v(.108+.078*weight*sin(phase),.735+.033*weight*cos(phase*2),.442);
+      if(!pouring||drawing.reach<1){
+        const goal=o.localToWorld(handle);
+        if(pouring)goal.lerp(drawing.handle,drawing.reach);
+        reachTo(model,right,goal,1,1);
+      }
+      const curl=right.palm?.morphTargetInfluences;
+      if(curl){curl[0]=.94;curl[1]=0;curl[2]=.06}
+      const {pivot,water,stream}=item.pail??=estate.handPail(o);
+      pivot.visible=true;
+      pivot.position.copy(o.worldToLocal(right.wrist.localToWorld(v(0,-.108,0))));
+      const flow=ease(.343,.727,f);
+      const n=(p.pail||0)+(pouring?1-flow:0);
+      pivot.rotation.set(-.04*weight*sin(phase),0,.103*weight*cos(phase)-tilt*(.675+.212*(3-n)));
+      water.visible=n>.05;
+      water.position.y=.031+.069*n;
+      water.rotation.z=-pivot.rotation.z*.51;
+      water.scale.x=1-.45*tilt;
+      stream.visible=tilt>.51&&n>0;
+      if(stream.visible){
+        const lip=pivot.localToWorld(v(.145,-.259,0)),drop=lip.y-drawing.floor;
+        stream.position.copy(o.worldToLocal(lip));
+        stream.scale.set(1.31+.22*cos(f*46),Math.max(.015,drop),1.09);
+      }
     }
     if(p.gardenPull>0&&model.limbs&&!inside&&!car&&estate?.grip){
       const side=estate.local(p.x,p.z)[1]>plot.layout.hingeZ?1:-1;
@@ -1046,6 +1087,22 @@ window.KubachiHighland=async function(canvas){
         camera.lookAt(x+dx*1.37,follow+.947-cam.pitch*1.37-lift*.397,z+dz*1.37);
         if(low>.58)actors.get('me').o.visible=back>.52;
       }
+      if(p.pail&&level< -4.3&&u>9.61&&w<8.02&&arm<1.87&&!p.orchardSeat){
+        // Orbits under the canopy can lose the pail and the whole torso.
+        // Move the lens beside the closest branch, still checking trunks.
+        for(const shift of [0,.46,-.46,.84,-.84]){
+          const sx=cos(yaw+shift),sz=sin(yaw+shift);
+          let clear=true;
+          for(let d=.18;d<1.98;d+=.13){
+            if(estate.barrier(x-sx*d,z-sz*d,.205,follow+1.34)){clear=false;break}
+          }
+          if(!clear)continue;
+          camera.position.set(x-1.98*sx,follow+1.883+cam.pitch*1.73,z-1.98*sz);
+          camera.lookAt(x+dx*.508,follow+.996-cam.pitch*.664,z+dz*.508);
+          actors.get('me').o.visible=true;
+          break;
+        }
+      }
       if(well>0||estate.isOpen){
         const {wx,wz}=plot.layout;
         const focus=estate.isOpen?estate.lid:0;
@@ -1149,7 +1206,10 @@ window.KubachiHighland=async function(canvas){
     if(cam.service&&p.park&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,p.park,dt,actors,atlas,ground);
     if(arrest?.active)arrest.view(camera);
     else if(cam.bench)cam.bench(camera,dt,actors);
-    if(p.court||p.yardCase)household?.camera(camera,p);
+    if(p.court||p.yardCase){
+      household?.camera(camera,p);
+      if(p.court===3)actors.get('me').o.visible=true;
+    }
     if(interior===21){
       familyRooms.view(camera,p,cam,actors);
       for(const u of peers){

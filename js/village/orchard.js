@@ -38,7 +38,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
   function draw(){
     const doc=state(),g=doc?.grove,coins=amount(),t=now();
     const common=!!trip.state;
-    const info=(common?'Общий сад':'Мой сад')+' · '+coin(coins);
+    const info=(p.pail?'Вода '+p.pail+'/3 · ':'')+(common?'Общий сад':'Мой сад')+' · '+coin(coins);
     const hint=expires>Date.now()&&(!prev||prev===doc)?message:'';
     if(!hint)message='';
     const isView=Number.isInteger(chosen);
@@ -60,7 +60,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       const due=left(g?.next||0);
       const trees=placeNames.map((where,i)=>{
         const tree=g?.trees?.[i],n=left(tree?.ready||0);
-        const label=!tree?'Посадить':!tree.ready?'Полить':n?n+' с':'Собрать';
+        const label=!tree?'Посадить':!tree.ready?p.pail?'Полить':'За водой':n?n+' с':'Собрать';
         return task('site'+i,(tree?F.varieties[tree.kind].tree+' · '+where.toLowerCase():where)+'<b>'+label+'</b>',false,'');
       });
       content=shell('Фруктовый сад',list(...trees,task('old','Старые яблони<b>'+(due?due+' с':'Собрать 5 кг')+'</b>',!!due,''))+
@@ -84,8 +84,8 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       const options=F.varieties.map((a,i)=>task('plant'+i,a.tree+'<small>'+(a.price?coin(a.price):'Бесплатно')+'</small>',coins<a.price,''));
       const other=task('trees','Все участки',false,'');
       if(!tree)content=strip(placeNames[chosen],'Выбери саженец. После посадки его нужно полить.',other+options.join(''));
-      else content=strip(v.tree+' · '+placeNames[chosen].toLowerCase(),!tree.ready?'После полива до сбора '+v.seconds+' с':n?'Плоды созреют через '+n+' с':'Созрело '+v.kg+' кг · '+coin(v.kg*v.rate),
-        other+(!tree.ready?task('water','Полить'):n?task('grill','К мангалу'):task('pick','Собрать')));
+      else content=strip(v.tree+' · '+placeNames[chosen].toLowerCase(),!tree.ready?p.pail?'Полив займёт треть ведра. До сбора '+v.seconds+' с':'Набери воду в колодце за красной створкой.':n?'Плоды созреют через '+n+' с':'Созрело '+v.kg+' кг · '+coin(v.kg*v.rate),
+        other+(!tree.ready?p.pail?task('water','Полить'):b('well','К колодцу','main',pending):n?task('grill','К мангалу'):task('pick','Собрать')));
     }
     if(content===seen&&el.firstChild)return;
     const top=el.firstChild?.scrollTop||0;
@@ -128,11 +128,16 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       if(token!==trip.state?.room)return;
       message=res?res.error||'':'Двор обновляется. Повтори действие';
     }else{
-      const ledger={cash:data.silver,grove:doc.grove};
+      const ledger={cash:data.silver,grove:doc.grove,pails:doc.pails};
       message=F.apply(ledger,p,spec,now())||'';
       if(!message){doc.grove=ledger.grove;data.silver=ledger.cash;save();ping()}
     }
     if(!message){
+      if(cmd==='water'){
+        const n=state().pails?.[trip.state?.me||'solo']||0;
+        p.pail=n;
+        message=n?'Полили. Осталось воды · '+n+'/3':'Полили. Ведро пусто';
+      }
       if(eat)return toast('Приятного аппетита!');
       if(['sell','old','pick','serve'].includes(cmd))message=state().grove.line;
     }

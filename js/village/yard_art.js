@@ -90,9 +90,10 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
     egg(ewe,x,.324,z,.081,.36,.077,0xb99368);egg(ewe,x+.025,.052,z,.088,.077,.08,0x423933);
   }
   egg(ewe,0,.698,0,.619,.397,.366,0xd6c4a2);
+  const fleece=group(ewe,0,.71,0);
   for(let i=0;i<85;i++){
     const h=2*(i+.4)/85-1,q=Math.sqrt(1-h*h);
-    egg(ewe,.56*h,.71+.35*q*sin(i*2.399),.316*q*cos(i*2.399),.132,.107,.105,[0xe4dac6,0xcfc2a6,0xe7ddca,0xdad0b7][i%4]);
+    egg(fleece,.56*h,.35*q*sin(i*2.399),.316*q*cos(i*2.399),.132,.107,.105,[0xe4dac6,0xcfc2a6,0xe7ddca,0xdad0b7][i%4]);
   }
   egg(neck,.102,.026,0,.25,.214,.183,0x755440,-.45);
   egg(neck,.31,-.085,0,.129,.103,.123,0x4b382f,-.4);
@@ -114,7 +115,7 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
   egg(head,.1,.121,0,.074,.031,.039,0xe8a633);
   for(let i=0;i<4;i++)egg(head,-.059+i*.031,.239+.01*sin(i),0,.029,.051,.022,0xb41e15);
   egg(head,.073,.067,0,.026,.047,.042,0xb42c15);
-  const hay=[group(root,2,lower+.427,4.68),group(root,5.05,lower+.03,3.15),group(root,5.23,lower+.031,4.47)];
+  const hay=[group(root,4.36,lower+.276,6.24),group(root,5.05,lower+.03,3.15),group(root,5.23,lower+.031,4.47)];
   for(let j=0;j<3;j++)for(let i=0;i<40;i++){
     const a=i*2.4,d=.038*Math.sqrt(i);
     egg(hay[j],d*cos(a),.03*(i%3),.56*d*sin(a),j===2?.018:.092,.014,.021,j===2?gold:0x94a340,0,0,a);
@@ -164,7 +165,70 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
       egg(cattle,leg+.094,.076,z,.009,.043,.007,0x180f0e);
     }
   }
-  egg(cattle,-.504,.52,0,.184,.164,.154,0xb78369);
+  // Udder, short pail, rolled steel rim, swinging grip and two separate
+  // jets. The milk surface follows the shared level, not the camera.
+  egg(cattle,-.357,.524,.097,.192,.177,.19,0xc58974);
+  const dairy=group(cattle,-.328,0,.245),milk=group(dairy),jets=[];
+  const steel=0x9ba7ac,rim=0xd8dfdc;
+  for(const s of [-1,1]){
+    for(const z of [.021,.201])
+      egg(cattle,-.344+s*.069,.368,z,.027,.066,.028,0xba7966);
+    const jet=group(dairy,s*.064-.015,0,-.052);
+    cup(jet,0,.5,0,.005,1,0xfffce7);jets.push(jet);
+    egg(dairy,s*.137,.194,0,.017,.021,.014,0x515656);
+    box(dairy,s*.138,.135,.061,.009,.168,.008,steel,0,-.79);
+  }
+  box(dairy,0,.075,.119,.278,.014,.016,0x3b2920);
+  for(let j=0;j<24;j++){
+    const a=j*PI/12;
+    box(dairy,.12*cos(a),.134,.12*sin(a),.012,.223,.034,steel,-.118,0,-a);
+    for(const y of [.032,.238]){
+      const d=y<.1?.108:.134;
+      box(dairy,d*cos(a),y,d*sin(a),.016,.012,.037,rim,0,0,-a);
+    }
+  }
+  cup(dairy,0,.027,0,.108,.014,0x474746);
+  cup(milk,0,0,0,.12,.009,0xfffae3);
+  const bowls=[],liquid=[],tools=[],clippings=[],shears=[];
+  const manger=group(root,4.523,lower,6.327);
+  for(const s of [-1,1]){
+    box(manger,.296*s,.128,0,.033,.243,.352,oak);
+    box(manger,0,.128,.15*s,.574,.225,.03,0x7f4c29);
+    box(manger,0,.236,.15*s,.587,.03,.039,0xaf7946);
+  }
+  box(manger,0,.082,0,.56,.048,.284,0x41251b);
+  hay[0].position.set(4.519,lower+.228,6.335);
+  for(const [i,[x,z]] of [[3.981,6.365],[4.96,3.21],[5.08,4.47]].entries()){
+    const basin=group(root,x,lower,z),wet=group(basin);
+    const size=[1,.79,.565][i];basin.scale.setScalar(size);
+    cup(basin,0,.072,0,.221,.145,0x515960);
+    cup(basin,0,.144,0,.226,.015,0xb1b7b1);
+    cup(basin,0,.155,0,.211,.008,0x333a32);
+    cup(wet,0,.162,0,.202,.012,0x5ba8b7);
+    bowls.push(basin);liquid.push(wet);
+    const gift=group(root);tools.push(gift);
+    if(i===0)for(let j=0;j<17;j++)box(gift,.07*cos(j),.018*sin(j),.006*j,.013,.024,.32,0xb9a353,0,.06*j,.07*sin(j));
+    if(i===1){
+      for(const s of [-1,1]){
+        const blade=group(gift,.056,0,0);shears.push(blade);
+        egg(blade,-.067,s*.014,0,.048,.024,.02,0x993424);
+        box(blade,.017,0,0,.202,.016,.014,0xf0f2f1);
+        box(blade,.102,0,0,.074,.011,.011,0xdbe9f2);
+        egg(blade,0,0,.013,.016,.016,.01,gold);
+      }
+      for(let j=0;j<8;j++){
+        const tuft=group(root);egg(tuft,0,0,0,.055,.04,.063,ivory);clippings.push(tuft);
+      }
+    }
+    if(i===2){
+      cup(gift,0,-.057,0,.129,.085,0xc9944a);
+      for(let j=0;j<4;j++){
+        cup(gift,0,-.029-.019*j,0,.134-.006*j,.009,j%2?0xa46726:0xf5c87c);
+        egg(gift,.062*cos(j*1.57),-.005,.057*sin(j*1.57),.032,.042,.032,0xfff7d9);
+      }
+      for(let j=0;j<13;j++)egg(gift,0,.112*sin(PI*j/12)-.027,.113*cos(PI*j/12),.009,.018,.018,0xe6bd73);
+    }
+  }
   egg(tail,-.065,-.35,0,.027,.38,.027,0x7e4326,-.157);
   egg(tail,-.114,-.737,0,.045,.147,.044,0x312019);
   egg(cattle,.655,1.05,0,.039,.255,.228,0x992a21,.46);
@@ -315,6 +379,91 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
   let version=-1;
   const cow=estate.root.getObjectByName('cow');
   const positions=new Map();
+  const smooth=f=>{const u=Math.max(0,Math.min(1,f));return u*u*(3-2*u)};
+  function chores(p,peers,age){
+    const y=p.shared;
+    const level=y.pets[0]?.milk||0;
+    const shorn=y.pets[1]?.shorn;
+    const growth=shorn?1-smooth((age-shorn-4900)/14800):0;
+    fleece.scale.setScalar(1-.15*growth*smooth((age-shorn-410)/1220||0));
+    manger.visible=!!y.pets[0];
+    dairy.visible=!!level;milk.position.y=.048+.056*level;
+    milk.visible=!!level;
+    for(const tool of [...jets,...tools,...clippings])tool.visible=false;
+    for(const [i,a] of y.pets.entries()){
+      liquid[i].visible=!!a?.drink;
+      bowls[i].visible=!!a?.drink;
+    }
+    p.milking=false;
+    for(const {by,i,at,op,n} of y.chore||[]){
+      const f=(age-at)/1950;
+      if(f<0||f>1)continue;
+      const worker=by===p.gardener?p:peers.find(q=>q.pid===by&&!q.stale);
+      if(!worker||worker.court!==3||!KubachiFruit.beside(worker,KubachiFruit.animals[i],2.76))continue;
+      const k=smooth((f-.084)/.18)*smooth((.953-f)/.16);
+      const swing=sin(PI*5*f),squeeze=sin(PI*8*f);
+      const drawing={reach:k,bend:k*.51,crouch:k*.119};
+      const here=(u,v,h)=>estate.point(u,v,lower+h);
+      let stance;
+      if(op==='milk'){
+        const pulse=smooth((f-.192)/.577);
+        const level=n-1+pulse;
+        dairy.visible=true;milk.visible=level>.03;
+        milk.position.y=.048+.056*level;
+        const hand=s=>{
+          const d=cattle.localToWorld(V(-.344+s*.069,.354+.024*squeeze*s,.244));
+          const jet=jets[s>0?1:0];
+          jet.visible=f>.2&&f<.807&&squeeze*s<.34;
+          jet.position.y=milk.position.y;jet.scale.y=.319-milk.position.y;
+          return d;
+        };
+        drawing.handle=hand(1);drawing.left=hand(-1);
+        drawing.bend=k*(.773+.035*swing);drawing.crouch=k*.431;
+        stance=[2.845,5.623,-.533];
+        p.milking=true;
+      }else{
+        const pouring=op==='drink',pet=op==='stroke',collect=op==='collect';
+        const side=pet?[[3.44,6.06],[4.22,3.14],[4.39,4.33]]:
+          collect?[[0,0],[3.817,3.227],[4.275,4.613]]:[[3.354,6.249],[4.28,3.227],[4.36,4.58]];
+        const [u,v]=side[i];
+        let [x,z,h]=pet?[[4.156+.115*swing,6.04,1.319],[4.869+.136*swing,2.917,1.035],[5.017+.057*swing,4.114,.493]][i]:
+          collect?[[0,0,0],[4.225+.054*squeeze,2.913+.088*swing,.739+.107*swing],[4.783,4.418,.298+.456*smooth((f-.276)*2.569)]][i]:
+          [[4.12,6.36,.392],[4.96,3.21,.239],[5.08,4.47,.238]][i];
+        const a=Math.atan2(z-v,x-u);stance=[u,v,a];
+        drawing.bend=k*(pet?[.314,.492,.874][i]:collect&&i===1?.723:1.02);
+        drawing.crouch=k*(pet?[.011,.034,.236][i]:collect&&i===1?.183:.26);
+        if(pouring){
+          drawing.pour=f;drawing.floor=plot.y+lower+.149;
+          drawing.bend=k*.466;drawing.crouch=k*.083;
+          x=u+.776*cos(a);z=v+.776*sin(a);h=1.047;
+          liquid[i].visible=f>.414;bowls[i].visible=true;
+        }
+        drawing.handle=here(x,z,h);
+        if(collect&&i===2){
+          const lift=smooth((f-.276)*2.569);
+          drawing.bend-=k*.369*lift;drawing.crouch-=k*.137*lift;
+        }
+        if(collect&&i===1){
+          for(const [j,blade] of shears.entries())blade.rotation.z=(j?1:-1)*(.252+.196*squeeze);
+        }
+        if(collect||i===0&&op==='feed'){
+          const tool=tools[i];tool.visible=true;
+          tool.position.set(x,lower+h-.028,z);tool.scale.setScalar(k);
+          drawing.tool=tool;
+          if(i===1)for(const [j,t] of clippings.entries()){
+            const f0=(f-.202-j*.061)*3.04;
+            t.visible=f0>0;t.position.set(4.331-f0*.091,lower+Math.max(.033,h-.75*f0*f0),2.892+j*.029);
+            t.scale.setScalar(k);
+          }
+        }
+      }
+      const [x,z,a]=plot.world(...stance);
+      const step=smooth(f/.221)*smooth((1-f)/.172);
+      const yaw=worker.a+Math.atan2(sin(a-worker.a),cos(a-worker.a))*step;
+      const speed=step<1?Math.min(2.76,Math.hypot(x-worker.x,z-worker.z)*2.78)*sin(step*PI):0;
+      positions.set(worker,{...worker,x:worker.x+(x-worker.x)*step,z:worker.z+(z-worker.z)*step,a:yaw,run:false,speed,supportY:plot.y+lower,lift:0,chorePose:drawing});
+    }
+  }
   function update(p,peers,tm){
     const y=p.shared;
     checkChest(p);
@@ -344,10 +493,11 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
     }
     ewe.visible=!!y.pets[1];beak.visible=!!y.pets[2];
     for(const [i,a] of y.pets.entries()){
-      hay[i].visible=!!(a?.at&&age<a.ready);
+      hay[i].visible=!!(a?.at&&age<a.ready&&(!a.drink||age-a.drink>4600));
       if(!a)continue;
       const joy=a.stroke&&age-a.stroke<3200?Math.sin((age-a.stroke)/3200*PI):0;
-      const feeding=hay[i].visible;
+      const drinking=a.drink&&age-a.drink<4600&&age-a.drink>1160;
+      const feeding=(hay[i].visible||drinking)&&!joy;
       if(i===0){
         muzzle.rotation.z=-.34+.043*sin(tm*2)-(feeding?.742+.04*sin(tm*8):0)+joy*.39;
         muzzle.rotation.y=joy*.41*sin(5*tm)+.112*sin(tm*1.44);
@@ -368,7 +518,7 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
     board.visible=cover.visible=y.game?.phase==='play'&&y.game.kind==='bones';
     meal.visible=!!y.table&&!board.visible;tray.visible=!!y.relic&&!board.visible;
     dishes.forEach((o,j)=>o.visible=j===y.table?.dish);
-    positions.clear();
+    positions.clear();chores(p,peers,age);
     for(const [j,g] of glasses.entries()){
       g.position.x=j%2?.359:-.359;g.position.y=.856;g.rotation.z=0;
     }
@@ -393,9 +543,10 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
       garden:[[5.68,-2.48,7.02],[8.63,-4.64,5.18],4.6],
       farm:[[6.58,1.62,1.06],[8.36,-4.83,3.42],6.32],
       store:[[5.03,-.48,6.72],[8.2,-4.26,3.72],6.65],
-      pet0:[[cowX+2.63,-3.34,cowZ+1.83],[cowX+.09,-4.28,cowZ+.21],3.53],
-      pet1:[[6.42,-3.97,4.44],[4.66,-4.47,2.45],2.37],
-      pet2:[[5.96,-4.36,5.04],[5,-4.87,4.07],1.35],
+      pet0:p.milking?[[4.13,-4.212,8.196],[3.693,-4.414,5.417],3.155]:
+        [[3.258,-3.31,8.477],[3.519,-4.363,5.621],3.68],
+      pet1:[[4.245,-3.776,4.86],[4.422,-4.339,2.811],2.82],
+      pet2:[[5.053,-3.81,5.798],[4.815,-4.419,4.172],2.554],
       terrace:[[8.03,2.11,-.85],[7.87,.56,-5.76],4.24],
       table:[[7.74,2.16,-.32],[7.61,.858,-3.68],3.53]
     };

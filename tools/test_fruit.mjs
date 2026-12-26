@@ -7,6 +7,10 @@ let now=1770000000000,doc={cash:0};
 const me={car:-1,x:-372.424,z:64.253};
 const bazaar={...me,x:-8.72,z:13.44};
 const act=(op,i=0,kind=0,actor=me,allowed=true)=>{
+  if(actor===me&&op==='water'){
+    const [u,v]=fruit.sites[i],c=Math.cos(.246),s=Math.sin(.246);
+    me.x=-386+u*c-v*s+.72;me.z=58.7+u*s+v*c;
+  }
   const before=JSON.stringify(doc);
   const err=fruit.apply(doc,actor,{op,i,kind},now);
   if(allowed)assert(!err,op+' '+err);
@@ -14,7 +18,11 @@ const act=(op,i=0,kind=0,actor=me,allowed=true)=>{
 };
 act('plant',0,1,me,false);
 act('plant',0,0);
-act('water');
+act('water',0,0,me,false);
+doc.pails={solo:3};
+act('water',0,0,{car:-1,x:-372.424,z:64.253},false);
+act('water');assert.equal(doc.pails.solo,2);
+act('water',0,0,me,false);assert.equal(doc.pails.solo,2);
 act('old');
 act('old',0,0,me,false);
 now+=30000;
@@ -32,6 +40,9 @@ act('pick',1);
 act('sell',0,0,bazaar);
 assert.equal(doc.cash,183);
 act('plant',2,2);
+assert.equal(doc.pails.solo,0);
+act('water',2,0,me,false);
+doc.pails.solo=3;
 act('water',2);
 now+=59995;
 doc=JSON.parse(JSON.stringify(doc));

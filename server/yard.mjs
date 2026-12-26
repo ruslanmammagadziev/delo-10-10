@@ -35,7 +35,7 @@ function view(y,me,rev,now,host,error){
   const {session,project,beds,pets,...state}=y;
   // Use persistent account IDs for contribution checks, never transmit them.
   state.beds=beds.map(v=>v&&({name:v.name,crop:v.crop,at:v.at,ready:v.ready}));
-  state.pets=pets.map(v=>v&&({name:v.name,by:v.by,bond:v.bond,at:v.at,stroke:v.stroke,ready:v.ready}));
+  state.pets=pets.map(v=>v&&({name:v.name,by:v.by,bond:v.bond,at:v.at,stroke:v.stroke,ready:v.ready,drink:v.drink,shorn:v.shorn,milk:v.milk,milkAt:v.milkAt,help:!!v.help}));
   const {room,game,...sessionState}=session;
   const result={...state,...sessionState,rev,host,now,error,project:project&&{key:project.key,step:project.step,author:project.author,design:project.design}};
   if(game){
@@ -61,6 +61,15 @@ function action(y,who,cmd,arg,players,now,host,uid){
   const use=recipe=>{for(const [k,n] of Object.entries(recipe))y.bin[k]-=n};
   const fail='Уже изменилось. Проверь двор',poor='В кассе мало серебра. Продай продукты';
   const playing=g&&g.phase!=='done';
+  if(cmd==='fill'){
+    if(!live(me)||!who.wellLid||!fruit.beside(who,[-.501,1.78],1.12)||
+       !Number.isFinite(arg?.start)||now-arg.start<3850||now-arg.start>22000||
+       !(who.drawAt===arg.start||who.bucketFull))return 'Подойди к колодцу и набери воды';
+    s.pails??={};s.filled??={};
+    if(s.filled[me]>=arg.start||s.pails[me]>=fruit.capacity)return 'Ведро уже наполнено';
+    s.pails[me]=fruit.capacity;s.filled[me]=arg.start;
+    note('Колодец · полное ведро');return;
+  }
   if(cmd==='fruit'){
     if(!live(me))return 'Подожди, пока восстановится связь';
     const error=fruit.apply(y,who,arg,now);
@@ -139,7 +148,7 @@ function action(y,who,cmd,arg,players,now,host,uid){
     if(!k||!y.bin[k])return fail;
     y.bin[k]--;y.cash+=rate[k];note('На базаре · +'+rate[k]);return;
   }
-  if(['pet','feed','stroke','collect'].includes(cmd)){
+  if(['pet','feed','stroke','drink','milk','collect'].includes(cmd)){
     if(i<0||i>2)return fail;
     const a=y.pets[i];
     if(cmd==='pet'&&!a){
@@ -149,18 +158,40 @@ function action(y,who,cmd,arg,players,now,host,uid){
       y.pets[i]={name:n,by:nick,bond:0};note(animal[i]+' зовут '+n+' · −'+cost[i]);return;
     }
     if(!a)return fail;
+    if(!live(me)||!fruit.beside(who,fruit.animals[i],2.7))
+      return 'Подойди к животному во дворе';
+    const record=(op,n=0)=>{
+      const other=(s.chore||[]).filter(c=>c.by!==me&&c.i!==i&&now-c.at<3000);
+      s.chore=[{op,i,by:me,at:now,n},...other].slice(0,4);
+    };
     if(cmd==='feed'&&!a.at){
       a.at=now;a.ready=now+[24000,30000,14000][i];a.care=uid;
-      note(a.name+' у кормушки');return;
+      record(cmd);note(a.name+' у кормушки');return;
     }
-    if(cmd==='stroke'&&a.at&&!a.stroke){
-      a.stroke=now;a.ready=Math.max(now,a.ready-7000);a.bond++;a.help=a.care!==uid;
-      note(a.name+(i===2?' радостно кудахчет':' тянется к руке'));return;
+    if(!a.at)return fail;
+    if(cmd==='stroke'&&!a.stroke){
+      a.stroke=now;a.ready=Math.max(now,a.ready-7000);a.bond++;a.help||=a.care!==uid;
+      record(cmd);note(a.name+(i===2?' радостно кудахчет':' тянется к руке'));return;
     }
-    if(cmd==='collect'&&a.ready<=now){
+    if(cmd==='drink'&&!a.drink){
+      if(!fruit.useWater(s,me))return 'Сначала набери воды из колодца';
+      a.drink=now;a.ready=Math.max(now,a.ready-6000);a.help||=a.care!==uid;
+      record(cmd);note(a.name+' пьёт из поилки');return;
+    }
+    const milking=cmd==='milk'&&i===0;
+    if((milking||cmd==='collect'&&i!==0)&&a.ready<=now){
+      if(milking){
+        // A stroke names the level it starts from: delayed taps must not
+        // advance a partner's next stroke, even across a reconnect.
+        if(arg.level!==(a.milk||0)||now-a.milkAt<1900)return 'Дождись следующего движения';
+        a.milk=arg.level+1;a.milkAt=now;a.help||=a.care!==uid;
+        record(cmd,a.milk);
+        if(a.milk<3){note(a.name+' · дойка '+a.milk+'/3');return}
+      }else record(cmd);
       const n=1+(a.help||a.care!==uid?1:0)+(a.bond>0&&a.bond%3===0&&a.stroke?1:0);
       y.bin[product[i]]+=n;
       y.pets[i]={name:a.name,by:a.by,bond:a.bond};
+      if(i===1)y.pets[i].shorn=now;
       note(a.name+' · '+['молоко','шерсть','яйца'][i]+' +'+n);return;
     }
     return fail;

@@ -177,8 +177,9 @@ assert(estate.root.getObjectByName('ring').visible);
 for(let j=0;j<27;j++)estate.update(visitor,.04);
 assert(pail.position.y>resting+.195);
 for(let j=0;j<36;j++)estate.update(visitor,.04);
-assert(Math.abs(pail.position.y+5.1-.362)<.01);
-assert.equal(estate.prompt(visitor),'Закрыть створку');
+assert(Math.abs(pail.position.y+5.1-.194)<.01);
+assert(pail.position.z>.59,'The full pail should clear the ledge');
+assert.equal(estate.prompt(visitor),'Берём ведро…');
 assert(estate.root.getObjectByName('waterLine').visible);
 estate.water(visitor);
 assert.equal(estate.isOpen,false);
@@ -209,6 +210,39 @@ for(const [i,[x,z]] of F.sites.entries()){
   assert(test(x,z).blocked);
   assert(test(...F.grill).blocked);
 }
+// Render every chore on each side of the network. NaNs in a hand target
+// make the whole participant disappear even while inventory tests still pass.
+const yardSource=read('js/village/yard_art.js','utf8');
+const document={createElement:()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})})};
+vm.compileFunction(yardSource,['window','KubachiFruit','document'])(hooks,F,document);
+const art=hooks.KubachiYardArt(T,estate,plot,()=>plot.y,new T.MeshBasicMaterial(),new T.PlaneGeometry());
+const worker=(i,slot)=>{
+  const [x,z,a]=plot.world(...F.attendant(i,slot));
+  return {x,z,a,car:-1,court:3,footY:plot.y-5.1};
+};
+for(const i of [0,1,2]){
+  const shared={works:{},pets:[{},{},{}],beds:[null,null]};
+  const local=Object.assign(worker(i,0),{shared,gardener:'A'});
+  const peer=Object.assign(worker(i,1),{pid:'B',remote:true});
+  estate.update(local,1/60,[peer]);
+  for(const op of ['feed','stroke','drink',i?'collect':'milk']){
+    for(const by of ['A','B'])for(const offset of [120,560,970,1530,1830]){
+      shared.chore=[{i,by,at:Date.now()-offset,op,n:2}];
+      art.update(local,[peer],1.32);
+      const actor=art.pose(by==='A'?local:peer);
+      const pose=actor.chorePose;
+      assert(pose,op+' '+by);
+      assert([actor.x,actor.z,actor.a,actor.supportY,actor.speed,pose.reach,pose.bend,pose.crouch,
+              ...pose.handle.toArray(),...(pose.left?.toArray()||[])].every(Number.isFinite));
+      if(op==='milk')assert(pose.left&&pose.left.distanceTo(pose.handle)>.09);
+      if(op==='drink')assert(pose.pour>0&&pose.pour<1&&Number.isFinite(pose.floor));
+    }
+    shared.chore[0].at-=2300;
+    art.update(local,[peer],1.42);
+    assert.equal(art.pose(peer),peer);
+  }
+}
+console.log('Care · 120 local and remote poses across the cow, sheep and hen OK');
 estate.update({...plot,x:plot.x+210});
 assert(!estate.root.visible);
 estate.update({...plot,inside:1});

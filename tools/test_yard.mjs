@@ -67,9 +67,32 @@ try{
   }
   assert.equal(d.harvest,8);
   for(const [i,name] of ['Роза','Луна','Рыжая'].entries()){
-    await step('a','pet',{i,name});await step('a','feed',{i});
+    await step('a','pet',{i,name});await step('a','feed',{i},false);
+    const [x,z]=[[-383.6,64.83],[-381.9,62.3],[-382.13,63.86]][i];
+    for(const id of ['a','b'])await req(id,'tripSync',{pose:{...pose,x,z}});
+    await step('a','feed',{i});
+    await step('b','drink',{i},false);
     await step('b','stroke',{i});assert.equal(d.pets[i].bond,1);
-    t+=24100;await step('a','collect',{i});await step('a','collect',{i},false);
+    t+=24100;
+    for(const id of ['a','b'])await req(id,'tripSync',{pose:{...pose,x,z}});
+    if(i)await step('a','collect',{i});
+    else{
+      const prior=d.bin.milk;
+      await step('a','collect',{i},false);
+      await step('a','milk',{i,level:1},false);
+      await step('a','milk',{i,level:0});
+      await step('b','milk',{i,level:1},false);
+      t+=2100;
+      await step('b','milk',{i,level:1});assert.equal(d.bin.milk,prior);
+      t+=2100;
+      const results=await Promise.all(['a','b'].map(id=>req(id,'yard',{cmd:'milk',arg:{i,level:2},rev:d.rev})));
+      assert.equal(results.filter(r=>!r.error).length,1);
+      d=await read('b');assert.equal(d.bin.milk,prior+2);
+      await step('a','milk',{i,level:2},false);
+    }
+    await step('a','collect',{i},false);
+    for(const id of ['a','b'])await req(id,'tripSync');
+    if(i===1)assert.equal(d.pets[1].shorn,t);
     for(let j=0;j<2;j++)await step('b','sell',{i:i+2});
   }
   await step('b','cook',{i:0});await step('a','toast',{i:1});await step('a','reply',{i:0},false);
@@ -130,6 +153,7 @@ try{
   const pal=(await req('b','tripSync')).peers.find(p=>p.host);
   assert.equal(pal.inside,21);assert.deepEqual(pal.roomPos,[-6.28,-12.27]);
   await step('a','plant',{i:0});
+  await req('a','tripSync',{pose:{...pose,x:-381.9,z:62.3}});
   await step('a','feed',{i:1});
   assert(!('by' in d.beds[0])&&!('care' in d.pets[1]));
   // Both visitors see the same garden. Pay only on first placement,
@@ -169,7 +193,23 @@ try{
   await harvest('a','plant',-1,0,false);
   await harvest('a','plant',0,-1,false);
   await harvest('a','plant');await harvest('b','plant',0,0,false);
-  await harvest('b','water');await harvest('a','pick',0,0,false);
+  const tree={...pose,x:-374.63,z:63.48};
+  await move('b',tree);await harvest('b','water',0,0,false);
+  await step('b','fill',{start:t-4600},false);
+  const start=t;
+  await move('b',{...well,drawAt:start});await step('b','fill',{start},false);
+  t+=4500;
+  await step('b','fill',{start});assert.equal(d.pails[b.me],3);
+  await step('b','fill',{start},false);
+  await move('a',tree);await harvest('a','water',0,0,false);
+  await move('b',garden);await harvest('b','water',0,0,false);
+  await move('b',{...pose,x:-381.9,z:62.3});
+  await step('b','drink',{i:1});await step('b','drink',{i:1},false);
+  assert.equal(d.pails[b.me],2);
+  await move('b',tree);await harvest('b','water');
+  assert.equal(d.pails[b.me],1);
+  await harvest('b','water',0,0,false);
+  assert.equal(d.pails[b.me],1);await harvest('a','pick',0,0,false);
   await harvest('b','old');await harvest('a','old',0,0,false);
   await harvest('a','sell',0,0,false);
   t+=30100;
@@ -196,6 +236,7 @@ try{
   const fresh=await read('a');
   assert(fresh.orchard.samovar);assert(fresh.grove.grill&&fresh.grove.trees[0].mature&&fresh.grove.portions===2);
   assert.equal(fresh.cash,d.cash);assert(!fresh.game&&!fresh.table);assert.equal(fresh.cups,2);
+  assert(!fresh.pails,'Buckets must not leak into another party');
   assert.equal(fresh.pets[0].name,'Роза');assert.equal(fresh.decor[1],3);
   d=fresh;
   const stock=d.bin.greens;

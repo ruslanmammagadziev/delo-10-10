@@ -74,11 +74,21 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     if(!animal)return top+head(title,n+' ✦ · '+labels[2+pet])+
       '<label class="yd-name">Кличка<input aria-label="Кличка" maxlength="14" value="'+names[pet]+'" autocomplete="off"></label>'+
       primary('pet:'+pet,no(n)?'Не хватает '+(n-doc.cash)+' ✦':'Поселить во дворе',no(n));
-    const left=time(animal.ready);
-    return top+head(html(animal.name),'Забота · '+animal.bond)+
-      text(!animal.at?'Покорми свежей травой. Друг может помочь с уходом и удвоить сбор.':(animal.stroke?'Ластится к тебе. ':'Ждёт ласки. ')+(left?'До сбора '+wait(animal.ready):'Всё готово.'))+
-      row(!animal.at?primary('feed:'+pet,'Покормить'):!left?primary('collect:'+pet,actions[pet]):'',
-        animal.at&&!animal.stroke?btn('stroke:'+pet,'Погладить · −7 с'):'');
+    const left=time(animal.ready),milk=animal.milk||0;
+    const cue=doc.chore?.find(c=>c.i===pet&&c.at+1950>now());
+    const friend=cue&&state().peers.find(q=>q.pid===cue.by);
+    const by=cue&&(cue.by===me()?'Вы':friend?.heroName||friend?.name||'Друг');
+    const nWater=doc.pails?.[me()]||0;
+    const sub=cue?html(by)+' · '+({feed:'кормление',stroke:'ласка',drink:'вода в поилке',milk:'дойка '+cue.n+'/3',collect:pet===1?'стрижка':'сбор яиц'})[cue.op]:
+      !animal.at?'Кормите и ухаживайте вдвоём для двойного сбора.':
+      left?'До сбора '+wait(animal.ready)+(animal.help?' · Вместе ×2':' · Позови друга'):
+      pet?'Можно собрать '+['','шерсть','яйца'][pet]:'Дойка '+milk+'/3 · Можно по очереди';
+    const controls=!animal.at?primary('feed:'+pet,pet===2?'Дать зерно':'Дать сено'):
+      (left?'':pet?primary('collect:'+pet,actions[pet]):primary('milk:0',milk?'Доить '+(milk+1)+'/3':'Подоить'))+
+      (!animal.stroke?btn('stroke:'+pet,left?'Погладить −7 с':'Погладить'):'')+
+      (!animal.drink?(nWater?btn('drink:'+pet,'Напоить'+(left?' −6 с':'')):b('well','За водой')):'');
+    return top+head(html(animal.name),nWater?'Вода '+nWater+'/3 · Уход '+animal.bond:'Уход · '+animal.bond)+
+      text(sub)+(cue?'<div class="yd-pulse" data-wait="'+(cue.at+1950)+'"></div>':row(controls));
   }
   function table(){
     const t=doc.table;
@@ -206,11 +216,12 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
   function position(){
     if(!current()||!show())return;
     const n=page==='pets'?3:page==='farm'||page==='store'?2:page==='table'||page==='play'?4:1;
-    if(spot===n)return;
+    const key=n===3?'pet'+pet:n;
+    if(spot===key)return;
     slot=[me(),...state().peers.map(o=>o.pid)].sort().indexOf(me());
-    spot=n;p.court=n;
+    spot=key;p.court=n;
     const u=[-1.5,-.5,.5,1.5][slot]||0;
-    const local=n===1?[-4+u,5.93,-1.55]:n===2?[7.61,2.68+.77*u,0]:n===3?[2.4+u,5.68,-1.57]:[7.88,-1.8+.68*u,-1.6];
+    const local=n===1?[-4+u,5.93,-1.55]:n===2?[7.61,2.68+.77*u,0]:n===3?KubachiFruit.attendant(pet,slot):[7.88,-1.8+.68*u,-1.6];
     const stay=page==='play'&&doc.game?.phase==='play'&&doc.game.kind==='silver';
     if(stay&&doc.game.ids.includes(me())){
       p.court=0;spot='hunt';
@@ -225,7 +236,8 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
   function apply(y){
     const prior=doc;
     if(prior&&prior.rev>y.rev)return;
-    doc=y;p.courtClock=clockOffset=y.now-Date.now();
+    if(y!==doc)p.courtClock=clockOffset=y.now-Date.now();
+    doc=y;
     if(active){
       p.shared=y;
       p.yardFarm={shared:true,grove:y.grove,orchard:y.orchard,secondBed:!!y.works.garden,sheep:!!y.pets[1],hen:!!y.pets[2],flooring:!!y.works.porch,upper:!!y.works.loft,well:!!y.works.well,balcony:!!y.works.terrace,cow:!!y.pets[0]};
@@ -248,7 +260,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     const token=state()?.room;
     if(!token||busy?.token===token)return;
     const request={token};
-    busy=request;nextRead=Date.now()+1300;
+    busy=request;nextRead=Date.now()+330;
     if(show())el.setAttribute('aria-busy','true');
     try{
       const y=await cloud.api('yard',{room:token,cmd,arg,rev:doc?.rev});
@@ -278,7 +290,29 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
       if(busy===request){busy=null;el.removeAttribute('aria-busy')}
     }
   }
-  async function open(){
+  // Only repeat an explicit rejection (no write). Never replay a lost
+  // response. A water debit and the work it pays for share one revision.
+  async function submit(cmd,arg){
+    const token=state()?.room;
+    if(!token)return;
+    for(let i=0;i<32&&busy?.token===token;i++)await new Promise(resolve=>setTimeout(resolve,75));
+    if(token!==state()?.room)return;
+    let result=await read(cmd,arg);
+    if(result?.conflict&&token===state()?.room)
+      result=await read(cmd,arg);
+    return result;
+  }
+  function closest(){
+    if(!current())return -1;
+    const [x,z]=KubachiPlot.local(p.x,p.z);
+    let best=1.99,chosen=-1;
+    KubachiFruit.animals.forEach(([u,v],i)=>{
+      const d=Math.hypot(u-x,v-z);
+      if(d<best&&doc.pets[i]){chosen=i;best=d}
+    });
+    return chosen;
+  }
+  async function open(which){
     if(!cloud.ready)return toast('Открой игру в Telegram, чтобы сохранить общий двор');
     if(blocked())return toast('Сначала выйди из машины и заверши активное дело');
     if(!state()){
@@ -288,17 +322,20 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     if(!current()){room=state().room;doc=null}
     panel('yard','<div class="yd-dock">'+head('Открываем двор…')+b('close','В село')+'</div>');
     el.dataset.mode='court';active=true;inspect=false;choice=message='';spot='';
-    page=doc?.game&&doc.game.phase!=='done'?'play':'build';
+    if(which!=null)pet=which;
+    page=which!=null?'pets':doc?.game&&doc.game.phase!=='done'?'play':'build';
     if(current()){apply(doc);position();draw()}
     await read();
     if(!show()||!current())return;
-    if(doc.game&&doc.game.phase!=='done')page='play';
+    if(which!=null)page='pets';
+    else if(doc.game&&doc.game.phase!=='done')page='play';
     else if(doc.table&&doc.table.reply==null)page='table';
     position();draw();
   }
   function act(id){
     const [,cmd,key]=id.split(':'),i=Number(key);
     if(cmd==='open')return open();
+    if(cmd==='visitPet'&&i>=0&&i<3&&closest()===i)return open(i);
     if(cmd==='enter'&&current()&&show())return enter();
     if(!current()||!show()||busy)return;
     message='';inspect=false;
@@ -308,7 +345,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     else if(cmd==='invite')return trip.share(true);
     else if(cmd==='choose')choice=key;
     else if(cmd==='shade')blue=!!i;
-    else if(cmd==='animal')pet=i;
+    else if(cmd==='animal'){pet=i;position()}
     else if(cmd==='leaveAsk')inspect=true;
     else if(cmd==='stay')inspect=false;
     else if(cmd==='visit'){
@@ -321,6 +358,8 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
       if(a!=null&&piece.includes(a)&&piece.includes(c))selected=i;
       else return read('tile',{i,right:a!=null&&!piece.includes(a)});
     }else if(cmd==='left'||cmd==='right')return read('tile',{i,right:cmd==='right'});
+    else if(['milk','drink','feed','stroke','collect'].includes(cmd)&&page==='pets'&&pet===i)
+      return submit(cmd,{i,level:doc.pets[i]?.milk||0});
     else if(cmd==='pet')return read(cmd,{i,name:el.querySelector('input').value});
     else if(cmd==='start')return read(cmd,{kind:key});
     else if(cmd==='build')return read(cmd,{key,blue});
@@ -355,9 +394,9 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
       for(const tag of el.querySelectorAll('[data-wait]')){
         const n=time(Number(tag.dataset.wait));
         if(!n){draw(true);break}
-        tag.textContent=n+' с';
+        if(!tag.classList.contains('yd-pulse'))tag.textContent=n+' с';
       }
     }
   }
-  return {entry,act,tick,hide,clear,open,goal,inside,fruit:arg=>read('fruit',arg),orchard:(i,on)=>read('orchard',{i,on}),furnish:(i,value)=>read('furnish',{i,value})};
+  return {entry,act,tick,hide,clear,open,goal,inside,closest,fill:start=>submit('fill',{start}),fruit:arg=>arg.op==='water'?submit('fruit',arg):read('fruit',arg),orchard:(i,on)=>read('orchard',{i,on}),furnish:(i,value)=>read('furnish',{i,value})};
 };

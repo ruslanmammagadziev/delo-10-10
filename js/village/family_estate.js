@@ -876,7 +876,7 @@ window.KubachiEstate=(()=>{
         rod([x,lower+.177,z],[x,lower+.29,z],.067,i?0x9e4728:0x9fac4a,7,.044);
       }
     }
-    layer='cow';
+    layer='trough';
     frame(cowX-1.913,cowZ-3.33);
     box(1.913,lower+.198,4.674,1.765,.39,.349,0x715a43,.954);
     box(1.913,lower+.385,4.674,1.626,.036,.278,0xb8984b,.78);
@@ -930,7 +930,9 @@ window.KubachiEstate=(()=>{
       if(p.gardenPull>0)p.gardenPull=max(0,p.gardenPull-dt);
       unlatched=max(0,unlatched-dt);
       garden=min(1,max(0,garden+dt*((gardenOpen||unlatched>0)?1.23:-1.11)));
-      lid=slide(lid,open||visiting,false);
+      // Keep the metal panel away from the worker and the full pail.
+      const withdrawing=q=>q.pail&&!q.inside&&q.car<0&&!q.stale&&hypot(...local(q.x,q.z).map((v,i)=>v-(i?wz:wx)))<1.71;
+      lid=slide(lid,open||visiting||lid>.55&&(withdrawing(p)||peers.some(withdrawing)),false);
       leaves.gateR.position.x=-1.088*gate;
       const angle=PI/2-1.544*ramp(.193,1,garden);
       leaves.gardenGate.position.set(hingeX,lower,hingeZ);leaves.gardenGate.rotation.y=angle;
@@ -951,11 +953,16 @@ window.KubachiEstate=(()=>{
       const carry=ramp(.467,.641,f)-ramp(.735,.867,f);
       const out=ramp(.184,.296,f)-ramp(.559,.698,f);
       const take=ramp(.623,.749,f);
+      // At the end of the lift, draw the handle out of the niche towards
+      // the right hip. No second bucket is left on the sill.
+      const takeAway=ramp(.736,.994,f);
       const bucket=leaves.pail;
+      bucket.visible=!!(open||visiting);
       bucket.position.set(.016,lower+.448+.114*lift-.231*dip+.26*carry-.086*ramp(.72,.867,f),.027-.201*out+.167*take);
+      bucket.position.lerp(new T.Vector3(.258,lower+.194,.605),takeAway);
       bucket.rotation.x=-.094*dip+.055*sin(f*PI*9)*carry;
       const water=leaves.waterLine;
-      water.visible=f>.397;
+      water.visible=bucket.visible&&f>.397;
       water.position.copy(bucket.position);water.position.y+=.024+.215*ramp(.397,.545,f);
       const wave=leaves.ring;
       wave.visible=f>.368&&f<.668;
@@ -965,22 +972,23 @@ window.KubachiEstate=(()=>{
       if(work.has(q))return work.get(q);
       if(!owner||q!==owner&&(!owner.pid||owner.pid!==q.pid))return;
       const f=q.drawTime??fill;
-      const reach=ramp(.006,.18,f)-ramp(.863,.991,f);
+      const reach=ramp(.006,.18,f);
       const dip=ramp(.228,.398,f)-ramp(.488,.65,f);
       const raise=ramp(.59,.709,f)-ramp(.737,.851,f);
-      const bend=.693*reach+.362*dip-.344*raise;
-      return {reach,bend,crouch:.128*reach+.112*dip-.092*raise,
+      const relax=ramp(.731,1,f);
+      const bend=.693*(reach-relax)+.362*dip-.344*raise;
+      return {reach,bend,crouch:.128*(reach-relax)+.112*dip-.092*raise,
         handle:leaves.pail.localToWorld(new T.Vector3(0,.556,0))};
     }
     const canDraw=p=>{
-      if(p.car>=0||p.inside||p.ride||p.action||abs(p.x-X)>18||abs(p.z-Z)>18)return false;
+      if(p.pail>=3&&!p.drawAt||p.car>=0||p.inside||p.ride||p.action||abs(p.x-X)>18||abs(p.z-Z)>18)return false;
       const [u,v]=local(p.x,p.z);
       return u>wx+.17&&p.footY<=Y-4.39&&hypot(u-wx,v-wz)<2.17;
     };
     function prompt(p){
       if(!canDraw(p))return;
       if(owner&&owner!==p)return 'У колодца занято';
-      return open?(drawn?(fill<1?'Набираем воду…':'Закрыть створку'):'Набрать воды'):visiting?'Набрать воды':'Открыть колодец';
+      return open?(drawn?(fill<1?'Набираем воду…':'Берём ведро…'):'Набрать воды'):visiting?'Набрать воды':'Открыть колодец';
     }
     function water(p){
       if(!canDraw(p)||owner&&owner!==p)return;
@@ -1182,12 +1190,6 @@ window.KubachiEstate=(()=>{
     });
     layer='treeSoil';
     rod([0,-.073,0],[0,.056,0],.423,0x624330,11,.353,.965);
-    layer='wateringCan';
-    rod([0,-.326,0],[0,-.111,0],.128,0x477874,10,.119);
-    rod([0,-.134,0],[0,-.111,0],.124,0xb2b5a3,10);
-    link([[-.098,-.118,0],[-.072,0,0],[.072,0,0],[.098,-.118,0]],.012,0x4c4336,5);
-    rod([.075,-.289,0],[.346,-.113,0],.039,0x76958c,7,.023);
-    rod([.32,-.13,0],[.348,-.118,0],.026,0xccc1a2,7,.054);
     layer='fallingWater';
     for(const dx of [-.013,.011,.002])rod([dx,0,0],[dx*3,-1,dx],.006,0x87cddd,4,.003,-.278);
     layer='bite';
@@ -1209,7 +1211,7 @@ window.KubachiEstate=(()=>{
       if(['gateL','gateR','gardenFixed','gardenGate','gardenHandle'].includes(name)){leaves[name]=item;long.add(item)}
       else if(['wellHatch','pail','waterLine','ring'].includes(name)){leaves[name]=item;wellRig.add(item)}
       else if(name.startsWith('teaGlass')){glasses[Number(name.slice(-1))].mesh=item;short.add(item)}
-      else if(['bite','wateringCan','fallingWater','ironwork','embers','skewer','meat','dish','fruitWood','treeSoil'].includes(name)){leaves[name]=item;short.add(item)}
+      else if(['bite','fallingWater','ironwork','embers','skewer','meat','dish','fruitWood','treeSoil'].includes(name)){leaves[name]=item;short.add(item)}
       else if(name==='detail')short.add(item);
       else if(name==='shell'||name==='wellBase')long.add(item);
       else{long.add(item);toggled.push(item)}
@@ -1348,6 +1350,11 @@ window.KubachiEstate=(()=>{
       return all;
     };
     const trunks=copies('fruitWood',3),mulch=copies('treeSoil',3),plates=copies('dish',4);
+    for(const patch of mulch){
+      patch.material=mat.clone();
+      patch.material.customProgramCacheKey=mat.customProgramCacheKey;
+      patch.material.onBeforeCompile=mat.onBeforeCompile;
+    }
     const spits=copies('skewer',6),meat=copies('meat',6);
     const browning=new T.MeshLambertMaterial(),coals=new T.MeshLambertMaterial();
     leaves.embers.material=coals;
@@ -1365,10 +1372,20 @@ window.KubachiEstate=(()=>{
     // The work pose is driven by a short server-timed cue. A late spectator
     // sees the current phase instead of replaying the whole gesture.
     const work=new Map(),bites=copies('bite',4);
-    const cans=copies('wateringCan',3),streams=copies('fallingWater',3);
+    leaves.fallingWater.visible=false;
+    // Reuse the well mesh and material for every player. The bail stays
+    // pinned to the animated palm. Gravity sets the stream direction.
+    function handPail(o){
+      const bucket=leaves.pail.clone(),water=leaves.waterLine.clone(),stream=leaves.fallingWater.clone();
+      const pivot=new T.Group();o.add(pivot,stream);pivot.add(bucket);bucket.add(water);
+      bucket.name='carriedPail';bucket.position.set(0,-.556,0);bucket.rotation.set(0,0,0);
+      water.position.set(0,.23,0);bucket.visible=true;
+      stream.castShadow=false;
+      return {pivot,water,stream};
+    }
     function tend(p,peers,now){
       work.clear();for(const bite of bites)bite.visible=false;
-      for(let i=0;i<3;i++)cans[i].visible=streams[i].visible=false;
+
       for(const cue of farm.grove?.motion||[]){
         const {by,at,i,op}=cue;
         const f=(now-at)/2200;
@@ -1402,19 +1419,10 @@ window.KubachiEstate=(()=>{
           continue;
         }
         if(water){
-          const can=cans[i],stream=streams[i];
-          const tilt=ramp(.228,.454,f)-ramp(.618,.829,f);
-          can.visible=true;
-          can.position.set(...atHand(.362+.19*reach,.169,.783+.157*reach));
-          can.rotation.set(0,-angle,-.843*tilt,'YXZ');
-          can.scale.setScalar(ramp(0,.173,f)-ramp(.828,1,f));
-          handle=can.localToWorld(new T.Vector3());
-          stream.visible=tilt>.51;
-          if(stream.visible){
-            const tip=can.localToWorld(new T.Vector3(.348,-.118,0));
-            stream.position.copy(root.worldToLocal(tip));
-            stream.scale.set(.87+.145*swing,max(.01,stream.position.y-sites[i][2]),.84+.184*swing);
-          }
+          const [X,H,Z]=atHand(.104+.566*reach,.42-.289*reach,.751+.344*reach);
+          handle=point(X,Z,H);
+          work.set(actor,{reach,bend,crouch,handle,pour:f,floor:Y+sites[i][2]+.056});
+          continue;
         }else if(grill){
           const side=Math.sign(x-gxFire);
           const atEnd=abs(x-gxFire)>.67;
@@ -1459,6 +1467,8 @@ window.KubachiEstate=(()=>{
       for(let i=0;i<3;i++){
         const [x,z,y]=sites[i],tree=g?.trees?.[i],stem=trunks[i];
         const k=!tree?0:tree.mature?1:.29+.71*(tree.ready?ramp(tree.watered,tree.ready,now):0);
+        const wet=tree?.watered?ramp(660,1450,now-tree.watered)*(1-ramp(tree.watered+4800,tree.ready,now)):0;
+        mulch[i].material.color.setRGB(1-.627*wet,1-.59*wet,1-.47*wet);
         mulch[i].position.set(x,y,z);
         stem.visible=k>0;
         const planting=tree&&!tree.mature?ramp(tree.placed,tree.placed+1180,now):1;
@@ -1501,7 +1511,7 @@ window.KubachiEstate=(()=>{
       }
       else {p.bucketFull=p.wellLid=p.drawAt=0;owner=null;open=visiting=drawn=false;lid=fill=0}
       night.value=1-max(0,min(1,1.62*sin(((p.hour??12)-6)*PI/13)));
-      for(const o of toggled)o.visible=!!(farm.orchard?.[o.name]??farm[o.name]);
+      for(const o of toggled)o.visible=o.name==='trough'?!!farm.cow&&!farm.shared:!!(farm.orchard?.[o.name]??farm[o.name]);
     }
     // Sector boundaries are chords, just as in the mesh. A tread has
     // one height for every trajectory, including jumping across the turn.
@@ -1623,11 +1633,11 @@ window.KubachiEstate=(()=>{
       if(y< -2.86&&saplings.some(([u,v])=>dot(u,v,.101)))return true;
       if(farm.shared&&y< -4.644&&(rect(8.12,.86,9.56,farm.secondBed?6.82:3.64)||farm.sheep&&dot(4.69,2.48,.49)||farm.hen&&dot(4.97,4.05,.21)))return true;
       if(farm.garden&&y< -4.644&&rect(8.18,.926,9.543,6.79))return true;
-      if(farm.cow&&y< -3.423&&(dot(cowX,cowZ,1.027)||rect(cowX-.891,cowZ+1.165,cowX+.891,cowZ+1.561)))return true;
+      if(farm.cow&&y< -3.423&&(dot(cowX,cowZ,1.027)||(farm.shared?rect(4.21,6.151,4.835,6.513):rect(cowX-.891,cowZ+1.165,cowX+.891,cowZ+1.561))))return true;
       return false;
     }
     update({x:X,z:Z,hour:12});
-    return {root,point,local,update,soilAt,surface,level,guide,inBranches,handle,pull,grip:leaves.gardenHandle,barrier,prompt,water,get isOpen(){return open},get lid(){return lid},drawPose};
+    return {root,point,local,update,handPail,soilAt,surface,level,guide,inBranches,handle,pull,grip:leaves.gardenHandle,barrier,prompt,water,get isOpen(){return open},get lid(){return lid},drawPose};
   }
   build.layout=layout;build.grade=grade;build.tintGround=tintGround;build.turf=turf;build.shoulder=shoulder;return build;
 })();

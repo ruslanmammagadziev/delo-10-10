@@ -8,6 +8,27 @@
   ];
   const sites=[[12.04,1.95],[14.25,-1.24],[18.66,4.17]];
   const grill=[17.79,1.04],tea=[-372.424,64.253],market=[-8.72,13.44];
+  // Parcel-local distances. The same tests run for solo and multiplayer.
+  const capacity=3;
+  const animals=[[3.87,5.39],[4.69,2.48],[4.97,4.05]];
+  // Leave the feeding and milking side of the animal free for the worker.
+  function attendant(i,slot){
+    const [x,z]=animals[i], [u,v]=[
+      [[2.24,5.51],[2.77,4.05],[3.74,3.62],[1.92,4.38]],
+      [[3.584,2.057],[5.633,2.366],[4.71,1.52],[3.68,1.31]],
+      [[5.72,3.57],[4.38,3.62],[5.79,4.41],[5.18,3.05]]
+    ][i][slot%4];
+    return [u,v,Math.atan2(z-v,x-u)];
+  }
+  function beside(p,[u,v],radius){
+    const c=Math.cos(.246),s=Math.sin(.246);
+    return p.car<0&&!p.ride&&!p.inside&&Math.hypot(p.x+386-c*u+s*v,p.z-58.7-s*u-c*v)<=radius;
+  }
+  function useWater(stock,id){
+    const n=stock.pails?.[id];
+    if(!(Number.isInteger(n)&&n>0&&n<=capacity))return false;
+    stock.pails[id]=n-1;return true;
+  }
   const price=120,meat=36,side=7000,burn=50000;
   const basket=g=>g?.basket||[0,0,0];
   const value=g=>basket(g).reduce((v,n,i)=>v+n*varieties[i].rate,0);
@@ -40,6 +61,8 @@
       }
       case 'water':
         if(!tree||tree.ready)return stale;
+        if(!beside(player,sites[i],1.65))return 'Подойди ближе к дереву';
+        if(!useWater(doc.session||doc,player.pid||'solo'))return 'Набери воды у колодца';
         tree.watered=now;tree.ready=now+varieties[tree.kind].seconds*1000;
         line=varieties[tree.kind].tree+' · полили';break;
       case 'pick':{
@@ -87,7 +110,7 @@
     }
     doc.grove=g;g.line=line;
   }
-  const api={apply,barbecue,basket,value,sites,grill,varieties,price,meat,side,burn};
+  const api={animals,attendant,capacity,beside,useWater,apply,barbecue,basket,value,sites,grill,varieties,price,meat,side,burn};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else window.KubachiFruit=api;
 })();
