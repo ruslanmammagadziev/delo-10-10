@@ -102,11 +102,11 @@ window.KubachiPhone=function(ui){
         const me=q.pid===trip.state.me,place=1+scores.findIndex(u=>u.points===q.points);
         const details=Object.keys(q.results).map(k=>'<div><span>'+ui.mode(k)+'</span><b>'+Math.min(3,q.results[k])+' / 3</b></div>').join('');
         return '<article class="cup-entry">'+label((place===1&&q.points?'★ ':'')+place+' место'+(me?' · ты':''))+
-          '<h3>'+html(q.nick)+'<b>'+q.points+' / 36</b></h3>'+(details?'<div class="vs-grid">'+details+'</div>':'')+'</article>';
+          '<h3>'+html(q.nick)+'<b>'+q.points+' / 42</b></h3>'+(details?'<div class="vs-grid">'+details+'</div>':'')+'</article>';
       }).join('');
       page('phCup','Кубок недели',label('Твоя компания · до '+date+'　00:00 мск')+
-        para('В каждом режиме первые три победы за неделю дают по очку. За совместную победу очко получают оба. Выход соперника не засчитывается.')+
-        all+row(b('friends','К играм','main'),b('phCup','Обновить'))+para('Считаются твои победы во всех компаниях. Таблицу видят только участники этой поездки.'));
+        para('В каждом режиме первые три победы за неделю дают по очку. За совместную победу очко получают оба. Тренировки и выход соперника не засчитываются.')+
+        all+row(b('company1','К играм','main'),b('phCup','Обновить'))+para('Считаются твои победы во всех компаниях. Таблицу видят только участники этой поездки.'));
     }catch{if(epoch===pos&&ui.opened==='phone')page('phCup','Кубок недели',para('Не удалось получить результаты.')+b('phCup','Повторить'))}
   }
   function rank(){

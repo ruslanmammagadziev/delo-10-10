@@ -19,6 +19,12 @@ window.KubachiHighland=async function(canvas){
   warm.shadow.camera.updateProjectionMatrix();
   const dome=KubachiSky(T,22600);scene.add(dome);
   const lighting=KubachiLight(T,renderer);
+  // Reuse one shadow-free moving beam on all night circuits. Work in the
+  // road pitch so the pool of light follows a descent and reveals crests.
+  const beam=new T.SpotLight(0xffefcf,1.12,29,.617,1,1.35);
+  const rearGlow=new T.PointLight(0xff3322,.42,4,1.4);
+  beam.visible=rearGlow.visible=false;
+  scene.add(beam,beam.target,rearGlow);
   async function fetchData(key,json=false){
     const res=await fetch('highland/'+key+'.kz?v='+(key==='auto7'||key==='atlas'?'469a':'15'));
     if(!res.ok)throw Error('Не загрузился участок '+key);
@@ -841,6 +847,19 @@ window.KubachiHighland=async function(canvas){
     sky.color.setRGB(.55+.35*day,.69+.265*day,1);
     studio.daylight.value=dome.material.uniforms.daylight.value=day;
     scene.fog.color.setRGB(.37+.47*day,.44+.443*day,.6+.308*day);
+    const midnight=!!(p.nightRound&&car&&!interior);
+    dome.material.uniforms.midnight.value=midnight?1:0;
+    beam.visible=rearGlow.visible=midnight;
+    if(midnight){
+      scene.fog.color.setRGB(.077,.102,.178);
+      sky.intensity=.27;sky.groundColor.setHex(0x81798c);
+      warm.color.setRGB(.48,.68,1);warm.intensity=.18;
+      const U=cos(p.a),V=sin(p.a),slope=Math.tan(p.roadPitch||0),nose=p.car===10?2.36:2.13;
+      beam.position.set(x+U*nose,y+.74+nose*slope,z+V*nose);
+      beam.target.position.set(x+U*14,y+14*slope-.55,z+V*14);
+      rearGlow.position.set(x-U*nose,y+.48-nose*slope,z-V*nose);
+      rearGlow.intensity=p.handbrake?.75:.26;
+    }
     // Open up the view smoothly as the square and the tower come into frame.
     const approach=(cx,cz,heading)=>{
       if(interior||stage||car)return 0;

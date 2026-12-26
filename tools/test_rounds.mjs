@@ -27,7 +27,7 @@ try{
     positions={a:pose,b:pose,c:pose,d:pose};
     await send(a,'open',{},k);
     assert.equal(d.mode,k);id=d.id;
-    await send(b,'join');
+    if(players>1)await send(b,'join');
     if(players>2)await send(c,'join');
     if(players===4)await send(fourth,'join');
     if(pair(k)){await send('c','join');assert.equal(d.members.length,2)}
@@ -38,7 +38,7 @@ try{
     }
     assert.equal(d.phase,'live');assert.equal(d.lead,a);
     now=d.start+2000;
-    await send(b);
+    await send(players>1?b:a);
   }
   const at=([x,z])=>({x,z});
   const end=(reason,winner)=>{
@@ -143,6 +143,56 @@ try{
   assert.equal(capped.results.Kin,5);
   assert.equal(capped.points,Object.values(capped.results).reduce((s,n)=>s+Math.min(3,n),0));
   console.log('Four-player rounds, same final revision on all seats and per-mode weekly limit OK');
+  for(const count of [1,4]){
+    const drivers=[a,b,c,fourth].slice(0,count),driver=drivers.at(-1);
+    const before=(await cup()).find(p=>p.pid===driver).points;
+    await start('Night',count);
+    assert.equal(d.practice,count===1);
+    assert.equal(d.grid[driver][3],10);
+    assert.equal(d.course.length,12);
+    await send(driver,'reset');
+    await send(driver,'',at(d.course[0]));
+    assert.equal(d.score[driver],0,'recovery locks gate credit');
+    now+=2550;
+    for(const [i,q] of d.course.entries()){
+      now+=1050;
+      if(i%5===0)for(const id of drivers.slice(0,-1))await send(id);
+      await send(driver,'',at(q));
+      assert.equal(d.score[driver],i+1);
+    }
+    end('nightFinish',driver);
+    if(count===1){
+      await send(a,'again');id=d.id;
+      await send(a,'go');assert.equal(d.lead,a);
+      await send(a,'quit');
+    }
+    await start('Slide',count);
+    assert.equal(d.grid[driver][3],0);
+    const arc=i=>({x:d.center[0]+8*Math.cos(i*.2),z:d.center[1]+8*Math.sin(i*.2),
+      a:i*.2+1.98,velocity:[7,-3],travelSpeed:7,sliding:true});
+    for(let i=0;i<5;i++){now+=200;await send(driver,'',arc(0))}
+    assert.equal(d.score[driver],0,'no drift while stationary');
+    for(let i=1;i<=16;i++){now+=200;await send(driver,'',arc(i))}
+    assert.equal(d.slides[driver].multi,3);
+    assert(d.best[driver]>=150);
+    const points=d.score[driver];
+    now+=250;await send(driver,'',{...arc(17),sliding:false});assert.equal(d.score[driver],points);
+    now+=250;await send(driver,'',{x:-246,z:-8});
+    assert(d.recovery[driver]);assert(!d.slides[driver]);
+    const [x,z]=d.grid[driver];
+    await send(driver,'',{x,z,velocity:[0,0],travelSpeed:0});
+    while(now<d.until){
+      now=Math.min(now+7200,d.until);
+      for(const id of drivers)await send(id);
+    }
+    end('drift',driver);
+    const after=(await cup()).find(p=>p.pid===driver);
+    assert.equal(after.points-before,count===1?0:2);
+  }
+  await start('Slide');
+  while(now<d.until){now=Math.min(now+9000,d.until);await send(a);await send(b)}
+  end('draw');assert.equal(d.winner,null);
+  console.log('Night solo, rematch, four drivers, drift combo, arena reset, tie and cup eligibility OK');
   const until=(await call('a','tripCup',{room})).until;
   now=until;assert((await cup()).every(p=>p.points===0));
   console.log('Weekly cup rules, distinct results, co-op, privacy and Monday rollover OK');

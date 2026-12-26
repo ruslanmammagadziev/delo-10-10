@@ -22,6 +22,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   const coverPixels=new Uint8Array(192*192*4),coverOrigin={value:new T.Vector2()};
   const cover=new T.DataTexture(coverPixels,192,192,T.RGBAFormat);
   cover.magFilter=cover.minFilter=T.LinearFilter;cover.needsUpdate=true;
+  // Warm overlapping pools on the ground, independent of the coarse terrain normals.
+  const headlights={value:new T.Vector4()},beamSlope={value:new T.Vector2()};
   const wheelOrigin={value:new T.Vector2(5000,5000)};
   const road=pair('grit'),rock=pair('slate'),blocks=pair('limestone'),earth=pair('bank'),wood=pair('timber');
   // Both walks start at the bridge landing and end in the open aisle.
@@ -573,6 +575,24 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         vec3 sideV=faceUp<.7?vec3(0.,-1.,0.):vec3(0.,0.,1.);
         normal=normalize(normal+mat3(viewMatrix)*(sideU*bumpXY.x-sideV*bumpXY.y));
       `);
+      if(label==='ground'){
+        shader.uniforms.headlights=headlights;shader.uniforms.beamSlope=beamSlope;
+        shader.fragmentShader='uniform vec4 headlights;uniform vec2 beamSlope;\n'+shader.fragmentShader.replace('totalEmissiveRadiance+=lamp;',`
+          totalEmissiveRadiance+=lamp;
+          if(dot(headlights.zw,headlights.zw)>.5){
+            vec2 gap=scapeV.xz-headlights.xy;
+            float reach=dot(gap,headlights.zw);
+            float off=abs(dot(gap,vec2(-headlights.w,headlights.z)));
+            float above=scapeV.y-beamSlope.x-beamSlope.y*reach;
+            float falloff=smoothstep(2.25,5.4,reach)*(1.-smoothstep(6.,27.,reach));
+            float width=.76+max(0.,reach)*.218;
+            vec2 q=(vec2(off-.79,off+.79))/width;
+            vec2 glow=exp(-q*q*1.52);
+            falloff*=1.-smoothstep(.9,3.6,abs(above));
+            totalEmissiveRadiance+=diffuseColor.rgb*vec3(.497,.431,.326)*falloff*(glow.x+glow.y);
+          }
+        `);
+      }
       if(label==='wall'||label==='sheet'){
         shader.vertexShader='attribute vec4 casing; varying vec4 baySpan;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n baySpan=casing*.08;');
         shader.fragmentShader='varying vec4 baySpan;\n'+shader.fragmentShader;
@@ -2427,6 +2447,10 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       axle.value.set(p.x,p.z,Math.cos(p.a),Math.sin(p.a));
       clearance.value.set(dimensions[1]/2000,dimensions[2]/2000,1-Math.min(1,(p.lift||0)*.74));
     }else clearance.value.z=0;
+    if(p.nightRound&&dimensions&&p.roadY!=null){
+      headlights.value.set(p.x,p.z,Math.cos(p.a),Math.sin(p.a));
+      beamSlope.value.set(p.roadY,Math.tan(p.roadPitch||0));
+    }else headlights.value.set(0,0,0,0);
     clock.value=(clock.value+dt)%8192;
     hourOfDay.value=Number.isFinite(p.hour)?p.hour:10;
     dusk.value=1-Math.max(0,Math.min(1,1.6*Math.sin((hourOfDay.value-6)*Math.PI/13)));

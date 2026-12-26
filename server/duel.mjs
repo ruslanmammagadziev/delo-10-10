@@ -45,7 +45,9 @@ function step(row,id,req,now,nonce){
     if(members.length!==d.members.length){
       d.members=members;if(!members.includes(d.cop)&&d.cop)d.cop='guest';return d;
     }
-    if(cmd!=='go'||!host||members.length<2||!members.every(pid=>fresh(lookup(pid))&&drive(lookup(pid))&&!lookup(pid).patrol))return;
+    if(cmd!=='go'||!host)return;
+    d.practice=members.length===1&&['Night','Slide'].includes(d.mode);
+    if(!d.practice&&members.length<2||!members.every(pid=>fresh(lookup(pid))&&drive(lookup(pid))&&!lookup(pid).patrol))return;
     const positions=setup(d,grid(d),gates);
     return {...d,phase:'grid',at:now,grid:positions,ready:[],points:{},recovery:{},boost:{},lock:0};
   }
@@ -163,7 +165,7 @@ export async function contest(sql,row,id,req,now,nonce){
     // Existing rooms from before the weekly cup only carried the cop flag.
     result.mode||=result.cop?'cop':'race';
     result.rev=(prev?.rev||0)+1;
-    const winners=result.phase==='done'&&!['quit','offline','cancel'].includes(result.reason)
+    const winners=result.phase==='done'&&!result.practice&&!['quit','offline','cancel'].includes(result.reason)
       ?result.victors||(result.winner?[result.winner]:[]):[];
     const [saved]=await sql`WITH saved AS (UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'duel'],${JSON.stringify(result)}::jsonb)
       WHERE room=${row.room} AND expires>now() AND players ? ${id}

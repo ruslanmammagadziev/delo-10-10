@@ -1,6 +1,6 @@
 // Match rules operate on the current signed room snapshots. No client score,
 // duration or winner is accepted. The room's compare-and-swap covers all games.
-const timings={Tag:60,Derby:90,Nav:110,Guest:130,Trail:100,Crown:80,Shadow:75,Spy:100,Mask:90,Kin:160};
+const timings={Night:105,Slide:60,Tag:60,Derby:90,Nav:110,Guest:130,Trail:100,Crown:80,Shadow:75,Spy:100,Mask:90,Kin:160};
 export const special=k=>Object.hasOwn(timings,k);
 export const duration=d=>(timings[d.mode]||(d.cop?120:150))*1000;
 export const pair=k=>['Nav','Mask','Spy','Kin','Shadow'].includes(k);
@@ -13,11 +13,26 @@ export function setup(d,grid,gates){
   const k=d.mode;
   if(!special(k))return grid;
   const [a,b]=d.members;
-  d.lead=d.prefer===b?b:a;
+  d.lead=b&&d.prefer===b?b:a;
   d.mate=d.lead===a?b:a;
   d.score=Object.fromEntries(d.members.map(id=>[id,0]));
   d.phaseNo=0;
-  if(k==='Tag'||k==='Derby'){
+  if(k==='Night'){
+    // Run downhill along the surveyed road in reverse, ending before the market.
+    const [x,z]=gates.at(-1);
+    d.course=[...gates.slice(0,-1).reverse(),[59.596,-17.549]];
+    const a=Math.atan2(d.course[0][1]-z,d.course[0][0]-x);
+    for(const [i,id] of d.members.entries()){
+      const side=i%2?1.4:-1.4,back=6.6*Math.floor(i/2);
+      grid[id]=[x-back*Math.cos(a)-side*Math.sin(a),z-back*Math.sin(a)+side*Math.cos(a),a,10];
+    }
+  }else if(k==='Slide'){
+    d.center=center;d.slides={};d.best={};
+    d.members.forEach((id,i)=>{
+      const a=i*Math.PI*2/d.members.length;
+      grid[id]=[center[0]+13*Math.cos(a),center[1]+13*Math.sin(a),a+Math.PI*.66,0];
+    });
+  }else if(k==='Tag'||k==='Derby'){
     d.it=d.lead;d.center=center;d.latches={};
     d.lastHit=0;
     d.members.forEach((id,i)=>{
@@ -53,6 +68,12 @@ export function playRound(d,lookup,me,cmd,now,done){
   const outcome=(reason,win)=>({...done(reason,win),victors:win?[win]:[]});
   const joint=reason=>({...done(reason),victors:ids});
   if(now>=d.until){
+    if(k==='Slide'){
+      const best=Math.max(...ids.map(id=>score[id]));
+      const top=ids.filter(id=>score[id]===best);
+      if(d.practice)return score[lead]>=150?outcome('drift',lead):done('tryAgain');
+      return top.length===1?outcome('drift',top[0]):done('draw');
+    }
     if(k==='Tag')return {...done('tag'),victors:ids.filter(id=>id!==d.it)};
     if(k==='Derby'||k==='Crown'){
       const best=(k==='Derby'?Math.min:Math.max)(...Object.values(score));
@@ -64,6 +85,45 @@ export function playRound(d,lookup,me,cmd,now,done){
     return done('timeout');
   }
   if(!ids.includes(me))return;
+  if(k==='Night'){
+    const n=score[me];
+    if(!valid(me))return;
+    const recovery=now-(d.recovery[me]||0);
+    if(cmd==='reset'&&recovery>6000){d.recovery[me]=now;return d}
+    if(recovery<2500||now-(d.pass?.[me]||d.start)<720||range(p,d.course[n])>8.2)return;
+    d.pass={...d.pass,[me]:now};score[me]++;
+    return score[me]===d.course.length?outcome('nightFinish',me):d;
+  }
+  if(k==='Slide'){
+    if(!valid(me)||now-(d.recovery[me]||0)<900)return;
+    if(range(p,center)>22){
+      d.recovery[me]=now;delete d.slides[me];return d;
+    }
+    // Only credit arcs actually covered on the ground between room samples.
+    // Holding the handbrake still or replaying a packet can't earn points.
+    const last=d.slides[me],dt=(p.at-(last?.at??p.at))/1000;
+    const [v,side]=p.velocity||[0,0],lateral=Math.abs(side);
+    if(last&&dt<.075)return;
+    const angle=last?Math.abs(Math.atan2(Math.sin(p.a-last.a),Math.cos(p.a-last.a))):0;
+    const travel=last?distance(p,last):0;
+    const on=p.sliding&&dt>0&&dt<.65&&angle>=dt*.22&&angle<dt*3.6&&
+      travel>dt*2.1&&travel<dt*24&&v>3.1&&lateral>1.1&&!p.ride;
+    const arc={at:p.at,x:p.x,z:p.z,a:p.a,chain:0,multi:1};
+    if(on){
+      const link=last.paid>now-1400;
+      arc.chain=(link?last.chain:0)+Math.round(dt*1000);
+      arc.multi=arc.chain>=2300?3:arc.chain>=1050?2:1;
+      arc.paid=now;
+      const points=Math.round(dt*arc.multi*(18+Math.min(8,lateral)*8));
+      arc.combo=(link?last.combo:0)+points;
+      score[me]+=points;
+      d.best[me]=Math.max(d.best[me]||0,arc.combo);
+    }else if(last?.paid>now-1400&&v>2){
+      Object.assign(arc,{chain:last.chain,multi:last.multi,combo:last.combo,paid:last.paid});
+    }else if(last&&!last.chain&&travel<.04&&v<.1)return;
+    d.slides[me]=arc;return d;
+  }
+
   if(k==='Tag'||k==='Derby'){
     let dirty=false;
     const cars=ids.filter(id=>valid(id)&&score[id]<3);

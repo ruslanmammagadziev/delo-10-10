@@ -1,6 +1,8 @@
 window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
-  const {b,list,row,html,play,round,hold,walk,space,keep}=ui;
+  const {b,html,play,round,hold,walk,space,keep}=ui;
   const games={
+    Night:['Ночной спуск','Alfa Romeo Giulia. Пройди 12 светящихся ворот от серпантина к базару за 105 секунд. Колея в темноте обманчива. Возврат к воротам задержит на 2,5 с.','Пилот','Пилот'],
+    Slide:['Дрифт у школы','Минута на ВАЗ-2107. Разгонись, поверни и с газа переведи палец на «Дрифт». Связывай дуги с паузой до 1,4 с для множителя ×3. Выезд за круг прерывает серию. В одиночку набери 150 очков.','Пилот','Пилот'],
     Tag:['Автосалочки','Передай метку касанием. За выезд из круга метка переходит к тебе. Через минуту водящий проиграет.','Водящий','Беглец'],
     Derby:['Последний на колёсах','Тарань соперников передком Нивы. Три удара по твоей машине или выезда за круг — сход. При равном лобовом ударе страдают оба.','Водитель','Водитель'],
     Nav:['Штурман','Один за рулём, второй видит путь. Перед каждыми воротами штурман должен дать команду. Пройдите шесть ворот за 110 с.','Водитель','Штурман'],
@@ -12,7 +14,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     Mask:['Пальтары против гостей','Пальтар готовит три розыгрыша на базаре. Успей поймать его дважды. За подсказкой обращайся к соседям.','Гость','Пальтар'],
     Kin:['Два брата','Пропала серебряная брошь. По очереди встречайтесь со свидетелями, решайте, кому верить. У вас 160 секунд и две развязки.','Мастер','Ученик']
   };
-  const endings={tag:'Последний с меткой — ',draw:'Ничья',metal:'Последний на колёсах',crown:'Башня взята',nav:'Весь маршрут вместе',photo:'Три снимка найдены',guests:'Все дома',hidden:'Беглец скрылся',guard:'Площадь под охраной',found:'Пойман у базара',fooled:'Гость ушёл незамеченным',joke:'Пальтар всех разыграл',returned:'Бабушка узнала клеймо. Теперь брошь снова в семье.',keeper:'Музей сверил клеймо. Братьев пригласили восстановить пару.'};
+  const endings={nightFinish:'Все 12 ворот пройдены',drift:'Финиш дрифта',tryAgain:'Нужно 150 очков',tag:'Последний с меткой — ',draw:'Ничья',metal:'Последний на колёсах',crown:'Башня взята',nav:'Весь маршрут вместе',photo:'Три снимка найдены',guests:'Все дома',hidden:'Беглец скрылся',guard:'Площадь под охраной',found:'Пойман у базара',fooled:'Гость ушёл незамеченным',joke:'Пальтар всех разыграл',returned:'Бабушка узнала клеймо. Теперь брошь снова в семье.',keeper:'Музей сверил клеймо. Братьев пригласили восстановить пару.'};
   const $=id=>document.getElementById(id);
   const has=k=>Object.hasOwn(games,k);
   const pair=k=>['Nav','Kin','Spy','Mask','Shadow'].includes(k);
@@ -22,6 +24,8 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
   function summary(d,id){
     const points=d.score?.[id]||0;
     switch(d.mode){
+      case 'Night':return 'Ворота · '+points+'/12';
+      case 'Slide':return points+' очк. · серия '+(d.best?.[id]||0);
       case 'Tag':return id===d.it?'С меткой':'Без метки';
       case 'Derby':return 'Кузов · '+(3-points)+'/3';
       case 'Trail':return 'Снимки · '+points+'/3';
@@ -32,16 +36,51 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
       default:return role(d,id);
     }
   }
-  const link=k=>b('duel'+k,'<span>'+games[k][0]+'</span><small>'+(pair(k)?'2':'2–4')+'</small>');
-  function more(){
-    ui.sheet('Во что сыграем?',list(...Object.keys(games).map(link))+row(b('friends','Назад')),'games','Кубачи　/　С друзьями');
-  }
   const r=()=>trip.state.duel,my=()=>trip.state.me;
-  const target=(d,id)=>d.course?.[d.mode==='Guest'||d.mode==='Trail'?d.score[id]:d.phaseNo];
+  const target=(d,id)=>d.course?.[d.mode==='Guest'||d.mode==='Night'||d.mode==='Trail'?d.score[id]:d.phaseNo];
   const isFoot=d=>d.grid[my()][3]<0&&d.mode!=='Nav';
   const navigator=d=>d.mode==='Nav'&&my()===d.mate;
   const arena=d=>!!d.center;
   let missUntil=0,ring,loaded=false,reset=0,climbed=false,cover=false;
+  let posts;
+  function racingLights(d){
+    // A single instanced batch for the paired roadside reflectors or rim.
+    // Re-sample the streamed road only after driving into the next section.
+    const circle=d.mode==='Slide',index=circle?0:d.score[my()];
+    if(posts?.gate===index)return;
+    if(!posts){
+      posts=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial(),180);
+      posts.frustumCulled=false;world.scene.add(posts);
+    }
+    posts.gate=index;
+    const matrix=new T.Matrix4(),tone=new T.Color();
+    let count=0;
+    function post(x,z,lit){
+      const y=world.ground(x,z);
+      if(y==null||count>=180)return;
+      matrix.makeScale(.106,.77,.106).setPosition(x,y+.23,z);
+      posts.setMatrixAt(count,matrix);posts.setColorAt(count++,tone.setHex(0x303e4c));
+      matrix.makeScale(.126,.17,.126).setPosition(x,y+.70,z);
+      posts.setMatrixAt(count,matrix);posts.setColorAt(count++,tone.setHex(lit?0xffb455:0x7aeafb));
+    }
+    if(circle){
+      for(let i=0;i<32;i++){
+        const a=i*Math.PI/16;
+        post(d.center[0]+22.5*Math.cos(a),d.center[1]+22.5*Math.sin(a),i%8<2);
+      }
+    }else{
+      for(let i=Math.max(0,index-1);i<Math.min(d.course.length,index+4);i++){
+        const [x,z]=d.course[i-1]||d.grid[my()],[X,Z]=d.course[i];
+        const dx=X-x,dz=Z-z,len=Math.hypot(dx,dz),steps=Math.ceil(len/10);
+        for(let j=1;j<=steps;j++)for(const side of [-1,1]){
+          post(x+dx*j/steps-side*dz/len*5.1,z+dz*j/steps+side*dx/len*5.1,side===1);
+        }
+      }
+    }
+    posts.count=count;posts.instanceMatrix.needsUpdate=true;
+    if(posts.instanceColor)posts.instanceColor.needsUpdate=true;
+    if(!count)posts.gate=-1;
+  }
   function circle([x,z],radius,y){
     const points=[],steps=96;
     for(let i=0;i<=steps;i++){
@@ -119,6 +158,8 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
   }
   function exit(){
     removeProp();
+    if(posts){world.scene.remove(posts);posts.geometry.dispose();posts.material.dispose();posts.dispose?.();posts=null}
+    p.nightRound=false;
     if(ring){world.scene.remove(ring);ring.geometry.dispose();ring.material.dispose()}
     missUntil=0;ring=null;loaded=false;reset=0;climbed=cover=false;
     p.climb=null;
@@ -129,6 +170,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     loaded=k!=='Crown';
     if(!loaded)world.loadTower().then(()=>{if(r()?.id===d.id)loaded=true}).catch(()=>ui.toast('Не загрузилась башня · проверь сеть'));
     if(navigator(d))p.ride=d.lead;
+    p.nightRound=k==='Night'||k==='Slide';
     if(k==='Mask'&&my()===d.mate){p.hero=5;p.look=5}
     if(k==='Spy'&&my()===d.mate){p.hero=0;p.look=2}
     if(k==='Shadow'){p.hour=22;if(my()===d.lead){p.hero=2;p.look=2}}
@@ -174,15 +216,16 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
   const people=[{look:1,hero:3},{look:2,hero:2},{look:0,hero:1},{look:4,hero:4}];
   function move(d,dt,f,u,brake,peers,mark){
     const me=my(),now=trip.now(),k=d.mode,t=target(d,me),ms=now-d.start;
+    if(p.nightRound&&world.ground(p.x,p.z)!=null)racingLights(d);
     if(!ring&&arena(d))circle(d.center,21.9);
     if(!ring&&k==='Crown'&&loaded)circle(d.course[0],1.55,3.04);
     if(d.recovery[me]>reset){
       reset=d.recovery[me];
       const [x,z,a,car]=d.grid[me],last=d.course?.[(k==='Nav'?d.phaseNo:d.score[me])-1]||[x,z];
       p.car=-1;ui.place(...last,t?Math.atan2(t[1]-last[1],t[0]-last[0]):a);p.car=car;
-      motion.reset();if(!stealth(k))ui.toast(arena(d)?'За кругом · возврат на старт':'Возврат на маршрут',1300);
+      motion.reset();if(!stealth(k)&&!p.nightRound)ui.toast(arena(d)?'За кругом · возврат на старт':'Возврат на маршрут',1300);
     }
-    if(k==='Guest'||navigator(d))mark({...d,gates:d.course},k==='Guest'?d.score[me]:d.phaseNo);
+    if(k==='Guest'||k==='Night'||navigator(d))mark({...d,gates:d.course},navigator(d)?d.phaseNo:d.score[me]);
     const npc=k==='Spy'?crowd(d,now):[];
     if((k==='Spy'||k==='Mask')&&me===d.mate||k==='Kin')objective(d,now);
     if(k==='Guest'){
@@ -253,6 +296,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     const other=peers.find(o=>o.pid===(lead?d.mate:d.lead)),t=target(d,me);
     const blind=stealth(k)&&lead&&ms<9500;
     if(!$('vs-top')){
+      play.classList.toggle('circuit',!!p.nightRound);
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
         (!foot&&!nav?round('face','Камера','look'):'')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
         '<div id="match-note"></div><div id="wheel"></div><div id="hudbot">'+
@@ -262,12 +306,35 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
         '</div><div id="vs-blind" hidden></div>';
     }
     const hint=$('match-note'),bar=$('wheel'),way=$('vs-way');
-    const btn=(id,msg,enabled=true)=>b('duel'+id,msg,'main',!enabled||!run);
+    const btn=(id,msg,enabled=true)=>b('duel'+id,msg,id==='Reset'?'':'main',!enabled||!run);
     const rival=peers.filter(o=>d.members.includes(o.pid)&&!o.stale).sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z))[0];
     const bind=(node,value)=>{if(node.textContent!==value)node.textContent=value};
     let goal=games[k][0],pin=null,notice='',tools='',ratio=0;
     let msg=grid?'Подготовка…':!run?String(Math.ceil(-ms/1000)):ms<720?'Вперёд!':'';
-    if(arena(d)){
+    if(k==='Night'){
+      pin=t;ratio=score/d.course.length;
+      goal='Спуск · '+score+'/12 ворот';
+      tools=btn('Reset','На трассу',now-(d.recovery[me]||0)>6000)+'<button data-hold="h">Дрифт</button>';
+      if(!d.practice){
+        const best=Math.max(0,...d.members.filter(id=>id!==me).map(id=>d.score[id]));
+        goal=score+'/12 · соперник '+best+'/12';
+      }
+      if(now-d.pass?.[me]<850)goal='✓ '+goal;
+    }
+    if(k==='Slide'){
+      const arc=d.slides[me],active=arc?.paid>now-1400,hot=active&&now-arc.paid<440;
+      const outside=Math.hypot(p.x-d.center[0],p.z-d.center[1])>17;
+      const next=active?arc.multi===1?1050:2300:1;
+      const best=Math.max(0,...d.members.filter(id=>id!==me).map(id=>d.score[id]));
+      goal=score+' очк. · '+(d.practice?'цель 150':'соперник '+best);
+      ratio=active?Math.min(1,arc.chain/next):0;
+      notice=active?(hot?'В заносе':'Свяжи дуги')+' · '+arc.combo+' ×'+arc.multi:
+        outside?'Поверни к центру':Math.abs(p.speed)<3.2?'Разгоняйся по кругу':'Поверни и зажми «Дрифт»';
+      if(outside)pin=d.center;
+      tools='<button data-hold="h">Дрифт</button>';
+      play.classList.toggle('skid',!!p.drifting);
+    }
+    if(arena(d)&&k!=='Slide'){
       const it=d.it===me,car=k==='Tag'&&!it?peers.find(o=>o.pid===d.it):rival;
       if(car)pin=[car.x,car.z];
       goal=k==='Tag'?it?'Водишь · коснись!':'Лови отрыв':'Кузов · '+Math.max(0,3-score)+'/3';
@@ -333,7 +400,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
       if(Math.hypot(p.x+15,p.z-11)>23){pin=[-15,11];notice='Вернись на базар'}
       if(blind)msg=run?'Считаю · '+Math.ceil((9500-ms)/1000):'Старт через '+Math.ceil(-ms/1000);
     }
-    if(reset&&now-reset<(arena(d)?850:2500))msg=stealth(k)?'Возврат на базар':'Возвращение';
+    if(reset&&now-reset<(arena(d)?850:2500))msg=stealth(k)?'Возврат на базар':k==='Slide'?'За кругом':k==='Night'?'На трассу · '+Math.ceil((2500-now+reset)/1000):'Возвращение';
     if(now-d.acted<2000&&n)msg=(k==='Mask'?['Папаха подменена!','Торт спрятан!']:['Письмо у тебя','Арка проверена'])[n-1];
     if(now-d.caughtAt<2800)msg=lead?'Поймал · 1/2':'Тебя поймали · 1/2';
     else if(lead&&stealth(k)&&now-d.tryAt<1800)msg=k==='Spy'?'Не тот · '+score+'/3':'Мимо!';
@@ -341,6 +408,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     if(foot&&k!=='Trail'&&!blind&&msg&&notice){
       notice='<strong class="match-confirm">'+html(msg)+'</strong>'+notice;msg='';
     }
+    if((k==='Night'||k==='Slide')&&msg)notice='';
     if(bar.current!==tools){bar.current=tools;bar.innerHTML=tools}
     if(hint.current!==notice){hint.current=notice;hint.innerHTML=notice}
     $('vs-blind').hidden=!blind;
@@ -357,5 +425,5 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
       bind(way.lastChild,Math.round(Math.hypot(x,z))+' м');
     }
   }
-  return {has,pair,games,endings,role,summary,kinLog,more,exit,init,handle,move,hud,navigator,ready:()=>loaded};
+  return {has,pair,games,endings,role,summary,kinLog,exit,init,handle,move,hud,navigator,ready:()=>loaded};
 };

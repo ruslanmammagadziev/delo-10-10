@@ -12,14 +12,17 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   const request=(action,mode)=>trip.send({duel:{id:state()?.id,action,mode}});
   let original,roundId,taking=false,taken=false,retry=0,recovered=0,confirm=0;
   const active=()=>!!original;
+  const night=k=>k==='Night'||k==='Slide';
 
   function menu(){
     const d=state();
     if(d&&d.phase!=='done')return list(b('duelLobby',title(d)+' · '+(d.phase==='invite'?'Лобби':'Идёт матч'),'main'));
-    return '<div class="vs-menu"><small>ДРУГ ПРОТИВ ДРУГА</small>'+row(
-      b('duelCop','Патруль<small>УАЗ-469</small>'),
-      b('duelRun','Угонщик<small>ВАЗ-2107</small>'),
-      b('duelRace','Гонка<small>2–4 игрока</small>'))+b('duelMore','Ещё 10 игр с друзьями　›','more-rounds')+'</div>';
+    const tile=(id,text,detail)=>b('duel'+id,'<span>'+text+'</span><small>'+detail+'</small>');
+    const group=(title,keys)=>'<h4>'+title+'</h4><div class="mode-grid">'+keys.map(k=>k==='Race'?tile('Race','Гонка по селу','2–4 игрока'):tile(k,games.games[k][0],night(k)?'1–4 игрока':games.pair(k)?'Вдвоём':'2–4 игрока')).join('')+'</div>';
+    return '<h4>Перехват · выбери сторону</h4><div class="mode-grid">'+tile('Cop','Патруль','УАЗ-469')+tile('Run','Угонщик','ВАЗ-2107')+'</div>'+
+      group('Ночные заезды',['Night','Slide'])+
+      group('За рулём',['Race','Tag','Derby','Nav','Guest'])+
+      group('По селу',['Trail','Crown','Spy','Shadow','Mask','Kin']);
   }
   function panel(){
     const d=state(),me=my();
@@ -34,22 +37,22 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       const reason=(games.endings[d.reason]||'')+(d.reason==='tag'?html(d.names[d.it]):'')||{quit:'Игрок вышел',offline:'Потеряна связь с игроком',cancel:'Приглашение отменено',timeout:'Время вышло',caught:'Патруль задержал угонщика',escaped:'Угонщик ушёл от патруля',finish:'Финиш'}[d.reason];
       const joint=d.victors?.length===d.members.length;
       const winner=d.victors?.length===1?'Выиграл игрок '+html(d.names[d.victors[0]]):'';
-      return sheet(d.victors?.length?joint?'Вместе справились!':d.victors.includes(me)?'Победа!':winner||'Матч окончен':d.winner?(d.winner===me?'Победа!':html(d.names[d.winner])+' побеждает'):reason,
-        (d.winner||d.victors?.length?para(reason+' · '+(Math.max(0,d.end-d.start)/1000).toFixed(1)+' с'):'')+board+
+      return sheet(d.practice?(d.winner?'Тренировка пройдена':reason):d.victors?.length?joint?'Вместе справились!':d.victors.includes(me)?'Победа!':winner||'Матч окончен':d.winner?(d.winner===me?'Победа!':html(d.names[d.winner])+' побеждает'):reason,
+        (d.winner||d.victors?.length?para(reason+' · '+(Math.max(0,d.end-d.start)/1000).toFixed(1)+' с'):'')+board+(night(d.mode)?ui.record(d):'')+
         list(mine&&d.reason!=='cancel'?b('duelAgain',d.cop||games.pair(d.mode)?'Реванш · поменяться ролями':extra?'Ещё раунд':'Гонка ещё раз','main'):'',b('duelBack','В село'))+(mine&&d.grid?b('phCup','Кубок недели　›','more-rounds'):'')+games.kinLog(d), 'duel',over);
     }
     if(d.phase!=='invite')return sheet(title(d),board+para('Матч уже идёт. Следующий заезд можно начать после финиша.'),'duel',over);
     const seat=mine?role(d,me):extra?games.games[d.mode][d.prefer===d.host?3:2]:!d.cop?'Гонщик':d.cop==='guest'?'Патруль':'Угонщик';
     const rules=extra?games.games[d.mode][1]:d.cop?'Угонщик забирает красную семёрку и уходит от погони 2 минуты. Патрулю нужно прижать её, замедлить до 12 км/ч и удержаться рядом 2,4 с. У обоих есть форсаж.':
       'Одинаковые Приоры. Пройди 12 ворот по порядку и финишируй первым. Возврат на трассу стоит 2,5 с.';
-    sheet(mine||!full?'Твоя роль · '+seat:'Места заняты',para(rules)+board+
+    const solo=night(d.mode)&&d.members.length===1;
+    sheet(mine||!full?(night(d.mode)?title(d):'Твоя роль · '+seat):'Места заняты',para(rules)+board+(night(d.mode)?ui.record(d):'')+
       list(!mine&&!full?b('duelJoin','Участвовать','main'):'',
-        host?b('duelGo',d.members.length<2?'Ждём друзей':'На старт','main',d.members.length<2):mine?para('Даёт старт · '+html(d.names[d.host])):'',
-        !full&&trip.state.mine?row(b('share','Пригласить','main'),b('copy','Ссылка')):'',
+        host?b('duelGo',solo?'Тренировка · без Кубка':d.members.length<2?'Ждём друзей':'На старт','main',!solo&&d.members.length<2):mine?para('Даёт старт · '+html(d.names[d.host])):'',
+        !full&&trip.state.mine?row(b('share','Пригласить',d.members.length<2&&!solo?'main':''),b('copy','Ссылка')):'',
         mine?b('duelQuit',host?'Отменить матч':'Покинуть состав'):b('duelBack','В село')),'duel',over);
   }
   function act(id){
-    if(id==='duelMore')return games.more();
     const mode=games.has(id.slice(4))?id.slice(4):{duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
     if(id==='duelLobby')return panel();
     if(id==='duelBack')return close();
@@ -91,7 +94,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     const [x,z,a,car]=d.grid[my()];
     original=Object.fromEntries('x z a hero look car paint park stolen patrolRide livery scars damage disabled engineDead flatMask loanDamage footY'.split(' ').map(k=>[k,p[k]]));
     roundId=d.id;retry=recovered=confirm=0;
-    taken=car!==0||d.phase==='live'||d.ready.includes(my());
+    taken=!d.cop||car!==0||d.phase==='live'||d.ready.includes(my());
     ui.clear();close();$('tags').replaceChildren();
     for(const c of motion.traffic().slice())motion.remove(c);
     Object.assign(p,{duelling:true,car:-1,patrolRide:false,stolen:false,damage:null,scars:[],flatMask:0,disabled:false,engineDead:false,loanDamage:null,livery:0,patrol:null,wanted:0,roadTrap:null});
@@ -106,7 +109,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     const o=original;original=null;roundId=null;
     if(gate)gate.visible=false;
     games.exit();
-    p.duelling=false;p.car=-1;
+    p.duelling=false;p.car=-1;play.className='';
     place(o.x,o.z,o.a,o.footY);
     Object.assign(p,o);motion.reset();cam.yaw=p.a;
     play.innerHTML='';trip.send();
@@ -169,6 +172,15 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       }
     }
     gate.children[3].visible=i===d.gates.length-1;
+    const nightGate=d.mode==='Night';
+    if(nightGate!==gate.night){
+      gate.night=nightGate;
+      for(const side of gate.children.slice(0,2)){
+        side.children[0].material.color.setHex(nightGate?0x68edff:0xffcf64);
+        side.children[1].material.color.setHex(nightGate?0x44bfff:0xffca50);
+      }
+      gate.children[2].material.color.setHex(nightGate?0x91efff:0xffd76f);
+    }
   }
   function step(dt,f,u,brake,peers){
     const d=state(),me=my(),now=trip.now(),[x,z,a]=d.grid[me],n=d.points[me]||0;

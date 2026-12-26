@@ -32,6 +32,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(player.bump?.age<.55)packet.shoulder=[player.bump.age,player.bump.side,player.bump.force];
       if(car>=0){packet.stolen=!!player.stolen;packet.livery=player.livery||0;packet.disabled=!!player.disabled}
     }
+    if(player.duelling&&car===0&&player.drifting)packet.sliding=true;
     if(car>=0&&player.flatMask)packet.flatMask=player.flatMask;
     if(car===7&&player.stolen&&player.patrolRide)packet.patrolRide=true;
     const crash=player.incident?.report();
@@ -117,7 +118,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       if(!player.duelling&&!old&&previous)toast(p.name+' теперь с нами');
     }
     for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid))view.delete(pid);
-    if(!previous||r.duel?.rev!==previous.duel?.rev||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
+    // A spectator's menu must stay mounted while other drivers bank points.
+    const spectator=r.duel?.phase==='live'&&previous?.duel?.phase==='live'&&r.duel.id===previous.duel.id&&
+      !r.duel.members.includes(r.me)&&!previous.duel.members.includes(r.me)&&r.duel.members.length===previous.duel.members.length;
+    if(!previous||(!spectator&&r.duel?.rev!==previous.duel?.rev)||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
       r.chase?.members.length!==previous.chase?.members.length||r.team?.rev!==previous.team?.rev||r.stage!==previous.stage||r.ending!==previous.ending||r.cargo!==previous.cargo||r.peers.length!==previous.peers.length)onChange(r,previous);
   }
   function cancel(){
@@ -164,7 +168,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
         const interval=['grid','live'].includes(state?.duel?.phase)||state?.chase?.phase==='live'||inAir||driving&&motion?110:
           motion||close?145:state?.chase?.phase==='invite'?240:460;
         schedule(errors?Math.min(4000,240*2**Math.min(4,errors-1)):kick?0:
-          state?.peers.length?Math.max(16,interval-(Date.now()-t)):1100);
+          (state?.peers.length||['grid','live'].includes(state?.duel?.phase))?Math.max(16,interval-(Date.now()-t)):1100);
         kick=false;
       }
     }

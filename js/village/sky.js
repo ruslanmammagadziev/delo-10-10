@@ -1,10 +1,10 @@
 // A single sky pass shared by the square, the open village and the courtyard.
 window.KubachiSky=function(T,radius){
   const sky=new T.Mesh(new T.SphereGeometry(radius,40,20),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{daylight:{value:1}},
+    side:T.BackSide,depthWrite:false,uniforms:{daylight:{value:1},midnight:{value:0}},
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float daylight;
+    fragmentShader:`uniform float daylight,midnight;
     varying vec3 ray;
     float hash(vec2 p){
       vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -37,6 +37,17 @@ window.KubachiSky=function(T,radius){
       sky=mix(sky,cloud,veil*.905);
       sky+=vec3(1.,.867,.686)*(.18*pow(sun,8.)+.56*pow(sun,115.)+.85*pow(sun,720.))*(1.-.66*veil);
       dusk+=vec3(.24,.113,.083)*veil;
+      if(midnight>0.){
+        // Stars stay pinned to world directions while the player turns.
+        vec2 grid=d.xz/(h+.24)*132.;
+        float star=smoothstep(.974,1.,hash(floor(grid)))*(1.-smoothstep(.012,.18,length(fract(grid)-.5)));
+        float r=length(d-normalize(vec3(.72,.23,.62)));
+        vec3 night=mix(vec3(.249,.305,.425),vec3(.017,.043,.113),smoothstep(-.05,.58,h));
+        night+=.62*star*smoothstep(.035,.33,h)*(1.-veil);
+        night+=vec3(.37,.52,.76)*(.27*exp(-r*7.)+.39*exp(-r*31.));
+        night+=vec3(1.,.96,.88)*(1.-smoothstep(.021,.023,r));
+        dusk=mix(dusk,mix(night,vec3(.112,.168,.249)+.094*fold,veil*.75),midnight);
+      }
       gl_FragColor=vec4(mix(dusk,sky,daylight),1.);
     }`
   }));
