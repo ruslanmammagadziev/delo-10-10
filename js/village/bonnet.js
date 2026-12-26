@@ -9,6 +9,7 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
   const models=['ВАЗ-2107','ВАЗ-2114','Приора','Нива','Toyota Camry','Land Cruiser','Lexus RX','УАЗ-469','Газель','Mercedes W124','Giulia','Roadster'];
   const lacquer=['#a42f28','#314b61','#575849','#3f514d','#ddd3b4','#53443e','#303339','#878a73','#beb69f','#6c6972','#b72229','#d1d3da'][car];
   const body=['','#a43e39','#485b73','#5c6c4c','#bd9762','#343638','#7c455e'][paint]||lacquer||'#87322c';
+  const layout=window.KubachiEngineLayout(car),anchors=layout.points;
   const locations={fuse:[199,277],battery:[538,277],belt:[199,750],coolant:[538,750]};
   const fuses=[10,15,20],wire=['#dc4934','#2487bc','#f0ae28'],slots=[0,1,2,rnd%3];
   for(let i=3;i>0;--i){const j=Math.floor(random()*(i+1));[slots[i],slots[j]]=[slots[j],slots[i]]}
@@ -29,6 +30,7 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     '<footer><div class="bn-warn"><svg viewBox="0 0 38 24"><path d="M6 9h4l3-4h12l2 4h4v4h3V9h2v11h-3v-3h-2v4H16l-5-5H6zM2 9v9m0-5h4m9-11h7m-3 0v3"/></svg></div><button data-part="start" aria-label="Запустить двигатель">START<br>STOP</button><div class="bn-meter"><small>VOLT</small><output></output></div></footer>';
   const $=s=>shell.querySelector(s);
   $('b').textContent=models[car]||'Кубачи';
+  $('small').textContent=layout.name;
   const display=$('output'),screen=$('canvas'),ctx=screen.getContext('2d',{alpha:false});
   const back=$('[data-part=back]'),start=$('[data-part=start]');
   document.body.append(shell);
@@ -81,7 +83,10 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     cast(w*.6);line(points,'#090a0a',w);clear();
     line(points,tint,w*.81);line(points.map((v,i)=>v-(i%2?w*.2:w*.147)),'#e3d9c429',w*.21);
     if(rib){
-      g.save();g.setLineDash([1.3,5.3]);line(points,'#0c0c0cc4',w*.91);g.restore();
+      g.save();g.setLineDash([1.3,5.3]);g.lineCap='butt';
+      g.beginPath();g.moveTo(points[0],points[1]);
+      for(let i=2;i<points.length;i+=2)g.lineTo(points[i],points[i+1]);
+      g.strokeStyle='#0c0c0cc4';g.lineWidth=w*.91;g.stroke();g.restore();
     }
   }
   // Static hardware is rasterized once. Only moving assemblies redraw.
@@ -108,23 +113,50 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     cable([p,148,p+s*147,219,p+s*112,386,p+s*152,508,p+s*118,737],12,'#813725');
     cable([p+s*100,839,p+s*107,907,p+s*11,944,364,905],37,'#383835',true);
   }
-  cable([341,71,362,187,358,599,375,780,352,927],31,'#272b2b',true);
-  cable([388,161,383,461,352,653,384,801,385,922],13,'#975238');
-  for(let i=0;i<10;i++)box(336,132+i*79,58,11,3,metal(330,122+i*79,74,15));
   housing(44,19,652,52);
   for(let i=0;i<40;i++)box(58+15.7*i,26,7,36,3,'#070808','#4b4a46',.8);
-  housing(65,453,607,120);
-  for(let i=0;i<4;i++){
-    const x=120+i*65;
-    disk(x,511,31,'#303533','#080909',4);disk(x,511,21,'#101313','#565956',2);
-    cable([x,512,x-6,476,x+26,435,328,435],13,'#4f4d47');
-    hex(x,512,10);
+  // Draw the same castings as the 3D engine, from the same side as the player.
+  const shadeOf=(c,v=0)=>'#'+[16,8,0].map(b=>clamp(((c>>b)&255)+v,0,255).toString(16).padStart(2,'0')).join('');
+  function block(x,y,w,h,z,c){
+    const u=x-w*.5,v=y-h*.5,r=min(17,w*.19,h*.16);
+    if(min(w,h)>42)cast(19);
+    box(u,v+4,w,h,r,shadeOf(c,-24),'#030408',2);
+    clear();
+    box(u,v,w,h,r,linear(u,v,w*.34,h,shadeOf(c,35),shadeOf(c,3),shadeOf(c,-10),shadeOf(c,5)),shadeOf(c,41),1.3);
+    if(min(w,h)>32){
+      box(u+4,v+4,w-8,h-8,r*.8,null,'#0006',2);
+      line([u+r,v+7,u+w-r,v+7],'#ffefd533',1.3);
+    }
   }
-  for(let i=0;i<5;i++)box(359,467+i*21,205,9,4,metal(366,463+i*21,147,16));
-  box(399,487,167,49,5,'#242625','#797367',2);tag('K U B A C H I',482,510,19,'#ddd7c7');
-  disk(619,514,43,'#080909','#969082',2);disk(619,514,37,hard(584,477,61,71));
-  box(598,487,41,55,8,hard(598,487,41,52),'#9a9685',1.4);
-  tag(car===11?'DC':'OIL',619,514,15,'#ddac52');
+  function disc(x,y,r,z,c){
+    if(r===5)return hex(x,y,r);
+    if(r>=40)cast(12);
+    disk(x,y+3,r,shadeOf(c,-15),'#07090b',2);clear();
+    disk(x,y,r,linear(x-r,y-r,r*.76,r*2,shadeOf(c,27),shadeOf(c),shadeOf(c,-19),shadeOf(c,16)),shadeOf(c,37),1.4);
+    disk(x,y,r-4,null,'#0004',2);
+    if(r===155)for(let i=0;i<70;i++){
+      const a=i*TAU/70;
+      line([x+151*cos(a),y+151*sin(a),x+157*cos(a+.014),y+157*sin(a+.014)],'#262929',5);
+    }
+  }
+  function tube(path,width,z,c){
+    if(c===0x999f9f&&width>31){
+      const [[x,y],[u,v]]=path;
+      // A crimp band is a short perpendicular strip, not a capped hose.
+      around((x+u)/2,(y+v)/2,atan2(v-y,u-x),()=>{
+        box(-4,-width*.5,8,width,1,metal(-4,-width*.5,8,width),'#0a0b0b',1);
+        box(-6,-6,13,11,1,'#797d78','#252729',1);hex(0,0,3);
+      });
+      return;
+    }
+    cable(path.flat(),width,shadeOf(c),width>=34&&c===0x24282b);
+  }
+  function mark(words,x,y,size){
+    const w=words.length*size*.64+17;
+    box(x-w/2,y-size*.81,w,size*1.62,6,'#121415d9','#8d8b83');
+    tag(words,x,y,size,'#ddd9ca');
+  }
+  window.KubachiEngineParts(car,layout,{block,disc,tube,mark});
   housing(84,931,577,66);
   for(let i=0;i<72;i++)box(96+7.76*i,942,4,43,1,'#090a09','#51534d',.6);
   for(const y of [2,1000])box(0,y,740,16,6,linear(0,y,0,16,'#191c1b',body,'#796759',body,'#080909'));
@@ -177,8 +209,9 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     if(grab?.spare!=null)blade(grab.x,grab.y,grab.spare,false);
   }
   function battery(){
+    const remote=!layout.amp;
     housing(408,146,260,258);box(416,154,244,103,9,'#242728','#4f5252',2);
-    for(let i=0;i<6;i++){
+    if(!remote)for(let i=0;i<6;i++){
       const x=446+i*37;
       disk(x,271,12,'#191b1b','#646260',1.5);line([x-7,271,x+7,271],'#060707',3);
     }
@@ -212,8 +245,13 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     box(425,322,226,59,5,'#151a1e','#515556');
     box(433,330,71,43,3,'#d1c7a8');
     tag('12 V',469,353,24,'#242927',900);
-    tag('60 Ah  /  540 A',576,342,15,'#e1dccf');
+    tag(remote?'AUX   /   12 V':layout.amp+' Ah',576,342,15,'#e1dccf');
+    if(remote)tag('B+    •    GND',537,289,18,'#c0bbb0');
     for(let i=0;i<39;i++)box(517+3*i,357,1+i%3,12,0,'#bab6a9');
+    if(!remote){
+      box(440,302,196,10,3,metal(440,302,196,10));
+      for(const x of [448,627])hex(x,307,6);
+    }
   }
   function drive(){
     housing(69,617,260,268);
@@ -287,9 +325,11 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     });
   }
   let view=[370,509,1],w,h,dpr,top,bottom,last=0,raf;
-  function overview(){return [370,510,min(w/683,(h-top-bottom+38)/904)]}
+  function overview(){return [370,510,min(w/740,(h-top-bottom)/930)]}
   function pose(name){
-    return name?[...locations[name],min(w/298,(h-top-bottom)/304)]:overview();
+    if(!name)return overview();
+    const [x,y,s]=anchors[name];
+    return [x,y,min(w/298,(h-top-bottom)/304)/s];
   }
   function zoom(name){
     if(run||fill||transition)return;
@@ -300,9 +340,13 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
   function action(x,y){
     const hit=(a,b,r)=>hypot(a-x,b-y)<r;
     if(!focus){
-      for(const [name,[u,v]] of Object.entries(locations)){
-        if(abs(x-u)<155&&abs(y-v)<151){zoom(name);return}
+      let nearest,range=Infinity;
+      for(const [name,part] of Object.entries(anchors)){
+        if(!part)continue;
+        const [u,v,s]=part,d=max(abs(x-u),abs(y-v));
+        if(d<=max(157*s,24/view[2])&&d<range){nearest=name;range=d}
       }
+      if(nearest)zoom(nearest);
       return;
     }
     const [u,v]=locations[focus];
@@ -366,7 +410,10 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
   }
   function point(e){
     const [x,y,k]=view;
-    return [x+(e.clientX-w*.5)/k,y+(e.clientY-(h+top-bottom)*.5)/k];
+    const X=x+(e.clientX-w*.5)/k,Y=y+(e.clientY-(h+top-bottom)*.5)/k;
+    if(!focus)return [X,Y];
+    const [cx,cy,s]=anchors[focus],[u,v]=locations[focus];
+    return [u+(X-cx)/s,v+(Y-cy)/s];
   }
   screen.onpointerdown=e=>{
     e.preventDefault();
@@ -427,8 +474,14 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     g.scale(k,k);g.translate(-x,-y);
     g.drawImage(layer,-10,-40,760,1100);
     const all={fuse:fusePanel,battery:battery,belt:drive,coolant:cooling};
-    for(const key in all)if(key!==focus)all[key]();
-    if(focus){g.fillStyle='rgba(4,7,9,'+(transition?transition.k*.59:.59)+')';g.fillRect(-10,-40,760,1100);all[focus]()}
+    function renderPart(key){
+      if(!anchors[key])return;
+      const [X,Y,s]=anchors[key],[u,v]=locations[key];
+      g.save();g.translate(X,Y);g.scale(s,s);g.translate(-u,-v);
+      all[key]();g.restore();
+    }
+    for(const key in all)if(key!==focus)renderPart(key);
+    if(focus){g.fillStyle='rgba(4,7,9,'+(transition?transition.k*.59:.59)+')';g.fillRect(-10,-40,760,1100);renderPart(focus)}
     const shade=g.createRadialGradient(x,y,33,x,y,focus?269:519);
     shade.addColorStop(.12,'#ffdbc009');shade.addColorStop(.73,'#0000000c');shade.addColorStop(1,'#04050880');
     g.fillStyle=shade;g.fillRect(-10,-40,760,1100);g.restore();

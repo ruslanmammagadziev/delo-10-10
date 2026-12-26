@@ -23,28 +23,70 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
   const start=[59.596,-17.549,-2.5823];
   let current='',running=false,remote,deadline=0,lastResult='',driverId;
   const tracks=new Map();
+  function ready(id){
+    const r=trip.state,g=game();
+    const u=id===r.me?p:r.peers.find(v=>v.pid===id);
+    const own=g.escorts.includes(id);
+    return !!u&&!u.ride&&!u.inside&&(id===r.me||r.now-u.at<6500)&&
+      (own?u.car>=0&&!u.flight&&!u.hover:u.car===-1)&&
+      Math.hypot(u.x-start[0],u.z-start[1])<(own?29:4.6);
+  }
+  const canStart=()=>game().members.length>1&&game().members.every(ready);
+  function refresh(){
+    const el=document.getElementById('crewSeats'),g=game();
+    if(!el||g?.phase!=='invite'||el.dataset.trip!==g.id)return;
+    for(const row of el.children){
+      const status=row.lastChild,ok=ready(row.dataset.seat);
+      const text=ok?'На месте':'Ждём у машины';
+      if(status.textContent!==text)status.textContent=text;
+    }
+    const go=el.parentNode.querySelector('[data-go="convoyGo"]');
+    if(go)go.disabled=!canStart();
+    const back=el.parentNode.querySelector('[data-go="convoyBack"]');
+    if(back)back.hidden=ready(trip.state.me);
+  }
   function panel(){
     const r=trip.state,g=game();
     if(!r)return ui.friends();
-    if(!open())return sheet('Чужие ключи',para('Угони семёрку. Друзья могут сесть рядом или прикрывать на своих машинах. Если едете колонной, за вами сразу выезжает УАЗ.')+
-      para('Соберитесь у красной семёрки. Начать может любой участник поездки.')+
-      row(b('convoyOpen','Собраться у машины','main'),b('close','Назад')));
-    const names=g.members.map(id=>id===r.me?'ты':r.peers.find(u=>u.pid===id)?.name||'друг');
-    const title=leader()?'Ты за рулём':'За рулём '+names[0];
-    const text=document.createElement('span');text.textContent=title+(names.length>1?' · '+names.slice(1).join(', '):' · Ждём друзей');
+    if(!open())return sheet('Угон с друзьями',para('2–4 игрока · красная семёрка у базара')+
+      para('1. Ты за рулём. Нажми «К машине», чтобы всем пришло приглашение в игре.')+
+      para('2. Друг выбирает место пассажира или прикрытие на своей машине. К месту встречи вы попадёте автоматически.')+
+      para('3. Нажми «Угнать вместе». Оторвитесь от патруля и переждите розыск.')+
+      row(b('convoyOpen','К машине','main'),b('close','Назад')),'convoy');
+    const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
     const waiting=g.phase==='invite';
-    sheet('Чужие ключи',para(text.innerHTML)+(waiting?para('Сбор · 5 минут. На своей машине подрежь УАЗ или нажми «На меня» в радиусе 35 м, пока друга не задержали. Пассажир может дать ложный след.'):para('Продержитесь 12 секунд вне поля зрения патруля.'))+
-      list(waiting&&!member()?b('convoyOwn','Прикрыть на своей · '+ui.model(),'main'):'',
-        waiting&&!member()?b('convoyJoin','Сесть с друзьями'):'',
-        waiting&&leader()&&r.mine?b('share','Пригласить в Telegram'):'',
-        waiting&&leader()&&g.members.length>1?b('convoyGo','Угнать вместе','main'):'',
+    const role=id=>id===g.driver?'Водитель':g.escorts.includes(id)?'Прикрытие':'Пассажир';
+    const seats=g.members.map(id=>{
+      const mate=r.peers.find(u=>u.pid===id);
+      const name=id===r.me?'Ты':escape(mate?.heroName||mate?.name||'Друг');
+      return '<p data-seat="'+id+'">'+name+' · '+role(id)+' <b>'+(waiting?'':mate?.disabled?'Заглох':'')+'</b></p>';
+    }).join('');
+    const message=waiting?(!member()?'Выбери роль. Пассажир один раз сбивает патруль со следа на 3 секунды. Прикрытие отвлекает УАЗ на себя.':
+      leader()?(g.members.length>1?'Дождись всех у машины и нажми «Угнать вместе».':'Позови друга. Он увидит «Угон вместе» в меню «Вместе».'):
+      'Ты в экипаже. Водитель даст старт, когда все будут на месте.'):
+      (guest()?'Нажми «Ложный след», когда патруль почти догнал водителя. Сработает один раз.':
+        mixed()?'Подрежь УАЗ или нажми «На меня» ближе 35 м от него. Не дай задержать напарника.':'Сверни за дома и продержись до конца отсчёта без свидетелей.');
+    sheet(waiting?'Сбор у семёрки':'Уйти от патруля',
+      '<div id="crewSeats" data-trip="'+g.id+'">'+seats+'</div>'+para(message)+
+      list(waiting&&!member()?b('convoyJoin','Пассажир · ложный след','main'):'',
+        waiting&&!member()?b('convoyOwn','Прикрыть на своей · '+ui.model()):'',
+        waiting&&member()?b('convoyBack','Вернуться к машине'):'',
+        waiting&&r.mine?b('share','Пригласить в Telegram',g.members.length===1?'main':''):'',
+        waiting&&leader()&&g.members.length>1?b('convoyGo','Угнать вместе','main',!canStart()):'',
         guest()&&!g.decoy?b('convoyDecoy','Ложный след · 3 с','main'):'',
-        member()?b('convoyLeave',leader()?'Отменить выезд':'Покинуть экипаж'):'',
-        b('close','Назад')),'convoy');
+        !waiting?b('close','К погоне','main'):'',
+        member()?b('convoyLeave',leader()?'Прекратить выезд':'Покинуть экипаж'):'',
+        waiting?b('close','К машине'):''
+      ),'convoy');
+    refresh();
   }
   function act(id){
     if(id==='convoy')return panel();
     if(!trip.state)return ui.friends();
+    if(id==='convoyBack'&&member()&&game().phase==='invite'){
+      current='';receive(trip.state);close();trip.send();return;
+    }
+    if(id==='convoyGo'&&(!leader()||!canStart()))return panel();
     if(id==='convoyOwn'&&!ui.available())return toast('Сначала почини свою машину в гараже');
     if((id==='convoyJoin'||id==='convoyOwn'||id==='convoyOpen')&&blocked())return toast('Закончи задание или погоню и выйди на улицу');
     const action={convoyOpen:'open',convoyJoin:'join',convoyOwn:'join',convoyGo:'go',convoyDecoy:'decoy',convoyLeave:'leave'}[id];
@@ -58,6 +100,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
   }
   function receive(r,prev){
     const g=r?.chase,old=prev?.chase;
+    if(g?.phase==='invite'&&g.id!==old?.id&&!member(g))toast('Тебя зовут на угон · Вместе → Угон вместе',4800);
     if(!g||!member(g)||!open(g)){
       const joined=!!current;
       const victim=g?.target||g?.driver;
@@ -80,7 +123,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
       reset();current=g.id;driverId=g.driver;
       if(g.phase==='invite'){
         scenario(true);
-        if(leader()&&r.mine&&!r.peers.length)panel();
+        if(leader())panel();
         if(escort()){
           removeBait();
           ui.park(g.escorts.indexOf(r.me));
@@ -94,7 +137,8 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
       }
     }
     if(g.phase==='invite'){
-      if(g.members.length>1&&leader())toast('Экипаж готов · '+g.members.length+'/4');
+      if(g.members.length>1&&leader()&&old?.members.length!==g.members.length)toast('В экипаже · '+g.members.length+'/4');
+      if(g.id!==old?.id||!old?.members.includes(r.me))trip.send();
       return;
     }
     if(!running){
@@ -128,7 +172,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
       remote=null;tracks.clear();return;
     }
     const driver=peers.find(u=>u.pid===(bystander||escort()?game().driver:p.ride));
-    if(guest()&&driver?.car>=0)deadline=performance.now()+4600;
+    if(guest()&&!driver?.stale&&driver?.car>=0)deadline=performance.now()+4600;
     if(guest()&&performance.now()>deadline){send('leave');reset();return}
     const snapshot=driver?.patrol;
     if(escort()&&snapshot?.target&&snapshot.target!==remote?.target&&remote?.target)
@@ -161,16 +205,17 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
   function label(){
     if(!remote)return 'Ждём водителя';
     if(remote.arrest>0)return (mixed()&&remote.target!==trip.state.me?'Ловят друга · ':'Задержание · ')+Math.ceil(remote.arrest*100/2.6)+'%';
-    if(remote.hidden>.75)return 'Ищут · '+Math.ceil(12-remote.hidden)+' с';
+    if(remote.hidden>.75)return 'Ищут · '+Math.max(0,Math.ceil(window.KubachiSearchSeconds(remote.level)-remote.hidden))+' с';
     return remote.diversion?'Ложный след':mixed()?(remote.target===trip.state.me?'Патруль за тобой':'Прикрой друга'):'Общая погоня';
   }
   function prompt(){
     const g=game();
     if(g?.phase!=='invite')return;
-    if(!member())return ['convoy','Погоня · принять'];
-    if(leader())return g.members.length>1?['convoyGo','Угнать вместе · '+g.members.length]:['convoy',trip.state.mine?'Пригласить друзей':'Ждём друзей'];
+    if(!member())return ['convoy','Угон · выбрать роль'];
+    if(!ready(trip.state.me))return ['convoyBack','К машине'];
+    if(leader())return canStart()?['convoyGo','Угнать вместе · '+g.members.length]:['convoy',trip.state.mine?'Пригласить друзей':'Ждём друзей'];
     return ['convoy','В экипаже · '+g.members.length];
   }
-  return {act,prompt,panel,active,open,leader,guest,escort,cover,wait,mixed,member,receive,settle,sample,label,
+  return {act,prompt,panel,refresh,active,open,leader,guest,escort,cover,wait,mixed,member,receive,settle,sample,label,
     cars:()=>Array.from(tracks.values()),get remote(){return remote}};
 };

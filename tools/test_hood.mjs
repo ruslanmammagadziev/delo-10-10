@@ -35,6 +35,7 @@ function valid(g){
   assert(g.index.array.every(i=>i<position.count));
   if(g.groups.length)assert.equal(g.groups.reduce((a,b)=>a+b.count,0),g.index.count);
 }
+const engines=new Set();
 for(let n=0;n<12;n++){
   subject=null;
   if(n<10){cars.set(n,unpack('auto'+n));vehicle(n,0)}
@@ -60,7 +61,14 @@ for(let n=0;n<12;n++){
     assert.deepEqual(m.geometry.groups.map(x=>x.materialIndex),g.groups.map(x=>x.materialIndex));
     valid(m.geometry);
   }
-  valid(panel);valid(shell.children[before+1].geometry);
+  const engine=shell.children[before+1].geometry;
+  valid(panel);valid(engine);
+  const layout=window.KubachiEngineLayout(n);
+  assert.equal(fullyOpen,layout.angle);
+  assert.equal(!!layout.points.belt,n!==11);
+  const positions=engine.attributes.position.array;
+  engines.add(positions.reduce((h,x)=>Math.imul(h^Math.round(x*10000),16777619),2166136261));
+  assert(engine.index.count/3<38000,'keep mobile engine bay budget');
   const damage={front:.91,fx:.34};
   hood.update({damage},1);
   assert(pivot.rotation.z<.03);
@@ -86,4 +94,5 @@ for(let n=0;n<12;n++){
     assert.deepEqual(m.geometry.attributes.position.array,originals[i],'shared mesh was mutated');
   });
 }
+assert.equal(engines.size,12,'reused engine geometry');
 console.log('12/12 hood rigs pass geometry, fold, reopen, repair and cleanup checks');

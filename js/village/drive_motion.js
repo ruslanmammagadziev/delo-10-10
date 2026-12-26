@@ -626,7 +626,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     return clamp(yaw*2.24,-1,1)*(back?-1:1);
   }
 
-  function step(dt,gas=0,steering=0,motor=0,wear=0,brake=false){
+  function step(dt,gas=0,steering=0,motor=0,wear=0,brake=false,peers=[]){
     if(!dt||p.inside)return 0;
     let rolled=0;
     if(p.engineDead){gas=0;steering=0;brake=true}
@@ -645,7 +645,18 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       steering=clamp(steering*(1-.09*count)+pull*.16,-1,1);
     }
     const top=((p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
+    // A peer owns its next packet. Resolve both chassis on local copies,
+    // retaining the swept path even when the other client brakes mid-frame.
+    const contacts=[];
+    if(driver)for(const u of peers){
+      if(!u.peer||u.stale||u.car<0||u.ride||u.inside||hypot(u.x-p.x,u.z-p.z)>12)continue;
+      const start=u.sweepFrom||u;
+      const body={...u,x:start.x,z:start.z,a:start.a,spin:0,speed:u.speed??u.travelSpeed??0,
+        airY:u.lift>0?(world.ground(u.x,u.z)??0)+u.lift:undefined};
+      contacts.push({u,body,dx:u.x-start.x,dz:u.z-start.z,da:Math.atan2(sin(u.a-start.a),cos(u.a-start.a))});
+    }
     let peak=driver?hypot(p.speed,p.sway):0;
+    for(const c of contacts)peak=max(peak,hypot(c.dx,c.dz)/dt);
     for(const c of active)peak=max(peak,hypot(c.speed,c.sway));
     // Bound both the ballistic time step and the distance travelled through
     // static obstacles. A dropped frame must not skip a corner or a bumper.
@@ -665,6 +676,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         const ox=p.x,oz=p.z,contact=!p.hover&&(p.airY==null||p.supported);
         if(p.engineDead&&contact){p.speed-=clamp(p.speed,-h*8,h*8);p.sway*=exp(-h*8)}
         move(p,h,steering,gas);
+        for(const c of contacts){
+          const b=c.body;
+          b.x+=c.dx/n;b.z+=c.dz/n;b.a+=c.da/n;
+          if(impact(p,b)>.45){c.dx=c.dz=0;c.hit=true}
+        }
         if(contact&&(p.airY==null||p.supported)&&!p.hover){
           const along=abs((p.x-ox)*cos(p.a)+(p.z-oz)*sin(p.a));
           rolled+=min(along,h*(abs(p.speed)+.25))/max(.7,cos(p.roadPitch||0));
@@ -687,6 +703,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           if(closing>0&&a.lane&&b.lane&&!a.dispute&&!b.dispute)onCrash(a,b,closing);
         }
       }
+    }
+    for(const {u,body,hit} of contacts){
+      u.x=body.x;u.z=body.z;
+      if(hit){u.speed=body.speed;u.sway=body.sway;u.spin=body.spin}
     }
     return rolled;
   }

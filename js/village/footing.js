@@ -140,7 +140,11 @@ window.KubachiWalk=function(world,p,space){
       }
     }
     p.lift=max(0,p.footY-p.supportY);
-    if(dt&&!p.inside&&hypot(p.x-startX,p.z-startZ)<.0001)p.speed=0;
+    if(dt&&!p.inside){
+      const distance=hypot(p.x-startX,p.z-startZ);
+      if(distance<.0001)p.speed=0;
+      else if(space?.near&&p.speed>0)p.speed=min(p.speed,distance/dt);
+    }
     const down=unit((1-velocity)/3);
     p.jumpPose=prep?{crouch:unit(1-prep/.10),up:0,fall:0,land:0}:
       air?{crouch:takeoff*unit(1-hang/.09),up:takeoff*unit(hang/.115)*(1-down),

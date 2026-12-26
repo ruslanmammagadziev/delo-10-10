@@ -329,11 +329,31 @@ window.KubachiPersonalSpace=function(world,p,pulse){
     if(p.action==='dance'||p.ride||p.climb||p.hit||p.car>=0){held.clear();return}
     for(const q of people){
       if(q===p||q.car>=0||q.ride||(q.inside||0)!==(p.inside||0))continue;
-      const X=p.inside?q.ix:q.x,Z=p.inside?q.iz:q.z;
-      if(!Number.isFinite(X+Z)||abs(X-x)>2||abs(Z-z)>2)continue;
-      const dist=hypot(X-x,Z-z);
-      const r=q.radius??(q.hit?.fall ? .55 : q.action==='dance' ? .5 : null);
+      let X=p.inside?q.ix:q.x,Z=p.inside?q.iz:q.z;
+      const reach=q.peer?6:2;
+      if(!Number.isFinite(X+Z)||abs(X-x)>reach||abs(Z-z)>reach||q.stale)continue;
+      const r=q.radius??(q.hit?.fall ? .55 : q.action==='dance' ? .5 : q.peer?.49:null);
       const y=p.inside?-500:q.footY??(q.supportY??world.ground(X,Z))+(q.lift||0);
+      // Sweep an incoming friend as well as the local walker. In particular
+      // a remote sprint may cover more than a diameter between drawn frames.
+      if(q.peer&&q.sweepFrom&&!q.hit&&!q.sitting&&q.action!=='dance'&&
+          Math.abs((p.footY??y)-y)<1.45){
+        const ox=(p.inside?q.sweepFrom.ix:q.sweepFrom.x)-x,oz=(p.inside?q.sweepFrom.iz:q.sweepFrom.z)-z;
+        const dx=X-x-ox,dz=Z-z-oz,len=hypot(dx,dz);
+        const d=hypot(ox,oz),nx=d>.001?ox/d:cos(p.a),nz=d>.001?oz/d:sin(p.a);
+        const closing=-(dx*nx+dz*nz);
+        if(closing>0&&d-closing<r&&len>0){
+          const t=max(0,(d-r)/closing),lateral=abs((ox+t*dx)*nz-(oz+t*dz)*nx);
+          if(lateral<r){
+            // Preserve the tangential step and allow a small shoulder push.
+            const push=max(0,r-d+closing-min(dt*1.45,.065));
+            X+=nx*push;Z+=nz*push;
+            if(p.inside){q.ix=X;q.iz=Z}else{q.x=X;q.z=Z}
+            if(hypot(X-x,Z-z)<=r+.035)touch(q,nx,nz,closing/max(.001,dt));
+          }
+        }
+      }
+      const dist=hypot(X-x,Z-z);
       if(dist>(r??.54)+.18||abs((p.footY??y)-y)>1.5)held.delete(q.pid);
       near.push({q,x:X,z:Z,r,y,height:q.hit?.fall ? .51 : 1.53});
     }
@@ -367,6 +387,16 @@ window.KubachiPersonalSpace=function(world,p,pulse){
     for(let j=0;j<2;j++)for(const b of near){
       if(y>=b.y+b.height||y+1.54<=b.y)continue;
       const dx=b.x-x,dz=b.z-z,d=hypot(dx,dz);
+      if(b.q.peer&&d>.49&&d<6&&b.q.run){
+        // Close head-on at a speed the other client can resolve. Leave
+        // passing, separating and transverse motion alone.
+        const nx=dx/d,nz=dz/d,into=(x-ox)*nx+(z-oz)*nz;
+        const approaching=-(cos(b.q.a)*nx+sin(b.q.a)*nz);
+        if(approaching>.83&&into>0&&into>.95*hypot(x-ox,z-oz)){
+          const excess=into-h*max(.72,(d-.49)*2.85);
+          if(excess>0){x-=nx*excess;z-=nz*excess;blocked=true;continue}
+        }
+      }
       if(d>.59)continue;
       const rx=b.x-ox,rz=b.z-oz,prev=hypot(rx,rz);
       if(prev<d-1e-6)continue; // Always allow a step away.
@@ -375,9 +405,14 @@ window.KubachiPersonalSpace=function(world,p,pulse){
       if(d>r+1e-6)continue;
       const speed=((x-ox)*nx+(z-oz)*nz)/h;
       if(!j)touch(b.q,nx,nz,speed);
+      if(b.q.peer&&speed>0){
+        const side=(z-oz)*nx-(x-ox)*nz;
+        // Avoid amplifying tiny angular errors until a facing pair slips through.
+        if(abs(side)<speed*h*.18){x+=side*nz;z-=side*nx}
+      }
       // Keep tangential motion. Ease apart if a network update or an NPC's
       // own step put either capsule slightly inside the other.
-      const back=min(r-d,max(0,prev-d)+h*1.6);
+      const back=min(r-d,max(0,prev-d)+h*(b.q.peer?2.3:1.6));
       if(back>0){x-=nx*back;z-=nz*back;blocked=true}
     }
     if(blocked)return [x,z];

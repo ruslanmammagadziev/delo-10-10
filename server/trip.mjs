@@ -30,6 +30,18 @@ export async function trip(sql,{id,name},q,check,nonce){
     ride:token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
     inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};
   // Keep the Telegram account name distinct from a player-chosen character name.
+  const pair=v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite);
+  if(!state.ride&&pair(p.velocity)){
+    const max=state.car<0?13:46;
+    state.velocity=[round(Math.max(-max,Math.min(max,p.velocity[0]))),state.car<0?0:round(Math.max(-22,Math.min(22,p.velocity[1])))];
+  }
+  if(state.inside&&state.inside!==10&&pair(p.roomPos))
+    state.roomPos=p.roomPos.map(x=>round(Math.max(-1.8,Math.min(1.8,x))));
+  if(state.car<0&&!state.ride&&Array.isArray(p.shoulder)){
+    const [age,side,force]=p.shoulder;
+    if([age,force].every(Number.isFinite)&&age>=0&&age<.6&&Math.abs(side)===1&&Number.isInteger(side)&&force>=0&&force<=1)
+      state.shoulder=[round(age),side,round(force)];
+  }
   if(state.hero&&typeof p.heroName==='string'&&p.heroName.length<=24&&
      /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’‑-]*$/u.test(p.heroName)){
     state.heroName=p.heroName.trim().replace(/ +/g,' ');
@@ -112,7 +124,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const driving=state.car>=0&&!state.ride&&!state.inside&&!state.flight;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply') || ${raw}::jsonb),
         ARRAY[owner,'freight'],to_jsonb(coalesce((players->owner->>'freight')::float,0::float)+
         CASE WHEN cargo IN (1,2) AND ${driving}::boolean AND (players->${id}::text->>'car')::int>=0
           AND NOT ((players->${id}::text) ? 'flight') THEN (

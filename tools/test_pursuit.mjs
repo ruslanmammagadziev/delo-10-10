@@ -8,9 +8,9 @@ for(const name of ['drive_motion','pursuit','pedestrian_impact']){
   vm.compileFunction(file('js/village/'+name+'.js','utf8'),['window'])(game);
 }
 const {garage}=JSON.parse(gunzipSync(file('site/highland/atlas.kz')));
-function scene(){
+function scene(roads){
   const p={car:0,a:0,x:0,z:0,speed:0};
-  const world={ground:()=>0,ready:()=>true,orderCar:()=>true,pass:()=>true,atlas:{routes:[],garage}};
+  const world={ground:x=>roads?x*.22:0,ready:()=>true,orderCar:()=>true,pass:()=>true,atlas:{routes:[],garage,roads}};
   const motion=game.KubachiDriveMotion(world,p);
   let caught=0;
   const law=game.KubachiPursuit(world,p,motion,()=>{},stars=>caught=stars);
@@ -24,6 +24,17 @@ function scene(){
 }
 for(const fps of [15,30,60,120]){
   const dt=1/fps;
+  // Reproduce the reported short escape on an open uphill road.
+  const chase=scene([[-500,0,750,0],[49,-100,49,100]]);
+  for(let i=0;i<fps*2.7;i++)chase.tick(dt);
+  chase.law.raise('test',5);
+  for(let i=0;i<fps*18;i++){
+    Object.assign(chase.p,{x:i*14*dt,z:0,a:0,speed:14});
+    chase.tick(dt);
+    const patrol=chase.law.snapshot();
+    assert(patrol?.level===5);
+    if(i>fps*2)assert(patrol.units.some(u=>u[0]>0),'UAZ still in pursuit');
+  }
   const {p,motion,law}=scene();
   p.speed=15;
   let peak=0;
@@ -62,14 +73,17 @@ for(const fps of [15,30,60,120]){
     away.law.raise('test',stars);
     for(let i=0;i<fps;i++)away.tick(dt);
     away.p.x+=165; // beyond the entire squad's tracking radius
-    for(let i=0;i<fps*13;i++){
+    const delay=[0,12,16,23,31,42][stars];
+    assert.equal(away.law.searchTime(),delay);
+    for(let i=0;i<fps*(delay+1);i++){
+      if(i<fps*(delay-1))assert.equal(away.law.rank(),stars);
       away.tick(dt);
       assert(!away.law.snapshot()?.units.length,'no fresh patrol on top of a fleeing driver');
     }
     assert.equal(away.law.rank(),0);
     assert.equal(away.caught,0);
     b.p.inside=1;
-    for(let i=0;i<fps*12+1;i++)b.tick(dt);
+    for(let i=0;i<fps*delay+1;i++)b.tick(dt);
     assert.equal(b.law.rank(),0);assert(!b.p.chopper);
   }
 }

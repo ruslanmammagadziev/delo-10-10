@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 
-const script=readFileSync(new URL('../js/village/bonnet.js',import.meta.url),'utf8');
+const script=['hood','bonnet'].map(name=>readFileSync(new URL('../js/village/'+name+'.js',import.meta.url),'utf8')).join('\n');
 const noop=()=>{};
 const gradient=()=>({addColorStop(pos,color){
   assert.ok(pos>=0&&pos<=1);
@@ -45,7 +45,12 @@ function open(fault,seed=13,car=0){
     advance(430);
   };
   const start=()=>{nodes['[data-part=start]'].onclick();advance(1730)};
-  return {press,start,results,close:api.close};
+  function inspect(part){
+    const [x,y]=window.KubachiEngineLayout(car).points[part];
+    const k=393/740;
+    press(196.5+(x-370)*k,354+(y-510)*k);
+  }
+  return {inspect,press,start,results,close:api.close};
 }
 
 for(const seed of [0,1,291491307,45103137,103,4567,291491303,6434130,2147483647,4294967295]){
@@ -54,29 +59,31 @@ for(const seed of [0,1,291491307,45103137,103,4567,291491303,6434130,2147483647,
   scene.close();scene.close();assert.deepEqual(scene.results,['close']);
 }
 
-for(const fault of ['fuse','belt','battery','coolant']){
-  const {press,start,results,close}=open(fault,13,fault==='coolant'?11:0);
+for(let car=0;car<12;car++)for(const fault of ['fuse','belt','battery','coolant']){
+  if(car===11&&fault==='belt')continue;
+  const {inspect,press,start,results,close}=open(fault,13,car);
+  inspect(fault);
   switch(fault){
     case 'fuse':
-      press(100,233);press(232,293);
+      press(232,293);
       press(196,455,232,293); // 15 A does not fit this 10 A slot.
       start();assert.deepEqual(results,[]);
       press(110,459,232,293);break;
     case 'belt':
-      press(113,500);press(182,331,186,445,true);
+      press(182,331,186,445,true);
       start();assert.deepEqual(results,[]);
       press(182,331,186,445);break;
     case 'battery':
-      press(268,215);press(117,363,89,259);
+      press(117,363,89,259);
       press(88,304);press(88,304);
       start();assert.deepEqual(results,[]);
       press(88,304);break;
     case 'coolant':
-      press(288,483);press(124,239);press(310,390);advance(1450);
+      press(124,239);press(310,390);advance(1450);
       start();assert.deepEqual(results,[]);
       press(233,233);break;
   }
   start();close();
-  assert.deepEqual(results,['fixed'],fault);
+  assert.deepEqual(results,['fixed'],car+' '+fault);
 }
-console.log('Bonnet OK: all 4 repairs, failed starts, cancellation, 10 seeds and one-shot completion');
+console.log('Bonnet OK: 47 model/repair combinations, failed starts, cancellation, 10 seeds and one-shot completion');

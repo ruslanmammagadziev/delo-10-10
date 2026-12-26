@@ -16,7 +16,7 @@ window.KubachiCloud=(()=>{
     for(const el of document.querySelectorAll('[data-cloud]'))el.textContent=text;
   }
   async function api(op,args={},keepalive=false){
-    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),10000);
+    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),op==='tripSync'&&!args.chase&&!args.team&&!args.stage&&!args.cargo?2400:10000);
     try{
       const r=await fetch('/api/kubachi',{method:'POST',cache:'no-store',credentials:'omit',keepalive,
         signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({...args,op,init:launch()})});

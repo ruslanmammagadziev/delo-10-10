@@ -90,7 +90,18 @@ if(!live){
     await hop(a,-6,-1,{pose:{...poseAtYard,...fields}});
     return (await hop(b,-6,-1)).peers[0];
   };
-  assert.equal((await readPose({offer:join.me})).offer,join.me);
+  const driven=await readPose({car:3,velocity:[-8,26],stolen:true,disabled:true,livery:2,
+    patrol:{level:5,hidden:37,units:[]}});
+  assert.deepEqual(driven.velocity,[-8,22]);
+  assert(driven.stolen&&driven.disabled&&driven.livery===2);
+  assert.equal(driven.patrol.hidden,37);
+  const onFootPose=await readPose({car:-1,velocity:[24,9],shoulder:[.1,-1,.6]});
+  assert.deepEqual(onFootPose.velocity,[13,0]);
+  assert.deepEqual(onFootPose.shoulder,[.1,-1,.6]);
+  assert(!onFootPose.disabled&&!onFootPose.stolen&&!onFootPose.livery&&!onFootPose.patrol);
+  const reset=await readPose({offer:join.me});
+  assert(!reset.shoulder&&!reset.velocity);
+  assert.equal(reset.offer,join.me);
   assert.equal((await readPose({pass:join.me})).pass,join.me);
   const illustrated=await readPose({look:5,hero:5,action:'dance',dancePick:2});
   assert.equal(illustrated.hero,5);assert.equal(illustrated.dancePick,2);

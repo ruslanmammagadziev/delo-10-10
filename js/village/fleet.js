@@ -2,7 +2,21 @@
 window.KubachiFleet=function(h,p,save,toast){
   const records=h.motorLog||={};h.wear||={};
   let dirty=0,last=null;
-  const data=i=>records[i]||={m:0,service:0,stress:0,scars:[],log:[],hits:0,repairs:0};
+  const fresh=()=>({m:0,service:0,stress:0,scars:[],log:[],hits:0,repairs:0});
+  const data=i=>records[i]||=fresh();
+  // One record per vehicle, even when the player owns the same model.
+  function borrow(i){
+    const r={...fresh(),model:i,wear:0};
+    const log=h.loanLog||=[];
+    log.unshift(r);log.length=Math.min(5,log.length);
+    last=null;return r;
+  }
+  const current=()=>p.stolen?(p.loanDamage||=borrow(p.car)):data(p.car);
+  const wear=(i,r)=>r.model!=null?r.wear:h.wear[i]||0;
+  function setWear(i,r,value){
+    if(r.model!=null)r.wear=Math.min(100,value);
+    else h.wear[i]=Math.min(100,value);
+  }
   const own=()=>p.car>=0&&!p.stolen&&!p.ride&&h.own.includes(p.car);
   function log(r,key,amount=0){
     r.log.unshift([Math.round(r.m),key,amount,h.day,h.hero||0,Date.now()]);
@@ -32,7 +46,7 @@ window.KubachiFleet=function(h,p,save,toast){
   }
   function hit(kind,power,x,z,at){
     if((!own()&&!p.stolen)||p.car<0||power<2.3)return;
-    const i=p.car,r=p.stolen?(p.loanDamage||={scars:[]}):data(i),force=Math.min(30,power);
+    const i=p.car,r=current(),force=Math.min(30,power);
     damage(r);
     const zone=kind==='landing'?'landing':Math.abs(z)>Math.abs(x)?(z>0?'right':'left'):x<0?'rear':'front';
     const seed=Number.isFinite(at)?Math.min(.98,Math.max(.02,at)):.17+.66*Math.random();
@@ -40,20 +54,19 @@ window.KubachiFleet=function(h,p,save,toast){
     p.impact={zone,power:force,speed:p.speed,stamp:performance.now()};
     r.scars.unshift([zone,Math.round(force),Math.round(seed*1000)]);
     r.scars.length=Math.min(6,r.scars.length);
-    if(p.stolen)return;
     r.hits++;
     r.stress+=Math.max(2,force-1)*(kind==='landing'?1.15:1);
-    h.wear[i]=Math.min(100,(h.wear[i]||0)+Math.max(1,Math.round(force*.65)));
+    setWear(i,r,wear(i,r)+Math.max(1,Math.round(force*.65)));
     log(r,zone,Math.round(force*3.6));
-    if(r.stress>=44||h.wear[i]>=100)fail(i,r,zone);
+    if(r.stress>=44||wear(i,r)>=100)fail(i,r,zone);
   }
   function step(meters){
-    if(!own()){last=null;return}
-    const i=p.car,r=data(i);
+    if(p.car<0||p.ride||(!own()&&!p.stolen)){last=null;return}
+    const i=p.car,r=current();
     if(meters>0&&Number.isFinite(meters)){
       const before=r.m;r.m+=meters;dirty+=meters;
       const points=Math.floor((r.m-r.service)/450)-Math.floor((before-r.service)/450);
-      if(!last||last.i!==i)last={i,from:before,row:null};
+      if(last?.r!==r)last={r,from:before,row:null};
       if(r.m-last.from>=12){
         if(!last.row){
           last.row=[0,'trip',0,h.day,h.hero||0,Date.now()];
@@ -66,19 +79,18 @@ window.KubachiFleet=function(h,p,save,toast){
           r.log.unshift(last.row);r.log.length=Math.min(28,r.log.length);
         }
       }
-      if(points)h.wear[i]=Math.min(100,(h.wear[i]||0)+points);
+      if(points)setWear(i,r,wear(i,r)+points);
       if(Math.floor(r.m/1000)>Math.floor(before/1000))log(r,'mile');
-      if(h.wear[i]>=100&&!r.fault)fail(i,r,'mileage');
+      if(wear(i,r)>=100&&!r.fault)fail(i,r,'mileage');
       if(dirty>=100){save();dirty=0}
     }
   }
-  function service(i,full){
-    const r=data(i);
+  function service(i,full,r=data(i)){
     if(!full&&!r.fault)return;
-    if(last?.i===i)last=null;
+    if(last?.r===r)last=null;
     const key=full?'body':r.fault;
     if(full){r.scars=[];delete r.damage}
-    h.wear[i]=full?0:Math.min(75,h.wear[i]||0);
+    setWear(i,r,full?0:Math.min(75,wear(i,r)));
     r.service=r.m;r.stress=0;r.repairs++;delete r.fault;delete r.seed;
     log(r,key);
   }
@@ -90,5 +102,7 @@ window.KubachiFleet=function(h,p,save,toast){
       '<p>Износ '+(h.wear[i]||0)+'% · Удары '+r.hits+' · Ремонты '+r.repairs+'</p>'+
       (r.log.map(([m,k,v,day,hero,stamp])=>'<div class="odoEvent"><span>'+titles[k]+(k==='trip'?' · '+Number(v)+' м':'')+'<small>'+new Date(stamp).toLocaleDateString('ru-RU')+' · День '+Number(day)+' · '+(window.KubachiHeroes?.[hero]?.name||'Кубачи')+'</small></span><b>'+fmt(m)+'</b></div>').join('')||'<p>Здесь появятся записи о поездках, ударах и ремонтах.</p>');
   }
-  return {hit,data,history,service,step,fmt,broken:()=>own()&&!!data(p.car).fault,damage:i=>damage(i!=null?data(i):own()?data(p.car):p.stolen?p.loanDamage:null),scars:()=>own()?data(p.car).scars:p.stolen?p.loanDamage?.scars:null};
+  return {hit,data,history,service,step,fmt,borrow,
+    broken:()=>p.car>=0&&!p.ride&&(own()||!!p.stolen)&&!!current().fault,
+    wear:()=>p.car<0?0:wear(p.car,current()),damage:i=>damage(i!=null?data(i):own()?data(p.car):p.stolen?p.loanDamage:null),scars:()=>own()?data(p.car).scars:p.stolen?p.loanDamage?.scars:null};
 };

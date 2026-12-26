@@ -1,5 +1,6 @@
 // The driver simulates patrols and shares a bounded snapshot. Patrol vehicles take part in the same collision simulation
 // as traffic. No borrowed car or transient pursuit state enters the garage.
+window.KubachiSearchSeconds=stars=>[0,12,16,23,31,42][stars]||12;
 window.KubachiPursuit=function(world,p,motion,notify,caught){
   const {abs,hypot,sin,cos,atan2,PI,min,max}=Math;
   const clamp=(x,a,b)=>max(a,min(b,x)),wrap=a=>atan2(sin(a),cos(a));
@@ -9,6 +10,15 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   let level=0,hidden=0,arrest=0,diversion=0,next=0,time=0,lastRam=-10,dispatch=0,nearest='',serial=0;
   const rank=()=>level;
   const lastSeen={x:0,z:0};
+  const searchTime=()=>window.KubachiSearchSeconds(level);
+  const sight=c=>c.car<0?44:[0,32,56,64,78,94][level];
+  // Remember the last observed heading. Searching units must not track a
+  // player who turned off the road behind a wall.
+  let heading=0,pace=0;
+  function remember(q){
+    lastSeen.x=q.x;lastSeen.z=q.z;
+    heading=q.a+(q.speed<0?PI:0);pace=min(abs(q.speed||0),30);
+  }
   let crimeAt=-10,crimeKind='',sweep=0;
   function distract(){
     if(!level)return;
@@ -20,7 +30,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     if(level&&reason===crimeKind&&time-crimeAt<1.65)return;
     crimeKind=reason;crimeAt=time;
     level=min(max(level+1,minimum),5);hidden=0;next=0;sweep=0;
-    lastSeen.x=p.x;lastSeen.z=p.z;
+    remember(p);
     if(level>=2)world.orderCar(7);
     notify(reason+' · розыск '+level+' ★');
   }
@@ -165,7 +175,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   // Project a dispatch point onto a real road instead of materialising
   // a van crosswise in a courtyard. Pedestrians use the near verge.
-  function approach(x,z,foot){
+  function approach(x,z,foot,subject=p){
     let best=Infinity,out;
     for(const [x0,z0,x1,z1] of world.atlas.roads||[]){
       const dx=x1-x0,dz=z1-z0,l=hypot(dx,dz);
@@ -173,7 +183,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       const u=dx/l,v=dz/l,s=clamp((x-x0)*u+(z-z0)*v,0,l);
       const X=x0+u*s,Z=z0+v*s,r=hypot(X-x,Z-z);
       if(r>=best||r>10)continue;
-      const dir=(p.x-X)*u+(p.z-Z)*v<0?-1:1,w=(foot?1.85:.42)*dir;
+      const dir=(subject.x-X)*u+(subject.z-Z)*v<0?-1:1,w=(foot?1.85:.42)*dir;
       best=r;out={x:X-w*v,z:Z+w*u,a:atan2(dir*v,dir*u)};
     }
     return out;
@@ -186,10 +196,19 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       // A patrol can share a sighting. An unseen target never contributes
       // its current coordinates, heading or speed to the search path.
       const facing=(p.x-c.x)*cos(c.a)+(p.z-c.z)*sin(c.a);
-      c.visible=d<36&&(d<7||facing>-.18*d)&&clearPath({...c,car:-1},p.x,p.z,d);
+      c.visible=d<sight(c)&&(d<8||facing>-(level>=4?.52:.18)*d)&&clearPath({...c,car:-1},p.x,p.z,d);
       if(c.visible){c.seenX=p.x;c.seenZ=p.z;c.sighted=time}
       const search=(!c.visible||diversion>0);
       let x=search?lastSeen.x:p.x,z=search?lastSeen.z:p.z;
+      if(search&&!diversion&&level>=3&&hidden>.35&&hypot(c.x-x,c.z-z)<22){
+        // Split at the last sighting. Check the exit and the side streets.
+        const phase=Math.floor(hidden/5);
+        const branch=[0,1,-1,0][(phase+c.index+3)%4];
+        const course=heading+branch*1.08;
+        const length=min(33,7+pace*.9+phase*2);
+        const road=approach(x+length*cos(course),z+length*sin(course),foot,lastSeen);
+        if(road&&world.ready(road.x,road.z)){x=road.x;z=road.z}
+      }
       if(!clearPath(c,x,z,14)){
         for(let i=trail.length-1;i>=0;i-=2){
           const q=trail[i],len=hypot(q.x-c.x,q.z-c.z);
@@ -199,8 +218,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       }else if(!search&&!foot&&d>8){
         // Lead unit follows, second car closes the outside instead of
         // both aiming at the player's rear axle.
-        const lead=clamp(d*.038,0,c.index===2?1.05:.38)*p.speed;
-        const side=c.index===2?2.45:0;
+        const lead=clamp(d*.038,0,c.index===2?1.05:c.index===3?.74:.29)*p.speed;
+        const side=c.index===2?2.45:c.index===3?-2.45:0;
         const X=x+cos(p.a)*lead-sin(p.a)*side,Z=z+sin(p.a)*lead+cos(p.a)*side;
         if(clearPath(c,X,Z,11)){x=X;z=Z}
       }
@@ -258,12 +277,13 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     const stop=c.seek?1.75:p.car>=0?5.07:3.28;
     const follow=!c.seek?max(0,p.speed*cos(p.a-c.a)):0;
     const gap=range-stop;
-    let goal=min(c.index===2?15.3:14.6,
+    const vmax=[0,14,18.2,20.6,23,25.8][level]+(c.index===2?.8:0);
+    let goal=min(vmax,
       Math.sqrt(max(0,follow*follow+max(0,gap)*10)),max(0,gap*1.48+follow))*
       clamp(1-.52*abs(turn),.21,1);
     if(oncoming)goal=min(goal,max(0,(along-8)*.7),5.6);
     if(!c.room)goal=min(goal,1.1);
-    if(c.seek)goal=min(goal,6.3);
+    if(c.seek)goal=min(goal,level>=3?9+level:6.3);
     if(diversion>0)goal=min(goal,1.5);
     let waiting=false,rear=true;
     for(const b of motion.traffic()){
@@ -416,7 +436,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   let target='',lock=0,changeAt=0,crew=[],lead='',call=0;
   function chaseTeam(peers,g,me){
     lead=me||'';
-    crew=g?.phase==='live'&&g.driver===lead?peers.filter(q=>g.escorts?.includes(q.pid)&&q.car>=0&&!q.ride&&!q.inside).map(q=>({...q,speed:q.travelSpeed||0,airY:q.lift>0?(world.ground(q.x,q.z)||0)+q.lift:undefined})):[];
+    crew=g?.phase==='live'&&g.driver===lead?peers.filter(q=>g.escorts?.includes(q.pid)&&q.car>=0&&!q.ride&&!q.inside).map(q=>({...q,speed:q.speed??q.travelSpeed??0,airY:q.lift>0?(world.ground(q.x,q.z)||0)+q.lift:undefined})):[];
     if(!level)return;
     const focus=target||lead;
     const signal=g?.cover;
@@ -429,7 +449,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       const rescue=arrest>.05;if(cut)lastCut=time;
       target=q===driver?'':q.pid;lock=time+seconds;changeAt=time;
       hidden=arrest=diversion=sweep=0;trail.length=0;
-      lastSeen.x=q.x;lastSeen.z=q.z;
+      remember(q);
       for(const u of units){u.nav=0;u.reverse=0;u.stuck=0}
       notify((rescue?'Задержание сорвано! ':cut?'УАЗ подрезан! ':'')+(q===driver?'Патруль за тобой':'Цель патруля · '+(q.heroName||q.name||'друг')));
     }
@@ -495,16 +515,16 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       if(!world.ready(c.x,c.z)||p.inside||c.hit){c.speed=0;continue}
       if(!(strip?.unit===c&&strip.age<1.04&&c.car<0))steer(c,dt,d);
       const dy=abs((p.airY??p.roadY??p.footY??world.ground(p.x,p.z))-(c.airY??world.ground(c.x,c.z)));
-      if(dy>3.8||!c.visible)continue;
+      if(dy>3.8+.39*d||!c.visible)continue;
       if(d<closest){closest=d;nearest=c.police==='officer'?'Полицейский':'УАЗ'}
-      if(!diversion&&d<(c.car<0?22:hidden>.9?20:30)){
+      if(!diversion&&d<sight(c)){
         watched=true;
         if(!observer||c.sighted>observer.sighted)observer=c;
       }
       if(!diversion&&(!c.displaced||c.age>1.4)&&abs(c.speed)<3.2&&d<(c.car<0?(p.car<0?1.8:3.25):(p.car<0?3.65:5.8))&&abs(p.speed)<2.2&&dy<1.8)close=true;
     }
     if(watched){
-      lastSeen.x=observer.seenX;lastSeen.z=observer.seenZ;sweep=0;
+      remember(p);lastSeen.x=observer.seenX;lastSeen.z=observer.seenZ;sweep=0;
       if(!trail.length||hypot(lastSeen.x-trail.at(-1).x,lastSeen.z-trail.at(-1).z)>1.45){
         trail.push({...lastSeen});if(trail.length>42)trail.shift();
       }
@@ -518,13 +538,13 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     }
     if(watched)hidden=0;
     else hidden+=dt;
-    if(hidden>=12){clear();notify('Погоня окончена · ты ушёл от патруля')}
+    if(hidden>=searchTime()){clear();notify('Погоня окончена · ты ушёл от патруля')}
   }
   function actors(){return [...bystanders,...[...beat,...units].filter(c=>c.car<0)]}
   function label(){
     if(strip&&strip.age<2.15&&p.car>=0&&!p.flatMask)return 'Шипы впереди!';
     if(arrest>0)return (target?'Ловят друга · ':'Задержание · ')+Math.ceil(arrest*100/2.6)+'%';
-    if(hidden>.75)return 'Ищут · '+Math.ceil(12-hidden)+' с';
+    if(hidden>.75)return 'Ищут · '+Math.ceil(searchTime()-hidden)+' с';
     if(target)return 'Друг отвлекает УАЗ';
     if(dispatch&&dispatch<36&&units.some(c=>c.index===2&&c.visible)&&dispatch>9)return 'Перехват · '+Math.ceil(dispatch)+' м';
     return dispatch&&dispatch<36?nearest+' · '+Math.ceil(dispatch)+' м':titles[level];
@@ -536,5 +556,5 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     return {level,hidden,arrest,diversion,...(time-spoke<2.7&&cue?{cue}:{}),target:target||lead,units:units.map(encode),
       trap,heli:null};
   }
-  return {step,cross,roadStrip,listen,chaseTeam,distract,snapshot,nearby,take,raise,rank,actors,label,clear,get arrest(){return arrest}};
+  return {step,cross,roadStrip,listen,chaseTeam,distract,snapshot,nearby,take,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};
 };

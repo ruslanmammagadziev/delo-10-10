@@ -57,6 +57,7 @@ for(const fps of [15,30,60,120])for(const reply of [-1,0,1,2]){
   assert(car.seek&&car.tz<6&&law.snapshot().hidden>5);
   assert.deepEqual(clips,['idle','lost']);
   assert(law.label().includes('Ищут'));
-  tick(7);assert.equal(law.rank(),0);
+  tick(7);assert.equal(law.rank(),2,'two stars still searching after 13 seconds');
+  tick(4);assert.equal(law.rank(),0);
 }
 console.log('Witness and mediation, departure, sight loss, patrol audio and peer cues OK');
