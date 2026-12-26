@@ -104,7 +104,7 @@ for(let n=0;n<garage.garage.length;n++){
   const model=unpack('auto'+n);
   cars.set(n,model);
   const car=vehicle(n,0),{wheel,fascia}=verifyCabin(car,n);
-  if([2,4,5,9].includes(n)){
+  if([1,2,4,5,9].includes(n)){
     for(const g of [model.get(1),model.get(2)]){
       assert.equal(g.attributes.coach.count,g.attributes.position.count);
       assert(g.index.array.every(i=>i<g.attributes.position.count),'Out of range fleet vertex '+n);
@@ -115,6 +115,34 @@ for(let n=0;n<garage.garage.length;n++){
     assert.equal(hull.groups.length,3,'One glazing pass between solid groups');
     assert.equal(hull.groups.reduce((total,g)=>total+g.count,0),hull.index.count);
     assert(hull.index.count+4*model.get(2).index.count<160000*3,'Exterior triangle budget');
+    if(n===1){
+      const [,length,width,height,base,,,front]=garage.garage[n];
+      assert.deepEqual([length,width,height,base,front,length-base-front],[4122,1650,1402,2460,860,802]);
+      const {position:p,coach}=hull.attributes,section=kind=>{
+        const box=new T.Box3();
+        for(let i=0;i<p.count;i++)if(coach.getX(i)===kind)box.expandByPoint(probe.fromBufferAttribute(p,i));
+        return box;
+      };
+      const lid=section(30),glazing=section(5);
+      assert(lid.min.x>.81&&lid.max.x>1.9&&lid.max.z>.61&&lid.min.y>=.69,'Samara lid lost its cowl or nose');
+      assert(glazing.min.x< -1.78&&glazing.max.x>.77,'Missing hatch or windscreen');
+      const mesh=new T.Mesh(hull,new T.MeshBasicMaterial({side:T.DoubleSide}));
+      const surfaces=(x,y,z,dx,dy,dz,far)=>{
+        const ray=new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(dx,dy,dz),0,far);
+        return ray.intersectObject(mesh,false).map(h=>coach.getX(h.face.a));
+      };
+      for(const sign of [-1,1]){
+        for(const x of [.12,-.62,-1.27]){
+          assert(surfaces(x,1.062,sign*1.3,0,0,-sign,.62).includes(5),'Missing Samara side light '+x);
+        }
+        for(const x of [1.644,1.652,1.666]){
+          assert(surfaces(x,.712,sign*1.2,0,0,-sign,.53).includes(0),'Hole in Samara fender '+x);
+        }
+        assert(surfaces(-2.3,.72,sign*.527,1,0,0,.45).includes(9),'Samara rear lamp');
+        assert(surfaces(2.4,.67,sign*.692,-1,0,0,.7).includes(9),'Samara indicator');
+      }
+      mesh.material.dispose();
+    }
     if(n===4){
       // C-pillar joint and the return below the tail light were open on one side.
       const mesh=new T.Mesh(hull,new T.MeshBasicMaterial({side:T.DoubleSide}));
