@@ -104,7 +104,7 @@ for(let n=0;n<garage.garage.length;n++){
   const model=unpack('auto'+n);
   cars.set(n,model);
   const car=vehicle(n,0),{wheel,fascia}=verifyCabin(car,n);
-  if([1,2,4,5,9].includes(n)){
+  if([0,1,2,3,4,5,9].includes(n)){
     for(const g of [model.get(1),model.get(2)]){
       assert.equal(g.attributes.coach.count,g.attributes.position.count);
       assert(g.index.array.every(i=>i<g.attributes.position.count),'Out of range fleet vertex '+n);
@@ -115,23 +115,48 @@ for(let n=0;n<garage.garage.length;n++){
     assert.equal(hull.groups.length,3,'One glazing pass between solid groups');
     assert.equal(hull.groups.reduce((total,g)=>total+g.count,0),hull.index.count);
     assert(hull.index.count+4*model.get(2).index.count<160000*3,'Exterior triangle budget');
-    if(n===1){
+    if(n===0||n===1||n===3){
       const [,length,width,height,base,,,front]=garage.garage[n];
-      assert.deepEqual([length,width,height,base,front,length-base-front],[4122,1650,1402,2460,860,802]);
+      const dimensions={
+        0:[4145,1620,1435,2424,664,1057],
+        1:[4122,1650,1402,2460,860,802],
+        3:[3740,1680,1640,2200,705,835]
+      };
+      assert.deepEqual([length,width,height,base,front,length-base-front],dimensions[n]);
       const {position:p,coach}=hull.attributes,section=kind=>{
         const box=new T.Box3();
         for(let i=0;i<p.count;i++)if(coach.getX(i)===kind)box.expandByPoint(probe.fromBufferAttribute(p,i));
         return box;
       };
       const lid=section(30),glazing=section(5);
-      assert(lid.min.x>.81&&lid.max.x>1.9&&lid.max.z>.61&&lid.min.y>=.69,'Samara lid lost its cowl or nose');
-      assert(glazing.min.x< -1.78&&glazing.max.x>.77,'Missing hatch or windscreen');
+      if(n===1)assert(lid.min.x>.81&&lid.max.x>1.9&&lid.max.z>.61&&lid.min.y>=.69,'Samara lid lost its cowl or nose');
+      assert(glazing.min.x< (n===0?-1.15:n===3?-1.5:-1.78)&&glazing.max.x>.74,'Missing hatch or windscreen');
+      if(n!==1){
+        assert(lid.min.x>.78&&lid.max.x>(n===3?1.67:1.83)&&lid.max.z>.63,'Incomplete hinged bonnet');
+        assert(section(36).max.x>lid.min.x,'Detached hood detail');
+      }
       const mesh=new T.Mesh(hull,new T.MeshBasicMaterial({side:T.DoubleSide}));
       const surfaces=(x,y,z,dx,dy,dz,far)=>{
         const ray=new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(dx,dy,dz),0,far);
         return ray.intersectObject(mesh,false).map(h=>coach.getX(h.face.a));
       };
       for(const sign of [-1,1]){
+        if(n!==1){
+          const high=n===3;
+          for(const x of high?[.1,-.97]:[.19,-.51,-.732]){
+            assert(surfaces(x,high?1.274:1.088,sign*1.3,0,0,-sign,.71).includes(5),'Side glass '+n+' at '+x);
+          }
+          const lamp=surfaces(2.38,high?.712:.676,sign*(high?.588:.494),-1,0,0,.8);
+          assert(lamp.includes(9)&&!lamp.includes(30),'Headlight must remain fixed');
+          assert(surfaces(-2.3,high?.815:.708,sign*(high?.693:.497),1,0,0,.7).includes(9),'Missing rear lamp');
+          const hood=surfaces(high?1.24:1.36,1.71,sign*.373,0,-1,0,1);
+          assert(hood.includes(30),'Missing moving bonnet top');
+          for(const axle of [length/2-front,length/2-front-base]){
+            const wall=surfaces(axle/1000,high?.88:.753,sign*1.31,0,0,-sign,.6);
+            assert(wall.includes(0),'Open fender over axle '+axle);
+          }
+          continue;
+        }
         for(const x of [.12,-.62,-1.27]){
           assert(surfaces(x,1.062,sign*1.3,0,0,-sign,.62).includes(5),'Missing Samara side light '+x);
         }

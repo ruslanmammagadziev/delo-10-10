@@ -1298,7 +1298,7 @@
     if(data.silver<cost)return toast('Нужно ещё '+(cost-data.silver)+' ✦');
     data.silver-=cost;fn();save();ping();
   }
-  const carPhoto=i=>'highland/fleet/show'+i+'.webp?v='+(i===1?'samara1':'skin1');
+  const carPhoto=i=>'highland/fleet/show'+i+'.webp?v='+(i===0||i===3?'classic1':i===1?'samara1':'skin1');
   const carImage=i=>'<img src="'+carPhoto(i)+'" alt="">';
   function openHood(garageService=false){
     const car=garageService?null:p.car>=0?p:park.nearby()?p.park:null;

@@ -26,7 +26,7 @@ window.KubachiHighland=async function(canvas){
   beam.visible=rearGlow.visible=false;
   scene.add(beam,beam.target,rearGlow);
   async function fetchData(key,json=false){
-    const res=await fetch('highland/'+key+'.kz?v='+(key==='auto1'||key==='atlas'?'samara1':/^auto[2459]$/.test(key)?'skin1':key==='auto7'?'469a':'15'));
+    const res=await fetch('highland/'+key+'.kz?v='+(key==='atlas'||key==='auto0'||key==='auto3'?'classic1':key==='auto1'?'samara1':/^auto[2459]$/.test(key)?'skin1':key==='auto7'?'469a':'15'));
     if(!res.ok)throw Error('Не загрузился участок '+key);
     let bytes=await res.arrayBuffer();
     if(new Uint8Array(bytes)[0]===31){

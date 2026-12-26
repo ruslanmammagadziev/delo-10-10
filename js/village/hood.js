@@ -402,10 +402,13 @@ window.KubachiEngineParts=function(n,layout,draw){
         disc(a,v,r,55,ink);disc(a,v,r-6,49,rubber);disc(a,v,133,43,ink);
         disc(a,v,112,38,alloy);disc(a,v,103,36,metal);disc(a,v,76,33,alloy);
         disc(a,v,44,31,steel);disc(a,v,30,28,ink);
-        for(let i=0;i<10;i++){
-          const p=i*PI/5;
-          disc(a+87*sin(p),v+87*cos(p),12,28,ink);
-          if(i%2===0)bolt(a+50*sin(p),v+50*cos(p),24);
+        for(let i=0;i<16;i++){
+          const p=i*PI/8;
+          disc(a+77*sin(p),v+77*cos(p),9,28,ink);
+        }
+        for(let i=0;i<5;i++){
+          const p=i*2*PI/5+.252;
+          bolt(a+40*sin(p),v+40*cos(p),24);
         }
         tube([[a,v],[430,539],[403,603]],21,17,graphite);
         tube([[a,v],[613,492],[644,586]],21,17,graphite);
@@ -693,10 +696,10 @@ window.KubachiEngineParts=function(n,layout,draw){
 // Hinged front service panel. Cut the actual coachwork once, never the shared atlas.
 window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
   const ev=n===11,half=L*.5,layout=window.KubachiEngineLayout(n,paint);
-  const x0=half-[.96,1.154,1.01,.84,1.06,.99,1.02,1.198,.556,1.01,1.27,1.08][n];
-  const y0=[.976,.911,.953,1.093,.999,1.205,1.11,1.278,1.274,.978,.93,.763][n];
-  const endY=[.927,.741,.86,1.034,.87,1.14,.95,1.174,1.095,.858,.751,.54][n];
-  const D=half-(n===1?.214:n===9?.176:ev?.174:.135)-x0,B=n===7?.71:n===1?.561:W*(n>=10?.268:.32);
+  const x0=half-[1.072,1.154,1.01,1.052,1.06,.99,1.02,1.198,.556,1.01,1.27,1.08][n];
+  const y0=[.945,.911,.953,1.084,.999,1.205,1.11,1.278,1.274,.978,.93,.763][n];
+  const endY=[.849,.741,.86,.975,.87,1.14,.95,1.174,1.095,.858,.751,.54][n];
+  const D=half-(n===0?.218:n===3?.168:n===1?.214:n===9?.176:ev?.174:.135)-x0,B=n===7?.71:n===0||n===3?.596:n===1?.561:W*(n>=10?.268:.32);
   const planes=[[0,x0,1],[0,x0+D,-1],[1,endY-.145,1]];
   planes.push([2,-B,1],[2,B,-1]);
   const cuts=[],owned=[],clamp=x=>Math.max(0,Math.min(1,x));
@@ -735,8 +738,8 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
       const start=rest.length;
       outer:for(let it=group.start;it<group.start+group.count;it+=3){
         const i=idx[it],j=idx[it+1],k=idx[it+2];
-        // The Samara and 469 have separate lids above fixed wings and radiators.
-        if(n===7||n===1){
+        // The older VAZ models and the 469 have separate lids above fixed wings and radiators.
+        if(n===7||n===1||n===0||n===3){
           (attrs.coach.array[i]===30||attrs.coach.array[i]===36?moving:rest).push(i,j,k);continue;
         }
         if(group.materialIndex===1||attrs.coach?.array[i]>=6){rest.push(i,j,k);continue}
@@ -923,7 +926,8 @@ window.KubachiHood=function(T,shell,n,paint,L,W,H,bodyMeshes){
       group.position.set(x,y,z);group.updateMatrix();
       // The inset engine bay stops behind the upright 469 grille and lamp cups.
       const inset=n===7&&group===engine;
-      group.matrix.multiply(new T.Matrix4().set(inset?.927:D,0,0,0,endY-y0,1,0,0,0,0,inset?1.216:2*B,0,0,0,0,1));
+      const depth=group===engine&&n===3?D-.095:D;
+      group.matrix.multiply(new T.Matrix4().set(inset?.927:depth,0,0,0,endY-y0,1,0,0,0,0,inset?1.216:2*B,0,0,0,0,1));
       group.matrixAutoUpdate=false;
     }
     engine=batch(shell,(box,shape,cyl,rod,mark,X,Z)=>{

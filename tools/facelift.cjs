@@ -5,27 +5,31 @@ const {gunzipSync,gzipSync}=require('node:zlib'),vm=require('node:vm'),T=require
 const base=f=>execFileSync('git',['show','bfb6ef91089c7c2e87616555a23bba4902328e4a:'+f],{maxBuffer:1e7});
 const path='js/village/coachwork.js',span=/const spans=(\[.*\]);/;
 const original=JSON.parse(span.exec(base(path))[1]),src=fs.readFileSync(path,'utf8'),spans=JSON.parse(span.exec(src)[1]);
-// The original atlas centred the Samara axles 50 mm too far forward.
-// Keep suspension, contact points, skid marks and wheels on the same centres.
+// Share axle centres with suspension, contact points, skid marks and traffic.
+// Retain the rest of the atlas byte for byte after decompression.
 const atlas='site/highland/atlas.kz';
 const metrics=gunzipSync(fs.readFileSync(atlas)).toString();
-const corrected=metrics.replace('"Hatch",4122,1650,1402,2460,1400,1370,810,','"Hatch",4122,1650,1402,2460,1400,1370,860,');
+const corrected=metrics
+  .replace('"Hatch",4122,1650,1402,2460,1400,1370,810,','"Hatch",4122,1650,1402,2460,1400,1370,860,')
+  .replace('"Classic",4145,1620,1446,2424,1365,1321,760,','"Classic",4145,1620,1435,2424,1365,1321,664,')
+  .replace('"Taiga",3740,1680,1640,2200,1440,1420,735,','"Taiga",3740,1680,1640,2200,1440,1420,705,');
 if(metrics!==corrected)fs.writeFileSync(atlas,gzipSync(corrected,{level:9}));
+const {garage}=JSON.parse(corrected);
 const w={};
 vm.compileFunction(fs.readFileSync('js/village/circle_scene.js','utf8'),['window','KUBACHI_SQUARE_META','KUBACHI_SQUARE_INLINE'])(w,{},null);
 const C=w.KubachiCircleScene;
 const {abs,max,min,PI,sin,cos,hypot,exp,round}=Math;
 const both=[-1,1],clamp=t=>max(0,min(t,1)),ease=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
-for(const n of [1,2,4,5,9]){
+for(const n of [0,1,2,3,4,5,9]){
  const file='site/highland/auto'+n+'.kz',data=gunzipSync(base(file));
  const geo=C.parse(T,C.unpack(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))).geometries;
  const g=geo.get(1),P=g.attributes.position.array,N=g.attributes.normal.array,D=g.attributes.color.array,F=g.index.array;
  const M=[],layout=original[n][0];
  for(let i=0;i<layout.length;i+=3)for(let j=0;j<layout[i+1];j++)M.push(layout[i]);
- const samara=n===1?require("./samara.cjs"):null;
+ const rebuild=n===1?require('./samara.cjs'):n===0||n===3?require('./classic_vaz.cjs')(n,garage[n]):null;
  const isP=n===2,isC=n===4,isL=n===5,isM=n===9;
  const spec=(p,c,l,m)=>isP?p:isC?c:isL?l:m;
- const L=samara?2.061:spec(2.175,2.4425,2.475,2.37),W=samara?.825:spec(.84,.92,.99,.87);
+ const L=garage[n][1]/2000,W=garage[n][2]/2000;
 
  // Re-form the greenhouse, cowl and belt in one field, including window seals
  // and door handles. Preserve dash, occupants and hinge centres.
@@ -173,14 +177,14 @@ for(const n of [1,2,4,5,9]){
    if(isP&&y>.724&&x>-.98&&x<1.66)Z+=.012*ease(.64,.8,u)*exp(-((y-.855+.024*x)**2)*420);
    return [X,Y,Z*side];
  }
- const coords=M.map((k,i)=>samara?samara.cabin(...P.subarray(3*i,3*i+3),k):form(...P.subarray(3*i,3*i+3),k));
+ const coords=M.map((k,i)=>rebuild?rebuild.cabin(...P.subarray(3*i,3*i+3),k):form(...P.subarray(3*i,3*i+3),k));
  const shells=[[],[]];
  const center=L-W;
  for(let i=0;i<F.length;i+=3){
    const ids=[F[i],F[i+1],F[i+2]],j=ids[0],k=M[j];
    let x=0,y=0,z=0;
    for(const a of ids){x+=P[a*3]/3;y+=P[a*3+1]/3;z+=P[a*3+2]/3}
-   if(samara&&!samara.retain(x,y,z,k))continue;
+   if(rebuild&&!rebuild.retain(x,y,z,k))continue;
    const a=abs(x),u=abs(z),f=x>0,top=f?spec(.985,1.014,1.228,1.025):spec(1.043,1.175,1.253,1.072);
    // Retire original optics, grille, number-plate backing, exhaust and centre mouldings.
    if((k===4||k===8||k===9)&&!(k===4&&D[3*j]===192&&x>0&&x<1.3))continue;
@@ -370,7 +374,7 @@ for(const n of [1,2,4,5,9]){
      }
    });
  }
- if(samara) samara.build({T,add,edge,grid,shape,bar,oval,mix,ease,black,ice,metal,rim,carbon,glyphs});
+ if(rebuild) rebuild.build({T,add,edge,grid,shape,bar,oval,mix,ease,black,ice,metal,rim,carbon,glyphs});
  else buildSaloons();
  function buildSaloons(){
  for(const s of both){
@@ -713,7 +717,7 @@ for(const n of [1,2,4,5,9]){
  }
 
  }
- if(samara)samara.finish({parts,ease});
+ if(rebuild)rebuild.finish?.({parts,ease});
  const built=pack(parts,1);
  // W124 15-hole alloys. Lathed dished face, shoulder openings and individual bolts.
  const tyre=geo.get(2),p0=tyre.attributes.position.array,ni=tyre.attributes.normal.array,cc=tyre.attributes.color.array;
@@ -721,7 +725,7 @@ for(const n of [1,2,4,5,9]){
  let first=0,head=0;
  parts=new Map();
  for(let j=0;j<old.length;j+=3){
-   if(samara&&old[j]!==10){first+=old[j+1];head+=old[j+2];continue;}
+   if(rebuild&&old[j]!==10){first+=old[j+1];head+=old[j+2];continue;}
    const q=group(old[j]),base=q.p.length;
    for(let i=first;i<first+old[j+1];i++){
      const h=i*3;
@@ -733,7 +737,7 @@ for(const n of [1,2,4,5,9]){
  function cap(x,y,z,r,h,c,k=2){
    const g=new T.CylinderGeometry(r,r,.002+(h||0),r>.11?60:10).rotateX(PI/2).translate(x,y,z);add(g,c,k);
  }
- if(samara)samara.wheel({T,add,grid,edge,cap,mix});
+ if(rebuild)rebuild.wheel({T,add,grid,edge,cap,mix});
  for(const s of both){
    if(isM){
      cap(0,0,s*.107,.19,.004,0xbec2c3);
