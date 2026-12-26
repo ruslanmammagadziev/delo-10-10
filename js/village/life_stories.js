@@ -17,7 +17,7 @@ window.KubachiLaneStories=function(ui){
   ];
   const manner=['Заходи, как раз вовремя.','Салам! Есть минутка?','Можно тебя на секунду?','Вай, вот ты где!'];
   const overheard=['Чей стакан?','Слышишь звон?','Куда делись абрикосы?','К столу!','Подержишь край?','Поможешь с водой?','В кадр!','Что посадим?','Послушай-ка!','Нитка запуталась','Есть минутка?','Слышно отсюда?'];
-  const {hypot,round,abs}=Math;
+  const {hypot,ceil,abs}=Math;
   const host=i=>person(i*2).name;
   const here=i=>near(sites[i][0],sites[i][1]);
   const place=i=>names[sites[i][3]]||'На окраине';
@@ -128,14 +128,14 @@ window.KubachiLaneStories=function(ui){
     if(!valid(i))return;
     if(m.job)m.job.paused=target(m.job)!==i;
     if(!m.job||m.job.paused)m.pin=i;else delete m.pin;
-    locate();save();close();toast(host(i)+' · '+place(i)+' · '+round(here(i))+' м');
+    locate();save();close();toast(host(i)+' · '+place(i)+' · '+ceil(here(i))+' м');
   }
   function book(){
     ticket=null;
     const j=m.job,c=j&&cases[j.k],to=j&&target(j);
     const visit=i=>current?.lane===i&&!occupied()?prompt()[0]:'lifeGo'+i;
     const task=j?card(visit(to),j.side<0?'По дороге · '+host(to):'Вернуться · '+host(to),c[0],
-      (j.side<0?c[1]:end(j)[1])+' · '+round(here(to))+' м',true)+
+      (j.side<0?c[1]:end(j)[1])+' · '+ceil(here(to))+' м',true)+
       row(b(visit(to),visit(to).startsWith('lifeTalk')?'Поговорить':'Вести к дому'),b('lifeDrop','Отказаться')):'';
     const options=[],seen=new Set();
     for(const [i,d] of sites.map((_,i)=>[i,here(i)]).sort((a,b)=>a[1]-b[1])){
@@ -144,7 +144,7 @@ window.KubachiLaneStories=function(ui){
       if(seen.has(job)||seen.has(host(i))||today(i))continue;
       const k=variant(i,job);
       seen.add(job);seen.add(host(i));
-      options.push(card(visit(i),place(i)+' · '+round(d)+' м',host(i)+' · '+(visit(i).startsWith('lifeTalk')?'поговорить':a.when.toLowerCase()),
+      options.push(card(visit(i),place(i)+' · '+ceil(d)+' м',host(i)+' · '+(visit(i).startsWith('lifeTalk')?'поговорить':a.when.toLowerCase()),
         relation(i)<0?'Ждут извинений':peerAt(i)?'Здесь начал историю друг':j?chat[job][0]:past(i)?.a===i&&h.day<=past(i).day+1?'Узнать, что изменилось':cases[k][0]));
       if(options.length===4)break;
     }
@@ -216,7 +216,7 @@ window.KubachiLaneStories=function(ui){
       m.job={a:i,b:d,k,side:-1};
       delete m.pin;locate();changed();react(i);
       if(i===d)return talk();
-      close();return toast('К соседям · '+host(d)+' · '+round(here(d))+' м'+(trip.state?' · Друг может помочь':''));
+      close();return toast('К соседям · '+host(d)+' · '+ceil(here(d))+' м'+(trip.state?' · Друг может помочь':''));
     }
     if(!j)return close();
     if(/^lifePick[12]$/.test(id)&&i===j.b&&j.side<0&&j.test==null&&cases[j.k][6]){
