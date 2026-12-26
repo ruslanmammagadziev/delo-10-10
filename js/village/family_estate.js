@@ -6,12 +6,12 @@ window.KubachiEstate=(()=>{
   // A + 1, local metres. The porch and the walkable leaf share an axis.
   const layout=Object.freeze({depth:12,gx:-4.25,gz:12.12,cx:-1.45,cz:9.63,
     hingeX:1.956,hingeZ:8.52,gateWidth:1.127,wx:-.501,wz:1.78,
-    hutX:4.23,hutZ:10.61,wallX:-8.77,cowX:3.87,cowZ:5.39});
-  const {depth,gx,gz,cx,cz,hingeX,hingeZ,gateWidth,wx,wz,hutX,hutZ,wallX,cowX,cowZ}=layout;
+    hutX:4.23,hutZ:10.61,wallX:-8.77,cowX:3.87,cowZ:5.39,teaX:14.52,teaZ:2.08,teaY:-5.32});
+  const {depth,gx,gz,cx,cz,hingeX,hingeZ,gateWidth,wx,wz,hutX,hutZ,wallX,cowX,cowZ,teaX,teaZ,teaY}=layout;
   const passage=hingeX+gateWidth/2,upper=-1.53;
   // Thin caps of sod above the stair landing and the recessed water chamber.
   // They are tessellated with the village terrain. Each still supports two levels.
-  const turf=[[-4.91,5.245,.525,7.58],[-.865,7.58,.505,cz],
+  const turf=[[-4.91,5.245,.525,7.58],
     [-4.91,7.58,-3.46,11.99],[-2.17,.078,wx,5.245]];
   // Tangent from the existing dirt road, round the shoulder of the hill,
   // and descend into the lane below the house. Signed lateral offset in metres.
@@ -22,13 +22,25 @@ window.KubachiEstate=(()=>{
     const bend=Math.atan2(dx,-dz);
     return [hypot(dx,dz)-3.55,upper-.039*(-1.96-gx)-.387*bend];
   }
+  // Keep both ends of the hillside in their original grade, especially
+  // the neighbour below the orchard. A walkable shelf runs along the beds.
+  function orchard(x,z){
+    const edge=8.07-.254*max(0,x-12);
+    return (1-ramp(-5.9,-11.9,z))*(1-ramp(edge,edge+4.29,z))*(1-ramp(18.2,30,x));
+  }
+  function orchardY(x,z){
+    const bench=1-ramp(2.05,3.21,max(abs(x-teaX),abs(z-teaZ)));
+    const bank=teaY-.242*max(0,x-15.9)-.112*max(0,x-17.1)-.131*max(0,-z-1.5);
+    return bank+(teaY-bank)*bench+.057*sin(.96*x)*cos(1.54*z)*(1-bench);
+  }
   function grade(x,z,base){
     const main=(1-ramp(0,3.25,max(x-10.34,-depth-.69-z,z-10.51)))*ramp(-10,-8.17,x);
     const wing=ramp(7.96,9.1,z)*ramp(-10.65,-9.53,x)*(1-ramp(0,2.13,max(x-9.75,z-13.74)));
     const mask=max(main,wing);
-    if(!mask&&(z<10.8||z>24.6||x>7.8))return base;
+    const garden=x>9.6?orchard(x,z)*ramp(9.6,10.4,x):0;
+    if(!garden&&!mask&&(z<10.8||z>24.6||x>7.8))return base;
     const lower=-5.10;
-    const pit=ramp(6.85,7.46,z)*ramp(-3.948,-3.586,x);
+    const pit=ramp(6.76,7.21,z)*ramp(-4.097,-3.776,x);
     const underWell=ramp(-1.98,-1.52,x)*(1-ramp(.768,1.165,abs(z-wz)));
     const drop=max(pit,underWell,ramp(-.952,-.526,x));
     const backCut=ramp(-depth+2.65,-depth+.28,z)*ramp(-8.14,-6.18,x)*ramp(.15,-.77,x);
@@ -40,14 +52,20 @@ window.KubachiEstate=(()=>{
       if(d>-.15)support=min(upper+.011-.058*ramp(-.15,.19,d),support);
     }
     const y=base+(support-base)*mask;
+    if(garden){
+      const soil=base+(orchardY(x,z)-base)*orchard(x,z);
+      return y+(soil-y)*ramp(9.6,10.4,x);
+    }
     if(z<10.8||x>7.8||z>=24.6)return y;
     const [d,h]=lane(x,z);
     const across=ramp(-11.73,-9.66,x)*(1-ramp(21.7,24.6,z));
     const verge=1-ramp(1.93,d<0?4.36:4.13,abs(d));
-    const cut=ramp(11.48,11.946,z);
+    // Keep the cut behind the masonry, including interpolated soil on
+    // oblique grid edges. The last cap overlaps the street by a palm.
+    const cut=ramp(12.111,12.203,z);
     // Carry the earth up to the base of the fence at the inside of the turn.
     const bank=(1-ramp(1.33,3.85,x))*ramp(-4.26,-3.82,x)*(1-ramp(12.41,13.72,z));
-    const strength=across*cut*max(bank,verge);
+    const strength=across*max(cut,1-ramp(-4.02,-3.69,x))*max(bank,verge)*ramp(11.46,11.98,z);
     const road=h-.018*(z-12.19)-.011*abs(d)+.013*sin(2.41*x+z)*sin(z*2.38);
     const hollow=ramp(15.82,17.09,z)*(1-ramp(17.22,19.35,z))*ramp(-10.24,-8.25,x)*(1-ramp(-3,.51,x));
     const margin=y+(min(y,upper-.018)-y)*hollow;
@@ -75,6 +93,16 @@ window.KubachiEstate=(()=>{
       const wobble=.046*sin(x*6.93+z*3.8)+.064*sin(z*6.81-x);
       const path=1-ramp(.36,.747,min(a,b,c)+wobble);
       if(path>0){f=path;col=[152,119,87]}
+    }
+    if(x>6.41&&x<27&&z>-10&&z<8.5){
+      const path=hypot(z-(7.44-3.85*ramp(9.92,15.32,x)+.146*sin(x*1.79)),max(0,7.68-x,x-14.91));
+      const loop=hypot(x-teaX,z-teaZ);
+      const slope=hypot(z-(3.79-.47*(x-15)+.58*sin(x*1.06)),max(0,15-x,x-22));
+      const g=orchard(x,z)*ramp(9.34,11.86,x);
+      const k=1+.065*sin(x*3.8+z*4.1)+.029*sin(x*9.1+z);
+      const dust=(1-ramp(.243,.718,min(path,loop-1.351,slope)+(k-1)*1.27))*ramp(6.41,7.98,x);
+      f=max(dust,.92*g);
+      col=[85+(145-85)*dust,116+2*dust,53+31*dust].map(v=>v*k);
     }
     if(f>0)for(let j=0;j<3;j++)rgb[i+j]=Math.round(rgb[i+j]+(col[j]-rgb[i+j])*f);
   }
@@ -134,7 +162,7 @@ window.KubachiEstate=(()=>{
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.413,.324,.285),pool*.43);
             totalEmissiveRadiance+=vec3(.053,.081,.11)*pool;
           }
-          vec3 left=p-vec3(-6.31,1.79,.204);
+          vec3 left=p-vec3(-6.84,1.79,-.972);
           vec3 right=p-vec3(4.776,1.94,.175);
           float halo=1.53/(1.+dot(left,left)*1.59)+.39/(1.+dot(right,right)*2.18);
           totalEmissiveRadiance+=vec3(1.,.423,.079)*halo*estateDusk;
@@ -298,20 +326,30 @@ window.KubachiEstate=(()=>{
     }
     // Main street façade, three upper windows directly above three smaller ones.
     const bays=[.936,2.86,4.773],doorX=gx;
-    wall(-7,6,-2.73,3.51,0,[...bays.flatMap(q=>[[q,2,1.37,1.72],[q,-1.34,1.31,1.36]]),[doorX,1.41,1.86,2.81]]);
+    // The doorway projects into the yard. The window belongs to the
+    // recessed west room and has its own wall, reveal and stone stringers.
+    const west=-7.98,jamb=-5.695,recess=1.16,bay=(west+jamb)/2;
+    wall(west,jamb,-2.73,3.51,-recess,[[bay,1.96,1.318,1.72]]);
+    frame(jamb,-recess,PI/2);wall(0,recess,-2.73,3.51);frame();
+    wall(jamb,6,-2.73,3.51,0,[...bays.flatMap(q=>[[q,2,1.37,1.72],[q,-1.34,1.31,1.36]]),[doorX,1.41,1.86,2.81]]);
     for(const u of bays){
       win(u,2,0,1.378,1.728,u===bays[2]);
       win(u,-1.339,0,1.32,1.342,false,0xaca792);
     }
-    win(-6.32,1.96,0,1.08,1.72,true);
+    win(bay,1.96,-recess,1.318,1.72,true);
     door(doorX,.008,0,1.79,2.76,0x6b6864,2);
     for(const y of [-.133,-2.63,3.42]){
-      box(-.5,y,0,13.154,.113,.189,y>0?0x484139:0x6a5a4d,.672);
-      box(-.5,y-.091,.051,13.058,.084,.161,0x403734,.521);
-      if(y<-.4)box(-.5,y+.107,.007,13.044,.061,.248,0xb29c7b,.922);
+      const band=(l,r,z)=>{
+        const u=(l+r)/2;
+        box(u,y,z,r-l+.154,.113,.189,y>0?0x484139:0x6a5a4d,.672);
+        box(u,y-.091,z+.051,r-l+.058,.084,.161,0x403734,.521);
+        if(y<-.4)box(u,y+.107,z+.007,r-l+.044,.061,.248,0xb29c7b,.922);
+      };
+      band(jamb,6,0);band(west,jamb,-recess);
+      frame(jamb,-recess,PI/2);band(0,recess,0);frame();
     }
     // The lower looking wall ends in two bays under the living floors.
-    wall(-7,.794,-6.53,-2.71,0,[],true);
+    wall(jamb,.794,-6.53,-2.71,0,[],true);
     wall(5.043,6,-6.53,-2.71,0,[],true);
     wall(.751,1.276,-5.55,-2.71,0);
     wall(2.871,3.416,-5.55,-2.71,0);
@@ -323,19 +361,20 @@ window.KubachiEstate=(()=>{
       for(let j=0;j<7;j++)box(x-.72+j*.24,-3.881,-.99,.222,2.33,.073,0x2b2120,.85);
     }
     for(const side of [-1,1]){
-      frame(side===1?6:-7,side===1?0:-depth,side===1?-PI/2:PI/2);
-      wall(0,depth,-5.72,-2.73,0,[],true);
-      wall(0,depth,-2.73,3.51);
+      const span=side===1?depth:depth-recess;
+      frame(side===1?6:west,side===1?0:-depth,side===1?-PI/2:PI/2);
+      wall(0,span,-5.72,-2.73,0,[],true);
+      wall(0,span,-2.73,3.51);
       if(side===1){
         door(.991,.02,0,1.22,2.45,0x7a5442);
         for(const u of [3.36,6.79,10.22])win(u,1.897,0,1.43,1.87,u===6.79);
       }else{
         for(const u of [1.96,5.96,9.96])win(u,1.925,0,1.28,1.7,u===1.96);
       }
-      box(depth/2,3.413,0,depth+.042,.155,.211,0x635543);
-      box(depth/2,-.087,0,depth+.021,.164,.2,0x716551);
+      box(span/2,3.413,0,span+.042,.155,.211,0x635543);
+      box(span/2,-.087,0,span+.021,.164,.2,0x716551);
     }
-    frame(6,-depth,PI);wall(0,13,-5.65,-2.73,0,[],true);wall(0,13,-2.73,3.51);
+    frame(6,-depth,PI);wall(0,6-west,-5.65,-2.73,0,[],true);wall(0,6-west,-2.73,3.51);
     for(const u of [1.374,3.79,6.45,9.153,11.72]){
       win(u,1.937,0,1.324,1.704,u===6.45);
       win(u,-1.273,0,1.21,1.293);
@@ -343,9 +382,9 @@ window.KubachiEstate=(()=>{
     frame();
     // Zinc hip roof with folded seams, ridge and low vents.
     const roofEdge=3.637,roofTop=4.708;
-    const eaves=[[-7.284,roofEdge,.317],[6.302,roofEdge,.317],[6.302,roofEdge,-depth-.284],[-7.284,roofEdge,-depth-.284]];
-    const ridge=[[-1.29,roofTop,-5.984],[.31,roofTop,-5.984]];
-    box(-.49,3.506,-5.981,13.474,.195,depth+.475,0x3d3431,.6);
+    const eaves=[[west-.284,roofEdge,.317],[6.302,roofEdge,.317],[6.302,roofEdge,-depth-.284],[west-.284,roofEdge,-depth-.284]];
+    const ridge=[[-2.27,roofTop,-5.984],[.31,roofTop,-5.984]];
+    box((6+west)*.5,3.506,-5.981,6-west+.474,.195,depth+.475,0x3d3431,.6);
     for(let j=0;j<4;j++){
       const A=eaves[j],B=eaves[(j+1)%4],ci=[0,1,1,0][j],D=ridge[ci],E=ridge[[1,1,0,0][j]];
       const blend=(a,b,t)=>a.map((v,i)=>v+t*(b[i]-v));
@@ -370,23 +409,23 @@ window.KubachiEstate=(()=>{
       rod([x-.145,y,-2.699],[x+.145,y,-2.699],.071,slate,8);
     }
     for(const side of [-1,1]){
-      const x=side>0?6.08:-7.05;
-      link([[x-.14*side,3.616,.309],[x,3.59,.247],[x,3.309,.102],[x,.331,.101],[x,.167,.187]],.046,0x4b4742,9);
-      for(const h of [.43,2.73])rod([x,h,.042],[x,h,.169],.062,0x43362c);
+      const x=side>0?6.08:west-.054,z=side>0?0:-recess;
+      link([[x-.14*side,3.616,.309],[x,3.59,.247],[x,3.31,z+.102],[x,.331,z+.101],[x,.167,z+.187]],.046,0x4b4742,9);
+      for(const h of [.43,2.73])rod([x,h,z+.042],[x,h,z+.169],.062,0x43362c);
     }
-    // The taller steel canopy folds down over the entry lane and rests on two posts.
-    box(-3.698,3.42,1.053,7.306,.106,2.721,edge,.327);
-    box(-3.698,3.482,1.086,7.43,.056,2.928,0x6e737a,.653);
-    for(let j=0;j<11;j++)box(-7.36+j*.72,3.534,1.064,.023,.047,2.943,0x454641);
-    box(-3.698,3.304,2.377,7.232,.178,.155,0x403831);
-    for(const u of [-6.399,-1.801]){
+    // End the canopy, decking and front beam at the left door return.
+    box(-2.943,3.42,1.053,5.812,.106,2.721,edge,.327);
+    box(-2.943,3.482,1.086,5.988,.056,2.928,0x6e737a,.653);
+    for(let j=0;j<10;j++)box(-5.884+j*.65,3.534,1.064,.023,.047,2.943,0x454641);
+    box(-2.943,3.304,2.377,5.806,.178,.155,0x403831);
+    for(const u of [-5.574,-1.801]){
       rod([u,-1.643,2.271],[u,3.42,2.271],.103,0x8a857e,11);
       rod([u,3.251,2.271],[u,3.385,2.271],.122,iron,11);
       rod([u,-1.583,2.271],[u,-1.336,2.271],.129,0x605850,11);
     }
-    box(-4.113,-.085,1.107,7.796,.166,2.061,0x796854,.704);
-    box(-4.113,-.209,1.973,7.642,.117,.131,iron);
-    for(const u of [-6.826,-3.249,-.471])rod([u,-1.582,1.948],[u,-.143,1.948],.074,0x554334);
+    box(-2.955,-.085,1.107,5.48,.166,2.061,0x796854,.704);
+    box(-2.955,-.209,1.973,5.464,.117,.131,iron);
+    for(const u of [-5.478,-3.249,-.471])rod([u,-1.582,1.948],[u,-.143,1.948],.074,0x554334);
     for(let i=0;i<9;i++){
       const t=-(i+1)*.17;
       box(doorX,(-1.656+t)*.5,2.11+(i+.5)*.288,1.924,1.656+t,.29,tint(0x776b5b,.92+random()*.18),.95);
@@ -403,9 +442,8 @@ window.KubachiEstate=(()=>{
         else rod(P(t,.123),P(t,.952),.011,tint(rust,.83+random()*.31),4);
       }
     }
-    rail(-7.857,2,-5.204,2);rail(-3.294,2,-.25,2);rail(-.25,2,-.25,.16);
+    rail(-3.294,2,-.25,2);rail(-.25,2,-.25,.16);
     for(const x of [-5.196,-3.304])rail(x,2,x,4.663,0,-1.531);
-    rail(-7.828,2,-7.828,.071);
     // Full 5.10 x 12 m terrace. Keep the existing façade and all three annex windows.
     frame();
     wall(6,11.062,-5.56,-.08,-.136,[],true);
@@ -533,15 +571,16 @@ window.KubachiEstate=(()=>{
       }
     }
     // The upper gate and the grassy courtyard share a single grade.
-    const street=-1.53,turns=27,inner=.59,outer=1.96,rise=(street-lower)/turns;
+    const street=-1.53,turns=36,inner=.59,outer=1.96;
+    // Leave the public lane at its own level. The walk-in throat and first
+    // half turn run above the descending flight, the opposite end exits east.
+    const entryL=-3.434,entryR=-2.186,landingR=-2.206;
+    const tread=j=>street-.086*min(12,j)-.122*min(12,max(0,j-12))-.0895*max(0,j-24);
     const cap=(x,y,z,w,d)=>box(x,y-.066,z,w,.132,d,0xa19985,.935);
-    // The path past the well turns into the garden at the far end.
+    // The retaining wall ends at the blue gate's garden wall. Across
+    // the beds the soil continues directly into the fruit trees.
     fieldstone(9.963,10.18,-8.91,-3.84,8.49);
     cap(10.07,-3.73,8.49,.266,.39);
-    frame(10.099,8.493,-PI/2);
-    wall(0,8.523,-12.536,-5.135,0,[],true);
-    for(let j=0;j<9;j++)cap(j+.47,-5.014,0,.952,.334);
-    frame();rail(10.073,8.404,10.073,.011,lower);
     // The west boundary follows the lane from the back of the house to
     // the entrance corner. Two coursed faces, uneven caps, no metalwork.
     const westStart=-7.92;
@@ -571,9 +610,11 @@ window.KubachiEstate=(()=>{
       frame();
       for(let k=0;k<3;k++)cap(wallX,height+.096,z+(k+.5)*length/3,.443,length/3-.012);
     }
-    const gateBays=[[wallX-.107,gx-1.647],[gx+.572,1.32]];
+    const gateBays=[[wallX-.107,gx-1.647],[gx+.572,entryL],[entryR,1.32]];
     for(const [l,r] of gateBays){
       fieldstone(l,r,-1.88,-.34,gz);
+      // Bury the foot of the wall across the cut for the lower street.
+      if(l>gx)box((l+r)*.5,-2.162,gz+.164,r-l+.056,1.061,.518,0x756857,.982);
       cap((l+r)/2,-.24,gz,r-l+.04,.373);
       frame(0,gz-.215,PI);wall(-r,-l,-1.69,-.323,0,[],true);frame();
     }
@@ -589,12 +630,16 @@ window.KubachiEstate=(()=>{
       if(!fixed)for(const sign of [-1,1])box(u+.367,street+.925,z+sign*.083,.144,.049,.111,iron);
       layer='shell';
     }
-    // A single continuous clockwise flight. There is headroom under the entry
-    // bridge so both the first and last steps occupy the same plan position.
+    // No door or railing here. A stone sill leads directly to a clockwise
+    // turn and a half. The flight underneath must remain clear on the way up.
+    for(let j=0;j<9;j++){
+      const x=(entryL+landingR)*.5,d=(gz+.415-cz)/9;
+      box(x,street-.102-.026*j/8,cz+d*(j+.5),landingR-entryL+.036,.2,d-.003,tint(0x9c8c74,.91+.139*random()),.992);
+    }
     const helix=(r,t,h)=>[cx+r*cos(t),h,cz+r*sin(t)];
     rod([cx,lower-.23,cz],[cx,street,cz],.565,0x897660,20,.548,.932);
     for(let j=0;j<turns;j++){
-      const a=tau*j/turns,b=tau*(j+1)/turns,h=street-rise*(j+1);
+      const a=PI*(j/12-1),b=PI*((j+1)/12-1),h=tread(j+1);
       const pts=y=>[helix(inner-.049,a,y),helix(inner-.049,b,y),helix(outer,b,y),helix(outer,a,y)];
       const top=pts(h),bottom=pts(h-.214);
       face(top,tint(0xad9e88,.918+random()*.138),1);face(bottom.slice().reverse(),0x594f43,.951);
@@ -796,9 +841,9 @@ window.KubachiEstate=(()=>{
       if(i<7)for(const h of [.268,.582])rod([x,lower+h,z],[x+.538,lower+h,z],.044,0x70573f,5);
     }
     layer='flooring';
-    box(-4.27,.015,1.096,6.573,.029,1.589,0xab8e6a,.959);
-    for(let i=0;i<11;i++)box(-7.247+.586*i,.037,1.083,.577,.023,1.568,tint(0xb58e6f,.873+.227*random()),.826);
-    for(const u of [-5.648,-2.857]){
+    box(-3.043,.015,1.096,5.182,.029,1.589,0xab8e6a,.959);
+    for(let i=0;i<9;i++)box(-5.34+.574*i,.037,1.083,.565,.023,1.568,tint(0xb58e6f,.873+.227*random()),.826);
+    for(const u of [-5.482,-2.857]){
       box(u,2.299,.204,.204,.317,.141,0xffca7f,-2.76);
       for(const v of [2.123,2.478])box(u,v,.204,.322,.057,.225,iron);
     }
@@ -867,7 +912,7 @@ window.KubachiEstate=(()=>{
         // Share just the physical hatch. Hands and first-person view belong
         // to the person taking water; a spectator keeps their own camera.
         if(q!==p&&q.wellLid===1&&h< -4.38&&x>wx&&hypot(x-wx,z-wz)<2.73)visiting=true;
-        if(abs(x-gx)<1.28&&abs(z-gz)<1.085&&h<.95&&h> -2.16){
+        if(abs(x-gx)<1.071&&abs(z-gz)<1.085&&h<.95&&h> -2.16){
           gateOpen=true;doorNear||=abs(x-gx)<1.218&&abs(z-gz)<.524;
         }
         if(abs(x-passage)<1.2&&abs(z-hingeZ)<2.227&&h< -3.1){
@@ -951,7 +996,7 @@ window.KubachiEstate=(()=>{
     }
     // Young trees take root behind the lower wall. Keep the crowns high
     // enough for the stair approach and leave the view through the gate open.
-    const crowns=[],saplings=[[6.84,10.61,4.62,.872],[8.91,10.32,4.67,1.064],[9.848,7.464,6.271,1.011],[4.666,13.717,2.816,1.253]];
+    const crowns=[],saplings=[[6.84,10.61,4.62,.872],[8.91,10.32,4.67,1.064],[4.666,13.717,2.816,1.253]];
     layer='detail';
     for(const [x,z,h,w] of saplings){
       const base=lower,trunk=[x-.081,base+h*.37,z-.061];
@@ -969,6 +1014,94 @@ window.KubachiEstate=(()=>{
         crowns.push([...pos,w*.637+.195]);
       }
     }
+    // The long table and both benches are permanent, so every visitor
+    // can use the same four places even before buying any decorations.
+    const woods=[0xa87142,0x966035,0x915b34,0xb37e49,0xa66a38];
+    layer='detail';
+    frame(teaX,teaZ);
+    for(let j=0;j<5;j++)box((j-2)*.19,teaY+.769,0,.186,.062,2.356,woods[j],.6);
+    for(const d of [-1,1]){
+      for(const s of [-1,1]){
+        box(.348*d,teaY+.35,s*.864,.096,.775,.111,0x56351f,.82);
+        box(d*.99,teaY+.191,s*.904,.213,.476,.088,0x643f25,.86);
+        box(d*s*.348,teaY+.675,d*.873,.11,.125,.159,0x583b25,.684);
+        box(d*1.157,teaY+.41,s*.89,.068,.946,.063,0x744728,.81);
+      }
+      box(.99*d,teaY+.446,0,.411,.069,2.337,woods[3],.76);
+      box(1.158*d,teaY+.822,0,.067,.197,2.357,woods[1],.84);
+      box(.358*d,teaY+.687,0,.056,.104,1.857,woods[2],.86);
+    }
+    // Kilim runner with borders woven into the corners.
+    layer='runner';
+    box(0,teaY+.806,0,.716,.01,2.387,0x932e27,.81);
+    for(const side of [-1,1]){
+      box(side*.306,teaY+.814,0,.037,.007,2.397,0xe9c28c);
+      box(0,teaY+.693,1.191*side,.716,.235,.016,0x9d392e);
+      for(const h of [.602,.647])box(0,teaY+h,1.201*side,.716,.017,.011,0xe3c391);
+    }
+    for(let j=-3;j<=3;j++){
+      const diamond=(y,s,c)=>face([[s,y,j*.32],[0,y,j*.32-s*.738],[-s,y,j*.32],[0,y,j*.32+s*.738]],c,.344);
+      diamond(teaY+.818,.193,0xf2d6a1);diamond(teaY+.82,.136,0x194548);diamond(teaY+.821,.061,0xe0aa61);
+    }
+    // Brass samovar, curved handles and glasses on saucers.
+    layer='samovar';
+    for(const [z,r1,t,r2,c] of [[.825,.138,.884,.097,0x835021],[.884,.107,.934,.149,0xc18a40],[.934,.149,1.114,.153,0xe4ad60],[1.114,.157,1.166,.117,0x8f5a26],[1.166,.168,1.193,.139,0xeaaf58],[1.193,.078,1.263,.073,0x543820],[1.268,.082,1.351,.069,0xa97a4b],[1.351,.044,1.382,.032,0x462d17]])
+      rod([0,teaY+z,0],[0,teaY+t,0],r1,c,12,r2);
+    const glasses=[];
+    for(const s of [-1,1]){
+      link([[.13*s,teaY+.967,0],[.221*s,teaY+.999,0],[.21*s,teaY+1.096,0],[.127*s,teaY+1.09,0]],.013,0x64381c,5);
+      for(const d of [-1,1]){
+        const index=(d>0?0:2)+(s>0?1:0);
+        const x=s*.383,z=d*.562-s*.131;
+        rod([x,teaY+.819,z],[x,teaY+.835,z],.073,0xf1e3c7,8,.095);
+        frame();layer='teaGlass'+index;
+        rod([0,0,0],[0,.084,0],.043,0x863b1c,8,.036);
+        rod([0,.084,0],[0,.134,0],.036,0xc65c1b,8,.046);
+        rod([0,.134,0],[0,.142,0],.046,0xe0b466,8);
+        glasses[index]={x:teaX+x,z:teaZ+z,s};frame(teaX,teaZ);
+        layer='samovar';
+      }
+    }
+    link([[0,teaY+.96,.122],[0,teaY+.963,.216],[0,teaY+.916,.225]],.015,0xb08245,6);
+    frame();
+    // Small lamps draped between branches. Keep them in a single draw.
+    layer='garland';
+    let prev;
+    for(let j=0;j<=22;j++){
+      const u=j/22,x=12.08+4.94*u,y=teaY+2.98-.531*sin(PI*u),z=4.82-.129*u;
+      const cur=[x,y,z];
+      if(j)rod(prev,cur,.009,0x3c3729,4);
+      if(j%2){
+        rod(cur,[x,y-.079,z],.018,0x3a3229,5);
+        rod([x,y-.078,z],[x,y-.187,z],.042,0xffdf9a,6,.052,-2.9);
+      }
+      prev=cur;
+    }
+    const fruitTrees=[
+      [12.08,4.82,4.09,1.195],[17.02,4.69,4.294,1.557],
+      [11.99,-1.43,4.663,1.294],[16.52,-1.306,4.16,1.328],
+      [14.55,-4.19,4.43,1.43],[19.71,-3.81,4.71,1.593],
+      [20.022,.12,3.92,1.137],[22.14,4.23,4.938,1.554],
+      [14.774,7.11,3.94,1.123]
+    ];
+    // Instance the leafy, fruit-bearing part of the trees. A handful of
+    // crooked limbs defines the outline and a lime wash covers the trunk.
+    const placements=[];
+    layer='detail';
+    for(const [x,z,h,w] of fruitTrees){
+      const p=point(x,z),y=terrain?.(p.x,p.z)-Y,base=Number.isFinite(y)?y:orchardY(x,z);
+      const fork=[x+.059,base+1.35,z+.085];
+      rod([x,base-.307,z],[x+.042,base+.789,z+.05],.123,0xcebe9d,7,.084,.921);
+      rod([x+.042,base+.789,z+.05],fork,.089,0x62513a,6,.077,.988);
+      for(let i=0;i<8;i++){
+        const a=i*2.399+x,span=w*(1-i*.096)*(.871+.29*random());
+        const shoulder=[x+.43*span*cos(a),base+h*(.413+i*.029),z+.43*span*sin(a)];
+        const end=[x+span*cos(a),base+h*(.614+i*.05)+.231*random(),z+span*sin(a)];
+        rod(fork,shoulder,.052,0x5a462e,4,.039);
+        rod(shoulder,end,.039,0x52432d,4,.012);
+        placements.push([...end,.84*w+random()*.227,a]);
+      }
+    }
     const wellRig=new T.Group();
     wellRig.position.set(wx,0,wz);wellRig.rotation.y=PI/2;long.add(wellRig);
     // Each optional layer can be changed without rebuilding the house.
@@ -983,6 +1116,7 @@ window.KubachiEstate=(()=>{
       const item=new T.Mesh(geo,glass);item.name=name;item.castShadow=item.receiveShadow=true;
       if(['gateL','gateR','gardenFixed','gardenGate','gardenHandle'].includes(name)){leaves[name]=item;long.add(item)}
       else if(['wellHatch','flask','waterLine','ring','drawHand','drawSleeve'].includes(name)){leaves[name]=item;wellRig.add(item)}
+      else if(name.startsWith('teaGlass')){glasses[Number(name.slice(-1))].mesh=item;short.add(item)}
       else if(name==='detail')short.add(item);
       else if(name==='shell'||name==='wellBase')long.add(item);
       else{long.add(item);toggled.push(item)}
@@ -1043,22 +1177,59 @@ window.KubachiEstate=(()=>{
       for(const [x,z,h,w] of [[.15,3.71,.513,.407],[3.12,1.105,.965,.877],[6.9,12.623,.924,1.13],[7.45,12.07,1.101,1.228],[7.338,8.991,.542,.513],[9.78,11.977,.936,.652],[5.835,6.024,.766,.626],[6.972,8.118,.338,.385],[.217,5.879,1.337,.983],[-6.223,1.322,.615,.71],[-1.016,2.319,.541,.558],[-.999,4.739,.344,.346]])patch(x,z,h,w,true);
       for(let j=0;j<168;j++){
         const x=-8.54+random()*8.96,z=5.29+random()*6.59;
-        if((x> -3.46&&z>=7.56&&!(x>-.844&&z<cz))||abs(x-gx)<.58||z>11.59)continue;
+        if((x> -3.46&&z>=7.51)||abs(x-gx)<.58||z>11.59)continue;
         for(let k=0;k<3;k++)spray(x,street,z,k*2.399+.31,.12+random()*.19,.062+random()*.131,k,.96);
+      }
+      // Low grass outside the beaten path leading to the benches.
+      for(let i=0;i<184;i++){
+        const x=10.85+random()*10.82,z=-5.12+random()*12.42;
+        if(hypot(x-teaX,z-teaZ)<2.362||abs(z-7.44+3.85*ramp(9.92,15.32,x))<.66||
+           x>15&&abs(z-3.79+.47*(x-15)-.58*sin(x*1.06))<.73)continue;
+        const p=point(x,z),y=(terrain?.(p.x,p.z)??Y+orchardY(x,z))-Y;
+        for(let k=0;k<2;k++)spray(x,y,z,k*2.38+x,.193+.301*random(),.114+.24*random(),pick([0,1,1,2,3,5]),.89);
       }
       const leaves=new T.BufferGeometry();
       for(const [name,data,d] of [['position',a,3],['normal',n,3],['color',rgb,3],['uv',uv,2]])leaves.setAttribute(name,new T.Float32BufferAttribute(data,d));
       leaves.setIndex(idx);
       const turf=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,alphaTest:.212,alphaToCoverage:true});
-      turf.customProgramCacheKey=()=>'estate-foliage-v3';
+      turf.customProgramCacheKey=()=>'estate-foliage-v4';
       turf.onBeforeCompile=s=>{
+        // Keep foreground leaves away from the near plane while looking
+        // back through the orchard. Ground cover uses the same atlas.
+        s.vertexShader='varying float gardenDepth;\n'+s.vertexShader.replace('#include <project_vertex>',
+          '#include <project_vertex>\n #ifdef USE_INSTANCING\n gardenDepth=-mvPosition.z;\n#else\n gardenDepth=10.;\n#endif\n');
+        s.fragmentShader='varying float gardenDepth;\n'+s.fragmentShader.replace('void main() {',
+          'void main() {\nif(gardenDepth<1.73)discard;\n');
         s.fragmentShader=s.fragmentShader
           .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;')
           .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb/=max(.876,diffuseColor.a);totalEmissiveRadiance=diffuseColor.rgb*.142;');
       };
       const plants=new T.Mesh(leaves,turf);plants.visible=false;plants.receiveShadow=true;plants.name='Нижний двор';short.add(plants);
+      a.length=n.length=uv.length=rgb.length=idx.length=0;
+      for(let i=0;i<24;i++){
+        const t=2.4*i,r=.63*Math.sqrt(random());
+        spray(r*cos(t),-.52+.386*random(),r*sin(t),t,.643+random()*.62,.75+.481*random(),8+Math.floor(8*random()),1.005+random()*.35);
+      }
+      const crown=new T.BufferGeometry();
+      for(const [name,data,d] of [['position',a,3],['normal',n,3],['uv',uv,2],['color',rgb,3]])crown.setAttribute(name,new T.Float32BufferAttribute(data,d));
+      crown.setIndex(idx);
+      const leafs=new T.InstancedMesh(crown,turf,placements.length);
+      const apple=new T.SphereGeometry(.053,8,5);
+      apple.setAttribute("color",new T.Float32BufferAttribute(new Float32Array(apple.attributes.position.count*3).fill(1),3));
+      const apples=new T.InstancedMesh(apple,new T.MeshLambertMaterial({vertexColors:true}),placements.length*3);
+      const matrix=new T.Matrix4();
+      placements.forEach(([x,y,z,w,a],i)=>{
+        leafs.setMatrixAt(i,matrix.makeRotationY(a).scale(new T.Vector3(w,w*.922,w)).setPosition(x,y,z));
+        leafs.setColorAt(i,new T.Color([0xf1d476,0xadcb92,0xd3d984,0xe2de99][Math.floor(i/8)%4]));
+        for(let j=0;j<3;j++){
+          apples.setMatrixAt(3*i+j,matrix.makeTranslation(x+w*.421*cos(a+j*2),y-w*(.236+.134*random()),z+w*.421*sin(a+j*2)));
+          apples.setColorAt(3*i+j,new T.Color(pick([0xc84c24,0xe59535,0xf7ab43,0xb33722])));
+        }
+      });
+      leafs.receiveShadow=leafs.castShadow=true;
+      apples.visible=leafs.visible=false;short.add(leafs,apples);
       loader.load('highland/scape/herbarium.webp?v=15',t=>{
-        t.flipY=false;t.anisotropy=4;turf.map=t;turf.needsUpdate=true;plants.visible=true;
+        t.flipY=false;t.anisotropy=4;turf.map=t;turf.needsUpdate=true;plants.visible=leafs.visible=apples.visible=true;
       });
     }
     leaves.gardenFixed.position.set(seam+.014,lower,hingeZ);
@@ -1070,23 +1241,37 @@ window.KubachiEstate=(()=>{
       const range=hypot(p.x-X,p.z-Z);
       root.visible=!p.inside&&range<163;
       short.visible=range<41;
-      if(short.visible)doors(p,dt,peers);
+      if(short.visible){
+        doors(p,dt,peers);
+        for(let i=0;i<glasses.length;i++){
+          const {mesh,x,z,s}=glasses[i];
+          if(!(mesh.visible=!!farm.orchard?.samovar))continue;
+          const guest=p.orchardSeat===i+1?p:peers.find(q=>!q.stale&&q.orchardSeat===i+1);
+          const f=guest?.teaLift||0;
+          mesh.position.set(x+s*.369*f,teaY+.835+.234*f+.055*sin(f*PI),z+s*.074*f);
+          mesh.rotation.z=-s*.364*f*f;
+        }
+      }
       else {p.wellLid=0;open=visiting=drawn=false;lid=fill=0}
       night.value=1-max(0,min(1,1.62*sin(((p.hour??12)-6)*PI/13)));
-      for(const o of toggled)o.visible=!!farm[o.name];
+      for(const o of toggled)o.visible=!!(farm.orchard?.[o.name]??farm[o.name]);
     }
-    function spiral(x,z){
+    // For the back half there are two different stone treads over the same
+    // spot. Always derive the levels from the exact same cuts as the mesh.
+    function spiral(x,z,low=false){
       const r=hypot(x-cx,z-cz);
       if(r<inner-.04||r>outer+.02)return;
-      const phase=(Math.atan2(z-cz,x-cx)+tau)%tau;
-      return street-rise*(1+Math.floor(phase*turns/tau));
+      const t=(Math.atan2(z-cz,x-cx)+PI)*12/PI;
+      if(low&&t>=12)return;
+      return tread(1+Math.floor(t)+(low?24:0));
     }
     function streetTop(x,z){
+      if(x>=entryL-.02&&x<=landingR+.018&&z>=cz&&z<=gz+.415)return street-.026*(z-cz)/(gz+.415-cz);
       for(const [l,t,r,b] of turf)if(x>=l&&x<=r&&z>=t&&z<=b)return street;
     }
     function walk(x,z){
       if(x>=6&&x<=11.1&&z>=-11.9&&z<=.096)return 0;
-      if(x>=-8.023&&x<=-.208&&z>=-.03&&z<=2.114)return 0;
+      if(x>=jamb&&x<=-.208&&z>=-.03&&z<=2.114)return 0;
       if(abs(x-doorX)<1.022&&z>=2.114&&z<=4.706)return -.17*min(9,1+Math.floor((z-2.114)/.288));
       const top=streetTop(x,z);
       if(top!=null)return top;
@@ -1105,11 +1290,10 @@ window.KubachiEstate=(()=>{
       const dot=sin(p.a-a-phase);
       if(abs(dot)<.801)return;
       const dir=Math.sign(dot);
-      if(x>cx){
-        if(h>street-.09&&(dir<0||z<cz-.035))return;
-        if(h<lower+.09&&(dir>0&&z>=cz||z>cz+.023))return;
-      }
-      if(abs(h-spiral(x,z))>.27&&!(x>cx&&abs(z-cz)<.071))return;
+      // Only guide the turn on its own level. On either landing the
+      // joystick points straight into (or away from) the flight.
+      if(z>=cz&&(x<cx&&h>street-.146||x>cx&&h<lower+.147))return;
+      if(min(abs(h-(spiral(x,z)??Infinity)),abs(h-(spiral(x,z,true)??Infinity)))>.275&&abs(z-cz)>.16)return;
       const speed=min(2.02,p.speed),drift=max(-.336,min(.336,(r-1.27)*1.67));
       return {speed,angle:a+phase+dir*(PI/2+min(.098,speed*dt/(2*r))+drift)};
     }
@@ -1118,11 +1302,11 @@ window.KubachiEstate=(()=>{
     function level(X0,Z0,limit,overhead){
       if(abs(X0-X)>18||abs(Z0-Z)>18)return null;
       const [x,z]=local(X0,Z0);
-      if(x<cx-2.027||x>cx+2.1||z<cz-2.1||z>11.82)return null;
+      if(x<cx-2.027||x>cx+2.1||z<cz-2.1||z>gz+.415)return null;
       const a=streetTop(x,z),b=spiral(x,z);
       if(a==null&&b==null)return null;
       let h=overhead?Infinity:lower;
-      for(const y of [a,b])if(y!=null){
+      for(const y of [a,b,spiral(x,z,true)])if(y!=null){
         if(overhead){if(Y+y-.203>limit)h=min(h,y-.203)}
         else if(Y+y<=limit)h=max(h,y);
       }
@@ -1132,19 +1316,23 @@ window.KubachiEstate=(()=>{
       if(abs(x-X)>18||abs(z-Z)>18)return null;
       const h=walk(...local(x,z));return h===null?null:Y+h;
     }
+    function inBranches(X0,Z0){
+      const [x,z]=local(X0,Z0);
+      return fruitTrees.some(([u,v,h,w])=>hypot(x-u,z-v)<1.48*w);
+    }
     function barrier(X0,Z0,r=.2,h){
-      if(abs(X0-X)>18||abs(Z0-Z)>18)return false;
+      if(abs(X0-X)>27||abs(Z0-Z)>19)return false;
       const [x,z]=local(X0,Z0);
       const rect=(l,t,k,b)=>{const dx=max(0,l-x,x-k),dz=max(0,t-z,z-b);return dx*dx+dz*dz<=r*r};
       const dot=(u,v,q)=>hypot(u-x,v-z)<=q+r;
       const y=h==null?-Infinity:h-Y,walkHeight=walk(x,z);
       if(y>4.91)return false;
-      if(rect(-7.087,-depth-.067,6.096,.203)){
-        const ridge=3.638+1.073*ramp(0,6.28,max(0,min(x+7.27,6.31-x,z+depth+.27,.317-z)+r));
+      if(rect(jamb-.07,-depth-.067,6.096,.203)||rect(west-.087,-depth-.067,jamb,.203-recess)){
+        const ridge=3.638+1.073*ramp(0,6.28,max(0,min(x-west+.27,6.31-x,z+depth+.27,.317-z)+r));
         if(y<ridge+.187)return true;
       }
-      if(y>0&&y<=3.529&&rect(-7.417,-.165,-.032,2.483)&&y+1.75>3.304)return true;
-      if(y<3.42&&(dot(-6.399,2.271,.123)||dot(-1.801,2.271,.123)))return true;
+      if(y>0&&y<=3.529&&rect(-5.94,-.165,-.032,2.483)&&y+1.75>3.304)return true;
+      if(y<3.42&&(dot(-5.574,2.271,.123)||dot(-1.801,2.271,.123)))return true;
       if(y>2.593)return false;
       if(rect(6,-11.91,11.1,.092)){
         if(y<-.092)return true;
@@ -1154,8 +1342,8 @@ window.KubachiEstate=(()=>{
       if(y<-.655&&rect(-.667,.005,-.336,5.341))return true;
       if(y<.824&&rect(wallX-.208,westStart,wallX+.208,gz+.044))return true;
       if(y<.989){
-        if(rect(-7.91,.061,-7.731,2.02)||rect(-7.856,1.946,-5.207,2.112)||rect(-3.299,1.946,-.17,2.112))return true;
-        if(y<-.144&&rect(-7.957,.056,-.211,2.122)&&walkHeight!==0&&abs(x-doorX)>1.001)return true;
+        if(rect(-3.299,1.946,-.17,2.112))return true;
+        if(y<-.144&&rect(jamb,.056,-.211,2.122)&&walkHeight!==0&&abs(x-doorX)>1.001)return true;
         if(y<1-ramp(2,4.68,z)*1.53&&(rect(-5.224,2.014,-5.155,4.685)||rect(-3.328,2.014,-3.252,4.685)))return true;
       }
       if(y< -3.73&&rect(9.938,8.254,10.219,8.631))return true;
@@ -1169,7 +1357,7 @@ window.KubachiEstate=(()=>{
       if(y<street-.056){
         if(dot(cx,cz,.55))return true;
         if(rect(-3.695,7.432,-3.435,12.055)||rect(-3.57,7.28,.53,7.566))return true;
-        if(rect(.322,5.27,.56,8.521)||rect(-3.56,11.89,1.336,12.143))return true;
+        if(rect(.322,5.27,.56,8.521)||y<street-.241&&rect(-3.56,11.89,1.336,12.143))return true;
       }
       if(y<lower+2.442&&rect(hutX-.108,hutZ-.925,hutX+1.691,hutZ+.925))return true;
       if(y<lower+1.764){
@@ -1184,7 +1372,13 @@ window.KubachiEstate=(()=>{
       }
       if(y<lower+.825&&rect(5.793,13.493,9.66,13.61))return true;
       if(y<lower+1.427&&rect(wx,wz-.793,wx+.381,wz+.793))return true;
-      if(y< -4.076&&rect(10.011,-.09,10.28,8.542))return true;
+      if(x>10&&y<teaY+1.98){
+        if(fruitTrees.some(([u,v])=>dot(u,v,.132)))return true;
+        if(y<teaY+.864&&abs(z-teaZ)<1.183+r){
+          const dx=abs(x-teaX);
+          if(dx<.486+r||abs(dx-.99)<.22+r)return true;
+        }
+      }
       if(y< -2.86&&saplings.some(([u,v])=>dot(u,v,.101)))return true;
       if(farm.shared&&y< -4.644&&(rect(8.12,.86,9.56,farm.secondBed?6.82:3.64)||farm.sheep&&dot(4.69,2.48,.49)||farm.hen&&dot(4.97,4.05,.21)))return true;
       if(farm.garden&&y< -4.644&&rect(8.18,.926,9.543,6.79))return true;
@@ -1192,7 +1386,7 @@ window.KubachiEstate=(()=>{
       return false;
     }
     update({x:X,z:Z,hour:12});
-    return {root,point,local,update,surface,level,guide,handle,pull,grip:leaves.gardenHandle,barrier,prompt,water,get isOpen(){return open},get bend(){return sin(fill*PI)}};
+    return {root,point,local,update,surface,level,guide,inBranches,handle,pull,grip:leaves.gardenHandle,barrier,prompt,water,get isOpen(){return open},get bend(){return sin(fill*PI)}};
   }
   build.layout=layout;build.grade=grade;build.tintGround=tintGround;build.turf=turf;return build;
 })();

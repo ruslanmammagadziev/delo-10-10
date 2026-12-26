@@ -24,7 +24,7 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
   }
   // Each new project has a visible material delivery and assembly phase.
   const {wx,wz,cowX,cowZ}=plot.layout;
-  const anchors={porch:[-3.1,0,1.24],well:[wx+.767,lower,wz+1.277],garden:[8.78,lower,5.09],loft:[1.46,0,.58],terrace:[7.46,0,-4.98],lodge:[-5.98,0,1.13]};
+  const anchors={porch:[-3.1,0,1.24],well:[wx+.767,lower,wz+1.277],garden:[8.78,lower,5.09],loft:[1.46,0,.58],terrace:[7.46,0,-4.98],lodge:[-4.73,0,1.13]};
   const supplies=group(root),frame=group(supplies);
   for(let i=0;i<9;i++)box(supplies,0,.045+.085*(i%3),-.21+.21*Math.floor(i/3),1.51,.083,.196,[0xa87043,0x83552e,0xc28a52][i%3]);
   for(const x of [-.54,.54]){
@@ -37,8 +37,8 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
   for(const k of Object.keys(anchors)){
     const g=features[k]=group(root),c=0xffffff;
     if(k==='porch'){
-      for(const x of [-6.399,-1.801]){box(g,x,1.549,2.271,.248,2.98,.246,c);for(const h of [.13,2.84])box(g,x,h,2.27,.29,.15,.29,0xe0b774)}
-      box(g,-4.15,3.14,2.26,6.45,.195,.18,c);
+      for(const x of [-5.574,-1.801]){box(g,x,1.549,2.271,.248,2.98,.246,c);for(const h of [.13,2.84])box(g,x,h,2.27,.29,.15,.29,0xe0b774)}
+      box(g,-2.94,3.14,2.26,5.77,.195,.18,c);
     }else if(k==='well'){
       for(const z of [wz-.734,wz+.734])box(g,wx+.196,lower+.905,z,.148,1.49,.097,c);
       box(g,wx+.262,lower+1.579,wz,.209,.098,1.566,c);

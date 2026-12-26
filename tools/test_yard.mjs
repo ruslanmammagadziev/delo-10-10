@@ -132,8 +132,28 @@ try{
   await step('a','plant',{i:0});
   await step('a','feed',{i:1});
   assert(!('by' in d.beds[0])&&!('care' in d.pets[1]));
+  // Both visitors see the same garden. Pay only on first placement,
+  // including if two clients request the same thing at the same revision.
+  await step('b','orchard',{i:-1,on:true},false);
+  await step('b','orchard',{i:2,on:'yes'},false);
+  const balance=d.cash;
+  const orders=await Promise.all(['a','b'].map(id=>req(id,'yard',{cmd:'orchard',arg:{i:1,on:true},rev:d.rev})));
+  assert.equal(orders.filter(r=>!r.error).length,1);
+  d=await read('b');assert.equal(d.cash,balance-120);assert(d.orchard.samovar);
+  await step('a','orchard',{i:1,on:false});
+  await step('b','orchard',{i:1,on:true});
+  assert.equal((await read('a')).cash,balance-120);
+  const seat={...pose,x:-373.51,z:64.56,orchardSeat:1,teaAt:t};
+  await req('a','tripSync',{pose:seat});
+  assert.equal((await req('b','tripSync')).peers.find(p=>p.host).orchardSeat,1);
+  assert.equal((await req('b','tripSync')).peers.find(p=>p.host).teaAt,t);
+  for(const next of [{...pose,orchardSeat:1},{...seat,orchardSeat:5},pose]){
+    await req('a','tripSync',{pose:next});
+    assert(!(await req('b','tripSync')).peers.find(p=>p.host).orchardSeat);
+  }
   const old=room;room=(await req('a','tripOpen')).room;
   const fresh=await read('a');
+  assert(fresh.orchard.samovar);
   assert.equal(fresh.cash,d.cash);assert(!fresh.game&&!fresh.table);assert.equal(fresh.cups,2);
   assert.equal(fresh.pets[0].name,'Роза');assert.equal(fresh.decor[1],3);
   d=fresh;

@@ -49,12 +49,12 @@ function route(a,b,start){
     prev=height;
   }
 }
-// A + 1. Porch straight ahead through the usable panel, stair on the right.
+// Independent entrances from the same street. No door on the spiral.
 // The west boundary now runs along the public road. Go around to the entry.
 for(let z=-7.5;z<12;z+=.11)assert(test(-8.77,z).blocked,'Hole in the stone fence at '+z);
 route([-8.05,13.31],[-4.25,13.31]);
 route([-4.25,13.31],[-4.25,.87]);
-route([-4.25,6.97],[-.18,6.97]);route([-.18,6.97],[-.18,9.62]);
+route([-2.72,13.31],[-2.72,9.64]);
 route([8.42,-.85],[7.625,-6.43]);
 route([9.705,-.945],[9.41,-11.36]);route([9.41,-11.36],[6.88,-11.36]);
 route([6.88,-11.36],[6.88,-1.25]);
@@ -83,18 +83,42 @@ route([2.52,10.47],[2.52,7.08]);route([2.52,7.08],[1.37,4.75]);route([1.37,4.75]
 assert(!test(1.27,10.47).blocked,'Old gate remains');
 assert(!test(6.05,7.87).blocked,'Old niche remains');
 assert(!test(6.874,4.431).blocked,'Obsolete round well still blocks the garden');
-for(const key of ['home','parking','porch','terrace','well','gate','beds','byre']){
+for(const key of ['home','parking','porch','terrace','well','gate','beds','byre','orchard']){
   const [x,z]=plot.points[key];
   assert(!test(...plot.local(x,z),key==='parking'?.945:.235).blocked,key);
 }
-for(const p of [[1.75,-3.7],[-4.25,-.02],[-6.39,2.27],[6.05,8.54],[-.307,1.78],[11.04,-4.83],[9.26,-11.83],[7.57,8.54],[4.24,8.54],[4.33,10.61],[5.852,10.65],[1.27,8.52],[-1.45,9.63],[-5.32,12.12],[-2.3,12.12],[-3.31,2.83]])assert(test(...p).blocked,'Allowed crossing at '+p);
-for(const p of [[6.84,10.61],[8.91,10.32],[9.848,7.464],[4.666,13.717]])assert(test(...p).blocked,'Walked through a tree at '+p);
+for(const p of [[1.75,-3.7],[-4.25,-.02],[-5.574,2.27],[6.05,8.54],[-.307,1.78],[11.04,-4.83],[9.26,-11.83],[7.57,8.54],[4.24,8.54],[4.33,10.61],[5.852,10.65],[1.27,8.52],[-1.45,9.63],[-5.32,12.12],[-1.68,12.12],[-3.31,2.83]])assert(test(...p).blocked,'Allowed crossing at '+p);
+for(const p of [[6.84,10.61],[8.91,10.32],[12.08,4.82],[4.666,13.717]])assert(test(...p).blocked,'Walked through a tree at '+p);
 assert.equal(test(-4.25,.87).height,plot.y);
+route([-6.84,3.1],[-6.84,-.58]);
+assert(test(-6.84,-1.14).blocked&&test(-5.68,-.67).blocked,'Window wall or return missing');
+// The roadside opening is beside the grey panels, independent of both.
+for(const x of [-3.134,-2.72,-2.447])route([x,13.12],[x,9.67]);
+assert(test(-3.557,12.12).blocked&&test(-1.82,12.12).blocked);
+for(const [i,pos] of plot.orchardArrivals.entries()){
+  const [x,z]=plot.local(...pos);
+  const [X,Z,a]=pos;
+  for(let back=.92;back<4;back+=.28){
+    assert(!estate.inBranches(X-back*Math.cos(a),Z-back*Math.sin(a)),'Orchard arrival camera in a tree');
+  }
+  assert(!test(x,z).blocked&&Math.hypot(x-plot.layout.teaX,z-plot.layout.teaZ)<5);
+  for(const prev of plot.orchardArrivals.slice(0,i))assert(Math.hypot(prev[0]-pos[0],prev[1]-pos[1])>1);
+}
+for(const z of [.78,2.31,5.23,7.52])route([9.86,z],[11.25,z]);
+route([10,7.52],[12.58,6.38]);
+route([12.58,6.38],[14.51,3.739]);
+assert(test(14.52,2.08).blocked&&test(13.53,2.08).blocked&&test(15.51,2.08).blocked);
+for(const shared of [false,true]){
+  const config={orchard:{samovar:true,runner:true,garland:false}};
+  estate.update({...plot,...(shared?{yardFarm:config}:{farm:config})});
+  for(const [id,on] of Object.entries(config.orchard))assert.equal(estate.root.getObjectByName(id).visible,on,id);
+}
+assert(test(-6.84,1.04).height<plot.y-1.4,'Porch continues in front of recessed window');
 assert.equal(test(8.42,-.85).height,plot.y);
 for(let u=-6;u<=5.99;u+=.35){
   assert(localSoil(u,-12.22)<-2.41,'Ground covers lower rear window at '+u);
 }
-for(const [u,v] of [[-10.01,6.5],[13.91,2.83],[0,24.8],[.5,-16.1]]){
+for(const [u,v] of [[-10.01,6.5],[30.25,2.83],[0,24.8],[.5,-16.1]]){
   assert.equal(build.grade(u,v,-3.12),-3.12,'Outside terrain changed');
 }
 const below=estate.point(7.7,-.867,-5.1);assert(estate.barrier(below.x,below.z,.2,below.y),'Entered annex from below');
@@ -146,4 +170,4 @@ estate.update({...plot,x:plot.x+210});
 assert(!estate.root.visible);
 estate.update({...plot,inside:1});
 assert(!estate.root.visible);
-console.log('Estate OK · '+triangles+' triangles, eight arrival points, stairs, roof clearance, well and six improvements');
+console.log('Estate OK · '+triangles+' triangles, nine arrival points, street stair, recessed window, orchard, well and upgrades');

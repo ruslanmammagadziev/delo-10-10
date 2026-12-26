@@ -524,7 +524,7 @@ window.KubachiHighland=async function(canvas){
       // The sun still casts the real silhouette on the terrain.
       o.children[0].visible=!(p.lift>.025);
     }
-    model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p);
+    model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p.orchardSeat?{...p,sitting:true,sip:p.teaLift}:p);
     item.patrol?.(dt,p);
     if(item.gateDoor&&(!p.door||Math.sign(p.door)!==item.hingeSide)){
       item.gateDoor.remove();item.gateDoor=null;
@@ -646,7 +646,7 @@ window.KubachiHighland=async function(canvas){
   }
   const weddingNear=(x,z)=>hypot(x+6,z+1)<5;
   function barrier(x,z,r,y){
-    return (estate&&Math.abs(x-plot.x)<21&&Math.abs(z-plot.z)<21&&estate.barrier(x,z,r,y))||
+    return (estate&&Math.abs(x-plot.x)<27&&Math.abs(z-plot.z)<21&&estate.barrier(x,z,r,y))||
       KubachiSolids.check(tiles.values(),x,z,y+.05,y+.42,0,r,r)||
       KubachiSolids.check(focus,x,z,y+.05,y+.42,0,r,r);
   }
@@ -780,7 +780,7 @@ window.KubachiHighland=async function(canvas){
       const d=n?(l-w*.54)*(2*j/n-1):0,X=x+c*d,Z=z+s*d;
       if(scenery.blocksTree?.(X,Z,w)&&h<base+4.3)return false;
       if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground,base))return false;
-      if(estate&&abs(X-plot.x)<21&&abs(Z-plot.z)<21&&estate.barrier(X,Z,w,h))return false;
+      if(estate&&abs(X-plot.x)<27&&abs(Z-plot.z)<21&&estate.barrier(X,Z,w,h))return false;
     }
     // The feet straddle adjacent treads. Keep shins free on the descent
     // while checking the torso against the full width of an overhang.
@@ -928,6 +928,9 @@ window.KubachiHighland=async function(canvas){
         if(barrier(X,Z,.14,y+.87+q*.2)||(ground(X,Z)??y)>y+1.48+q*.22){arm=q;break}
         // Stay ahead of the trunk and the spreading lower boughs. Don't
         // retract inside a vehicle or interfere with the driver's view.
+        if(!car&&estate&&q>.82&&abs(X-plot.x)<27&&abs(Z-plot.z)<18&&estate.inBranches(X,Z)){
+          arm=Math.max(.83,q-.14);break;
+        }
         if(q>(car?3.36:1.16)&&scenery.blocksTree(X,Z,.94)){
           arm=Math.max(car?3.21:1.16,q-.27);break;
         }
@@ -1008,20 +1011,31 @@ window.KubachiHighland=async function(canvas){
       if(low){
         const drop=spiral*clamp((-level-1.41)*1.63,0,1)*clamp((level+5.04)*1.4,0,1);
         let back=1.62-.49*drop;
-        // Retract horizontally against the core, the gate and the retaining wall.
-        for(let k=.24;k<back;k+=.12)if(estate.barrier(x-k*dx,z-k*dz,.067,y+1.53)){back=k;break}
-        if(level< -4.68&&w>9.77&&u<.71)back=Math.max(1.076,back);
-        // At the foot the turn towards the garden runs the camera right into
-        // the stone spindle. Limit its arm against the actual cylinder.
-        if(level< -4.51){
-          const fx=u-coreX,fz=w-coreZ,d=fx*cos(yaw-plot.a)+fz*sin(yaw-plot.a);
-          const disc=d*d-fx*fx-fz*fz+.722*.722;
-          if(d>0&&disc>0)back=Math.min(back,Math.max(.43,d-Math.sqrt(disc)));
+        // Trace the whole boom through the helix, including the underside
+        // of the higher flight. A ray to the highest surface sees the lane
+        // here and would leave the lens inside the overhanging steps.
+        let roof=Infinity;
+        const tunnel=level< -3.01&&u<.9&&w>7.28;
+        for(let k=0;k<=back+.067;k+=.072){
+          const X=x-k*dx,Z=z-k*dz;
+          const ceil=estate.level(X,Z,y+.37,true)??Infinity;
+          if(ceil<y+1.774||estate.barrier(X,Z,.124,y+1.094)){
+            back=Math.max(.024,k-.167);break;
+          }
+          roof=Math.min(ceil-.155,roof);
         }
-        camera.position.lerp(v(x-dx*back,follow+1.78+back*(.112+cam.pitch*.77)+drop*.108,z-dz*back),low);
-        camera.lookAt(x+dx*1.48,follow+1.028-cam.pitch*1.48-drop*.39,z+dz*1.48);
-        if(low>.6)actors.get('me').o.visible=back>.55||level< -4.51;
-      }
+        // Keep the eye below the next flight until there has been room
+        // behind the avatar for a full quarter-second, even at a tread seam.
+        const tight=back<.84||tunnel&&roof<y+1.81;
+        cam.stairEye=tight?.25:Math.max(0,(cam.stairEye||0)-dt);
+        const close=cam.stairEye>0;
+        if(close)back=.034;
+        const lens=Math.min(roof,close?y+1.535:
+          Math.min(follow+1.78+back*(.112+cam.pitch*.77)+drop*.108,y+(tunnel?1.901:2.23)));
+        camera.position.lerp(v(x-dx*back,lens,z-dz*back),low);
+        camera.lookAt(x+dx*1.48,(close?y+1.318:follow+1.028)-cam.pitch*1.48-drop*.32,z+dz*1.48);
+        if(low>.6)actors.get('me').o.visible=!close;
+      }else cam.stairEye=0;
       if(well>0){
         const close=estate.isOpen;
         const back=close?.31:Math.min(arm,1.63),offset=close?0:.46;
@@ -1070,6 +1084,13 @@ window.KubachiHighland=async function(canvas){
       camera.position.set(x-dx*(6.2+1.4*k),y+2.45+2.05*k+cam.pitch*5,z-dz*(6.2+1.4*k));
       camera.lookAt(x+dx*2,y+.55-.64*k-cam.pitch*2,z+dz*2);
     }
+    if(!interior&&p.orchardSeat&&estate){
+      const {teaX,teaY,teaZ}=plot.layout;
+      const angle=cam.yaw-plot.a;
+      camera.position.copy(estate.point(teaX-3.41*cos(angle),teaZ-3.41*sin(angle),teaY+1.953+cam.pitch*1.21));
+      camera.lookAt(estate.point(teaX,teaZ,teaY+.876));
+      camera.fov=58+clamp((.924-camera.aspect)*46,0,24);camera.updateProjectionMatrix();actors.get('me').o.visible=true;
+    }
     if(interior===10&&p.sitting){
       const zc=KubachiCoffee.center(p.cafe.table),side=Math.sign(zc);
       const angle=.38+.47*sin(cam.yaw),arm=camera.aspect<1?3.06:2.44;
@@ -1109,7 +1130,7 @@ window.KubachiHighland=async function(canvas){
   }
   function label(p){
     if((p.inside===10||p.inside===21)&&actors.get(p.pid)?.o.visible===false)return null;
-    const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+(p.sitting?1.62:2.03),p.inside?p.iz:p.z);
+    const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+(p.orchardSeat?1.49:p.sitting?1.62:2.03),p.inside?p.iz:p.z);
     const pose=performanceFrame?.poses.get(p);
     if(pose){a.x=pose.x;a.z=pose.z}
     a.project(camera);

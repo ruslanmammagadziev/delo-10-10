@@ -34,6 +34,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
     }
     if(player.court)packet.court=player.court;
     if(player.gardenPull>0&&!inside&&car<0)packet.gardenPull=1;
+    if(player.orchardSeat&&!inside&&car<0&&!ride)packet.orchardSeat=player.orchardSeat;
+    if(packet.orchardSeat&&player.teaAt)packet.teaAt=player.teaAt;
     if(player.wellLid&&!inside&&car<0&&!player.ride)packet.wellLid=1;
     if(player.duelling&&car===0&&player.drifting)packet.sliding=true;
     if(car>=0&&player.flatMask)packet.flatMask=player.flatMask;
@@ -77,7 +79,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast){
       // Repeated polls of one pose must not restart its motion clock.
       if(old&&p.at!=null&&old.at>=p.at)continue;
       const dt=old?Math.max(.025,Math.min(1.3,((p.at-old.at)||(now-old.time))/1000)):.15;
-      const jump=!old||p.inside!==old.inside||p.car!==old.car||p.ride!==old.ride||
+      const jump=!old||p.orchardSeat!==old.orchardSeat||p.inside!==old.inside||p.car!==old.car||p.ride!==old.ride||
         Math.hypot(old.to.x-p.x,old.to.z-p.z)>Math.max(6,(p.car>=0?48:15)*dt+2);
       const from=jump?p:old;
       const delay=Math.max(0,(r.now-(p.at||r.now)+(Date.now()-t)*.5)/1000);

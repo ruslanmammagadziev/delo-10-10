@@ -5,8 +5,8 @@ window.KubachiPlot=(()=>{
   const world=(u,v,angle)=>[x+c*u-s*v,z+s*u+c*v,a+angle];
   const local=(X,Z)=>[(X-x)*c+(Z-z)*s,(Z-z)*c-(X-x)*s];
   function clear(X,Z){
-    if(Math.abs(X-x)>19||Math.abs(Z-z)>19)return false;
-    const [u,v]=local(X,Z);return u>-9.86&&u<11.31&&v> -12.08&&v<10.81||u> -9.86&&u<10.27&&v>=10.81&&v<16.42;
+    if(Math.abs(X-x)>31||Math.abs(Z-z)>19)return false;
+    const [u,v]=local(X,Z);return u>10&&u<27&&v> -10&&v<9-.22*Math.max(0,u-12)||u>-9.86&&u<11.31&&v> -12.08&&v<10.81||u> -9.86&&u<10.27&&v>=10.81&&v<16.42;
   }
   function grade(T,g,ox,oz){
     const source=g.attributes.position.array,colors=g.attributes.color.array,I=g.index.array;
@@ -28,12 +28,13 @@ window.KubachiPlot=(()=>{
     }
     for(let j=0;j<I.length;j+=3){
       const i=3*I[j];
-      const close=Math.abs(p[i]+ox-x)<22&&Math.abs(p[i+2]+oz-z)<29;
+      const dx=p[i]+ox-x,dz=p[i+2]+oz-z;
+      const close=Math.abs(dx)<22&&Math.abs(dz)<29||dx>=19&&dx<35&&Math.abs(dz)<17;
       refine(I[j],I[j+1],I[j+2],close?3:0);
     }
     for(let j=0;j<p.length;j+=3){
       const X=p[j]+ox,Z=p[j+2]+oz;
-      if(Math.abs(X-x)>19||Math.abs(Z-z)>27)continue;
+      if(X-x>33||X-x< -19||Math.abs(Z-z)>27)continue;
       const [u,v]=local(X,Z);
       // The west side of the new approach touches the neighbouring tile.
       // Leave all shared edge vertices at the original road elevation.
@@ -81,11 +82,15 @@ window.KubachiPlot=(()=>{
   }
   const layout=window.KubachiEstate.layout;
   const {gx,gz,wx,wz}=layout;
+  // Four independent approaches prevent the shoulder solver from pushing
+  // a friend out of interaction range when the group travels together.
+  const orchardArrivals=[[13.18,5.881],[16.35,6.412],[12.115,6.18],[13.337,6.906]]
+    .map(([u,v])=>world(u,v,Math.atan2(layout.teaZ-v,layout.teaX-u)));
   const points={
     home:world(-3.86,5.867,-1.288),parking:world(-11.25,5,Math.PI/2-.3),
     porch:world(-4.25,.87,-Math.PI/2),terrace:world(9.705,-.945,-1.856),
     beds:world(6.27,5.64,-.58),byre:world(5.5,4.45,-2.75),
-    well:world(wx+1.67,wz,-Math.PI),gate:world(gx,gz+1.19,-Math.PI/2)
+    orchard:orchardArrivals[0],well:world(wx+1.67,wz,-Math.PI),gate:world(gx,gz+1.19,-Math.PI/2)
   };
-  return {x,y,z,a,layout,points,local,world,clear,prepare};
+  return {x,y,z,a,layout,points,orchardArrivals,local,world,clear,prepare};
 })();

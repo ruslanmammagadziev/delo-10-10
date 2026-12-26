@@ -60,6 +60,17 @@ function action(y,who,cmd,arg,players,now,host,uid){
   const use=recipe=>{for(const [k,n] of Object.entries(recipe))y.bin[k]-=n};
   const fail='Уже изменилось. Проверь двор',poor='В кассе мало серебра. Продай продукты';
   const playing=g&&g.phase!=='done';
+  if(cmd==='orchard'){
+    const key=['runner','samovar','garland'][i];
+    if(!key||typeof arg.on!=='boolean')return fail;
+    const items=y.orchard??={};
+    if(!!items[key]===arg.on)return fail;
+    const price=Object.hasOwn(items,key)?0:[60,120,90][i];
+    if(!pay(price))return poor;
+    items[key]=arg.on;
+    note('Сад · '+['Дорожка на стол','Самовар','Гирлянда'][i]+(arg.on?' · поставлено':' · убрано')+(price?' −'+price:''));
+    return;
+  }
   if(cmd==='furnish'){
     const titles=['Герань','Ковёр','Фонари','Гирлянда','Чеканный кувшин','Сундук','Картина','Верстак'];
     const value=arg?.value;
