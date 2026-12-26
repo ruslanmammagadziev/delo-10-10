@@ -800,7 +800,81 @@ body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
  .hm-pick strong{font-size:15px}
  .hm-colors button{font-size:12px;padding:5px 1px}
 }
-</style></head><body><div id="game" inert><canvas id="land"></canvas>
+
+#day details.demo-route summary{
+  display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 13px;
+  color:var(--sun);font-size:14px;background:#ffffff0f;border-radius:15px;cursor:pointer;list-style:none
+}
+#day .demo-route summary::-webkit-details-marker{display:none}
+#day .demo-route summary:after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px 8px}
+#day .demo-route[open] summary:after{transform:rotate(225deg);margin-top:7px}
+@media(pointer:coarse){#day .drive-keys{display:none}}
+#game:has(#car-radio:not([hidden])) #notify{visibility:hidden}
+#car-radio{
+  --amber:#ffdc98;--inset:max(12px,max(env(safe-area-inset-right),var(--kubachi-right,0px)));
+  position:absolute;z-index:18;top:calc(var(--top) + 54px);right:var(--inset);
+  width:min(308px,calc(100% - var(--inset)*2));padding:6px 8px 8px;
+  box-sizing:border-box;border:1px solid #fffcf532;border-radius:23px;color:#fffcf4;
+  background:linear-gradient(137deg,#ffffff13,transparent 52%),#111e29ed;
+  box-shadow:inset 0 1px #ffffff12,0 7px 27px #0e151c37;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  max-height:calc(100% - var(--top) - var(--bottom) - 175px);
+  overflow:auto;overscroll-behavior:contain;touch-action:pan-y
+}
+#play button[data-go=radio].tuned,#play button[data-go=radio][aria-expanded=true]{color:#ffdb97;border-color:#ffe1a866}
+#play button[data-go=radio].tuned:after{
+ content:"";position:absolute;width:7px;height:7px;top:5px;right:5px;
+ border-radius:50%;background:#ffdb97;box-shadow:0 0 0 2px #25323c
+}
+@media(max-height:510px) and (min-width:526px){
+ #play.village-hud:has([data-go=radio]) #wanted{right:calc(var(--edge) + 108px)}
+ #play.village-hud:has([data-go=radio]):has(#wanted:not([hidden])) #route{max-width:calc(100% - 288px)}
+}
+@media(min-width:571px){
+ #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 53px)}
+}
+#car-radio button{
+  background:transparent;color:inherit;border:0;min-height:44px;min-width:44px;padding:0;
+  border-radius:15px;box-shadow:none;font-size:14px;touch-action:manipulation;
+  display:grid;place-items:center;line-height:1.25;backdrop-filter:none;-webkit-backdrop-filter:none
+}
+#car-radio button:active{background:#ffffff1a}
+#car-radio button:focus-visible{outline:2px solid var(--amber)}
+#car-radio .fm-info,#car-radio .fm-files,#car-radio .fm-row{display:flex;align-items:center}
+#car-radio .fm-info div{flex:1;min-width:0;padding-left:9px}
+#car-radio .fm-info strong,#car-radio .fm-info small{display:block;line-height:1.32;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#car-radio .fm-info strong{font-size:16px}
+#car-radio .fm-info small{font-size:12px;color:var(--amber)}
+#car-radio .fm-row,#car-radio .fm-files{justify-content:space-between;margin-top:5px}
+#car-radio [data-fm=toggle]{background:linear-gradient(145deg,#fff1be,#f3bf75);color:#212527;width:54px;border-radius:40px}
+#car-radio [data-fm=library],#car-radio [data-fm=mix]{color:#dce7ee}
+#car-radio .fm-mix label{display:grid;grid-template-columns:64px 1fr 30px;align-items:center;min-height:44px;padding:0 9px;font-size:13px}
+#car-radio input[type=range]{min-width:0;width:100%;height:40px;accent-color:var(--amber);touch-action:none}
+#car-radio output{text-align:right;color:var(--amber)}
+#car-radio .fm-songs{margin-top:4px;max-height:min(25vh,185px);overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
+#car-radio .fm-songs button{width:100%;display:block;padding:0 11px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#car-radio .fm-songs [aria-current=true],#car-radio .fm-files button{color:var(--amber);background:#ffffff11}
+#car-radio .fm-files button{padding:0 12px}
+@media(max-width:570px),(max-height:460px){
+ #car-radio{top:var(--top);max-height:calc(100% - var(--top) - var(--bottom) - 155px)}
+ #game:has(#car-radio:not([hidden])) #play .v-top{visibility:hidden}
+ #game:has(#car-radio:not([hidden])) #play :is(.test-links,#objective){visibility:hidden}
+}
+#game:has(#car-radio:not([hidden])) #play.village-hud #wanted{left:var(--edge);right:auto;top:var(--top)}
+@media(max-width:570px){
+ #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 116px)}
+ #game:has(#car-radio[data-page="mix"]:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 198px)}
+ #game:has(#car-radio[data-page="library"]:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + min(25vh,185px) + 121px)}
+}
+@media(max-height:460px){
+ #car-radio{width:250px;padding:3px 6px 4px;max-height:calc(100% - var(--top) - var(--bottom) - 115px)}
+ #car-radio .fm-mix label{min-height:35px}
+ #car-radio input[type=range]{height:31px;margin:0}
+ #car-radio .fm-info small{font-size:11px}
+ #car-radio .fm-files button{font-size:12px}
+ #car-radio .fm-files{margin-top:0}
+ #car-radio .fm-songs{max-height:89px}
+}</style></head><body><div id="game" inert><canvas id="land"></canvas>
 <section id="arrival" hidden><div><span class="over">Кубачи</span><h2></h2><progress max="100"></progress><p></p><button hidden>На площадь</button></div></section>
 <div id="tags"></div><main id="play" hidden></main><div id="day" hidden></div><div id="notify" hidden role="status"></div>
 </div>
@@ -926,618 +1000,604 @@ SOFTWARE.
 */
 !function(f){typeof module!='undefined'&&typeof exports=='object'?module.exports=f():typeof define!='undefined'&&define.amd?define(f):(typeof self!='undefined'?self:this).fflate=f()}(function(){var _e={};"use strict";var t=(typeof module!='undefined'&&typeof exports=='object'?function(_f){"use strict";var e,t=";var __w=require('worker_threads');__w.parentPort.on('message',function(m){onmessage({data:m})}),postMessage=function(m,t){__w.parentPort.postMessage(m,t)},close=process.exit;self=global";try{e=require("worker_threads").Worker}catch(e){}exports.default=e?function(r,n,o,a,s){var u=!1,i=new e(r+t,{eval:!0}).on("error",(function(e){return s(e,null)})).on("message",(function(e){return s(null,e)})).on("exit",(function(e){e&&!u&&s(Error("exited with code "+e),null)}));return i.postMessage(o,a),i.terminate=function(){return u=!0,e.prototype.terminate.call(i)},i}:function(e,t,r,n,o){setImmediate((function(){return o(Error("async operations unsupported - update to Node 12+ (or Node 10-11 with the --experimental-worker CLI flag)"),null)}));var a=function(){};return{terminate:a,postMessage:a}};return _f}:function(_f){"use strict";var e={};_f.default=function(r,t,s,a,n){var o=new Worker(e[t]||(e[t]=URL.createObjectURL(new Blob([r+';addEventListener("error",function(e){e=e.error;postMessage({$e$:[e.message,e.code,e.stack]})})'],{type:"text/javascript"}))));return o.onmessage=function(e){var r=e.data,t=r.$e$;if(t){var s=Error(t[0]);s.code=t[1],s.stack=t[2],n(s,null)}else n(null,r)},o.postMessage(s,a),o};return _f})({}),n=Uint8Array,r=Uint16Array,e=Int32Array,i=new n([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0,0,0,0]),o=new n([0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,0,0]),s=new n([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]),a=function(t,n){for(var i=new r(31),o=0;o<31;++o)i[o]=n+=1<<t[o-1];var s=new e(i[30]);for(o=1;o<30;++o)for(var a=i[o];a<i[o+1];++a)s[a]=a-i[o]<<5|o;return{b:i,r:s}},u=a(i,2),h=u.b,f=u.r;h[28]=258,f[258]=28;for(var l=a(o,0),c=l.b,p=l.r,v=new r(32768),d=0;d<32768;++d){var g=(43690&d)>>1|(21845&d)<<1;v[d]=((65280&(g=(61680&(g=(52428&g)>>2|(13107&g)<<2))>>4|(3855&g)<<4))>>8|(255&g)<<8)>>1}var y=function(t,n,e){for(var i=t.length,o=0,s=new r(n);o<i;++o)t[o]&&++s[t[o]-1];var a,u=new r(n);for(o=1;o<n;++o)u[o]=u[o-1]+s[o-1]<<1;if(e){a=new r(1<<n);var h=15-n;for(o=0;o<i;++o)if(t[o])for(var f=o<<4|t[o],l=n-t[o],c=u[t[o]-1]++<<l,p=c|(1<<l)-1;c<=p;++c)a[v[c]>>h]=f}else for(a=new r(i),o=0;o<i;++o)t[o]&&(a[o]=v[u[t[o]-1]++]>>15-t[o]);return a},m=new n(288);for(d=0;d<144;++d)m[d]=8;for(d=144;d<256;++d)m[d]=9;for(d=256;d<280;++d)m[d]=7;for(d=280;d<288;++d)m[d]=8;var b=new n(32);for(d=0;d<32;++d)b[d]=5;var w=y(m,9,0),x=y(m,9,1),z=y(b,5,0),k=y(b,5,1),M=function(t){for(var n=t[0],r=1;r<t.length;++r)t[r]>n&&(n=t[r]);return n},S=function(t,n,r){var e=n/8|0;return(t[e]|t[e+1]<<8)>>(7&n)&r},A=function(t,n){var r=n/8|0;return(t[r]|t[r+1]<<8|t[r+2]<<16)>>(7&n)},T=function(t){return(t+7)/8|0},D=function(t,r,e){return(null==r||r<0)&&(r=0),(null==e||e>t.length)&&(e=t.length),new n(t.subarray(r,e))};_e.FlateErrorCode={UnexpectedEOF:0,InvalidBlockType:1,InvalidLengthLiteral:2,InvalidDistance:3,StreamFinished:4,NoStreamHandler:5,InvalidHeader:6,NoCallback:7,InvalidUTF8:8,ExtraFieldTooLong:9,InvalidDate:10,FilenameTooLong:11,StreamFinishing:12,InvalidZipData:13,UnknownCompressionMethod:14};var C=["unexpected EOF","invalid block type","invalid length/literal","invalid distance","stream finished","no stream handler",,"no callback","invalid UTF-8 data","extra field too long","date not in range 1980-2099","filename too long","stream finishing","invalid zip data"],I=function(t,n,r){var e=Error(n||C[t]);if(e.code=t,Error.captureStackTrace&&Error.captureStackTrace(e,I),!r)throw e;return e},U=function(t,r,e,a){var u=t.length,f=a?a.length:0;if(!u||r.f&&!r.l)return e||new n(0);var l=!e,p=l||2!=r.i,v=r.i;l&&(e=new n(3*u));var d=function(t){var r=e.length;if(t>r){var i=new n(Math.max(2*r,t));i.set(e),e=i}},g=r.f||0,m=r.p||0,b=r.b||0,w=r.l,z=r.d,C=r.m,U=r.n,F=8*u;do{if(!w){g=S(t,m,1);var E=S(t,m+1,3);if(m+=3,!E){var Z=t[(J=T(m)+4)-4]|t[J-3]<<8,q=J+Z;if(q>u){v&&I(0);break}p&&d(b+Z),e.set(t.subarray(J,q),b),r.b=b+=Z,r.p=m=8*q,r.f=g;continue}if(1==E)w=x,z=k,C=9,U=5;else if(2==E){var O=S(t,m,31)+257,G=S(t,m+10,15)+4,L=O+S(t,m+5,31)+1;m+=14;for(var H=new n(L),j=new n(19),N=0;N<G;++N)j[s[N]]=S(t,m+3*N,7);m+=3*G;var P=M(j),B=(1<<P)-1,Y=y(j,P,1);for(N=0;N<L;){var J,K=Y[S(t,m,B)];if(m+=15&K,(J=K>>4)<16)H[N++]=J;else{var Q=0,R=0;for(16==J?(R=3+S(t,m,3),m+=2,Q=H[N-1]):17==J?(R=3+S(t,m,7),m+=3):18==J&&(R=11+S(t,m,127),m+=7);R--;)H[N++]=Q}}var V=H.subarray(0,O),W=H.subarray(O);C=M(V),U=M(W),w=y(V,C,1),z=y(W,U,1)}else I(1);if(m>F){v&&I(0);break}}p&&d(b+131072);for(var X=(1<<C)-1,$=(1<<U)-1,_=m;;_=m){var tt=(Q=w[A(t,m)&X])>>4;if((m+=15&Q)>F){v&&I(0);break}if(Q||I(2),tt<256)e[b++]=tt;else{if(256==tt){_=m,w=null;break}var nt=tt-254;tt>264&&(nt=S(t,m,(1<<(it=i[N=tt-257]))-1)+h[N],m+=it);var rt=z[A(t,m)&$],et=rt>>4;if(rt||I(3),m+=15&rt,W=c[et],et>3){var it=o[et];W+=A(t,m)&(1<<it)-1,m+=it}if(m>F){v&&I(0);break}p&&d(b+131072);var ot=b+nt;if(b<W){var st=f-W,at=Math.min(W,ot);for(st+b<0&&I(3);b<at;++b)e[b]=a[st+b]}for(;b<ot;++b)e[b]=e[b-W]}}r.l=w,r.p=_,r.b=b,r.f=g,w&&(g=1,r.m=C,r.d=z,r.n=U)}while(!g);return b!=e.length&&l?D(e,0,b):e.subarray(0,b)},F=function(t,n,r){var e=n/8|0;t[e]|=r<<=7&n,t[e+1]|=r>>8},E=function(t,n,r){var e=n/8|0;t[e]|=r<<=7&n,t[e+1]|=r>>8,t[e+2]|=r>>16},Z=function(t,e){for(var i=[],o=0;o<t.length;++o)t[o]&&i.push({s:o,f:t[o]});var s=i.length,a=i.slice();if(!s)return{t:N,l:0};if(1==s){var u=new n(i[0].s+1);return u[i[0].s]=1,{t:u,l:1}}i.sort((function(t,n){return t.f-n.f})),i.push({s:-1,f:25001});var h=i[0],f=i[1],l=0,c=1,p=2;for(i[0]={s:-1,f:h.f+f.f,l:h,r:f};c!=s-1;)h=i[i[l].f<i[p].f?l++:p++],f=i[l!=c&&i[l].f<i[p].f?l++:p++],i[c++]={s:-1,f:h.f+f.f,l:h,r:f};var v=a[0].s;for(o=1;o<s;++o)a[o].s>v&&(v=a[o].s);var d=new r(v+1),g=q(i[c-1],d,0);if(g>e){o=0;var y=0,m=g-e,b=1<<m;for(a.sort((function(t,n){return d[n.s]-d[t.s]||t.f-n.f}));o<s;++o){var w=a[o].s;if(!(d[w]>e))break;y+=b-(1<<g-d[w]),d[w]=e}for(y>>=m;y>0;){var x=a[o].s;d[x]<e?y-=1<<e-d[x]++-1:++o}for(;o>=0&&y;--o){var z=a[o].s;d[z]==e&&(--d[z],++y)}g=e}return{t:new n(d),l:g}},q=function(t,n,r){return-1==t.s?Math.max(q(t.l,n,r+1),q(t.r,n,r+1)):n[t.s]=r},O=function(t){for(var n=t.length;n&&!t[--n];);for(var e=new r(++n),i=0,o=t[0],s=1,a=function(t){e[i++]=t},u=1;u<=n;++u)if(t[u]==o&&u!=n)++s;else{if(!o&&s>2){for(;s>138;s-=138)a(32754);s>2&&(a(s>10?s-11<<5|28690:s-3<<5|12305),s=0)}else if(s>3){for(a(o),--s;s>6;s-=6)a(8304);s>2&&(a(s-3<<5|8208),s=0)}for(;s--;)a(o);s=1,o=t[u]}return{c:e.subarray(0,i),n:n}},G=function(t,n){for(var r=0,e=0;e<n.length;++e)r+=t[e]*n[e];return r},L=function(t,n,r){var e=r.length,i=T(n+2);t[i]=255&e,t[i+1]=e>>8,t[i+2]=255^t[i],t[i+3]=255^t[i+1];for(var o=0;o<e;++o)t[i+o+4]=r[o];return 8*(i+4+e)},H=function(t,n,e,a,u,h,f,l,c,p,v){F(n,v++,e),++u[256];for(var d=Z(u,15),g=d.t,x=d.l,k=Z(h,15),M=k.t,S=k.l,A=O(g),T=A.c,D=A.n,C=O(M),I=C.c,U=C.n,q=new r(19),H=0;H<T.length;++H)++q[31&T[H]];for(H=0;H<I.length;++H)++q[31&I[H]];for(var j=Z(q,7),N=j.t,P=j.l,B=19;B>4&&!N[s[B-1]];--B);var Y,J,K,Q,R=p+5<<3,V=G(u,m)+G(h,b)+f,W=G(u,g)+G(h,M)+f+14+3*B+G(q,N)+2*q[16]+3*q[17]+7*q[18];if(c>=0&&R<=V&&R<=W)return L(n,v,t.subarray(c,c+p));if(F(n,v,1+(W<V)),v+=2,W<V){Y=y(g,x,0),J=g,K=y(M,S,0),Q=M;var X=y(N,P,0);for(F(n,v,D-257),F(n,v+5,U-1),F(n,v+10,B-4),v+=14,H=0;H<B;++H)F(n,v+3*H,N[s[H]]);v+=3*B;for(var $=[T,I],_=0;_<2;++_){var tt=$[_];for(H=0;H<tt.length;++H)F(n,v,X[rt=31&tt[H]]),v+=N[rt],rt>15&&(F(n,v,tt[H]>>5&127),v+=tt[H]>>12)}}else Y=w,J=m,K=z,Q=b;for(H=0;H<l;++H){var nt=a[H];if(nt>255){var rt;E(n,v,Y[257+(rt=nt>>18&31)]),v+=J[rt+257],rt>7&&(F(n,v,nt>>23&31),v+=i[rt]);var et=31&nt;E(n,v,K[et]),v+=Q[et],et>3&&(E(n,v,nt>>5&8191),v+=o[et])}else E(n,v,Y[nt]),v+=J[nt]}return E(n,v,Y[256]),v+J[256]},j=new e([65540,131080,131088,131104,262176,1048704,1048832,2114560,2117632]),N=new n(0),P=function(t,s,a,u,h,l){var c=l.z||t.length,v=new n(u+c+5*(1+Math.ceil(c/7e3))+h),d=v.subarray(u,v.length-h),g=l.l,y=7&(l.r||0);if(s){y&&(d[0]=l.r>>3);for(var m=j[s-1],b=m>>13,w=8191&m,x=(1<<a)-1,z=l.p||new r(32768),k=l.h||new r(x+1),M=Math.ceil(a/3),S=2*M,A=function(n){return(t[n]^t[n+1]<<M^t[n+2]<<S)&x},C=new e(25e3),I=new r(288),U=new r(32),F=0,E=0,Z=l.i||0,q=0,O=l.w||0,G=0;Z+2<c;++Z){var N=A(Z),P=32767&Z,B=k[N];if(z[P]=B,k[N]=P,O<=Z){var Y=c-Z;if((F>7e3||q>24576)&&(Y>423||!g)){y=H(t,d,0,C,I,U,E,q,G,Z-G,y),q=F=E=0,G=Z;for(var J=0;J<286;++J)I[J]=0;for(J=0;J<30;++J)U[J]=0}var K=2,Q=0,R=w,V=P-B&32767;if(Y>2&&N==A(Z-V))for(var W=Math.min(b,Y)-1,X=Math.min(32767,Z),$=Math.min(258,Y);V<=X&&--R&&P!=B;){if(t[Z+K]==t[Z+K-V]){for(var _=0;_<$&&t[Z+_]==t[Z+_-V];++_);if(_>K){if(K=_,Q=V,_>W)break;var tt=Math.min(V,_-2),nt=0;for(J=0;J<tt;++J){var rt=Z-V+J&32767,et=rt-z[rt]&32767;et>nt&&(nt=et,B=rt)}}}V+=(P=B)-(B=z[P])&32767}if(Q){C[q++]=268435456|f[K]<<18|p[Q];var it=31&f[K],ot=31&p[Q];E+=i[it]+o[ot],++I[257+it],++U[ot],O=Z+K,++F}else C[q++]=t[Z],++I[t[Z]]}}for(Z=Math.max(Z,O);Z<c;++Z)C[q++]=t[Z],++I[t[Z]];y=H(t,d,g,C,I,U,E,q,G,Z-G,y),g||(l.r=7&y|d[y/8|0]<<3,y-=7,l.h=k,l.p=z,l.i=Z,l.w=O)}else{for(Z=l.w||0;Z<c+g;Z+=65535){var st=Z+65535;st>=c&&(d[y/8|0]=g,st=c),y=L(d,y+1,t.subarray(Z,st))}l.i=c}return D(v,0,u+T(y)+h)},B=function(){for(var t=new Int32Array(256),n=0;n<256;++n){for(var r=n,e=9;--e;)r=(1&r&&-306674912)^r>>>1;t[n]=r}return t}(),Y=function(){var t=-1;return{p:function(n){for(var r=t,e=0;e<n.length;++e)r=B[255&r^n[e]]^r>>>8;t=r},d:function(){return~t}}},J=function(){var t=1,n=0;return{p:function(r){for(var e=t,i=n,o=0|r.length,s=0;s!=o;){for(var a=Math.min(s+2655,o);s<a;++s)i+=e+=r[s];e=(65535&e)+15*(e>>16),i=(65535&i)+15*(i>>16)}t=e,n=i},d:function(){return(255&(t%=65521))<<24|(65280&t)<<8|(255&(n%=65521))<<8|n>>8}}},K=function(t,r,e,i,o){if(!o&&(o={l:1},r.dictionary)){var s=r.dictionary.subarray(-32768),a=new n(s.length+t.length);a.set(s),a.set(t,s.length),t=a,o.w=s.length}return P(t,null==r.level?6:r.level,null==r.mem?o.l?Math.ceil(1.5*Math.max(8,Math.min(13,Math.log(t.length)))):20:12+r.mem,e,i,o)},Q=function(t,n){var r={};for(var e in t)r[e]=t[e];for(var e in n)r[e]=n[e];return r},R=function(t,n,r){for(var e=t(),i=""+t,o=i.slice(i.indexOf("[")+1,i.lastIndexOf("]")).replace(/\s+/g,"").split(","),s=0;s<e.length;++s){var a=e[s],u=o[s];if("function"==typeof a){n+=";"+u+"=";var h=""+a;if(a.prototype)if(-1!=h.indexOf("[native code]")){var f=h.indexOf(" ",8)+1;n+=h.slice(f,h.indexOf("(",f))}else for(var l in n+=h,a.prototype)n+=";"+u+".prototype."+l+"="+a.prototype[l];else n+=h}else r[u]=a}return n},V=[],W=function(t){var n=[];for(var r in t)t[r].buffer&&n.push((t[r]=new t[r].constructor(t[r])).buffer);return n},X=function(n,r,e,i){if(!V[e]){for(var o="",s={},a=n.length-1,u=0;u<a;++u)o=R(n[u],o,s);V[e]={c:R(n[a],o,s),e:s}}var h=Q({},V[e].e);return(0,t.default)(V[e].c+";onmessage=function(e){for(var k in e.data)self[k]=e.data[k];onmessage="+r+"}",e,h,W(h),i)},$=function(){return[n,r,e,i,o,s,h,c,x,k,v,C,y,M,S,A,T,D,I,U,Tt,it,ot]},_=function(){return[n,r,e,i,o,s,f,p,w,m,z,b,v,j,N,y,F,E,Z,q,O,G,L,H,T,D,P,K,kt,it]},tt=function(){return[pt,gt,ct,Y,B]},nt=function(){return[vt,dt]},rt=function(){return[yt,ct,J]},et=function(){return[mt]},it=function(t){return postMessage(t,[t.buffer])},ot=function(t){return t&&{out:t.size&&new n(t.size),dictionary:t.dictionary}},st=function(t,n,r,e,i,o){var s=X(r,e,i,(function(t,n){s.terminate(),o(t,n)}));return s.postMessage([t,n],n.consume?[t.buffer]:[]),function(){s.terminate()}},at=function(t){return t.ondata=function(t,n){return postMessage([t,n],[t.buffer])},function(n){n.data.length?(t.push(n.data[0],n.data[1]),postMessage([n.data[0].length])):t.flush()}},ut=function(t,n,r,e,i,o,s){var a,u=X(t,e,i,(function(t,r){t?(u.terminate(),n.ondata.call(n,t)):Array.isArray(r)?1==r.length?(n.queuedSize-=r[0],n.ondrain&&n.ondrain(r[0])):(r[1]&&u.terminate(),n.ondata.call(n,t,r[0],r[1])):s(r)}));u.postMessage(r),n.queuedSize=0,n.push=function(t,r){n.ondata||I(5),a&&n.ondata(I(4,0,1),null,!!r),n.queuedSize+=t.length,u.postMessage([t,a=r],[t.buffer])},n.terminate=function(){u.terminate()},o&&(n.flush=function(){u.postMessage([])})},ht=function(t,n){return t[n]|t[n+1]<<8},ft=function(t,n){return(t[n]|t[n+1]<<8|t[n+2]<<16|t[n+3]<<24)>>>0},lt=function(t,n){return ft(t,n)+4294967296*ft(t,n+4)},ct=function(t,n,r){for(;r;++n)t[n]=r,r>>>=8},pt=function(t,n){var r=n.filename;if(t[0]=31,t[1]=139,t[2]=8,t[8]=n.level<2?4:9==n.level?2:0,t[9]=3,0!=n.mtime&&ct(t,4,Math.floor(new Date(n.mtime||Date.now())/1e3)),r){t[3]=8;for(var e=0;e<=r.length;++e)t[e+10]=r.charCodeAt(e)}},vt=function(t){31==t[0]&&139==t[1]&&8==t[2]||I(6,"invalid gzip data");var n=t[3],r=10;4&n&&(r+=2+(t[10]|t[11]<<8));for(var e=(n>>3&1)+(n>>4&1);e>0;e-=!t[r++]);return r+(2&n)},dt=function(t){var n=t.length;return(t[n-4]|t[n-3]<<8|t[n-2]<<16|t[n-1]<<24)>>>0},gt=function(t){return 10+(t.filename?t.filename.length+1:0)},yt=function(t,n){var r=n.level,e=0==r?0:r<6?1:9==r?3:2;if(t[0]=120,t[1]=e<<6|(n.dictionary&&32),t[1]|=31-(t[0]<<8|t[1])%31,n.dictionary){var i=J();i.p(n.dictionary),ct(t,2,i.d())}},mt=function(t,n){return(8!=(15&t[0])||t[0]>>4>7||(t[0]<<8|t[1])%31)&&I(6,"invalid zlib data"),(t[1]>>5&1)==+!n&&I(6,"invalid zlib data: "+(32&t[1]?"need":"unexpected")+" dictionary"),2+(t[1]>>3&4)};function bt(t,n){return"function"==typeof t&&(n=t,t={}),this.ondata=n,t}var wt=function(){function t(t,r){if("function"==typeof t&&(r=t,t={}),this.ondata=r,this.o=t||{},this.s={l:0,i:32768,w:32768,z:32768},this.b=new n(98304),this.o.dictionary){var e=this.o.dictionary.subarray(-32768);this.b.set(e,32768-e.length),this.s.i=32768-e.length}}return t.prototype.p=function(t,n){this.ondata(K(t,this.o,0,0,this.s),n)},t.prototype.push=function(t,r){this.ondata||I(5),this.s.l&&I(4);var e=t.length+this.s.z;if(e>this.b.length){if(e>2*this.b.length-32768){var i=new n(-32768&e);i.set(this.b.subarray(0,this.s.z)),this.b=i}var o=this.b.length-this.s.z;this.b.set(t.subarray(0,o),this.s.z),this.s.z=this.b.length,this.p(this.b,!1),this.b.set(this.b.subarray(-32768)),this.b.set(t.subarray(o),32768),this.s.z=t.length-o+32768,this.s.i=32766,this.s.w=32768}else this.b.set(t,this.s.z),this.s.z+=t.length;this.s.l=1&r,(this.s.z>this.s.w+8191||r)&&(this.p(this.b,r||!1),this.s.w=this.s.i,this.s.i-=2)},t.prototype.flush=function(){this.ondata||I(5),this.s.l&&I(4),this.p(this.b,!1),this.s.w=this.s.i,this.s.i-=2},t}();_e.Deflate=wt;var xt=function(){return function(t,n){ut([_,function(){return[at,wt]}],this,bt.call(this,t,n),(function(t){var n=new wt(t.data);onmessage=at(n)}),6,1)}}();function zt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[_],(function(t){return it(kt(t.data[0],t.data[1]))}),0,r)}function kt(t,n){return K(t,n||{},0,0)}_e.AsyncDeflate=xt,_e.deflate=zt,_e.deflateSync=kt;var Mt=function(){function t(t,r){"function"==typeof t&&(r=t,t={}),this.ondata=r;var e=t&&t.dictionary&&t.dictionary.subarray(-32768);this.s={i:0,b:e?e.length:0},this.o=new n(32768),this.p=new n(0),e&&this.o.set(e)}return t.prototype.e=function(t){if(this.ondata||I(5),this.d&&I(4),this.p.length){if(t.length){var r=new n(this.p.length+t.length);r.set(this.p),r.set(t,this.p.length),this.p=r}}else this.p=t},t.prototype.c=function(t){this.s.i=+(this.d=t||!1);var n=this.s.b,r=U(this.p,this.s,this.o);this.ondata(D(r,n,this.s.b),this.d),this.o=D(r,this.s.b-32768),this.s.b=this.o.length,this.p=D(this.p,this.s.p/8|0),this.s.p&=7},t.prototype.push=function(t,n){this.e(t),this.c(n)},t}();_e.Inflate=Mt;var St=function(){return function(t,n){ut([$,function(){return[at,Mt]}],this,bt.call(this,t,n),(function(t){var n=new Mt(t.data);onmessage=at(n)}),7,0)}}();function At(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[$],(function(t){return it(Tt(t.data[0],ot(t.data[1])))}),1,r)}function Tt(t,n){return U(t,{i:2},n&&n.out,n&&n.dictionary)}_e.AsyncInflate=St,_e.inflate=At,_e.inflateSync=Tt;var Dt=function(){function t(t,n){this.c=Y(),this.l=0,this.v=1,wt.call(this,t,n)}return t.prototype.push=function(t,n){this.c.p(t),this.l+=t.length,wt.prototype.push.call(this,t,n)},t.prototype.p=function(t,n){var r=K(t,this.o,this.v&&gt(this.o),n&&8,this.s);this.v&&(pt(r,this.o),this.v=0),n&&(ct(r,r.length-8,this.c.d()),ct(r,r.length-4,this.l)),this.ondata(r,n)},t.prototype.flush=function(){wt.prototype.flush.call(this)},t}();_e.Gzip=Dt,_e.Compress=Dt;var Ct=function(){return function(t,n){ut([_,tt,function(){return[at,wt,Dt]}],this,bt.call(this,t,n),(function(t){var n=new Dt(t.data);onmessage=at(n)}),8,1)}}();function It(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[_,tt,function(){return[Ut]}],(function(t){return it(Ut(t.data[0],t.data[1]))}),2,r)}function Ut(t,n){n||(n={});var r=Y(),e=t.length;r.p(t);var i=K(t,n,gt(n),8),o=i.length;return pt(i,n),ct(i,o-8,r.d()),ct(i,o-4,e),i}_e.AsyncGzip=Ct,_e.AsyncCompress=Ct,_e.gzip=It,_e.compress=It,_e.gzipSync=Ut,_e.compressSync=Ut;var Ft=function(){function t(t,n){this.v=1,this.r=0,Mt.call(this,t,n)}return t.prototype.push=function(t,r){if(Mt.prototype.e.call(this,t),this.r+=t.length,this.v){var e=this.p.subarray(this.v-1),i=e.length>3?vt(e):4;if(i>e.length){if(!r)return}else this.v>1&&this.onmember&&this.onmember(this.r-e.length);this.p=e.subarray(i),this.v=0}Mt.prototype.c.call(this,r),!this.s.f||this.s.l||r||(this.v=T(this.s.p)+9,this.s={i:0},this.o=new n(0),this.push(new n(0),r))},t}();_e.Gunzip=Ft;var Et=function(){return function(t,n){var r=this;ut([$,nt,function(){return[at,Mt,Ft]}],this,bt.call(this,t,n),(function(t){var n=new Ft(t.data);n.onmember=function(t){return postMessage(t)},onmessage=at(n)}),9,0,(function(t){return r.onmember&&r.onmember(t)}))}}();function Zt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[$,nt,function(){return[qt]}],(function(t){return it(qt(t.data[0],t.data[1]))}),3,r)}function qt(t,r){var e=vt(t);return e+8>t.length&&I(6,"invalid gzip data"),U(t.subarray(e,-8),{i:2},r&&r.out||new n(dt(t)),r&&r.dictionary)}_e.AsyncGunzip=Et,_e.gunzip=Zt,_e.gunzipSync=qt;var Ot=function(){function t(t,n){this.c=J(),this.v=1,wt.call(this,t,n)}return t.prototype.push=function(t,n){this.c.p(t),wt.prototype.push.call(this,t,n)},t.prototype.p=function(t,n){var r=K(t,this.o,this.v&&(this.o.dictionary?6:2),n&&4,this.s);this.v&&(yt(r,this.o),this.v=0),n&&ct(r,r.length-4,this.c.d()),this.ondata(r,n)},t.prototype.flush=function(){wt.prototype.flush.call(this)},t}();_e.Zlib=Ot;var Gt=function(){return function(t,n){ut([_,rt,function(){return[at,wt,Ot]}],this,bt.call(this,t,n),(function(t){var n=new Ot(t.data);onmessage=at(n)}),10,1)}}();function Lt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[_,rt,function(){return[Ht]}],(function(t){return it(Ht(t.data[0],t.data[1]))}),4,r)}function Ht(t,n){n||(n={});var r=J();r.p(t);var e=K(t,n,n.dictionary?6:2,4);return yt(e,n),ct(e,e.length-4,r.d()),e}_e.AsyncZlib=Gt,_e.zlib=Lt,_e.zlibSync=Ht;var jt=function(){function t(t,n){Mt.call(this,t,n),this.v=t&&t.dictionary?2:1}return t.prototype.push=function(t,n){if(Mt.prototype.e.call(this,t),this.v){if(this.p.length<6&&!n)return;this.p=this.p.subarray(mt(this.p,this.v-1)),this.v=0}n&&(this.p.length<4&&I(6,"invalid zlib data"),this.p=this.p.subarray(0,-4)),Mt.prototype.c.call(this,n)},t}();_e.Unzlib=jt;var Nt=function(){return function(t,n){ut([$,et,function(){return[at,Mt,jt]}],this,bt.call(this,t,n),(function(t){var n=new jt(t.data);onmessage=at(n)}),11,0)}}();function Pt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),st(t,n,[$,et,function(){return[Bt]}],(function(t){return it(Bt(t.data[0],ot(t.data[1])))}),5,r)}function Bt(t,n){return U(t.subarray(mt(t,n&&n.dictionary),-4),{i:2},n&&n.out,n&&n.dictionary)}_e.AsyncUnzlib=Nt,_e.unzlib=Pt,_e.unzlibSync=Bt;var Yt=function(){function t(t,n){this.o=bt.call(this,t,n)||{},this.G=Ft,this.I=Mt,this.Z=jt}return t.prototype.i=function(){var t=this;this.s.ondata=function(n,r){t.ondata(n,r)}},t.prototype.push=function(t,r){if(this.ondata||I(5),this.s)this.s.push(t,r);else{if(this.p&&this.p.length){var e=new n(this.p.length+t.length);e.set(this.p),e.set(t,this.p.length)}else this.p=t;this.p.length>2&&(this.s=31==this.p[0]&&139==this.p[1]&&8==this.p[2]?new this.G(this.o):8!=(15&this.p[0])||this.p[0]>>4>7||(this.p[0]<<8|this.p[1])%31?new this.I(this.o):new this.Z(this.o),this.i(),this.s.push(this.p,r),this.p=null)}},t}();_e.Decompress=Yt;var Jt=function(){function t(t,n){Yt.call(this,t,n),this.queuedSize=0,this.G=Et,this.I=St,this.Z=Nt}return t.prototype.i=function(){var t=this;this.s.ondata=function(n,r,e){t.ondata(n,r,e)},this.s.ondrain=function(n){t.queuedSize-=n,t.ondrain&&t.ondrain(n)}},t.prototype.push=function(t,n){this.queuedSize+=t.length,Yt.prototype.push.call(this,t,n)},t}();function Kt(t,n,r){return r||(r=n,n={}),"function"!=typeof r&&I(7),31==t[0]&&139==t[1]&&8==t[2]?Zt(t,n,r):8!=(15&t[0])||t[0]>>4>7||(t[0]<<8|t[1])%31?At(t,n,r):Pt(t,n,r)}function Qt(t,n){return 31==t[0]&&139==t[1]&&8==t[2]?qt(t,n):8!=(15&t[0])||t[0]>>4>7||(t[0]<<8|t[1])%31?Tt(t,n):Bt(t,n)}_e.AsyncDecompress=Jt,_e.decompress=Kt,_e.decompressSync=Qt;var Rt=function(t,r,e,i){for(var o in t){var s=t[o],a=r+o,u=i;Array.isArray(s)&&(u=Q(i,s[1]),s=s[0]),s instanceof n?e[a]=[s,u]:(e[a+="/"]=[new n(0),u],Rt(s,a,e,i))}},Vt="undefined"!=typeof TextEncoder&&new TextEncoder,Wt="undefined"!=typeof TextDecoder&&new TextDecoder,Xt=0;try{Wt.decode(N,{stream:!0}),Xt=1}catch(t){}var $t=function(t){for(var n="",r=0;;){var e=t[r++],i=(e>127)+(e>223)+(e>239);if(r+i>t.length)return{s:n,r:D(t,r-1)};i?3==i?(e=((15&e)<<18|(63&t[r++])<<12|(63&t[r++])<<6|63&t[r++])-65536,n+=String.fromCharCode(55296|e>>10,56320|1023&e)):n+=String.fromCharCode(1&i?(31&e)<<6|63&t[r++]:(15&e)<<12|(63&t[r++])<<6|63&t[r++]):n+=String.fromCharCode(e)}},_t=function(){function t(t){this.ondata=t,Xt?this.t=new TextDecoder:this.p=N}return t.prototype.push=function(t,r){if(this.ondata||I(5),r=!!r,this.t)return this.ondata(this.t.decode(t,{stream:!0}),r),void(r&&(this.t.decode().length&&I(8),this.t=null));this.p||I(4);var e=new n(this.p.length+t.length);e.set(this.p),e.set(t,this.p.length);var i=$t(e),o=i.s,s=i.r;r?(s.length&&I(8),this.p=null):this.p=s,this.ondata(o,r)},t}();_e.DecodeUTF8=_t;var tn=function(){function t(t){this.ondata=t}return t.prototype.push=function(t,n){this.ondata||I(5),this.d&&I(4),this.ondata(nn(t),this.d=n||!1)},t}();function nn(t,r){if(r){for(var e=new n(t.length),i=0;i<t.length;++i)e[i]=t.charCodeAt(i);return e}if(Vt)return Vt.encode(t);var o=t.length,s=new n(t.length+(t.length>>1)),a=0,u=function(t){s[a++]=t};for(i=0;i<o;++i){if(a+5>s.length){var h=new n(a+8+(o-i<<1));h.set(s),s=h}var f=t.charCodeAt(i);f<128||r?u(f):f<2048?(u(192|f>>6),u(128|63&f)):f>55295&&f<57344?(u(240|(f=65536+(1047552&f)|1023&t.charCodeAt(++i))>>18),u(128|f>>12&63),u(128|f>>6&63),u(128|63&f)):(u(224|f>>12),u(128|f>>6&63),u(128|63&f))}return D(s,0,a)}function rn(t,n){if(n){for(var r="",e=0;e<t.length;e+=16384)r+=String.fromCharCode.apply(null,t.subarray(e,e+16384));return r}if(Wt)return Wt.decode(t);var i=$t(t),o=i.s;return(r=i.r).length&&I(8),o}_e.EncodeUTF8=tn,_e.strToU8=nn,_e.strFromU8=rn;var en=function(t){return 1==t?3:t<6?2:9==t?1:0},on=function(t,n){return n+30+ht(t,n+26)+ht(t,n+28)},sn=function(t,n,r){var e=ht(t,n+28),i=rn(t.subarray(n+46,n+46+e),!(2048&ht(t,n+8))),o=n+46+e,s=ft(t,n+20),a=r&&4294967295==s?an(t,o):[s,ft(t,n+24),ft(t,n+42)],u=a[0],h=a[1],f=a[2];return[ht(t,n+10),u,h,i,o+ht(t,n+30)+ht(t,n+32),f]},an=function(t,n){for(;1!=ht(t,n);n+=4+ht(t,n+2));return[lt(t,n+12),lt(t,n+4),lt(t,n+20)]},un=function(t){var n=0;if(t)for(var r in t){var e=t[r].length;e>65535&&I(9),n+=e+4}return n},hn=function(t,n,r,e,i,o,s,a){var u=e.length,h=r.extra,f=a&&a.length,l=un(h);ct(t,n,null!=s?33639248:67324752),n+=4,null!=s&&(t[n++]=20,t[n++]=r.os),t[n]=20,n+=2,t[n++]=r.flag<<1|(o<0&&8),t[n++]=i&&8,t[n++]=255&r.compression,t[n++]=r.compression>>8;var c=new Date(null==r.mtime?Date.now():r.mtime),p=c.getFullYear()-1980;if((p<0||p>119)&&I(10),ct(t,n,p<<25|c.getMonth()+1<<21|c.getDate()<<16|c.getHours()<<11|c.getMinutes()<<5|c.getSeconds()>>1),n+=4,-1!=o&&(ct(t,n,r.crc),ct(t,n+4,o<0?-o-2:o),ct(t,n+8,r.size)),ct(t,n+12,u),ct(t,n+14,l),n+=16,null!=s&&(ct(t,n,f),ct(t,n+6,r.attrs),ct(t,n+10,s),n+=14),t.set(e,n),n+=u,l)for(var v in h){var d=h[v],g=d.length;ct(t,n,+v),ct(t,n+2,g),t.set(d,n+4),n+=4+g}return f&&(t.set(a,n),n+=f),n},fn=function(t,n,r,e,i){ct(t,n,101010256),ct(t,n+8,r),ct(t,n+10,r),ct(t,n+12,e),ct(t,n+16,i)},ln=function(){function t(t){this.filename=t,this.c=Y(),this.size=0,this.compression=0}return t.prototype.process=function(t,n){this.ondata(null,t,n)},t.prototype.push=function(t,n){this.ondata||I(5),this.c.p(t),this.size+=t.length,n&&(this.crc=this.c.d()),this.process(t,n||!1)},t}();_e.ZipPassThrough=ln;var cn=function(){function t(t,n){var r=this;n||(n={}),ln.call(this,t),this.d=new wt(n,(function(t,n){r.ondata(null,t,n)})),this.compression=8,this.flag=en(n.level)}return t.prototype.process=function(t,n){try{this.d.push(t,n)}catch(t){this.ondata(t,null,n)}},t.prototype.push=function(t,n){ln.prototype.push.call(this,t,n)},t}();_e.ZipDeflate=cn;var pn=function(){function t(t,n){var r=this;n||(n={}),ln.call(this,t),this.d=new xt(n,(function(t,n,e){r.ondata(t,n,e)})),this.compression=8,this.flag=en(n.level),this.terminate=this.d.terminate}return t.prototype.process=function(t,n){this.d.push(t,n)},t.prototype.push=function(t,n){ln.prototype.push.call(this,t,n)},t}();_e.AsyncZipDeflate=pn;var vn=function(){function t(t){this.ondata=t,this.u=[],this.d=1}return t.prototype.add=function(t){var r=this;if(this.ondata||I(5),2&this.d)this.ondata(I(4+8*(1&this.d),0,1),null,!1);else{var e=nn(t.filename),i=e.length,o=t.comment,s=o&&nn(o),a=i!=t.filename.length||s&&o.length!=s.length,u=i+un(t.extra)+30;i>65535&&this.ondata(I(11,0,1),null,!1);var h=new n(u);hn(h,0,t,e,a,-1);var f=[h],l=function(){for(var t=0,n=f;t<n.length;t++)r.ondata(null,n[t],!1);f=[]},c=this.d;this.d=0;var p=this.u.length,v=Q(t,{f:e,u:a,o:s,t:function(){t.terminate&&t.terminate()},r:function(){if(l(),c){var t=r.u[p+1];t?t.r():r.d=1}c=1}}),d=0;t.ondata=function(e,i,o){if(e)r.ondata(e,i,o),r.terminate();else if(d+=i.length,f.push(i),o){var s=new n(16);ct(s,0,134695760),ct(s,4,t.crc),ct(s,8,d),ct(s,12,t.size),f.push(s),v.c=d,v.b=u+d+16,v.crc=t.crc,v.size=t.size,c&&v.r(),c=1}else c&&l()},this.u.push(v)}},t.prototype.end=function(){var t=this;2&this.d?this.ondata(I(4+8*(1&this.d),0,1),null,!0):(this.d?this.e():this.u.push({r:function(){1&t.d&&(t.u.splice(-1,1),t.e())},t:function(){}}),this.d=3)},t.prototype.e=function(){for(var t=0,r=0,e=0,i=0,o=this.u;i<o.length;i++)e+=46+(h=o[i]).f.length+un(h.extra)+(h.o?h.o.length:0);for(var s=new n(e+22),a=0,u=this.u;a<u.length;a++){var h;hn(s,t,h=u[a],h.f,h.u,-h.c-2,r,h.o),t+=46+h.f.length+un(h.extra)+(h.o?h.o.length:0),r+=h.b}fn(s,t,this.u.length,e,r),this.ondata(null,s,!0),this.d=2},t.prototype.terminate=function(){for(var t=0,n=this.u;t<n.length;t++)n[t].t();this.d=2},t}();function dn(t,r,e){e||(e=r,r={}),"function"!=typeof e&&I(7);var i={};Rt(t,"",i,r);var o=Object.keys(i),s=o.length,a=0,u=0,h=s,f=Array(s),l=[],c=function(){for(var t=0;t<l.length;++t)l[t]()},p=function(t,n){xn((function(){e(t,n)}))};xn((function(){p=e}));var v=function(){var t=new n(u+22),r=a,e=u-a;u=0;for(var i=0;i<h;++i){var o=f[i];try{var s=o.c.length;hn(t,u,o,o.f,o.u,s);var l=30+o.f.length+un(o.extra),c=u+l;t.set(o.c,c),hn(t,a,o,o.f,o.u,s,u,o.m),a+=16+l+(o.m?o.m.length:0),u=c+s}catch(t){return p(t,null)}}fn(t,a,f.length,e,r),p(null,t)};s||v();for(var d=function(t){var n=o[t],r=i[n],e=r[0],h=r[1],d=Y(),g=e.length;d.p(e);var y=nn(n),m=y.length,b=h.comment,w=b&&nn(b),x=w&&w.length,z=un(h.extra),k=0==h.level?0:8,M=function(r,e){if(r)c(),p(r,null);else{var i=e.length;f[t]=Q(h,{size:g,crc:d.d(),c:e,f:y,m:w,u:m!=n.length||w&&b.length!=x,compression:k}),a+=30+m+z+i,u+=76+2*(m+z)+(x||0)+i,--s||v()}};if(m>65535&&M(I(11,0,1),null),k)if(g<16e4)try{M(null,kt(e,h))}catch(t){M(t,null)}else l.push(zt(e,h,M));else M(null,e)},g=0;g<h;++g)d(g);return c}function gn(t,r){r||(r={});var e={},i=[];Rt(t,"",e,r);var o=0,s=0;for(var a in e){var u=e[a],h=u[0],f=u[1],l=0==f.level?0:8,c=(M=nn(a)).length,p=f.comment,v=p&&nn(p),d=v&&v.length,g=un(f.extra);c>65535&&I(11);var y=l?kt(h,f):h,m=y.length,b=Y();b.p(h),i.push(Q(f,{size:h.length,crc:b.d(),c:y,f:M,m:v,u:c!=a.length||v&&p.length!=d,o:o,compression:l})),o+=30+c+g+m,s+=76+2*(c+g)+(d||0)+m}for(var w=new n(s+22),x=o,z=s-o,k=0;k<i.length;++k){var M;hn(w,(M=i[k]).o,M,M.f,M.u,M.c.length);var S=30+M.f.length+un(M.extra);w.set(M.c,M.o+S),hn(w,o,M,M.f,M.u,M.c.length,M.o,M.m),o+=16+S+(M.m?M.m.length:0)}return fn(w,o,i.length,z,x),w}_e.Zip=vn,_e.zip=dn,_e.zipSync=gn;var yn=function(){function t(){}return t.prototype.push=function(t,n){this.ondata(null,t,n)},t.compression=0,t}();_e.UnzipPassThrough=yn;var mn=function(){function t(){var t=this;this.i=new Mt((function(n,r){t.ondata(null,n,r)}))}return t.prototype.push=function(t,n){try{this.i.push(t,n)}catch(t){this.ondata(t,null,n)}},t.compression=8,t}();_e.UnzipInflate=mn;var bn=function(){function t(t,n){var r=this;n<32e4?this.i=new Mt((function(t,n){r.ondata(null,t,n)})):(this.i=new St((function(t,n,e){r.ondata(t,n,e)})),this.terminate=this.i.terminate)}return t.prototype.push=function(t,n){this.i.terminate&&(t=D(t,0)),this.i.push(t,n)},t.compression=8,t}();_e.AsyncUnzipInflate=bn;var wn=function(){function t(t){this.onfile=t,this.k=[],this.o={0:yn},this.p=N}return t.prototype.push=function(t,r){var e=this;if(this.onfile||I(5),this.p||I(4),this.c>0){var i=Math.min(this.c,t.length),o=t.subarray(0,i);if(this.c-=i,this.d?this.d.push(o,!this.c):this.k[0].push(o),(t=t.subarray(i)).length)return this.push(t,r)}else{var s=0,a=0,u=void 0,h=void 0;this.p.length?t.length?((h=new n(this.p.length+t.length)).set(this.p),h.set(t,this.p.length)):h=this.p:h=t;for(var f=h.length,l=this.c,c=l&&this.d,p=function(){var t,n=ft(h,a);if(67324752==n){s=1,u=a,v.d=null,v.c=0;var r=ht(h,a+6),i=ht(h,a+8),o=2048&r,c=8&r,p=ht(h,a+26),d=ht(h,a+28);if(f>a+30+p+d){var g=[];v.k.unshift(g),s=2;var y,m=ft(h,a+18),b=ft(h,a+22),w=rn(h.subarray(a+30,a+=30+p),!o);4294967295==m?(t=c?[-2]:an(h,a),m=t[0],b=t[1]):c&&(m=-1),a+=d,v.c=m;var x={name:w,compression:i,start:function(){if(x.ondata||I(5),m){var t=e.o[i];t||x.ondata(I(14,"unknown compression type "+i,1),null,!1),(y=m<0?new t(w):new t(w,m,b)).ondata=function(t,n,r){x.ondata(t,n,r)};for(var n=0,r=g;n<r.length;n++)y.push(r[n],!1);e.k[0]==g&&e.c?e.d=y:y.push(N,!0)}else x.ondata(null,N,!0)},terminate:function(){y&&y.terminate&&y.terminate()}};m>=0&&(x.size=m,x.originalSize=b),v.onfile(x)}return"break"}if(l){if(134695760==n)return u=a+=12+(-2==l&&8),s=3,v.c=0,"break";if(33639248==n)return u=a-=4,s=3,v.c=0,"break"}},v=this;a<f-4&&"break"!==p();++a);if(this.p=N,l<0){var d=h.subarray(0,s?u-12-(-2==l&&8)-(134695760==ft(h,u-16)&&4):a);c?c.push(d,!!s):this.k[+(2==s)].push(d)}if(2&s)return this.push(h.subarray(a),r);this.p=h.subarray(a)}r&&(this.c&&I(13),this.p=null)},t.prototype.register=function(t){this.o[t.compression]=t},t}();_e.Unzip=wn;var xn="function"==typeof queueMicrotask?queueMicrotask:"function"==typeof setTimeout?setTimeout:function(t){t()};function zn(t,r,e){e||(e=r,r={}),"function"!=typeof e&&I(7);var i=[],o=function(){for(var t=0;t<i.length;++t)i[t]()},s={},a=function(t,n){xn((function(){e(t,n)}))};xn((function(){a=e}));for(var u=t.length-22;101010256!=ft(t,u);--u)if(!u||t.length-u>65558)return a(I(13,0,1),null),o;var h=ht(t,u+8);if(h){var f=h,l=ft(t,u+16),c=4294967295==l||65535==f;if(c){var p=ft(t,u-12);(c=101075792==ft(t,p))&&(f=h=ft(t,p+32),l=ft(t,p+48))}for(var v=r&&r.filter,d=function(r){var e=sn(t,l,c),u=e[0],f=e[1],p=e[2],d=e[3],g=e[4],y=on(t,e[5]);l=g;var m=function(t,n){t?(o(),a(t,null)):(n&&(s[d]=n),--h||a(null,s))};if(!v||v({name:d,size:f,originalSize:p,compression:u}))if(u)if(8==u){var b=t.subarray(y,y+f);if(p<524288||f>.8*p)try{m(null,Tt(b,{out:new n(p)}))}catch(t){m(t,null)}else i.push(At(b,{size:p},m))}else m(I(14,"unknown compression type "+u,1),null);else m(null,D(t,y,y+f));else m(null,null)},g=0;g<f;++g)d()}else a(null,{});return o}function kn(t,r){for(var e={},i=t.length-22;101010256!=ft(t,i);--i)(!i||t.length-i>65558)&&I(13);var o=ht(t,i+8);if(!o)return{};var s=ft(t,i+16),a=4294967295==s||65535==o;if(a){var u=ft(t,i-12);(a=101075792==ft(t,u))&&(o=ft(t,u+32),s=ft(t,u+48))}for(var h=r&&r.filter,f=0;f<o;++f){var l=sn(t,s,a),c=l[0],p=l[1],v=l[2],d=l[3],g=l[4],y=on(t,l[5]);s=g,h&&!h({name:d,size:p,originalSize:v,compression:c})||(c?8==c?e[d]=Tt(t.subarray(y,y+p),{out:new n(v)}):I(14,"unknown compression type "+c):e[d]=D(t,y,y+p))}return e}_e.unzip=zn,_e.unzipSync=kn;return _e});
 </script><script>
-/* =====================================================================
-   ЗВУК МОТОРА (желание автора: «чтобы машина при езде издавала рёв мотора — в зависимости от машины и скорости»;
-   потом — «вот ещё звуки» — свои записи моторов обеих машин).
-   Голоса — ЗАПИСИ (audio/engine_cabrio.<sha8>.mp3, audio/engine_sedan.<sha8>.mp3; делает tools/engine_audio.py из
-   присланных записей): в каждом файле две бесшовные петли с выровненным тоном — lo (медленный ход, начало первой
-   передачи) и hi (под нагрузкой, старшая передача):
-     'cabrio' — жёлтый кабриолет: звонкая оппозитная «шестёрка», на сбросе газа ещё и тихо «пф-пф» из труб;
-     'sedan'  — красный седан: V8 — ниже и бархатнее.
-   Запись не загрузилась (нет сети, файл открыт с диска) — прежний синтез WebAudio (импульсы выхлопа PeriodicWave
-   → «лопата» холостых → насыщение + шум впуска → фильтры → «резонанс трубы»), то же поведение.
-   Модель мотора общая: обороты считаются от скорости через три «передачи» автомата: на ровном ходу он переходит выше
-   пораньше — чем быстрее едет, тем выше обороты (медленно — спокойные ~2100, быстро — ~5500); на разгоне тянет передачи
-   до ~90 % красной зоны, слышны переключения (короткий провал газа). С места мотор раскручивается от газа (сцепление), газ
-   отпущен — тише и глуше (мотор тормозит), назад — своя «передача». Записи: тон — скорость воспроизведения петли
-   (0,7…1,9, у hi — мягкий потолок K.hx; растёт медленнее оборотов — степень K.e, без «бурундука»), lo и hi —
-   перекрёстно по тону (равная мощность), яркость — фильтр от нагрузки (газ отпущен — глуше), громкость — от скорости,
-   нагрузки и оборотов (+ шорох ветра).
-   Посадка — мотор «оживает» (стартер, обороты взлетают и садятся на холостые), выход — затихает с падением оборотов.
-   Гудок на миг приглушает мотор (duck). Цепочка записей: петли lo + hi (свои playbackRate и громкость) → срез низа и
-   басов, «середина» (динамик телефона) → фильтр яркости → громкость (+ шорох ветра) → «приглушка» гудка → шина фона
-   игры G.audioBus('amb') или свой AudioContext (стенды без игры).
-   Записи грузятся лениво: EngineSound.preload(kind) — при подходе к машине (город), въезде в регион с машиной и
-   на первом шаге за рулём; файл ≈ 60–80 КБ, декодируется целиком (decodeAudioData). Пока грузится (до 2 с) — тишина,
-   дальше — синтез; запись пришла на ходу — голос меняется сам.
-   Уважает режим звука игры: мотор — фон, звучит и когда «Звук» не трогали (G.ambOn(); «Звук» выключен самой — тишина),
-   свёрнутую игру/Telegram (сразу тишина), iOS: контекст «просыпается» первым касанием; пока узлы мотора живы —
-   G.bgActive('engine', true) (iPhone: режим «воспроизведение» только на это время). «Звук» выключила сама, а села за
-   руль — один раз тост «включи звук — услышишь мотор» (st.engHint; на стендах с ?debug=1 — только с ?enghint=1). Кадры
-   перестали приходить (пауза, загрузка сцены) — мотор сам затихает (автоматизация громкости внутри аудио: «мёртвая
-   рука»), через 1,2 с тишины узлы останавливаются.
-
-   API: window.EngineSound = {
-     setKind(kind) — 'cabrio' | 'sedan' (прочие имена — 'cabrio');
-     update({ speed, vmax, throttle, braking, onGround, driving, kind? }, dt) — каждый шаг езды (можно чаще кадра:
-       запись в аудио — не чаще ~30 раз в секунду). speed — м/с со знаком; vmax — предел машины; throttle 0..1 —
-       сколько газа просит игрок (цель / vmax); braking — тормоз; onGround (true); driving false — мотор глохнет;
-       шаги от другой машины после 0,6 с тишины (или от той же после 4 с) — мотор был заглохшим (при посадке стартер);
-     park(o, dt) — шаг машины не за рулём (тот же объект o): только что ехала — мотор затихает с падением оборотов;
-     preload(kind) — загрузить запись заранее (повторно — ничего не делает); ready(kind) → запись готова;
-     duck(k, sec) — на sec секунд приглушить мотор до доли k (гудок: 0,4 на 0,5 с ≈ −8 дБ), потом плавно вернуть;
-     stop() — заглушить сразу; setMuted(bool) — свой выключатель поверх «Звук» игры;
-     debug() → { awake, src: 'rec' | 'synth', kind, rpm, gear, load, vol, cut, rate: [lo, hi], mix, rec, ctx, … }
-     · meter() → { rms, peak, centroid } (для проверки; meter — после «приглушки», до шины игры)
-   }
-   ===================================================================== */
-(function () {
+// Kubachi road mix. Speeds are metres per second. One shared context for
+// the scene, the inspector and the cast. All sound assets load on demand.
+window.EngineSound=(()=>{
   'use strict';
-  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-  const TAU = Math.PI * 2;
-  // общая громкость (мерено на выходе игры, после её ограничителя — он сам добавляет ~9 дБ): полный ход ≈ −22 дБFS RMS у
-  // кабриолета, −23 у седана (громкие звуки игры: «ok» ≈ −25, «tap» ≈ −27, гудок ≈ −24), холостые ≈ −34; медленный ход
-  // (четверть vmax) ≈ −28. Громче/ярче со скоростью, оборотами и разгоном
-  const MASTER = 0.15;
-  // шорох ветра на ходу (доля громкости мотора на полной скорости; растёт как квадрат скорости)
-  const WIND = 0.4;
-  /* ---------- голоса моторов ----------
-     cyl — цилиндров; fire — банк каждого выхлопа по порядку работы (1 — левый, 0 — правый); bankAmp/bankLag — второй
-     банк чуть тише и позже (другая длина труб: отсюда «неровность» звука); tau — затухание импульса (доля интервала);
-     bark — [порядок, глубина] «лая» внутри импульса; gears — верх каждой передачи (доля vmax); lp* — яркость (Гц);
-     hp0 — срез низа на холостых (Гц; к красной зоне — 90): динамик телефона ниже ~300 Гц почти не играет;
-     form — резонанс трубы [Гц, дБ, Q]; noise — шум впуска; lope — неровность холостых; rough — дрожь вспышек (от цикла
-     к циклу); pre0 / drive — насыщение на холостых / прибавка под газом.
-     Записи: r0 — обороты модели, на которых петля lo звучит как записана; e — степень: тон петли ∝ (обороты / r0)^e
-     (e < 1 — тон растёт медленнее оборотов: на полном ходу ×1,3…1,4, а не ×2,8 — без «бурундука»); hx — потолок скорости
-     петли hi (мягкий: с hx − 0,2 тон дальше растёт всё медленнее и hx не достигает; кабриолет: полный ход ≈ 1,37, пик
-     разгона ≈ 1,41 — запись звучит не выше ~5 полутонов от «как записано»); sv — громкость записи (подогнана: на шине
-     игры — как прежний синтез); vb — доля громкости на холостых; vp — степень хода в громкости (седан: на ¼ хода громче,
-     как прежний синтез); cut0 — яркость (Гц) с отпущенным газом; ls — срез басов [Гц, дБ] и pk — «середина» [Гц, дБ, Q]:
-     динамик телефона ниже ~300 Гц почти не играет — без них записи (седан басовитый) на телефоне тише прежнего синтеза
-     при той же громкости на шине */
-  const KINDS = {
-    cabrio: {
-      cyl: 6, fire: [1, 0, 1, 0, 1, 0], bankAmp: 0.86, bankLag: 0.006, tau: 0.14, bark: [5, 0.45], jit: 0.05,
-      idle: 1000, red: 7200, gears: [0.42, 0.8, 1.22], lpBase: 1100, lpRpm: 2000, lpLoad: 1600, hp0: 170, form: [660, 6, 1.3],
-      noise: 0.55, nbp: 3.2, lope: 0.06, rough: 0.2, pre0: 0.55, drive: 2.7, vol: 1.0, pops: true,
-      r0: 2000, e: 0.6, hx: 1.45, sv: 3.55, vb: 0.33, vp: 1, cut0: 1300, ls: [220, -4], pk: [1100, 4.5, 0.6],
-    },
-    sedan: {
-      cyl: 8, fire: [1, 0, 0, 1, 0, 1, 1, 0], bankAmp: 0.74, bankLag: 0.012, tau: 0.2, bark: [3, 0.4], jit: 0.03,
-      idle: 820, red: 6800, gears: [0.4, 0.78, 1.2], lpBase: 1050, lpRpm: 1500, lpLoad: 1200, hp0: 175, form: [300, 5, 1.2],
-      noise: 0.32, nbp: 2.4, lope: 0.22, rough: 0.26, pre0: 0.75, drive: 1.6, vol: 0.68, pops: false,
-      r0: 1900, e: 0.75, hx: 1.6, sv: 4.3, vb: 0.5, vp: 0.6, cut0: 1100, ls: [300, -10], pk: [900, 6, 0.5],
-    },
-  };
-  const kindOf = k => (k === 'sedan' ? 'sedan' : 'cabrio');
-  // записи: громкость (на шине игры как прежний синтез — проверка: полный ход ≈ −22…−23 дБFS RMS) и пределы скорости петли
-  const MASTER_R = 0.15, RATE = [0.7, 1.9], WIND_R = 0.3;
-  // файл: [lo, lo, hi, hi] — каждая петля дважды подряд; играет петля из середины пары (loopStart = a + n/2), поэтому
-  // задержка кодека mp3 в начале файла (≈ 25 мс: одни браузеры задержку срезают, другие нет) стык не ломает. f — опорная
-  // линия спектра петли, Гц (тон «как записано»): по ней lo и hi звучат в одном тоне
-  /* ЗАПИСИ МОТОРОВ — пишет tools/engine_audio.py, руками не править */
-  const REC = {"cabrio":{"file":"engine_cabrio.f3f5df4a.mp3","sr":44100,"lo":{"a":0,"n":39664,"f":220.29},"hi":{"a":79328,"n":71461,"f":292.77}},"sedan":{"file":"engine_sedan.cc5de0b4.mp3","sr":44100,"lo":{"a":0,"n":34847,"f":78.28},"hi":{"a":69694,"n":51290,"f":136.62}}};
-  /* /ЗАПИСИ МОТОРОВ */
-  // папка audio/ рядом с js/ (по адресу этого скрипта — годится и для стендов в подпапках); в однофайловой сборке скрипт
-  // встроен (адреса нет) — audio/ рядом с index.html (site/audio/)
-  const BASE = (() => { try { const s = document.currentScript && document.currentScript.src; if (s) return new URL('../audio/', s).href; } catch (e) { /* ignore */ } return 'audio/'; })();
-  const WAIT_MS = 2000;   // запись грузится дольше — играет синтез, пришла — голос меняется сам
-  // загрузка: kind → { st: 'net' | 'raw' (скачана, ждёт декодер) | 'dec' | 'ok' | 'fail', t0, buf, err }
-  const LOAD = {};
-  function preload(k) {
-    const kk = kindOf(k), r = REC[kk]; if (!r) return;
-    let L = LOAD[kk];
-    if (L) { if (L.st === 'raw') decode(kk); return; }
-    L = LOAD[kk] = { st: 'net', t0: performance.now(), buf: null, raw: null, err: '' };
-    let f = null;
-    try { f = fetch(BASE + r.file); } catch (e) { L.st = 'fail'; L.err = String(e); return; }
-    f.then(res => (res.ok ? res.arrayBuffer() : Promise.reject(new Error('HTTP ' + res.status))))
-      .then(ab => { L.raw = ab; L.st = 'raw'; decode(kk); })
-      .catch(e => { L.st = 'fail'; L.err = String(e && e.message || e); });
+  // cylinders, idle, redline, shift speeds @ full load, drop, base texture rate,
+  // intake level, body resonance, driveline noise, relative level
+  const cars=[
+    [4,860,5800,[8.1,14.5,21,27],.61,.89,.81,335,0,1],        // 2107
+    [4,850,5900,[8.8,15.3,23,29],.63,.94,.55,435,.24,.87],    // 2114
+    [4,820,6500,[9.6,16.8,24,30],.66,.73,.68,570,0,.89],      // Priora
+    [4,900,5650,[6.7,12.2,18,25],.6,.84,.86,315,1,1],         // 21214
+    [4,700,6600,[10,17,24,30,35,41,48],.7,.95,.42,420,0,.66],// A25A
+    [8,660,5900,[9.1,15.7,22,29,36],.64,.88,1,240,.15,1.1],   // 1UR
+    [6,700,6500,[9.8,16.5,23,29,35,41,47],.68,1,.58,370,0,.83],// 2GR
+    [4,640,4100,[5.9,11.3,17.8],.58,.68,1.12,215,.53,1.09],   // 469
+    [4,800,4300,[6.3,12.8,18.1,25],.61,.95,.96,255,.27,1.03], // 4216
+    [6,690,6200,[10.3,17.2,25],.63,.84,.70,325,0,1.01],        // M103
+    [6,800,7100,[10.7,18.2,25,32,39,46,53],.7,1,1.13,460,0,1.04],// 690T
+    [0,0,16000,[],1,.92,0,0,0,.56]                             // electric
+  ];
+  const clamp=(n,lo=0,hi=1)=>Math.min(hi,Math.max(lo,n));
+  const follow=(a,b,dt,tau)=>a+(b-a)*(1-Math.exp(-dt/tau));
+  const prefs={motor:.72,street:.72,radio:.39};
+  try{for(const [k,v] of Object.entries(JSON.parse(localStorage.kubachiMix||'{}')))
+    if(Object.hasOwn(prefs,k)&&Number.isFinite(v))prefs[k]=clamp(v)}catch{}
+  let ac,out,motor,street,radio,noise,own,input,env,voiceUntil=0,depth=1,hidden=document.hidden,muted=false;
+  let nextCall=0,live=false,volumeTimer,report={traffic:[]};
+  const assets=new Map(), passing=new Map(),waves=new Map();
+  const now=()=>ac.currentTime;
+  function set(a,v,t=.05){
+    if(!a||!Number.isFinite(v)||a._aim===v)return;
+    a._aim=v;a.setTargetAtTime(v,now(),t);
   }
-  // декодер: свой OfflineAudioContext (без касания и без «спящего» контекста), иначе контекст звука
-  let decAC = null;
-  function decoder() {
-    if (decAC) return decAC;
-    try { const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (O) return (decAC = new O(1, 1, 44100)); } catch (e) { /* ignore */ }
-    const o = awake ? { ac: awake.ac } : output(); return o ? o.ac : null;
+  function gain(parent,v=0){
+    const g=ac.createGain();g.gain.value=v;g.connect(parent);return g;
   }
-  function decode(kk) {
-    const L = LOAD[kk], r = REC[kk]; if (!L || L.st !== 'raw') return;
-    const ac = decoder(); if (!ac) return;
-    const ab = L.raw; L.raw = null; L.st = 'dec';
-    const need = (r.hi.a + 2 * r.hi.n) / r.sr - 0.05;
-    const ok = b => { if (L.st !== 'dec') return; if (b && b.duration >= need) { L.buf = b; L.st = 'ok'; } else { L.st = 'fail'; L.err = 'короткий файл'; } };
-    const bad = e => { if (L.st === 'dec') { L.st = 'fail'; L.err = String(e && e.message || e || 'decode'); } };
-    try { const q = ac.decodeAudioData(ab, ok, bad); if (q && q.then) q.then(ok, bad); } catch (e) { bad(e); }
+  function low(parent,cut){
+    const f=ac.createBiquadFilter();f.frequency.value=cut;f.Q.value=-2;f.connect(parent);return f;
   }
-  const ready = k => { const L = LOAD[kindOf(k)]; return !!(L && L.st === 'ok'); };
-  // каким голосом звучать: запись готова — она; грузится (не дольше WAIT_MS) — ждём (null); иначе — синтез
-  function voiceWant() {
-    const L = LOAD[kind];
-    if (L && L.st === 'ok') return 'rec';
-    if (L && L.st !== 'fail' && performance.now() - L.t0 < WAIT_MS && !(awake && awake.type === 'syn')) return null;
-    return 'syn';
+  function pan(parent){
+    if(!ac.createStereoPanner)return gain(parent,1);
+    const f=ac.createStereoPanner();f.connect(parent);return f;
   }
-
-  /* ---------- состояние ---------- */
-  let kind = 'cabrio', K = KINDS.cabrio, muted = false, hidden = false;
-  // модель мотора (идёт и без звука: включили «Звук» на ходу — обороты уже верные)
-  const M = { rough: 0, rpm: 0, gear: 0, load: 0, dem: 0, av: 0, acc: 0, shiftT: 0, popCd: 0, wasLoad: 0, startT: 9, on: 0, t: 0, vol: 0, cut: 0, freq: 0, pre: 0, lope: 0, nf: 0, nv: 0, wv: 0, wf: 0, duckK: 1, duckT: 0, driving: false, rl: 1, rh: 1, mix: 0 };
-  let src = null, lastUpd = 0, lastLive = 0, lastWrite = 0, awake = null, ownAC = null, ownOut = null, sleepTimer = 0;
-  const waves = new WeakMap(), noises = new WeakMap(), curves = new WeakMap();
-
-  // фон игры молчит: «Звук» выключила сама (G.ambOn; старые сборки — state.sound) — или свой выключатель / игра свёрнута
-  function soundOff() {
-    if (muted || hidden) return true;
-    const g = window.G;
-    if (g && typeof g.ambOn === 'function') { try { return !g.ambOn(); } catch (e) { return true; } }
-    if (g && typeof g.state === 'function') { try { const st = g.state(); if (st && !st.sound) return true; } catch (e) { return true; } }
-    return false;
-  }
-  // куда играть: шина фона игры (её приглушают реплики) или свой контекст
-  function output() {
-    const g = window.G;
-    if (g && typeof g.audioBus === 'function') {
-      let b = null; try { b = g.audioBus('amb'); } catch (e) { b = null; }
-      return b && b.context ? { ac: b.context, out: b, k: 1, game: true } : null;
+  function master(){if(ac)set(out.gain,muted||hidden?0:1,.014)}
+  function context(){
+    if(!ac){
+      const C=window.AudioContext||window.webkitAudioContext;
+      if(!C)return null;
+      try{ac=new C()}catch{return null}
+      out=gain(ac.destination,hidden||muted?0:1);
+      motor=gain(out);street=gain(out);radio=gain(out);
     }
-    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-    try {
-      if (!ownAC) { ownAC = new AC(); ownOut = ownAC.createGain(); ownOut.gain.value = 0.45; ownOut.connect(ownAC.destination); }
-      if (ownAC.state !== 'running' && !document.hidden) ownAC.resume();
-    } catch (e) { return null; }
-    return { ac: ownAC, out: ownOut, k: 1 };
+    if(!hidden&&ac.state!=='running')ac.resume?.().catch(()=>{});
+    return ac;
   }
-
-  /* ---------- импульсы выхлопа: одна «форма волны» на весь цикл (два оборота вала) ---------- */
-  function waveOf(ac, kk) {
-    let byK = waves.get(ac); if (!byK) { byK = {}; waves.set(ac, byK); }
-    if (byK[kk]) return byK[kk];
-    const P = KINDS[kk], N = P.cyl, NS = 1024, H = 200, w = new Float32Array(NS);
-    const tau = P.tau / N, ta = 0.016 / N;
-    for (let c = 0; c < N; c++) {
-      const right = !P.fire[c], a = (right ? P.bankAmp : 1) * (1 - P.jit * ((c * 7) % 3) / 2);
-      const ph = (c + (right ? P.bankLag * N : 0)) / N;
-      for (let i = 0; i < NS; i++) {
-        let d = i / NS - ph; if (d < 0) d += 1;
-        w[i] += a * Math.exp(-d / tau) * (1 - Math.exp(-d / ta)) * (1 + P.bark[1] * Math.sin(TAU * d * N * P.bark[0]));
+  function visibility(off){
+    hidden=off;master();
+    if(!ac)return;
+    if(off)ac.suspend?.().catch(()=>{});
+    else context();
+  }
+  for(const ev of ['pointerdown','keydown','touchend','click'])
+    window.addEventListener(ev,()=>{if(!muted&&!hidden&&ac?.state!=='running')context()},{capture:true,passive:true});
+  document.addEventListener('visibilitychange',()=>visibility(document.hidden));
+  window.addEventListener('pagehide',()=>visibility(true));
+  window.addEventListener('pageshow',()=>{if(ac)visibility(document.hidden)});
+  function volume(k,v){
+    if(!Object.hasOwn(prefs,k))return;
+    if(Number.isFinite(v)){
+      prefs[k]=clamp(v);clearTimeout(volumeTimer);
+      volumeTimer=setTimeout(()=>{try{localStorage.kubachiMix=JSON.stringify(prefs)}catch{}},120);
+    }
+    return prefs[k];
+  }
+  function buffer(id){
+    if(!ac||muted)return null;
+    let b=assets.get(id);
+    if(!b||b.retry<now()){
+      b={};assets.set(id,b);
+      b.promise=fetch('audio/road/'+id+'.mp3').then(r=>{
+        if(!r.ok)throw Error('audio');return r.arrayBuffer();
+      }).then(data=>ac.decodeAudioData(data)).then(v=>b.value=v).catch(()=>{b.retry=now()+15});
+    }
+    return b.value;
+  }
+  function source(buf,dest,loop=true,offset=0){
+    const s=ac.createBufferSource();s.buffer=buf;s.loop=loop;s.connect(dest);s.start(now(),offset);return s;
+  }
+  function air(){
+    if(noise)return noise;
+    noise=ac.createBuffer(1,65536,24000);
+    const a=noise.getChannelData(0);
+    for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
+    return noise;
+  }
+  // Build a 720-degree combustion cycle. The two exhaust banks of the V8
+  // pulse in different groups. The 90-degree 690T has uneven firing intervals.
+  function cycle(i){
+    if(waves.has(i))return waves.get(i);
+    const n=cars[i][0],real=new Float32Array(65),imag=new Float32Array(65);
+    const weights=i===5?[1,.53,.53,1,.53,1,1,.53]:i===10?[1,.8,.94,.79,1,.85]:
+      i===7?[1,.66,.91,.79]:i===8?[1,.81,.95,.72]:n===6?[1,.93,.97,.94,1,.95]:[1,.91,.96,.88];
+    for(let h=1;h<real.length;h++){
+      const roll=Math.exp(-h/(n*(i===10?4.3:2.85)))*(h===n?.72:1)/(1+h/n*.31);
+      for(let j=0;j<n;j++){
+        const phase=h*Math.PI*2*(i===10?[0,90,240,330,480,570][j]/720:j/n);
+        real[h]+=weights[j]*Math.cos(phase)*roll;imag[h]+=weights[j]*Math.sin(phase)*roll;
       }
     }
-    const re = new Float32Array(H + 1), im = new Float32Array(H + 1);
-    for (let h = 1; h <= H; h++) {
-      // cos/sin поворотом (без тригонометрии в цикле)
-      const dc = Math.cos(TAU * h / NS), ds = Math.sin(TAU * h / NS);
-      let c = 1, s = 0, sc = 0, ss = 0;
-      for (let i = 0; i < NS; i++) { sc += w[i] * c; ss += w[i] * s; const c2 = c * dc - s * ds; s = s * dc + c * ds; c = c2; }
-      re[h] = sc * 2 / NS; im[h] = ss * 2 / NS;
-    }
-    return (byK[kk] = ac.createPeriodicWave(re, im));
+    const w=ac.createPeriodicWave(real,imag);waves.set(i,w);return w;
   }
-  function noiseOf(ac) {
-    let b = noises.get(ac); if (b) return b;
-    b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-    const d = b.getChannelData(0); let lp = 0;
-    // чуть «тёплый» шум (сглаженный белый): без шипения
-    for (let i = 0; i < d.length; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.55; d[i] = lp * 1.6; }
-    noises.set(ac, b); return b;
-  }
-  const SAT = 3.4, SATN = Math.tanh(SAT);
-  function curveOf(ac) {
-    let c = curves.get(ac); if (c) return c;
-    c = new Float32Array(1024);
-    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; c[i] = Math.tanh(SAT * x) / SATN; }
-    curves.set(ac, c); return c;
-  }
-
-  /* ---------- узлы: собираются при посадке, останавливаются через 1,2 с тишины ---------- */
-  // пока узлы живы — фон игры звучит (iPhone: режим «воспроизведение» только на это время, js/engine.js G.bgActive)
-  function bgHold(on) { const g = window.G; if (g && typeof g.bgActive === 'function') { try { g.bgActive('engine', on); } catch (e) { /* ignore */ } } }
-  function wake(type) {
-    if (awake) return awake;
-    const o = output(); if (!o) return null;
-    const n = type === 'rec' ? wakeRec(o) : wakeSyn(o); if (!n) return null;
-    if (meterOn) attachMeter(n);
-    awake = n; lastWrite = 0;
-    if (o.game) bgHold(true);
-    if (!sleepTimer) sleepTimer = setInterval(checkSleep, 400);
-    return n;
-  }
-  // запись: две петли из буфера (lo, hi) → срез низа и басов → яркость → громкость; ветер — шум мимо фильтров; «приглушка»
-  function wakeRec(o) {
-    const ac = o.ac, r = REC[kind], L = LOAD[kind];
-    if (!r || !L || !L.buf) return null;
-    try {
-      const n = { ac, bus: o.out, type: 'rec', kind, srcs: [] };
-      const loop = p => {
-        const s = ac.createBufferSource(), g = ac.createGain(), a0 = (p.a + p.n / 2) / r.sr, len = p.n / r.sr;
-        s.buffer = L.buf; s.loop = true; s.loopStart = a0; s.loopEnd = a0 + len; g.gain.value = 0;
-        s.connect(g); n.srcs.push([s, a0 + Math.random() * len]); return { s, g };
-      };
-      n.lo = loop(r.lo); n.hi = loop(r.hi);
-      n.hp = ac.createBiquadFilter(); n.hp.type = 'highpass'; n.hp.frequency.value = 70; n.hp.Q.value = 0.7;
-      n.ls = ac.createBiquadFilter(); n.ls.type = 'lowshelf'; n.ls.frequency.value = K.ls[0]; n.ls.gain.value = K.ls[1];
-      n.pk = ac.createBiquadFilter(); n.pk.type = 'peaking'; n.pk.frequency.value = K.pk[0]; n.pk.gain.value = K.pk[1]; n.pk.Q.value = K.pk[2];
-      n.lp = ac.createBiquadFilter(); n.lp.type = 'lowpass'; n.lp.Q.value = 0.7; n.lp.frequency.value = 1500;
-      n.out = ac.createGain(); n.out.gain.value = 0;
-      n.wind = ac.createBufferSource(); n.wind.buffer = noiseOf(ac); n.wind.loop = true; n.wind.playbackRate.value = 0.77;
-      n.wbp = ac.createBiquadFilter(); n.wbp.type = 'bandpass'; n.wbp.Q.value = 0.55; n.wbp.frequency.value = 500;
-      n.wg = ac.createGain(); n.wg.gain.value = 0;
-      n.dk = ac.createGain(); n.dk.gain.value = 1;
-      n.lo.g.connect(n.hp); n.hi.g.connect(n.hp); n.hp.connect(n.ls); n.ls.connect(n.pk); n.pk.connect(n.lp); n.lp.connect(n.out);
-      n.wind.connect(n.wbp); n.wbp.connect(n.wg); n.wg.connect(n.out); n.out.connect(n.dk); n.dk.connect(o.out);
-      const t = ac.currentTime;
-      n.srcs.forEach(([s, at]) => s.start(t, at)); n.wind.start(t, Math.random() * 0.9);
-      n.srcs = n.srcs.map(x => x[0]).concat(n.wind);
-      return n;
-    } catch (e) { console.warn('EngineSound: wake', e); return null; }
-  }
-  // синтез (запасной голос): прежняя цепочка
-  function wakeSyn(o) {
-    const ac = o.ac;
-    try {
-      const n = { ac, bus: o.out, type: 'syn' };
-      n.osc = ac.createOscillator(); n.osc.setPeriodicWave(waveOf(ac, kind)); n.osc.frequency.value = 8; n.kind = kind;
-      n.am = ac.createGain(); n.am.gain.value = 1;
-      n.lfo = ac.createOscillator(); n.lfo.type = 'sine'; n.lfo.frequency.value = 4;
-      n.lfoG = ac.createGain(); n.lfoG.gain.value = 0;
-      n.pre = ac.createGain(); n.pre.gain.value = 0.3;
-      n.sh = ac.createWaveShaper(); n.sh.curve = curveOf(ac);
-      n.post = ac.createGain(); n.post.gain.value = 1;
-      n.noise = ac.createBufferSource(); n.noise.buffer = noiseOf(ac); n.noise.loop = true;
-      n.nbp = ac.createBiquadFilter(); n.nbp.type = 'bandpass'; n.nbp.Q.value = 1.1; n.nbp.frequency.value = 600;
-      n.ng = ac.createGain(); n.ng.gain.value = 0;
-      // дрожь вспышек: тот же шум, только низы — чуть «качает» громкость и высоту от цикла к циклу (живой, не «органный» звук)
-      n.rlp = ac.createBiquadFilter(); n.rlp.type = 'lowpass'; n.rlp.Q.value = 0.7; n.rlp.frequency.value = 60;
-      n.rg = ac.createGain(); n.rg.gain.value = 0; n.dg = ac.createGain(); n.dg.gain.value = 0;
-      n.hp = ac.createBiquadFilter(); n.hp.type = 'highpass'; n.hp.frequency.value = 90; n.hp.Q.value = 0.7;
-      n.lp = ac.createBiquadFilter(); n.lp.type = 'lowpass'; n.lp.Q.value = 0.9; n.lp.frequency.value = 900;
-      n.pk = ac.createBiquadFilter(); n.pk.type = 'peaking';
-      n.out = ac.createGain(); n.out.gain.value = 0;
-      // шорох ветра: тот же шум, медленнее (другой период петли), широкая полоса мимо фильтров мотора; громче со скоростью
-      n.wind = ac.createBufferSource(); n.wind.buffer = noiseOf(ac); n.wind.loop = true; n.wind.playbackRate.value = 0.77;
-      n.wbp = ac.createBiquadFilter(); n.wbp.type = 'bandpass'; n.wbp.Q.value = 0.55; n.wbp.frequency.value = 500;
-      n.wg = ac.createGain(); n.wg.gain.value = 0;
-      // «приглушка» (гудок): своя громкость после n.out — шаг езды её не перезаписывает
-      n.dk = ac.createGain(); n.dk.gain.value = 1;
-      n.osc.connect(n.am); n.lfo.connect(n.lfoG); n.lfoG.connect(n.am.gain);
-      n.am.connect(n.pre); n.pre.connect(n.sh); n.sh.connect(n.post);
-      n.noise.connect(n.nbp); n.nbp.connect(n.ng); n.ng.connect(n.post);
-      n.noise.connect(n.rlp); n.rlp.connect(n.rg); n.rg.connect(n.am.gain);
-      // старые WebKit без osc.detune — без дрожи высоты (остальное звучит)
-      if (n.osc.detune) { n.rlp.connect(n.dg); n.dg.connect(n.osc.detune); }
-      n.post.connect(n.hp); n.hp.connect(n.lp); n.lp.connect(n.pk); n.pk.connect(n.out);
-      n.wind.connect(n.wbp); n.wbp.connect(n.wg); n.wg.connect(n.out); n.out.connect(n.dk); n.dk.connect(o.out);
-      tunePk(n);
-      const t = ac.currentTime;
-      n.osc.start(t); n.lfo.start(t); n.noise.start(t, Math.random() * 0.5); n.wind.start(t, Math.random() * 0.9);
-      n.srcs = [n.osc, n.lfo, n.noise, n.wind];
-      return n;
-    } catch (e) { console.warn('EngineSound: wake', e); return null; }
-  }
-  function tunePk(n) { const f = K.form; n.pk.frequency.value = f[0]; n.pk.gain.value = f[1]; n.pk.Q.value = f[2]; }
-  function sleep() {
-    const n = awake; awake = null;
-    if (sleepTimer) { clearInterval(sleepTimer); sleepTimer = 0; }
-    if (!n) return;
-    bgHold(false);
-    // гаснет за ~10 мс, а не скачком (звук выключили на ходу — без щелчка)
-    try { const t = n.ac.currentTime; n.out.gain.cancelScheduledValues(t); n.out.gain.setTargetAtTime(0, t, 0.008); n.srcs.forEach(s => { try { s.stop(t + 0.07); } catch (e) { /* уже */ } }); } catch (e) { /* уже остановлены */ }
-    setTimeout(() => { try { n.out.disconnect(); n.dk.disconnect(); if (n.meter) n.meter.disconnect(); } catch (e) { /* ignore */ } }, 160);
-  }
-  // тишина дольше 1,2 с (вышла из машины, кадры не идут, звук выключен) — узлы долой
-  function checkSleep() { if (awake && performance.now() - lastLive > 1200) sleep(); }
-  // сразу тихо (выключили звук, свернули игру)
-  let lastImpact;
-  function hush(tc) {
-    if (lastImpact) {
-      try { lastImpact.disconnect(); } catch (e) { /* контекст закрыт */ }
-      lastImpact = null;
-    }
-    const n = awake; if (!n) return;
-    try { const t = n.ac.currentTime; n.out.gain.cancelScheduledValues(t); n.out.gain.setTargetAtTime(0, t, tc || 0.03); } catch (e) { /* ignore */ }
-  }
-
-  // Короткий удар в подвеску и скрежет при контакте с металлом.
-  // Работает на открытой шине двигателя. Не запускает звук сама.
-  function impact(which, severity) {
-    const n = awake;
-    if (!n || soundOff() || n.ac.state !== 'running' || !(severity > 0)) return;
-    try {
-      const ac = n.ac, t = ac.currentTime, metal = which !== 'landing';
-      const v = MASTER * clamp(severity / 9, .25, 1.25);
-      const out = ac.createGain(), chassis = ac.createOscillator();
-      const grit = ac.createBufferSource(), f = ac.createBiquadFilter();
-      if (lastImpact) lastImpact.disconnect();
-      lastImpact = out;
-      out.connect(n.bus);
-      const burst = (s, vol, end) => {
-        const g = ac.createGain();
-        g.gain.setValueAtTime(.0001, t);
-        g.gain.linearRampToValueAtTime(vol, t + .003);
-        g.gain.exponentialRampToValueAtTime(.0001, t + end);
-        s.connect(g); g.connect(out);
-      };
-      chassis.frequency.setValueAtTime(metal ? 155 : 105, t);
-      chassis.frequency.exponentialRampToValueAtTime(45, t + .14);
-      burst(chassis, v, .26);
-      grit.buffer = noiseOf(ac);
-      f.type = 'lowpass'; f.frequency.setValueAtTime(metal ? 3700 : 720, t);
-      f.frequency.exponentialRampToValueAtTime(220, t + .13);
-      grit.connect(f); burst(f, v * (metal ? 1.2 : .8), metal ? .29 : .17);
-      grit.onended = () => { out.disconnect(); if (lastImpact === out) lastImpact = null; };
-      grit.start(t); grit.stop(t + .31);
-      chassis.start(t); chassis.stop(t + .28);
-      duck(.57, .13);
-    } catch (e) { /* недоступен узел аудио */ }
-  }
-
-  /* ---------- «пф-пф» на сбросе газа (только кабриолет): два-три коротких хлопка шума из труб ---------- */
-  function pops(n) {
-    try {
-      const ac = n.ac, t0 = ac.currentTime + 0.06, cnt = 2 + (Math.random() < 0.5 ? 1 : 0);
-      for (let i = 0; i < cnt; i++) {
-        const t = t0 + i * (0.09 + Math.random() * 0.1), s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-        s.buffer = noiseOf(ac); f.type = 'bandpass'; f.frequency.value = 700 + Math.random() * 500; f.Q.value = 1.4;
-        const v = MASTER * 0.32 * (1 - i * 0.22);
-        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
-        s.connect(f); f.connect(g); g.connect(n.bus); s.start(t, Math.random() * 0.8); s.stop(t + 0.09);
+  function voice(i,parent,isOwn){
+    const pos=pan(parent),bus=gain(pos),filter=low(bus,2200);
+    const sample=gain(i===1||i===5||i===7||i===11?low(filter,i===5?255:i===1?660:i===7?490:700):filter);
+    const nodes=[],v={i,pos,bus,filter,sample,nodes,rpm:cars[i][1],load:0,speed:0,gear:0,hold:0,shift:0};
+    if(i!==11){
+      v.body=gain(filter);v.pipe=low(v.body,cars[i][7]);v.pipe.Q.value=1.6;
+      // Turbulence follows the individual cylinder pulses, giving the pipe
+      // and the induction tract a grain that changes with load.
+      v.breath=gain(filter);
+      v.port=ac.createBiquadFilter();v.port.type='bandpass';v.port.Q.value=i===7||i===8?.86:1.37;v.port.connect(v.breath);
+      const valve=gain(v.port,.40);
+      nodes.push(source(air(),valve,true,Math.random()*2));
+      const pulse=gain(valve.gain,[1.15,.75,.79,.9,.36,1.1,.39,1.3,.93,.64,1.74][i]);
+      if(i===0){
+        v.chain=gain(filter);const guide=ac.createBiquadFilter();
+        guide.type='bandpass';guide.frequency.value=1820;guide.Q.value=1.75;guide.connect(v.chain);
+        nodes.push(source(air(),guide,true,.6));
       }
-    } catch (e) { /* без хлопков */ }
-  }
-
-  /* ---------- шаг: модель мотора + запись в аудио ---------- */
-  // обороты по скорости на передаче g (верх передачи — 94 % красной зоны)
-  function rpmAt(g, av, vmax) { return (av / Math.max(0.5, K.gears[g] * vmax)) * K.red * 0.94; }
-  function update(o, dt) {
-    if (!o) return;
-    const nowMs = performance.now();
-    const driving = !!o.driving, v = +o.speed || 0, av = Math.abs(v), vmax = o.vmax > 1 ? o.vmax : 12;
-    // мотор уже смолк: шаги пошли от другой машины, а прежняя молчит дольше 0,6 с (переезд город ↔ горы, загрузка сцены),
-    // или от той же, но шагов не было дольше 4 с (страховка: вышла без park) — считаем заглохшим, при посадке снова стартер.
-    // Машина катится — обороты прежние, без стартера. Редкие кадры (медленный телефон) под правило не попадают
-    if (M.driving && lastUpd && nowMs - lastUpd > (o !== src ? 600 : 4000)) { M.driving = false; M.on = 0; M.load = 0; M.wasLoad = 0; if (av < 1.5) M.rpm = 0; }
-    // две машины сразу (стенды): «не за рулём» от чужой машины не глушит ту, что едет
-    if (o !== src) { if (!driving && M.driving && nowMs - lastUpd < 250) return; src = o; }
-    lastUpd = nowMs;
-    if (o.kind && o.kind !== kind && KINDS[kindOf(o.kind)] !== K) setKind(o.kind);
-    dt = clamp(+dt || 0, 0, 0.1);
-    const thr = clamp(+o.throttle || 0, 0, 1), brk = !!o.braking, ground = o.onGround !== false;
-    const NG = K.gears.length, red = K.red, idle = K.idle;
-    // посадка / мотор снова заведён: стоит — стартер; катится (после паузы) — сразу своя передача, без «вскрика» на первой
-    if (driving && !M.driving) {
-      M.startT = M.rpm > idle * 0.6 || av > 1.5 ? 9 : 0; M.gear = 0; M.shiftT = 0; M.dem = 0; M.av = av; M.acc = 0;
-      while (M.gear < NG - 1 && rpmAt(M.gear, av, vmax) > red * 0.44 && rpmAt(M.gear + 1, av, vmax) > red * 0.24) M.gear++;
-      if (gameSoundOff()) soundHint();
+      v.fire=ac.createOscillator();v.fire.connect(pulse);v.fire.setPeriodicWave(cycle(i));v.fire.connect(v.pipe);v.fire.start(now());nodes.push(v.fire);
     }
-    M.driving = driving; M.t += dt;
-    // газ «тянет»: цель выше скорости (держит или разгоняет); отпустила / тормоз — мотор тормозит машиной
-    const pushing = driving && thr > 0.02 && !brk && thr * vmax > av - 0.6;
-    // доля скорости и «спрос на разгон»: цель заметно выше скорости — 0..1; доехала — спадает за ~0,3 с
-    const sp = Math.min(1, av / vmax), demT = pushing ? clamp((thr * vmax - av) / (0.18 * vmax), 0, 1) : 0;
-    M.dem += (demT - M.dem) * (1 - Math.exp(-dt * (demT > M.dem ? 10 : 3)));
-    // ускорение машины (сглажено): резко сбавляет ход — автомат выше не переходит (иначе на остановке обороты «прыгают»)
-    if (dt > 0) M.acc += ((av - M.av) / dt - M.acc) * (1 - Math.exp(-dt * 8));
-    M.av = av;
-    let rpmT, loadT;
-    if (!driving) { rpmT = 0; loadT = 0; M.gear = 0; }
-    else if (!ground) { rpmT = idle + thr * (0.85 * red - idle); loadT = thr * 0.8; }
-    else {
-      // автомат: на ровном ходу — выше пораньше (у ~44 % красной зоны), чем сильнее разгон — тем позже (до ~90 %); вниз — у
-      // ~20 %; на тормозе и резком сбросе хода выше не переходит. Медленно — спокойные обороты, быстрее — выше, на разгоне —
-      // «пила» переключений
-      const up = red * (0.44 + 0.46 * M.dem * (0.5 + 0.5 * thr)), dn = red * 0.2;
-      if (M.shiftT > 0) M.shiftT -= dt;
-      else if (v < -0.2 || av < 0.6) M.gear = 0;
-      else if (M.gear < NG - 1 && !brk && (pushing || M.acc > -3) && rpmAt(M.gear, av, vmax) > up && rpmAt(M.gear + 1, av, vmax) > dn * 1.2) { M.gear++; M.shiftT = 0.17; }
-      else if (M.gear > 0 && rpmAt(M.gear, av, vmax) < dn) { M.gear--; M.shiftT = 0.08; }
-      // назад — своя короткая передача; с места — обороты от газа, пока сцепление не «схватит»
-      const rpmW = v < -0.2 ? av / Math.max(0.5, K.gears[0] * vmax * 1.5) * red : rpmAt(M.gear, av, vmax);
-      const slip = clamp(1 - av / (0.5 * K.gears[0] * vmax), 0, 1);
-      const rpmFree = idle + (pushing ? thr : 0) * (0.5 * red - idle);
-      rpmT = Math.max(idle, rpmW * (1 - slip) + Math.max(rpmW, rpmFree) * slip);
-      // нагрузка: на ровном ходу растёт со скоростью (воздух), на разгоне — от газа
-      const Lc = 0.24 + 0.62 * sp * sp, La = 0.5 + 0.5 * thr;
-      loadT = pushing && M.shiftT <= 0 ? Math.min(1, Lc + Math.max(0, La - Lc) * M.dem) : 0;
+    if(isOwn&&cars[i][8]){
+      v.gearAmp=gain(filter);v.box=ac.createOscillator();v.box.type='sine';v.box.connect(v.gearAmp);v.box.start(now());nodes.push(v.box);
     }
-    // стартер и «врум» при посадке
-    if (driving && M.startT < 0.8) {
-      M.startT += dt;
-      if (M.startT < 0.2) { rpmT = 300; loadT = 0.1; }
-      else { const e = 1 - (M.startT - 0.2) / 0.6; rpmT = Math.max(rpmT, idle * (1 + 0.95 * e)); loadT = Math.max(loadT, 0.55 * e); }
+    if(i===10){
+      v.boost=gain(filter);v.turbo=ac.createBiquadFilter();
+      v.turbo.type='bandpass';v.turbo.Q.value=3.6;v.turbo.connect(v.boost);
+      nodes.push(source(air(),v.turbo,true,1.7));
     }
-    const kr = M.shiftT > 0 ? 16 : !driving ? 2.6 : rpmT > M.rpm ? 6 + 7 * M.load : 4.5;
-    M.rpm += (rpmT - M.rpm) * (1 - Math.exp(-dt * kr));
-    M.load += (loadT - M.load) * (1 - Math.exp(-dt * (loadT > M.load ? 12 : 7)));
-    M.on += ((driving ? 1 : 0) - M.on) * (1 - Math.exp(-dt * (driving ? 20 : 4.5)));
-    // хлопки на резком сбросе газа с высоких оборотов
-    if (M.popCd > 0) M.popCd -= dt;
-    const rn = clamp((M.rpm - idle) / (red - idle), 0, 1);
-    let popNow = false;
-    if (K.pops && driving && M.wasLoad > 0.6 && loadT === 0 && M.shiftT <= 0 && rn > 0.4 && av > 4 && M.popCd <= 0) { popNow = true; M.popCd = 2.5; }
-    M.wasLoad = loadT > 0 ? Math.max(M.wasLoad * 0.98, loadT) : 0;
-    // звук выключен / игра свёрнута — модель идёт, узлы спят
-    if (soundOff()) { if (awake) { hush(0.04); lastLive = 0; } return; }
-    if (hintNews) hintClear();
-    if (!driving && M.on < 0.02) return;
-    lastLive = nowMs;
-    // запись — лениво (первый шаг за рулём, если раньше не просили); готова на ходу или сменилась машина — новый голос
-    preload(kind);
-    const want = voiceWant();
-    if (awake && want && (awake.type !== want || awake.kind !== kind)) sleep();
-    const n = awake || (want ? wake(want) : null); if (!n) return;
-    // запись в аудио — не чаще ~30 раз в секунду по настоящему времени (проверки гоняют шаг сотни раз за кадр)
-    if (nowMs - lastWrite < 33 && !popNow) return;
-    lastWrite = nowMs;
-    if (popNow) pops(n);
-    const L = M.load, wob = 1 + 0.006 * Math.sin(M.t * 5.3) + 0.004 * Math.sin(M.t * 11.7 + 1);
-    if (n.type === 'rec') { writeRec(n, L, rn, sp, wob); return; }
-    M.freq = M.rpm / 120 * wob;
-    M.pre = K.pre0 + 0.3 * K.drive * L * (0.5 + 0.5 * rn);
-    const post = 0.85 / Math.max(0.2, Math.tanh(SAT * M.pre) / SATN);
-    // ярче и громче со скоростью (не только от оборотов и газа): с места до полного хода ≈ +4 дБ одной громкостью
-    M.cut = Math.min(9000, K.lpBase + K.lpRpm * rn + K.lpLoad * L + 1200 * sp);
-    M.lope = K.lope * (1 - rn) * (driving && !pushing ? 1.25 : 0.8);
-    M.nf = clamp(M.rpm / 120 * K.cyl * K.nbp, 300, 4200);
-    M.nv = K.noise * 0.45 * (0.25 + 0.75 * L) * (0.3 + 0.7 * rn) * M.on;
-    M.vol = MASTER * K.vol * (0.68 + 0.28 * sp + 0.05 * rn + 0.08 * L) * M.on * (M.rpm < idle * 0.5 ? M.rpm / (idle * 0.5) : 1);
-    // ветер: квадрат скорости (одинаковый у обеих машин), полоса выше с ходом, лёгкие «порывы» — петли шума не слышно
-    M.wv = WIND * sp * sp * (1 + 0.12 * Math.sin(M.t * 0.83) + 0.07 * Math.sin(M.t * 2.1 + 1)) / K.vol;
-    M.wf = 380 + 900 * sp;
-    // дрожь: низы шума до ~4 вспышек цикла; глубина — с поправкой на полосу (уже полоса — тише шум): громкость ±12 %,
-    // высота ±5 центов на холостых, вдвое меньше у красной зоны
-    const rf = clamp(M.rpm / 120 * 4, 25, 400), rk = 7.6 / Math.sqrt(rf / 100);
-    M.rough = K.rough * (1 - 0.5 * rn) * rk;
-    try {
-      const t = n.ac.currentTime;
-      n.osc.frequency.setTargetAtTime(Math.max(1, M.freq), t, 0.03);
-      n.lfo.frequency.setTargetAtTime(Math.max(0.5, M.freq * 0.5), t, 0.05);
-      n.lfoG.gain.setTargetAtTime(M.lope, t, 0.08);
-      n.pre.gain.setTargetAtTime(M.pre, t, 0.04);
-      n.post.gain.setTargetAtTime(post, t, 0.04);
-      n.lp.frequency.setTargetAtTime(M.cut, t, 0.04);
-      n.hp.frequency.setTargetAtTime(90 + (K.hp0 - 90) * (1 - rn), t, 0.06);
-      n.nbp.frequency.setTargetAtTime(M.nf, t, 0.05);
-      n.ng.gain.setTargetAtTime(M.nv, t, 0.05);
-      n.rlp.frequency.setTargetAtTime(rf, t, 0.05);
-      n.rg.gain.setTargetAtTime(M.rough, t, 0.06);
-      n.dg.gain.setTargetAtTime(M.rough * 40, t, 0.06);
-      n.wbp.frequency.setTargetAtTime(M.wf, t, 0.1);
-      n.wg.gain.setTargetAtTime(M.wv, t, 0.1);
-      // «мёртвая рука»: следующие кадры не пришли (пауза, загрузка сцены) — через 0,35 с мотор сам затихает
-      n.out.gain.cancelScheduledValues(t);
-      n.out.gain.setTargetAtTime(M.vol, t, 0.05);
-      n.out.gain.setTargetAtTime(0, t + 0.35, 0.1);
-    } catch (e) { /* узел закрыт — пересоберём */ awake = null; bgHold(false); }
+    v.tires=gain(filter);v.grit=low(v.tires,720);nodes.push(source(air(),v.grit,true,Math.random()));
+    if(isOwn){
+      v.wind=gain(bus);v.flow=low(v.wind,380);nodes.push(source(air(),v.flow,true,1.25));
+    }
+    return v;
   }
-
-  // мягкий потолок скорости петли: до hx − 0,2 — как есть, выше — всё медленнее (tanh), hx не достигает
-  const soft = (x, hx) => { const k = (hx || RATE[1]) - 0.2; return x <= k ? x : k + 0.2 * Math.tanh((x - k) / 0.2); };
-  // запись: тон обеих петель от оборотов, смесь lo/hi по тону, яркость от нагрузки, громкость от хода; «мёртвая рука»
-  function writeRec(n, L, rn, sp, wob) {
-    const r = REC[n.kind], idle = K.idle;
-    // опорный тон: как петля lo на r0 оборотов; растёт медленнее оборотов (степень e)
-    const P = r.lo.f * Math.pow(Math.max(60, M.rpm) / K.r0, K.e) * wob;
-    M.freq = P; M.rl = clamp(P / r.lo.f, RATE[0], RATE[1]); M.rh = clamp(soft(P / r.hi.f, K.hx), RATE[0], RATE[1]);
-    // смесь: lo → hi там, где обе петли в своих пределах скорости (равная мощность, сглаженно)
-    const x0 = Math.max(r.lo.f * 1.08, r.hi.f * 0.72), x1 = Math.min(r.hi.f * 1.08, r.lo.f * 1.85);
-    let x = clamp(Math.log(P / x0) / Math.log(x1 / x0), 0, 1); x = x * x * (3 - 2 * x); M.mix = x;
-    // яркость: газ отпущен — глухо (~1,1–2 кГц), полный газ — открыто; с ходом чуть ярче
-    M.cut = Math.min(16000, K.cut0 * Math.pow(2, 3.4 * L) * (1 + 0.5 * rn) + 900 * sp);
-    // громкость: с места до полного хода ≈ +11 дБ (скорость и нагрузка), газ отпущен — тише; стартер — с нуля
-    M.vol = MASTER_R * K.sv * (K.vb + 0.5 * Math.pow(sp, K.vp) + 0.24 * L + 0.06 * rn) * M.on * (M.rpm < idle * 0.5 ? M.rpm / (idle * 0.5) : 1);
-    M.wv = WIND_R * sp * sp * (1 + 0.12 * Math.sin(M.t * 0.83) + 0.07 * Math.sin(M.t * 2.1 + 1)) / K.sv;
-    M.wf = 380 + 900 * sp;
-    try {
-      const t = n.ac.currentTime;
-      n.lo.s.playbackRate.setTargetAtTime(M.rl, t, 0.03); n.hi.s.playbackRate.setTargetAtTime(M.rh, t, 0.03);
-      n.lo.g.gain.setTargetAtTime(Math.cos(x * Math.PI / 2), t, 0.05); n.hi.g.gain.setTargetAtTime(Math.sin(x * Math.PI / 2), t, 0.05);
-      n.lp.frequency.setTargetAtTime(M.cut, t, 0.05);
-      n.wbp.frequency.setTargetAtTime(M.wf, t, 0.1);
-      n.wg.gain.setTargetAtTime(M.wv, t, 0.1);
-      // «мёртвая рука»: следующие кадры не пришли (пауза, загрузка сцены) — через 0,35 с мотор сам затихает
-      n.out.gain.cancelScheduledValues(t);
-      n.out.gain.setTargetAtTime(M.vol, t, 0.05);
-      n.out.gain.setTargetAtTime(0, t + 0.35, 0.1);
-    } catch (e) { /* узел закрыт — пересоберём */ awake = null; bgHold(false); }
+  function retire(v){
+    if(!v)return;
+    set(v.bus.gain,0,.033);
+    for(const n of v.nodes)n.stop(now()+.21);
+    v.nodes[0].onended=()=>v.pos.disconnect();
   }
-
-  function setKind(k) {
-    const kk = kindOf(k);
-    if (kk === kind && KINDS[kk] === K) return;
-    kind = kk; K = KINDS[kk];
-    const n = awake;
-    // синтез меняет голос на месте; запись — пересоберёт следующий шаг (другие петли)
-    if (n && n.type === 'syn' && n.kind !== kk) { try { n.osc.setPeriodicWave(waveOf(n.ac, kk)); n.kind = kk; tunePk(n); } catch (e) { /* ignore */ } }
+  function rev(v,speed,throttle,dt,doppler,actor,cabin){
+    const i=v.i,[n,idle,limit,ratios,drop,rate,intake,cut,gearWhine]=cars[i];
+    const free=actor.hover||actor.airY!=null&&!actor.supported||actor.onGround===false;
+    const s=Math.abs(speed),a=now(),reverse=speed<-.15;
+    v.load=follow(v.load,throttle,dt,throttle>v.load?.09:.22);
+    const accel=v.load;
+    v.shift=Math.max(0,v.shift-dt);v.hold=Math.max(0,v.hold-dt);
+    if(!n){
+      v.rpm=s*397+(actor.hover?2300:0);
+    }else{
+      let g=v.gear;
+      if(reverse||s<1)g=0;
+      else if(!free&&!v.hold){
+        const point=.69+.31*accel;
+        if(g<ratios.length&&s>ratios[g]*point&&throttle>.09&&s>=v.speed-.05)g++;
+        else if(g>0&&s<ratios[g-1]*point*.69)g--;
+      }
+      if(g!==v.gear){
+        v.shift=g>v.gear?.23:.12;v.hold=.38;v.gear=g;
+      }
+      const edge=g?ratios[g-1]:0;
+      const top=ratios[g]||edge*1.46;
+      const r0=g?drop:0,ratio=s<edge?drop*s/edge:r0+(s-edge)/(top-edge)*(1-r0);
+      const idleWobble=1+.009*Math.sin(a*4+i)+.005*Math.sin(a*9);
+      const target=free?limit*(.27+.65*accel):Math.max(idle*idleWobble+accel*720,
+        limit*clamp(ratio,.01,.94)*(.86+.105*accel)+220*accel);
+      // Lift the clutch at low speed. No free throttle blips on overrun.
+      const coast=throttle<.055&&s<=v.speed&&s>.05&&!free;
+      const rpm=coast?Math.min(Math.max(idle,v.rpm),idle+(target-idle)*clamp((s-1.1)/5.5)):target;
+      v.rpm=follow(v.rpm,rpm,dt,coast?.15:v.shift?.083:target>v.rpm?.155:.205);
+    }
+    v.speed=s;
+    const rough=[.025,.019,.014,.024,.01,.026,.012,.037,.034,.009,.025,0][i];
+    const cycleDrift=1+rough*(.47*Math.sin(25.4*a+i)+.41*Math.cos(41*a)+.46*Math.sin(13.4*a+2*i));
+    const power=clamp(v.rpm/limit),pull=accel*(1-.85*Math.min(1,v.shift*7));
+    const push=.47*power+.53*pull;
+    if(!v.loop){
+      const b=buffer('motor'+i);
+      if(b){v.loop=source(b,v.sample,true,v.wind?0:b.duration*Math.random());v.nodes.push(v.loop)}
+    }
+    if(v.loop){
+      const pitch=n?rate*clamp((v.rpm/1850)**(i===1?.45:.61),.61,2.12)*cycleDrift:.43+s*.034+(actor.hover?.32:0);
+      set(v.loop.playbackRate,pitch*doppler,.046);
+      const texture=[.87,.43,1,.85,.93,.63,.85,.57,.78,.86,.83,1][i];
+      set(v.sample.gain,n?texture*(.223+.23*push):clamp(s/5+(actor.hover?1:0))*(.123+.19*pull),.067);
+    }
+    if(n){
+      set(v.fire.frequency,v.rpm/120*doppler*cycleDrift,.018);
+      set(v.pipe.frequency,cut*(.68+power*.82+pull*.62));
+      const muscle=[.85,1.17,.96,.88,1.13,.603,1,.91,.89,1,.89][i];
+      const throat=[438,515,690,379,575,314,517,287,366,370,580][i];
+      const rasp=[.77,.65,.6,.85,.51,.87,.49,1,.84,.65,.71][i];
+      set(v.port.frequency,throat*(.73+.58*power+.29*pull)*cycleDrift);
+      const fill=i===10?1:.63+.37*clamp((power-.12)*2.3);
+      set(v.breath.gain,(.058+.192*push+.082*pull)*rasp*(v.wind?1:.92)*fill,.054);
+      if(v.chain)set(v.chain.gain,.008+.017*power,.091);
+      set(v.body.gain,(.05+.131*push)*muscle*intake*(v.loop?1:1.45)*(v.wind?1:1.36),.048);
+      if(v.turbo){
+        const rush=clamp(v.shift*7+Math.max(0,accel-throttle)*1.15);
+        set(v.turbo.frequency,880+power*1690+1050*rush);
+        set(v.boost.gain,(.113*power**2*pull+.155*rush*power),.064);
+      }
+      if(v.box){
+        set(v.box.frequency,120+s*(i===3?20:13));set(v.gearAmp.gain,gearWhine*.016*clamp(s/9));
+      }
+    }
+    const gravel=(actor.drifting?1:actor.handbrake?.54:0)*(.9+.122*Math.cos(30*a)+.12*Math.sin(19.5*a));
+    set(v.grit.frequency,550+clamp(s/20)*700+gravel*900);
+    set(v.tires.gain,free?0:clamp(s/12)*(.118+gravel*.078)*(v.wind?(n?.75:1.18):.86));
+    if(v.wind){
+      set(v.flow.frequency,330+Math.min(26,s)*15);
+      set(v.wind.gain,clamp(s/27)**1.4*(cabin?.075:.17)*(n?1:1.46)+(actor.hover?.12:0),.19);
+    }
   }
-  // машина не за рулём (выходит, стоит): каждый шаг контроллера посадки, где не зовётся update. Та, что ехала, глохнет —
-  // обороты падают, звук затихает (~0,9 с), потом — ничего не делает; чужие машины не трогает
-  function park(o, dt) {
-    if (!o) return;
-    if (o.driving) { o.driving = false; o.throttle = 0; o.braking = false; o.speed = 0; }
-    if (o === src && (M.driving || M.on >= 0.02)) update(o, dt);
+  function stop(){
+    input=null;retire(own);own=null;
   }
-  function stop() { M.driving = false; M.on = 0; M.rpm = 0; M.load = 0; hush(0.03); setTimeout(() => { if (!M.driving) sleep(); }, 150); }
-  function setMuted(b) { muted = !!b; if (muted) hush(0.04); }
-  // гудок и т. п.: на sec секунд мотор тише (доля k), потом плавно обратно — своим узлом после громкости (шаг его не трогает)
-  function duck(k, sec) {
-    k = clamp(+k || 0, 0, 1); sec = clamp(+sec || 0, 0, 3);
-    M.duckK = k; M.duckT = performance.now() + sec * 1000;
-    const n = awake; if (!n) return;
-    try { const t = n.ac.currentTime; n.dk.gain.cancelScheduledValues(t); n.dk.gain.setTargetAtTime(k, t, 0.015); n.dk.gain.setTargetAtTime(1, t + sec, 0.12); } catch (e) { /* ignore */ }
+  function streetMix(p,actors,dt,yaw,party,cabin,drive){
+    const candidates=[],ids=new Set();
+    let people=0,side=0;
+    const u=Math.cos(yaw),w=Math.sin(yaw);
+    for(const q of actors){
+      if(q===p||q.stale||q.inside||q.ride||q.disabled||q.engineDead||q.parked||q.pid!=null&&p.ride===q.pid)continue;
+      const x=q.x-p.x,z=q.z-p.z,d=Math.hypot(x,z,1);
+      if(!(d<64))continue;
+      const pan=clamp((z*u-x*w)/Math.hypot(d,2),-.94,.94);
+      if(q.car<0){
+        if(d<23&&!q.hit&&!q.police){const mass=1-d/23;people+=mass;side+=mass*pan}
+        continue;
+      }
+      const id=q.pid??q.id;
+      if(id==null||ids.has(id)||!cars[q.car])continue;
+      ids.add(id);
+      const speed=q.speed??q.travelSpeed??0;
+      if(Math.abs(speed)<.18&&d>13)continue;
+      candidates.push({q,id,d,pan,speed,score:d+(Math.abs(speed)<.2?21:0)-(passing.has(id)?6:0)});
+    }
+    const close=candidates.sort((a,b)=>a.score-b.score).slice(0,4);
+    for(const [id,v] of passing)if(!close.some(o=>o.id===id&&o.q.car===v.i)){
+      retire(v);passing.delete(id);
+    }
+    const traffic=[];
+    for(const {q,id,d,pan:lr,speed} of close){
+      let v=passing.get(id);
+      if(!v){
+        v=voice(q.car,street,false);passing.set(id,v);v.d=d;v.speed=Math.abs(speed);
+        v.gear=cars[q.car][3].filter(x=>v.speed>x*.83).length;
+      }
+      const relative=clamp((v.d-d)/Math.max(dt,.01),-39,39);
+      v.radial=follow(v.radial||0,relative,dt,.125);v.d=d;
+      const shift=343/(343-v.radial);
+      rev(v,speed,clamp(Math.abs(speed)*.026+(Math.abs(speed)-v.speed)/Math.max(.1,dt*12),0,.86),dt,shift,q,false);
+      const level=(.34+.52*clamp(v.speed/8))*cars[q.car][9]*clamp((64-d)/37)/(1+(d/8)**1.42)
+        *(cabin?.52:drive?.76:1);
+      set(v.pos.pan,lr,.044);set(v.filter.frequency,(cabin?1250:5900)/(1+d*.054));
+      set(v.bus.gain,level,.062);
+      traffic.push({id,car:q.car,pan:lr,gain:level,shift,distance:d});
+    }
+    const daylight=p.hour==null||p.hour>=6&&p.hour<20;
+    const village=(daylight?.015:.006)*(drive?.56:1)*(cabin?.55:1);
+    // In a crowd, directional walla blends in under the actual dialogue.
+    const crowd=clamp(people/2.55)*.165*(drive?.63:1)*(cabin?.34:1);
+    if(!env){
+      const group=pan(street),quiet=low(group,1540);
+      env={lane:gain(low(street,3150)),courtyard:gain(quiet),group};
+    }
+    if(!p.inside)for(const k of ['lane','courtyard']){
+      const level=k==='lane'?village:crowd;
+      if(level&&!env[k].loop){
+        const b=buffer(k);
+        if(b)env[k].loop=source(b,env[k],true,Math.random()*b.duration);
+      }
+      set(env[k].gain,level,.65);
+    }
+    set(env.group.pan,.57*side/Math.max(.01,people),.37);
+    return {traffic,village,crowd};
   }
-
-  /* ---------- «Звук» выключила сама, а села за руль: один раз тост «включи звук — услышишь мотор» ----------
-     («Звук» не трогала — мотор и так звучит: G.soundMode() 'bg' — тоста нет)
-     В городе справа на полосе кнопка 🔇 — её коротко «качнёт»; в горах там скорость — тогда к ☰ → «Звук» (точка на строке
-     меню). Один раз за игру (st.engHint); на стендах с ?debug=1 — только с ?enghint=1, чтобы тост не мешал проверкам */
-  let hintTimer = 0, hintNews = false;
-  function gameSoundOff() {
-    const g = window.G; if (!g || typeof g.state !== 'function') return false;
-    try { if (typeof g.soundMode === 'function') return g.soundMode() === 'off'; const st = g.state(); return !!st && !st.sound; } catch (e) { return false; }
+  function birds(x,z,yaw){
+    if(!ac||!live||muted||hidden||now()<nextCall||Math.hypot(x,z)>38)return;
+    const b=buffer('eagle');if(!b)return;
+    const panNode=pan(street),amp=gain(low(panNode,3690));
+    const lr=(z*Math.cos(yaw)-x*Math.sin(yaw))/Math.hypot(x,z,15);
+    set(panNode.pan,lr);
+    const start=Math.floor(Math.random()*3),len=1+Math.floor(Math.random()*3);
+    const marks=[.17,1.08,1.98,2.85,3.87,4.88],rate=.82+.14*Math.random();
+    const s=source(b,amp,false,marks[start]),end=now()+(marks[start+len]-marks[start])/rate;
+    s.playbackRate.value=rate;set(amp.gain,own?.043:.076);
+    amp.gain.setTargetAtTime(0,end-.1,.022);s.stop(end);
+    s.onended=()=>panNode.disconnect();nextCall=now()+49+Math.random()*75;
+    report.birds=(report.birds||0)+1;
   }
-  function soundHint() {
-    const g = window.G;
-    if (hintTimer || !g || typeof g.toast !== 'function') return;
-    if (/debug=1/.test(location.search) && !/enghint=1/.test(location.search)) return;
-    try { if (g.state().engHint) return; } catch (e) { return; }
-    // через ~2,5 с за рулём (посадка доиграла, тосты въезда успели встать в очередь); вышла или уже включила звук — до
-    // следующей посадки. На экране другой тост (в горах — название дороги, подсказка про газ) — ждём, пока уйдёт, иначе
-    // очередь сократит этот до 1,4 с
-    let tries = 0;
-    const show = () => {
-      hintTimer = 0;
-      let st = null; try { st = g.state(); } catch (e) { st = null; }
-      if (!st || st.engHint || !M.driving || !gameSoundOff()) return;
-      if (document.querySelector('.toast:not(.out)') && ++tries < 10) { hintTimer = setTimeout(show, 1500); return; }
-      st.engHint = 1; try { g.save(); } catch (e) { /* ignore */ }
-      const b = document.getElementById('hudSound'), r = b ? b.getBoundingClientRect() : null;
-      const vis = !!(r && r.width > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(b).visibility !== 'hidden');
-      try { g.toast(vis ? 'Нажми 🔇 справа вверху — и услышишь мотор' : 'Включи «Звук» в меню ☰ — и услышишь мотор', 3600); } catch (e) { /* ignore */ }
-      if (vis) { try { if (b.animate) b.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 560, iterations: 3, delay: 250 }); } catch (e) { /* ignore */ } }
-      else if (window.HUD && HUD.menu && HUD.menu.news) { try { HUD.menu.news('sound', true); hintNews = true; } catch (e) { /* ignore */ } }
-    };
-    hintTimer = setTimeout(show, 2500);
+  function duck(k,sec){
+    if(!ac)return;
+    depth=now()<voiceUntil?Math.min(depth,k):k;voiceUntil=Math.max(voiceUntil,now()+sec);
+    mix(depth);
   }
-  // звук включили — точка на строке «Звук» больше не нужна
-  function hintClear() { hintNews = false; try { if (window.HUD && HUD.menu && HUD.menu.news) HUD.menu.news('sound', false); } catch (e) { /* ignore */ } }
-
-  /* ---------- свёрнутая игра / Telegram: сразу тишина; iOS: контекст оживает первым касанием ---------- */
-  function onHide(h) {
-    hidden = !!h;
-    if (hidden) { hush(0.02); if (ownAC) { try { ownAC.suspend(); } catch (e) { /* ignore */ } } }
-    else if (ownAC && !muted) { try { ownAC.resume(); } catch (e) { /* ignore */ } }
+  function mix(k,party=report.party||0,inside=report.inside){
+    set(motor.gain,prefs.motor*k*(1-party*.48),k<1?.027:.24);
+    set(street.gain,prefs.street*k*(inside?0:1-party*.63),k<1?.035:.23);
+    set(radio.gain,prefs.radio*.91*k*(1-party)**3,k<1?.024:.16);
   }
-  document.addEventListener('visibilitychange', () => onHide(document.hidden));
-  try { const TG = window.Telegram && window.Telegram.WebApp; if (TG && TG.onEvent) { TG.onEvent('deactivated', () => onHide(true)); TG.onEvent('activated', () => onHide(document.hidden)); } } catch (e) { /* ignore */ }
-  const unlock = () => {
-    const ac = awake ? awake.ac : ownAC;
-    if (ac && ac.state !== 'running' && !document.hidden && !soundOff()) { try { ac.resume(); } catch (e) { /* ignore */ } }
-  };
-  ['touchend', 'pointerup', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, { capture: true, passive: true }));
-
-  /* ---------- проверка: состояние и измеритель на выходе ---------- */
-  let meterOn = false, meterBuf = null, meterFreq = null;
-  function attachMeter(n) { try { n.meter = n.ac.createAnalyser(); n.meter.fftSize = 2048; n.dk.connect(n.meter); } catch (e) { n.meter = null; } }
-  function meter() {
-    if (!meterOn) { meterOn = true; if (awake && !awake.meter) attachMeter(awake); }
-    const n = awake; if (!n || !n.meter) return { rms: 0, peak: 0, centroid: 0, hiShare: 0 };
-    if (!meterBuf) { meterBuf = new Float32Array(2048); meterFreq = new Float32Array(1024); }
-    n.meter.getFloatTimeDomainData(meterBuf); n.meter.getFloatFrequencyData(meterFreq);
-    let s = 0, p = 0; for (let i = 0; i < meterBuf.length; i++) { const x = meterBuf[i]; s += x * x; if (Math.abs(x) > p) p = Math.abs(x); }
-    let e = 0, ef = 0, hi = 0; const bin = n.ac.sampleRate / 2048;
-    for (let i = 1; i < meterFreq.length; i++) { const pw = Math.pow(10, meterFreq[i] / 10); e += pw; ef += pw * i * bin; if (i * bin > 300) hi += pw; }
-    return { rms: Math.sqrt(s / meterBuf.length), peak: p, centroid: e > 0 ? ef / e : 0, hiShare: e > 0 ? hi / e : 0 };
+  function scene(p,actors,dt,yaw=0,party=0,cabin=false){
+    if(!ac||hidden||muted)return;
+    live=!p.inside;
+    const driver=p.ride?actors.find(q=>q.pid===p.ride):p;
+    const car=driver?.car??-1;
+    const use=!!cars[car]&&live&&!driver.engineDead&&!driver.disabled;
+    if(own&&(!use||own.i!==car))stop();
+    if(use){
+      if(!own)own=voice(car,motor,true);
+      const f=input||{};
+      const speed=driver.speed??driver.travelSpeed??p.speed??0;
+      const throttle=driver===p?(f.braking?0:f.throttle||0):clamp(Math.abs(speed)*.044);
+      rev(own,speed,clamp(throttle),dt,1,driver,cabin);
+      set(own.bus.gain,cars[car][9]*(cabin?.78:.94),.12);
+      set(own.filter.frequency,cabin?1330:5200,.16);
+    }
+    input=null;
+    const k=now()<voiceUntil?depth:1;
+    mix(k,party,!live);
+    report={...streetMix(p,live?actors:[],dt,yaw,party,cabin,use),
+      car,rpm:Math.round(own?.rpm||0),gear:!own?'':car===11?(p.hover?'↑':p.speed<0?'R':'D'):p.speed<-.08?'R':1+own.gear,
+      load:own?.load||0,duck:k,party,inside:!live,birds:report.birds||0,radio:radio.gain._aim};
   }
-  function debug() {
-    const Lk = LOAD[kind];
-    return { awake: !!awake, src: awake ? (awake.type === 'rec' ? 'rec' : 'synth') : null, rec: Lk ? Lk.st : (REC[kind] ? 'idle' : 'none'), rate: [+M.rl.toFixed(3), +M.rh.toFixed(3)], mix: +M.mix.toFixed(3), kind, rpm: Math.round(M.rpm), gear: M.gear, start: +Math.min(9, M.startT).toFixed(2), load: +M.load.toFixed(2), on: +M.on.toFixed(2), vol: +M.vol.toFixed(4), cut: Math.round(M.cut), freq: +M.freq.toFixed(2), noise: +M.nv.toFixed(4), dem: +M.dem.toFixed(2), wind: +M.wv.toFixed(4), duck: performance.now() < M.duckT ? M.duckK : 1, driving: M.driving, muted: soundOff(), ctx: awake ? awake.ac.state : ownAC ? ownAC.state : null, gain: awake ? +awake.out.gain.value.toFixed(4) : 0, dk: awake ? +awake.dk.gain.value.toFixed(3) : 1 };
+  function impact(kind,severity){
+    if(!ac||hidden||muted)return;
+    const level=clamp(severity/9,.22,1);
+    const node=gain(motor,.24*level),body=low(node,440+level*800);
+    const s=source(air(),body,false,Math.random());
+    node.gain.exponentialRampToValueAtTime(.0001,now()+.42);
+    body.frequency.exponentialRampToValueAtTime(86,now()+.21);
+    s.stop(now()+.45);s.onended=()=>node.disconnect();
   }
-
-  window.EngineSound = { context:()=>output()?.ac, setKind, update, park, preload, ready, duck, impact, stop, setMuted, debug, meter, KINDS, REC, get kind() { return kind; } };
+  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,
+    update(info){input=info},preload(i){if(cars[i])buffer('motor'+i)},
+    setMuted(v){const wake=muted&&!v;muted=!!v;master();if(wake)context()},
+    get gear(){return muted||hidden?'':report.gear||''},debug:()=>({...report,muted})};
 })();
-
+</script><script>
+// In-car tuner. Personal tracks never leave this WebView.
+window.KubachiRadio=function(engine,isMuted,unmute){
+  const tracks=[
+    ['glaza','Чёрные глаза','Айдамир Мугу'],
+    ['ridge','Над перевалом','Кубачи · Инструментал'],
+    ['vkus','Горький вкус','Султан Лагучев'],
+    ['valley','Утро в долине','Кубачи · Инструментал'],
+    ['night','Ночной серпантин','Кубачи · Инструментал']
+  ].map(([key,name,artist])=>({name,artist,url:'audio/road/'+key+'.mp3'}));
+  tracks.push({name:'Свадьба в Кубачи',artist:'С площади',url:'audio/wedding.af6f4bc4.mp3'});
+  const built=tracks.length;
+  let index=0,playing=false,inCar=false,stream,wire,blob='',message='',page='main',generation=0;
+  let saved=0,pending=false;
+  try{index=Math.min(built-1,Math.max(0,Number(localStorage.kubachiStation)|0))}catch{}
+  const pane=document.createElement('section');
+  pane.hidden=true;pane.id='car-radio';pane.setAttribute('aria-label','Радио Кубачи');
+  const paths={
+    prev:'M6 5v14 M19 5 9 12l10 7Z',next:'M18 5v14 M5 5l10 7-10 7Z',
+    pause:'M8 5v14M16 5v14',play:'M6 4v16l13-8z',
+    mix:'M4 7h6m5 0h5M4 17h10m5 0h1M10 4v6m6 4v6',
+    library:'M9 18V5l11-2v13M9 8l11-2M9 18a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 16a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0',
+    close:'M6 6l12 12M18 6 6 18',up:'M16 5l-8 7 8 7'
+  };
+  function ico(k){
+    return '<svg viewBox="0 0 24 24" width="21" height="21" fill="'+(k==='play'?'currentColor':'none')+'" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(k==='pause'?3.5:2)+'" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
+  }
+  const btn=(id,title,k=id)=>'<button type="button" data-fm="'+id+'" aria-label="'+title+'">'+ico(k)+'</button>';
+  pane.innerHTML='<div class="fm-info">'+btn('up','Назад')+'<div aria-live="polite"><strong></strong><small></small></div>'+btn('close','Закрыть радио')+'</div>'+
+    '<div class="fm-row">'+btn('library','Плейлист')+btn('back','Предыдущая песня','prev')+btn('toggle','Слушать','play')+
+    btn('next','Следующая песня')+btn('mix','Громкость')+'</div>'+
+    '<div class="fm-mix" hidden>'+[['motor','Мотор'],['street','Улица'],['radio','Музыка']].map(([k,t])=>
+      '<label>'+t+'<input type="range" data-volume="'+k+'" min="0" max="100" value="'+Math.round(engine.volume(k)*100)+'"><output></output></label>').join('')+'</div>'+
+    '<div class="fm-list" hidden><div class="fm-songs"></div><div class="fm-files"><button data-fm="add">＋ Свои песни</button><button data-fm="clear">Очистить</button></div></div>'+
+    '<input hidden multiple type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav">';
+  document.getElementById('game').append(pane);
+  const find=q=>pane.querySelector(q),toggle=find('[data-fm=toggle]'),file=find('[type=file]');
+  function refresh(){
+    const open=!pane.hidden;
+    const b=document.querySelector('#play [data-go=radio]');
+    if(b){b.setAttribute('aria-expanded',String(open));b.classList.toggle('tuned',playing&&!isMuted())}
+    if(!open)return;
+    const song=tracks[index],main=page==='main',list=page==='library';
+    pane.dataset.page=page;
+    find('.fm-row').hidden=!main;find('.fm-mix').hidden=page!=='mix';
+    find('.fm-list').hidden=!list;find('[data-fm=up]').hidden=main;
+    find('strong').textContent=main?song.name:list?'Плейлист':'Громкость';
+    find('small').textContent=message||(isMuted()?'Звук выключен':main?(playing?'В эфире':'Кубачи FM')+' · '+song.artist:
+      list?'Свои песни на устройстве':'Кубачи FM · '+song.name);
+    toggle.setAttribute('aria-label',playing&&!isMuted()?'Пауза':'Слушать');
+    toggle.innerHTML=ico(playing&&!isMuted()?'pause':'play');
+    if(!list)return;
+    find('[data-fm=clear]').hidden=tracks.length===built;
+    const menu=find('.fm-songs');
+    menu.replaceChildren(...tracks.map((t,i)=>{
+      const button=document.createElement('button');
+      button.dataset.fm='song';button.dataset.index=i;
+      button.setAttribute('aria-current',String(index===i));
+      button.textContent=t.name;return button;
+    }));
+  }
+  const close=()=>{if(!pane.hidden){pane.hidden=true;refresh()}};
+  function url(){
+    if(blob){URL.revokeObjectURL(blob);blob=''}
+    const song=tracks[index];
+    return song.url||(blob=URL.createObjectURL(song.file));
+  }
+  function pause(){generation++;playing=false;stream?.pause();refresh()}
+  function fail(){
+    if(!playing)return;
+    message='Не играет · выбери другую песню';pause();
+  }
+  function start(change){
+    if(!inCar)return;
+    if(isMuted())unmute();
+    const ac=engine.context();
+    if(!ac){message='Звук недоступен';refresh();return}
+    if(!stream){
+      stream=new Audio();stream.preload='none';
+      stream.onended=()=>{if(playing&&inCar)choose(index+1)};
+      stream.onerror=fail;
+      try{wire=ac.createMediaElementSource(stream);wire.connect(engine.radioBus())}
+      catch{message='Радио недоступно';stream=null;refresh();return}
+    }
+    message='';playing=true;
+    if(change||!stream.src)stream.src=url();
+    const token=++generation;
+    stream.play().catch(()=>{if(token===generation&&playing){message='Нажми, чтобы слушать';pause()}});
+    refresh();
+  }
+  function choose(i){
+    index=(i+tracks.length)%tracks.length;page='main';
+    if(index<built)try{localStorage.kubachiStation=index}catch{}
+    start(true);
+  }
+  function library(data){
+    return new Promise((resolve,reject)=>{
+      const request=indexedDB.open('KubachiFM',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('music');
+      request.onerror=request.onblocked=reject;
+      request.onsuccess=()=>{
+        const db=request.result;
+        const tx=db.transaction('music',data?'readwrite':'readonly'),store=tx.objectStore('music');
+        const op=data?store.put(data,'tracks'):store.get('tracks');
+        tx.oncomplete=()=>{db.close();resolve(op.result||[])};
+        tx.onabort=tx.onerror=()=>{db.close();reject()};
+      };
+    });
+  }
+  function append(list){
+    for(const f of list)tracks.push({name:f.name.replace(/\.[a-z\d]+$/i,''),file:f,artist:'Мои песни'});
+    refresh();
+  }
+  async function save(){
+    try{await library(tracks.slice(built).map(t=>t.file))}
+    catch{message='Хранилище недоступно · до выхода';refresh()}
+  }
+  function readList(){
+    if(saved)return;
+    saved=1;pending=true;find('[data-fm=add]').disabled=true;
+    library().then(append).catch(()=>{}).finally(()=>{pending=false;find('[data-fm=add]').disabled=false});
+  }
+  file.onchange=()=>{
+    const files=Array.from(file.files||[]).filter(f=>f.size&&f.size<=64*1024*1024);
+    file.value='';
+    if(!files.length){message='Выбери аудио до 64 МБ';refresh();return}
+    const first=tracks.length;append(files);choose(first);save();
+  };
+  // A second finger on the radio need not generate a compatibility click
+  // while the first is holding a pedal. Do not steal the pedal capture.
+  const presses=new Map();
+  let primary;
+  pane.onpointerdown=e=>{
+    const b=e.target.closest('[data-fm]');
+    if(!b||b.disabled||e.button!==0)return;
+    if(e.isPrimary){primary=b;return}
+    pane.setPointerCapture(e.pointerId);presses.set(e.pointerId,b);
+  };
+  pane.onpointercancel=pane.onlostpointercapture=e=>presses.delete(e.pointerId);
+  pane.onpointerup=e=>{
+    const b=presses.get(e.pointerId);presses.delete(e.pointerId);
+    if(b&&!pane.hidden&&document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-fm]')===b)actionFor(b);
+  };
+  pane.onclick=e=>{
+    const b=e.target.closest('[data-fm]');
+    if(b&&(!e.detail||b===primary))actionFor(b);
+    primary=null;
+  };
+  function actionFor(b){
+    const action=b.dataset.fm;message='';
+    if(action==='close')return close();
+    if(action==='toggle')return playing&&!isMuted()?pause():start(false);
+    if(action==='next'||action==='back')return choose(index+(action==='next'?1:-1));
+    if(action==='song')return choose(Number(b.dataset.index));
+    if(action==='add')return file.click();
+    if(action==='clear'){
+      if(pending)return;
+      if(b.textContent!=='Удалить свои?'){b.textContent='Удалить свои?';return}
+      if(index>=built){
+        pause();index=0;stream?.removeAttribute('src');stream?.load();url();
+      }
+      tracks.length=built;save();
+    }else page=action==='up'?'main':action;
+    if(page==='library')readList();
+    find('[data-fm=clear]').textContent='Очистить';
+    refresh();
+  };
+  for(const slider of pane.querySelectorAll('[data-volume]')){
+    slider.oninput=()=>{
+      engine.volume(slider.dataset.volume,slider.valueAsNumber/100);
+      slider.nextElementSibling.value=slider.value;
+    };
+    slider.nextElementSibling.value=slider.value;
+  }
+  document.addEventListener('pointerdown',e=>{
+    if(!pane.hidden&&!e.target.closest('#car-radio,[data-go=radio],[data-hold]'))close();
+  },true);
+  function sync(car,available){
+    if(!available)close();
+    if(inCar!==car){inCar=car;if(!car)pause()}
+    if(isMuted()&&playing)pause();
+    if(car){
+      const b=document.querySelector('#play [data-go=radio]');
+      if(b&&!b.hasAttribute('aria-expanded'))refresh();
+    }
+  }
+  return {sync,close,get audible(){return playing&&stream&&!stream.paused&&stream.readyState>=2&&engine.volume('radio')>0},get visible(){return !pane.hidden},toggle(){
+    if(!inCar)return;
+    if(!pane.hidden)return close();
+    page='main';pane.hidden=false;message='';refresh();
+  }};
+};
+</script><script>
+// One indexed mesh per eagle. Wings pivot at the shoulder, with a delayed
+// stroke at the wrists and visibly separated primaries during the glide.
+window.KubachiEagles=(T,scene)=>{
+  const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  const pos=[],col=[],ix=[];
+  function patch(tone,...points){
+    const start=pos.length/3,c=new T.Color(tone);
+    for(const v of points){pos.push(...v);col.push(c.r,c.g,c.b)}
+    for(let i=2;i<points.length;i++)ix.push(start,start+i-1,start+i);
+  }
+  for(const s of [-1,1]){
+    patch(0x36281e,[.31,0,0],[.05,-.09,.123*s],[-.33,0,0],[.01,.07,0]);
+    patch(0x674830,[.42,0,0],[.27,-.07,.084*s],[.08,-.02,0],[.24,.08,0]);
+    patch(0x33251b,[-.22,0,0],[-.57,.013,.16*s],[-.61,0,0]);
+    patch(0x493525,[.17,0,0],[.19,.052,.38*s],[.13,.073,.73*s],[-.23,.015,.72*s],[-.3,0,.3*s],[-.18,0,0]);
+    patch(0x35271d,[.13,.073,.73*s],[.17,.09,.86*s],[-.15,.09,.95*s],[-.23,.015,.72*s]);
+    for(let i=0;i<7;i++){
+      const a=.14-i*.052,b=1.05+.14*Math.sin(i*.54);
+      patch(i%2?0x2c211a:0x392b23,[a+.035,.066,.73*s],[a+.07-i*.032,.12,b*s],
+        [a+.02-i*.032,.12,(b-.02)*s],[a-.068,.04,.74*s]);
+    }
+  }
+  let t=0;
+  const birds=[0,1].map(i=>{
+    const geo=new T.BufferGeometry();
+    geo.setIndex(ix);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+    const mesh=new T.Mesh(geo,mat);scene.add(mesh);
+    return {mesh,points:geo.attributes.position,base:null};
+  });
+  return (p,dt,cam,y,day)=>{
+    t+=dt;
+    birds.forEach((bird,i)=>{
+      const {mesh,points}=bird;
+      mesh.visible=!p.inside&&day>.32;
+      if(!mesh.visible)return;
+      if(!bird.base||Math.hypot(p.x-bird.base.x,p.z-bird.base.z)>165){
+        bird.base={x:p.x,z:p.z,y,angle:cam.yaw-.14+i*1.85,time:t};
+      }
+      const base=bird.base,u=t-base.time,angle=base.angle+u*(i?-.138:.182),r=i?52:29+7*Math.sin(.26*u);
+      const x=base.x+Math.cos(angle)*r,z=base.z+Math.sin(angle)*r;
+      const h=base.y+(i?18:7.3)+Math.sin(.46*u+2*i)*2.8;
+      mesh.position.set(x,h,z);mesh.rotation.order='YXZ';
+      mesh.rotation.set((i?-.23:.19)+.14*Math.cos(u*.58),-angle+(i?1:-1)*Math.PI/2,.07*Math.cos(u*.31));
+      const beat=15*t+i,weight=Math.max(0,Math.sin(t*.86+i*2.7)-.55)*2;
+      for(let j=0;j<pos.length;j+=3){
+        const d=Math.abs(pos[j+2]);if(d<.2)continue;
+        const flap=weight*(.48*Math.sin(beat)+.22*Math.max(0,d-.48)*Math.sin(beat-1.6));
+        points.array[j+1]=pos[j+1]+flap*d;
+        points.array[j+2]=pos[j+2]*Math.cos(flap);
+      }
+      points.needsUpdate=true;
+      if(h-y>3&&h-y<54)window.EngineSound?.birds?.(x-p.x,z-p.z,cam.yaw);
+    });
+  };
+};
 </script><script>
 // Параметр запуска управляет только навигацией и целью дружеского вызова.
 window.KubachiTG = (() => {
@@ -1589,7 +1649,7 @@ window.KubachiTG = (() => {
   }
   function pulse(){if(support('6.1'))app.HapticFeedback.impactOccurred('light');}
   attach();
-  return {param,goal,testDrive:param==='tesla'||param==='chase',chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach};
+  return {param,goal,testDrive:param==='tesla'||param==='drive'||param==='chase',chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach};
 })();
 
 </script>
@@ -18378,7 +18438,7 @@ window.KubachiYardMusic=function(roomSeconds){
       else if(e.name!=='AbortError')retryAt=performance.now()+5000;
     }).finally(()=>{pending=false});
   }
-  function update(d,muted,hidden,stacks,speaking=false){
+  function update(d,muted,hidden,stacks,speaking=false,tuned=false){
     distance=d;quiet=muted;covered=hidden;
     const active=unlocked&&!hidden&&!quiet&&!document.hidden;
     if(!audio){
@@ -18386,7 +18446,7 @@ window.KubachiYardMusic=function(roomSeconds){
       prepare();
     }
     const near=Math.max(0,Math.min(1,(53-d)/47));
-    const gain=active ? .46*near*near*(3-2*near)*(speaking?.24:1) : 0;
+    const gain=active ? .46*near*near*(3-2*near)*(tuned?.008:speaking?.24:1) : 0;
     if(ctx){
       const now=ctx.currentTime;
       if(gain)for(const [i,{amp,pan}] of speakers.entries()){
@@ -21058,6 +21118,7 @@ window.KubachiHighland=async function(canvas){
     return danceRequest??=landmark('circle').catch(e=>{danceRequest=null;retryAfter=Date.now()+3200;throw e});
   }
   const frameStage=KubachiStage(T,scene);
+  const eagles=window.KubachiEagles?.(T,scene);
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
     parkedCars=[];
     if(!p.inside&&!p.detained){
@@ -21222,7 +21283,9 @@ window.KubachiHighland=async function(canvas){
     const cafePan=sin(KubachiCafe.approach[2]-yaw);
     const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02);
     camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
-    camera.fov=(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
+    const rush=car&&!cam.driver&&!chase?clamp((abs(p.speed||0)-5)/19,0,1):0;
+    cam.rush=car?(cam.rush||0)+(rush-(cam.rush||0))*(1-Math.exp(-dt*2.4)):0;
+    camera.fov=(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+cam.rush*5+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
       const deck=proximity(plot.points.terrace);
@@ -21402,6 +21465,7 @@ window.KubachiHighland=async function(canvas){
         if(u.inside===21&&a&&familyRooms.occluded(u))a.o.visible=false;
       }
     }
+    eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
@@ -24224,7 +24288,7 @@ window.KubachiInspector=function(muted,voices){
     amp.gain.value=.85;
     s.connect(amp);amp.connect(context.destination);
     s.onended=()=>{if(source===s)source=null;s.disconnect();amp.disconnect()};
-    window.EngineSound.duck(.29,Math.min(end-from,3));
+    window.EngineSound.duck(.29,end-from);
     const acting=voices?.acting;
     if(acting&&from>40)take=acting.begin('stopPolice',[acting.track(context,context.currentTime,buffer,from,end-from)],'!');
     s.start(0,from,end-from);
@@ -29474,7 +29538,8 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
   const farm=data.farm||={},d=data.town||={};
   d.trust||=[0,0,0];d.level||=[0,0,0];d.seconds||=0;farm.veg||=0;
   const h=data.highland||={day:1,hour:9.5,rep:0,look:0,auto:0,own:[0],tune:{},paint:{},wear:{},business:[],metal:0,orders:0,skill:0};
-  if(testDrive)Object.assign(h,{hero:1,auto:chaseDemo?0:11,own:[chaseDemo?0:11],focus:'free',hour:13});
+  let demoModel=tg.param==='tesla'?11:0;
+  if(testDrive)Object.assign(h,{hero:1,auto:demoModel,own:[demoModel],focus:'free',hour:13});
   const save=()=>{if(testDrive)return;if(cloud.active){cloud.queue(data);return}try{localStorage.setItem(key,JSON.stringify(data))}catch{toast('На устройстве нет места для сохранения')}};
   const ping=()=>tg.pulse(),credit=(sum,text)=>{data.silver+=sum;save();ping();toast(text+(sum?' · +'+sum+' ✦':''))};
   const memory=KubachiMemory(data),friend=(i,n,s)=>memory.remember(i,n,s);
@@ -29514,6 +29579,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
     road:'M7 21 9 3m8 18L15 3M12 4v3m0 4v3m0 4v3',
     x:'M6 6l12 12M6 18 18 6',
     downshift:'M2 18c5 0 1-4 5-4m-1 8c5 0 2-5 6-5M8 10l2-6h9l2 6v5H8zM8 10h13M10 15v2m9-2v2',
+    radio:'M3 8h18v12H3zM3 8l15-5M8 11.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M14 13h4M14 16h3',
     phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M10 5h4M11 19h2',
     sprint:'M17 4a1.8 1.8 0 1 1-3.6 0A1.8 1.8 0 0 1 17 4ZM4.8 10l3.3-3 4.6.8 3.5 4.2 4.2-.9M12.7 7.8l-3.3 5.1 5 2.5.9 5.8M8.1 15.4l-1.7 2.9-4.5-.5',
     garage:'M2 20V7l10-5 10 5v13M5.5 18v-4l1.4-1.2 1.4-3.6h7.4l1.4 3.6 1.4 1.2v4zM7 12.8h10M8.3 15.5H9m6 0h.7M7 18v2m10-2v2',
@@ -29678,10 +29744,14 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       voice.speak(role,line,{group:'owner',pid:owner.pid,fallback:caption});
     },()=>{detained=null;play.hidden=false;lastHUD='';trip.send()});
     cam.driver=cam.show=false;cam.yaw=p.a=c.a;cam.pitch=.015;
-    EngineSound.setKind([2,4,5,6].includes(p.car)?'cabrio':'sedan');EngineSound.preload(EngineSound.kind);
+    EngineSound.preload(p.car);
     selectedCar=null;lastHUD='';trip.send();ping();return true;
   }
   const music=ctx.yardMusic=KubachiYardMusic(()=>trip.songTime());
+  let weddingLevel=0;
+  const radio=KubachiRadio(EngineSound,()=>h.quiet,()=>{
+    h.quiet=false;EngineSound.setMuted(false);hearYard();music.unlock();save();
+  });
   function hearYard(){
     const chapter=S.circle;
     // Two speaker stacks either side of the keyboard, in listener space.
@@ -29690,7 +29760,10 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       const d=hypot(x,z,1.2,Math.max(0,(p.footY??p.airY??0)-2));
       return {d,pan:(z*cos(cam.yaw)-x*sin(cam.yaw))/d};
     });
-    music.update(chapter?.song?0:Math.min(...speakers.map(s=>s.d)),!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking);
+    const near=chapter?.song?0:Math.min(...speakers.map(s=>s.d));
+    const tuned=(p.car>=0||!!p.ride)&&!!radio.audible;
+    weddingLevel=tuned?0:clamp((53-near)/37,0,1);
+    music.update(near,!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking,tuned);
   }
   let checkParking=false;
   function place(x,z,a,surface){
@@ -29765,7 +29838,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       stopAction();reset();motion.reset();walk.reset();cam.driver=false;
       Object.assign(p,{x:c.x,z:c.z,a:c.a,car:c.car,paint:c.paint,stolen:c.stolen,flatMask:c.flatMask||0,patrolRide:c.patrolRide,loanDamage:c.loanDamage,ride:'',scars:c.scars,damage:c.damage});
       cam.yaw=c.a;cam.pitch=.015;park.forget();world.orderCar(p.car);
-      EngineSound.setKind([2,4,5,6].includes(p.car)?'cabrio':'sedan');EngineSound.preload(EngineSound.kind);
+      EngineSound.preload(p.car);
       checkParking=false;trip.send();lastHUD='';return;
     }
     if(on)park.forget();
@@ -29777,7 +29850,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
     checkParking=on;
     if(on){
       if(distance(3)<17)place(...KubachiPlot.points.parking);
-      world.orderCar(p.car);EngineSound.setKind([2,4,5,6].includes(p.car)?'cabrio':'sedan');EngineSound.preload(EngineSound.kind);
+      world.orderCar(p.car);EngineSound.preload(p.car);
       if(distance(0)<7)place(-18.8,7.58,.454);
       cam.yaw=p.a;
     }
@@ -31238,6 +31311,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
     tray.innerHTML='<section role="dialog" aria-label="Меню игры"><div class="menu-top"><span>Кубачи</span><small>'+timeText()+'　·　'+data.silver+' ✦</small>'+round('dismiss','Закрыть','x')+'</div>'+
       '<div class="menu-shortcuts">'+items.map(([id,name,ico])=>b(id,icon(ico,23)+'<span>'+name+'</span>')).join('')+'</div>'+
       (drive&&!p.ride&&!p.hover?b('rescue',icon('rescue',19)+'Вернуть на дорогу','context-link'):'')+local+nearbyAction+
+      (drive?b('phone',icon('phone',19)+'Телефон','context-link'):'')+
       b('settings',icon('tune',19)+'Настройки','context-link')+'</section>';
     tray.hidden=false;tg.back(dismiss);
     play.querySelector('[data-go=menu]')?.setAttribute('aria-expanded','true');
@@ -31261,12 +31335,12 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
   let stuckFor=0;
   function topBar(page,title,r){
     const demos=chaseDemo?b('newChase','Заново')+b('demoMenu','Уровень · '+(law.rank()||startStars)+' ★'):
-      testDrive?b('teslaStart','На старт')+b('teslaHelp','Тест-драйв'):'';
+      testDrive?b('teslaStart','На старт')+b('teslaHelp','Машины'):'';
     return '<header class="v-top"><div id="route">'+
       '<button data-go="map" class="compass" aria-label="Карта"><span id="bearing">↑</span>'+icon('map',21)+'</button>'+
       '<button id="task" data-go="'+page+'"><strong id="distance"></strong><span'+(title==='Базарная площадь'?' data-short="Базар"':'')+'>'+title+'</span></button></div>'+
-      '<div id="look">'+(testDrive?round('face','Повернуть камеру','look'):round('phone','Телефон','phone'))+'</div>'+
-      (testDrive?'':'<button class="round" aria-label="Меню" data-go="menu" aria-expanded="'+!tray.hidden+'">'+icon('menu',21)+
+      '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):round('phone','Телефон','phone'))+'</div>'+
+      (testDrive?round('face','Повернуть камеру','look'):'<button class="round" aria-label="Меню" data-go="menu" aria-expanded="'+!tray.hidden+'">'+icon('menu',21)+
         (r?'<small>'+(r.peers.length+1)+'</small>':'')+'</button>')+'</header>'+
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
@@ -31356,9 +31430,9 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       badge.classList.toggle('caught',(convoy.remote?.arrest??law.arrest)>0);
     }
     play.classList.toggle('skid',!!(drive&&p.drifting));
-    $('task').hidden=p.inside===10||!!panoramic||!!$('jest')||!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6);
+    $('task').hidden=p.inside===10||!!panoramic||!!$('jest')||!drive&&!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6);
     play.classList.toggle('joking',!!$('jest'));
-    $('look').hidden=!!panoramic||!!p.sitting||!!stars&&!testDrive;
+    $('look').hidden=!!panoramic||!!p.sitting||!!stars&&!drive&&!testDrive;
     play.classList.toggle('observing',!!panoramic);
     const pin=$('objective'),bearing=$('bearing'),meters=target==null?0:Math.ceil(distance(target));
     const spot=spots[target],locked=arrived||!spot;
@@ -31369,10 +31443,11 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       const [x,z]=yardGuide(target)??spot;
       bearing.style.transform='rotate('+diff(atan2(z-p.z,x-p.x),cam.yaw)+'rad)';
     }else bearing.style.transform='';
-    const info=drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
+    const gear=!run&&!p.hover&&!p.ride&&EngineSound.gear;
+    const info=drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
     const prefix=run?(run.tasks.length>1?(run.leg+1)+'/2 · ':'')+stamp(run.elapsed)+(drive?' · '+info:''):info;
     const freight=!run&&marker==null&&g?.page==='cargo'&&mileage()!=null?' · '+boxAmount(cargoId())+'%':'';
-    $('distance').textContent=fleet.broken()?'Не заводится':prefix+freight+(target==null?'':arrived?' · На месте':' · '+meters+' м');
+    $('distance').textContent=fleet.broken()?'Не заводится':prefix+freight+(target==null||arrived&&drive?'':arrived?' · На месте':' · '+meters+' м');
     if(!run&&!drive&&arrived) $('distance').textContent=label+' · Здесь';
     if(roomName){bearing.hidden=true;$('task').hidden=false;$('distance').textContent=r?'Общий дом':'Мой дом'}
     if(carrying){
@@ -31433,7 +31508,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['radio','menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','duelBoost','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -31479,6 +31554,10 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
   addEventListener('blur',reset);
   addEventListener('keydown',e=>{
     if(!loaded)return;
+    if(radio.visible){
+      if(e.key==='Escape'){e.preventDefault();radio.close();return}
+      if(e.target.closest?.('#car-radio')&&!/^(Key[WASD])$/.test(e.code))return;
+    }
     if(custody.active){
       if(custody.taking&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code))keys.add(e.code);
       return;
@@ -31504,6 +31583,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
     if((opened==='phone'||opened==='yard')&&e.target.tagName==='INPUT'&&e.key!=='Escape')return;
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
+    if(e.code==='KeyT'&&!e.repeat)return act('radio');
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
     if(e.code==='Space'&&p.car>=0&&!p.hover&&!(testDrive&&p.car===11)){e.preventDefault();keys.add(e.code);return}
     if(duel.active()){
@@ -31634,7 +31714,9 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       lastMove=performance.now();trip.send();
     }
     if(drive){
-      if(!drag)cam.yaw+=diff(p.a+(p.drifting?.6*atan2(p.sway,p.speed):0),cam.yaw)*Math.min(1,dt*5);
+      // Ease the view into a bend without snapping on a short steering tap.
+      const lead=p.drifting?.6*atan2(p.sway,p.speed):.111*(p.turn||0)*clamp(p.speed/9,0,1);
+      if(!drag)cam.yaw+=diff(p.a+lead,cam.yaw)*(1-Math.exp(-dt*5.9));
     }else{
       const m=hypot(u,f);
       const walking=keys.has('ShiftLeft')||m<.62;
@@ -31666,7 +31748,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
     if(drive){
       engine.onGround=p.airY==null||p.supported;
       engine.speed=p.speed;engine.vmax=p.car===11?35:p.car===10?30:19;engine.throttle=Math.abs(f);engine.braking=brake||f*p.speed<0;
-      if(p.car===11||p.engineDead)EngineSound.stop();else EngineSound.update(engine,dt);
+      if(p.engineDead)EngineSound.stop();else EngineSound.update(engine,dt);
     }
     if(!!old!==!!p.speed&&performance.now()-lastMove>230){lastMove=performance.now();trip.send()}
     if(!p.inside&&(!data.tower&&distance(2)<9||!data.hotel&&distance(5)<10)){
@@ -31815,6 +31897,7 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
   function act(id){
     if(custody.active)return;
+    if(id==='radio')return radio.toggle();
     if(id==='teaSip'){
       if(servedTea()&&!p.teaAt){p.teaAt=trip.now();trip.send()}
       return;
@@ -31981,12 +32064,15 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       case 'wantedStart':if(chaseDemo&&n>=1&&n<=5){startStars=n;scenario()}return;
       case 'teslaStart':if(testDrive)startTesla();return;
       case 'teslaRoad':if(testDrive&&testRoads[n]){roadIndex=n;startTesla()}return;
+      case 'demoCar':if(testDrive&&!chaseDemo&&cars[n]){demoModel=n;startTesla()}return;
       case 'teslaHelp':
-        if(testDrive)sheet('Тест-драйв Tesla',para('Разгоняйся по дороге или нажми «Взлёт» на открытом месте. В воздухе управляй машиной теми же стрелками. Для спуска нажми «Посадка».')+
-          para('На клавиатуре работают WASD и стрелки. Пробел переключает полёт, V меняет камеру.')+
-          para('Выбери участок. Кнопка «На старт» вернёт тебя к его началу.')+
-          list(...testRoads.map(([name],i)=>b('teslaRoad'+i,name+(i===roadIndex?' ✓':''))))+
-          row(b('close','Продолжить','main')),'tesla','Свободная езда · без сохранений');
+        if(testDrive&&!chaseDemo)sheet('Тест-драйв',
+          '<details class="demo-route"><summary>'+testRoads[roadIndex][0]+'</summary>'+
+          list(...testRoads.map(([name],i)=>b('teslaRoad'+i,name+(i===roadIndex?' ✓':''))))+'</details>'+
+          '<div class="over">Выбери машину</div><div class="fleet">'+cars.map((name,i)=>
+            b('demoCar'+i,carImage(i)+'<span>'+name+'</span><b>'+(i===demoModel?'✓':'›')+'</b>','vehicle',i===demoModel)).join('')+'</div>'+
+          '<div class="drive-keys">'+para('V меняет камеру, T открывает радио. Пробел — '+(demoModel===11?'взлёт или посадка.':'ручник.'))+'</div>'+
+          row(b('close','Продолжить','main')),'tesla','Без сохранений');
         return;
       case 'flight':
         if(convoy.escort()&& !p.hover)return toast('Прикрытие работает на земле');
@@ -32131,6 +32217,8 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
     if(opened==='convoy')convoy.refresh();
     benches.frame(t,!duel.active()&&!opened&&!p.inside&&!run&&!p.climb&&!cam.survey&&!law.rank()&&!custody.active&&!p.ride&&!p.action);
     if(custody.active){
+      radio.sync(false,false);
+      EngineSound.scene(detained,motion.traffic(),dt,cam.yaw);
       custody.step(dt);
       if(custody.active)world.draw(detained,[...custody.actors(),...motion.traffic()],dt,trip.clock(),cam);
       requestAnimationFrame(frame);return;
@@ -32197,6 +32285,9 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
     }
     park.refresh();
     p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:h.hour;hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
+    const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
+    radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&tray.hidden&&!duel.active());
+    if(preview)EngineSound.scene({inside:1,car:-1},[],dt);
     if(opened==='heroes')gallery.show(KubachiHeroes[selectedHero].look,fullFigure,turn,dt,selectedHero,voice.acting?.read('cast'));
     else if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
     else if(S.circle)S.circle.frame(dt);
@@ -32205,7 +32296,9 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
       p.navigationGoal=duel.active()?null:spots[targetOf(g)];
       const clock=trip.clock(),pulse=music.beat();
       if(opened==='film')film.frame(t,dt);
-      world.draw(p,duel.active()?peers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):peers.concat(street,benches.people()),dt,clock,cam,music.choreography(clock,pulse),pulse);
+      const actors=duel.active()?peers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):peers.concat(street,benches.people());
+      if(loaded)EngineSound.scene(p,actors,dt,cam.yaw,weddingLevel,cam.driver);
+      world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
       phone.capture();
       if(!opened){if(duel.active())duel.hud(peers);else hud(g)}
     }
@@ -32231,7 +32324,9 @@ window.KubachiGarden=function({p,data,trip,court,el,b,html,panel,row,list,para,s
   let roadIndex=0;
   function startTesla(){
     close();marker=null;
-    h.auto=p.car=11;p.stolen=false;p.paint=0;
+    h.auto=p.car=demoModel;h.own=[demoModel];
+    p.stolen=p.patrolRide=false;p.park=null;p.paint=0;
+    EngineSound.preload(demoModel);
     world.orderCar(h.auto);
     const [,x,z,a]=testRoads[roadIndex];
     place(x,z,a);

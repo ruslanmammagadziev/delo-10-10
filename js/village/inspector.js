@@ -36,7 +36,7 @@ window.KubachiInspector=function(muted,voices){
     amp.gain.value=.85;
     s.connect(amp);amp.connect(context.destination);
     s.onended=()=>{if(source===s)source=null;s.disconnect();amp.disconnect()};
-    window.EngineSound.duck(.29,Math.min(end-from,3));
+    window.EngineSound.duck(.29,end-from);
     const acting=voices?.acting;
     if(acting&&from>40)take=acting.begin('stopPolice',[acting.track(context,context.currentTime,buffer,from,end-from)],'!');
     s.start(0,from,end-from);

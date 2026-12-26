@@ -1,0 +1,74 @@
+#day details.demo-route summary{
+  display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 13px;
+  color:var(--sun);font-size:14px;background:#ffffff0f;border-radius:15px;cursor:pointer;list-style:none
+}
+#day .demo-route summary::-webkit-details-marker{display:none}
+#day .demo-route summary:after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px 8px}
+#day .demo-route[open] summary:after{transform:rotate(225deg);margin-top:7px}
+@media(pointer:coarse){#day .drive-keys{display:none}}
+#game:has(#car-radio:not([hidden])) #notify{visibility:hidden}
+#car-radio{
+  --amber:#ffdc98;--inset:max(12px,env(safe-area-inset-right));
+  position:absolute;z-index:18;top:calc(var(--top) + 54px);right:var(--inset);
+  width:min(308px,calc(100% - var(--inset)*2));padding:6px 8px 8px;
+  box-sizing:border-box;border:1px solid #fffcf532;border-radius:23px;color:#fffcf4;
+  background:linear-gradient(137deg,#ffffff13,transparent 52%),#111e29ed;
+  box-shadow:inset 0 1px #ffffff12,0 7px 27px #0e151c37;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  max-height:calc(100% - var(--top) - var(--bottom) - 175px);
+  overflow:auto;overscroll-behavior:contain;touch-action:pan-y
+}
+#play button[data-go=radio].tuned,#play button[data-go=radio][aria-expanded=true]{color:#ffdb97;border-color:#ffe1a866}
+#play button[data-go=radio].tuned:after{
+ content:"";position:absolute;width:7px;height:7px;top:5px;right:5px;
+ border-radius:50%;background:#ffdb97;box-shadow:0 0 0 2px #25323c
+}
+@media(max-height:510px) and (min-width:526px){
+ #play.village-hud:has([data-go=radio]) #wanted{right:calc(var(--edge) + 108px)}
+ #play.village-hud:has([data-go=radio]):has(#wanted:not([hidden])) #route{max-width:calc(100% - 288px)}
+}
+@media(min-width:571px){
+ #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 53px)}
+}
+#car-radio button{
+  background:transparent;color:inherit;border:0;min-height:44px;min-width:44px;padding:0;
+  border-radius:15px;box-shadow:none;font-size:14px;touch-action:manipulation;
+  display:grid;place-items:center;line-height:1.25;backdrop-filter:none;-webkit-backdrop-filter:none
+}
+#car-radio button:active{background:#ffffff1a}
+#car-radio button:focus-visible{outline:2px solid var(--amber)}
+#car-radio .fm-info,#car-radio .fm-files,#car-radio .fm-row{display:flex;align-items:center}
+#car-radio .fm-info div{flex:1;min-width:0;padding-left:9px}
+#car-radio .fm-info strong,#car-radio .fm-info small{display:block;line-height:1.32;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#car-radio .fm-info strong{font-size:16px}
+#car-radio .fm-info small{font-size:12px;color:var(--amber)}
+#car-radio .fm-row,#car-radio .fm-files{justify-content:space-between;margin-top:5px}
+#car-radio [data-fm=toggle]{background:linear-gradient(145deg,#fff1be,#f3bf75);color:#212527;width:54px;border-radius:40px}
+#car-radio [data-fm=library],#car-radio [data-fm=mix]{color:#dce7ee}
+#car-radio .fm-mix label{display:grid;grid-template-columns:64px 1fr 30px;align-items:center;min-height:44px;padding:0 9px;font-size:13px}
+#car-radio input[type=range]{min-width:0;width:100%;height:40px;accent-color:var(--amber);touch-action:none}
+#car-radio output{text-align:right;color:var(--amber)}
+#car-radio .fm-songs{margin-top:4px;max-height:min(25vh,185px);overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
+#car-radio .fm-songs button{width:100%;display:block;padding:0 11px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#car-radio .fm-songs [aria-current=true],#car-radio .fm-files button{color:var(--amber);background:#ffffff11}
+#car-radio .fm-files button{padding:0 12px}
+@media(max-width:570px),(max-height:460px){
+ #car-radio{top:var(--top);max-height:calc(100% - var(--top) - var(--bottom) - 155px)}
+ #game:has(#car-radio:not([hidden])) #play .v-top{visibility:hidden}
+ #game:has(#car-radio:not([hidden])) #play :is(.test-links,#objective){visibility:hidden}
+}
+#game:has(#car-radio:not([hidden])) #play.village-hud #wanted{left:var(--edge);right:auto;top:var(--top)}
+@media(max-width:570px){
+ #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 116px)}
+ #game:has(#car-radio[data-page="mix"]:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + 198px)}
+ #game:has(#car-radio[data-page="library"]:not([hidden])) #play.village-hud #wanted{top:calc(var(--top) + min(25vh,185px) + 121px)}
+}
+@media(max-height:460px){
+ #car-radio{width:250px;padding:3px 6px 4px;max-height:calc(100% - var(--top) - var(--bottom) - 115px)}
+ #car-radio .fm-mix label{min-height:35px}
+ #car-radio input[type=range]{height:31px;margin:0}
+ #car-radio .fm-info small{font-size:11px}
+ #car-radio .fm-files button{font-size:12px}
+ #car-radio .fm-files{margin-top:0}
+ #car-radio .fm-songs{max-height:89px}
+}

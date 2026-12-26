@@ -19,7 +19,8 @@
   const farm=data.farm||={},d=data.town||={};
   d.trust||=[0,0,0];d.level||=[0,0,0];d.seconds||=0;farm.veg||=0;
   const h=data.highland||={day:1,hour:9.5,rep:0,look:0,auto:0,own:[0],tune:{},paint:{},wear:{},business:[],metal:0,orders:0,skill:0};
-  if(testDrive)Object.assign(h,{hero:1,auto:chaseDemo?0:11,own:[chaseDemo?0:11],focus:'free',hour:13});
+  let demoModel=tg.param==='tesla'?11:0;
+  if(testDrive)Object.assign(h,{hero:1,auto:demoModel,own:[demoModel],focus:'free',hour:13});
   const save=()=>{if(testDrive)return;if(cloud.active){cloud.queue(data);return}try{localStorage.setItem(key,JSON.stringify(data))}catch{toast('На устройстве нет места для сохранения')}};
   const ping=()=>tg.pulse(),credit=(sum,text)=>{data.silver+=sum;save();ping();toast(text+(sum?' · +'+sum+' ✦':''))};
   const memory=KubachiMemory(data),friend=(i,n,s)=>memory.remember(i,n,s);
@@ -59,6 +60,7 @@
     road:'M7 21 9 3m8 18L15 3M12 4v3m0 4v3m0 4v3',
     x:'M6 6l12 12M6 18 18 6',
     downshift:'M2 18c5 0 1-4 5-4m-1 8c5 0 2-5 6-5M8 10l2-6h9l2 6v5H8zM8 10h13M10 15v2m9-2v2',
+    radio:'M3 8h18v12H3zM3 8l15-5M8 11.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M14 13h4M14 16h3',
     phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M10 5h4M11 19h2',
     sprint:'M17 4a1.8 1.8 0 1 1-3.6 0A1.8 1.8 0 0 1 17 4ZM4.8 10l3.3-3 4.6.8 3.5 4.2 4.2-.9M12.7 7.8l-3.3 5.1 5 2.5.9 5.8M8.1 15.4l-1.7 2.9-4.5-.5',
     garage:'M2 20V7l10-5 10 5v13M5.5 18v-4l1.4-1.2 1.4-3.6h7.4l1.4 3.6 1.4 1.2v4zM7 12.8h10M8.3 15.5H9m6 0h.7M7 18v2m10-2v2',
@@ -223,10 +225,14 @@
       voice.speak(role,line,{group:'owner',pid:owner.pid,fallback:caption});
     },()=>{detained=null;play.hidden=false;lastHUD='';trip.send()});
     cam.driver=cam.show=false;cam.yaw=p.a=c.a;cam.pitch=.015;
-    EngineSound.setKind([2,4,5,6].includes(p.car)?'cabrio':'sedan');EngineSound.preload(EngineSound.kind);
+    EngineSound.preload(p.car);
     selectedCar=null;lastHUD='';trip.send();ping();return true;
   }
   const music=ctx.yardMusic=KubachiYardMusic(()=>trip.songTime());
+  let weddingLevel=0;
+  const radio=KubachiRadio(EngineSound,()=>h.quiet,()=>{
+    h.quiet=false;EngineSound.setMuted(false);hearYard();music.unlock();save();
+  });
   function hearYard(){
     const chapter=S.circle;
     // Two speaker stacks either side of the keyboard, in listener space.
@@ -235,7 +241,10 @@
       const d=hypot(x,z,1.2,Math.max(0,(p.footY??p.airY??0)-2));
       return {d,pan:(z*cos(cam.yaw)-x*sin(cam.yaw))/d};
     });
-    music.update(chapter?.song?0:Math.min(...speakers.map(s=>s.d)),!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking);
+    const near=chapter?.song?0:Math.min(...speakers.map(s=>s.d));
+    const tuned=(p.car>=0||!!p.ride)&&!!radio.audible;
+    weddingLevel=tuned?0:clamp((53-near)/37,0,1);
+    music.update(near,!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking,tuned);
   }
   let checkParking=false;
   function place(x,z,a,surface){
@@ -310,7 +319,7 @@
       stopAction();reset();motion.reset();walk.reset();cam.driver=false;
       Object.assign(p,{x:c.x,z:c.z,a:c.a,car:c.car,paint:c.paint,stolen:c.stolen,flatMask:c.flatMask||0,patrolRide:c.patrolRide,loanDamage:c.loanDamage,ride:'',scars:c.scars,damage:c.damage});
       cam.yaw=c.a;cam.pitch=.015;park.forget();world.orderCar(p.car);
-      EngineSound.setKind([2,4,5,6].includes(p.car)?'cabrio':'sedan');EngineSound.preload(EngineSound.kind);
+      EngineSound.preload(p.car);
       checkParking=false;trip.send();lastHUD='';return;
     }
     if(on)park.forget();
@@ -322,7 +331,7 @@
     checkParking=on;
     if(on){
       if(distance(3)<17)place(...KubachiPlot.points.parking);
-      world.orderCar(p.car);EngineSound.setKind([2,4,5,6].includes(p.car)?'cabrio':'sedan');EngineSound.preload(EngineSound.kind);
+      world.orderCar(p.car);EngineSound.preload(p.car);
       if(distance(0)<7)place(-18.8,7.58,.454);
       cam.yaw=p.a;
     }
@@ -1783,6 +1792,7 @@
     tray.innerHTML='<section role="dialog" aria-label="Меню игры"><div class="menu-top"><span>Кубачи</span><small>'+timeText()+'　·　'+data.silver+' ✦</small>'+round('dismiss','Закрыть','x')+'</div>'+
       '<div class="menu-shortcuts">'+items.map(([id,name,ico])=>b(id,icon(ico,23)+'<span>'+name+'</span>')).join('')+'</div>'+
       (drive&&!p.ride&&!p.hover?b('rescue',icon('rescue',19)+'Вернуть на дорогу','context-link'):'')+local+nearbyAction+
+      (drive?b('phone',icon('phone',19)+'Телефон','context-link'):'')+
       b('settings',icon('tune',19)+'Настройки','context-link')+'</section>';
     tray.hidden=false;tg.back(dismiss);
     play.querySelector('[data-go=menu]')?.setAttribute('aria-expanded','true');
@@ -1806,12 +1816,12 @@
   let stuckFor=0;
   function topBar(page,title,r){
     const demos=chaseDemo?b('newChase','Заново')+b('demoMenu','Уровень · '+(law.rank()||startStars)+' ★'):
-      testDrive?b('teslaStart','На старт')+b('teslaHelp','Тест-драйв'):'';
+      testDrive?b('teslaStart','На старт')+b('teslaHelp','Машины'):'';
     return '<header class="v-top"><div id="route">'+
       '<button data-go="map" class="compass" aria-label="Карта"><span id="bearing">↑</span>'+icon('map',21)+'</button>'+
       '<button id="task" data-go="'+page+'"><strong id="distance"></strong><span'+(title==='Базарная площадь'?' data-short="Базар"':'')+'>'+title+'</span></button></div>'+
-      '<div id="look">'+(testDrive?round('face','Повернуть камеру','look'):round('phone','Телефон','phone'))+'</div>'+
-      (testDrive?'':'<button class="round" aria-label="Меню" data-go="menu" aria-expanded="'+!tray.hidden+'">'+icon('menu',21)+
+      '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):round('phone','Телефон','phone'))+'</div>'+
+      (testDrive?round('face','Повернуть камеру','look'):'<button class="round" aria-label="Меню" data-go="menu" aria-expanded="'+!tray.hidden+'">'+icon('menu',21)+
         (r?'<small>'+(r.peers.length+1)+'</small>':'')+'</button>')+'</header>'+
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
@@ -1901,9 +1911,9 @@
       badge.classList.toggle('caught',(convoy.remote?.arrest??law.arrest)>0);
     }
     play.classList.toggle('skid',!!(drive&&p.drifting));
-    $('task').hidden=p.inside===10||!!panoramic||!!$('jest')||!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6);
+    $('task').hidden=p.inside===10||!!panoramic||!!$('jest')||!drive&&!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6);
     play.classList.toggle('joking',!!$('jest'));
-    $('look').hidden=!!panoramic||!!p.sitting||!!stars&&!testDrive;
+    $('look').hidden=!!panoramic||!!p.sitting||!!stars&&!drive&&!testDrive;
     play.classList.toggle('observing',!!panoramic);
     const pin=$('objective'),bearing=$('bearing'),meters=target==null?0:Math.ceil(distance(target));
     const spot=spots[target],locked=arrived||!spot;
@@ -1914,10 +1924,11 @@
       const [x,z]=yardGuide(target)??spot;
       bearing.style.transform='rotate('+diff(atan2(z-p.z,x-p.x),cam.yaw)+'rad)';
     }else bearing.style.transform='';
-    const info=drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
+    const gear=!run&&!p.hover&&!p.ride&&EngineSound.gear;
+    const info=drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
     const prefix=run?(run.tasks.length>1?(run.leg+1)+'/2 · ':'')+stamp(run.elapsed)+(drive?' · '+info:''):info;
     const freight=!run&&marker==null&&g?.page==='cargo'&&mileage()!=null?' · '+boxAmount(cargoId())+'%':'';
-    $('distance').textContent=fleet.broken()?'Не заводится':prefix+freight+(target==null?'':arrived?' · На месте':' · '+meters+' м');
+    $('distance').textContent=fleet.broken()?'Не заводится':prefix+freight+(target==null||arrived&&drive?'':arrived?' · На месте':' · '+meters+' м');
     if(!run&&!drive&&arrived) $('distance').textContent=label+' · Здесь';
     if(roomName){bearing.hidden=true;$('task').hidden=false;$('distance').textContent=r?'Общий дом':'Мой дом'}
     if(carrying){
@@ -1978,7 +1989,7 @@
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['radio','menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','duelBoost','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -2024,6 +2035,10 @@
   addEventListener('blur',reset);
   addEventListener('keydown',e=>{
     if(!loaded)return;
+    if(radio.visible){
+      if(e.key==='Escape'){e.preventDefault();radio.close();return}
+      if(e.target.closest?.('#car-radio')&&!/^(Key[WASD])$/.test(e.code))return;
+    }
     if(custody.active){
       if(custody.taking&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code))keys.add(e.code);
       return;
@@ -2049,6 +2064,7 @@
     if((opened==='phone'||opened==='yard')&&e.target.tagName==='INPUT'&&e.key!=='Escape')return;
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
+    if(e.code==='KeyT'&&!e.repeat)return act('radio');
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
     if(e.code==='Space'&&p.car>=0&&!p.hover&&!(testDrive&&p.car===11)){e.preventDefault();keys.add(e.code);return}
     if(duel.active()){
@@ -2179,7 +2195,9 @@
       lastMove=performance.now();trip.send();
     }
     if(drive){
-      if(!drag)cam.yaw+=diff(p.a+(p.drifting?.6*atan2(p.sway,p.speed):0),cam.yaw)*Math.min(1,dt*5);
+      // Ease the view into a bend without snapping on a short steering tap.
+      const lead=p.drifting?.6*atan2(p.sway,p.speed):.111*(p.turn||0)*clamp(p.speed/9,0,1);
+      if(!drag)cam.yaw+=diff(p.a+lead,cam.yaw)*(1-Math.exp(-dt*5.9));
     }else{
       const m=hypot(u,f);
       const walking=keys.has('ShiftLeft')||m<.62;
@@ -2211,7 +2229,7 @@
     if(drive){
       engine.onGround=p.airY==null||p.supported;
       engine.speed=p.speed;engine.vmax=p.car===11?35:p.car===10?30:19;engine.throttle=Math.abs(f);engine.braking=brake||f*p.speed<0;
-      if(p.car===11||p.engineDead)EngineSound.stop();else EngineSound.update(engine,dt);
+      if(p.engineDead)EngineSound.stop();else EngineSound.update(engine,dt);
     }
     if(!!old!==!!p.speed&&performance.now()-lastMove>230){lastMove=performance.now();trip.send()}
     if(!p.inside&&(!data.tower&&distance(2)<9||!data.hotel&&distance(5)<10)){
@@ -2360,6 +2378,7 @@
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
   function act(id){
     if(custody.active)return;
+    if(id==='radio')return radio.toggle();
     if(id==='teaSip'){
       if(servedTea()&&!p.teaAt){p.teaAt=trip.now();trip.send()}
       return;
@@ -2526,12 +2545,15 @@
       case 'wantedStart':if(chaseDemo&&n>=1&&n<=5){startStars=n;scenario()}return;
       case 'teslaStart':if(testDrive)startTesla();return;
       case 'teslaRoad':if(testDrive&&testRoads[n]){roadIndex=n;startTesla()}return;
+      case 'demoCar':if(testDrive&&!chaseDemo&&cars[n]){demoModel=n;startTesla()}return;
       case 'teslaHelp':
-        if(testDrive)sheet('Тест-драйв Tesla',para('Разгоняйся по дороге или нажми «Взлёт» на открытом месте. В воздухе управляй машиной теми же стрелками. Для спуска нажми «Посадка».')+
-          para('На клавиатуре работают WASD и стрелки. Пробел переключает полёт, V меняет камеру.')+
-          para('Выбери участок. Кнопка «На старт» вернёт тебя к его началу.')+
-          list(...testRoads.map(([name],i)=>b('teslaRoad'+i,name+(i===roadIndex?' ✓':''))))+
-          row(b('close','Продолжить','main')),'tesla','Свободная езда · без сохранений');
+        if(testDrive&&!chaseDemo)sheet('Тест-драйв',
+          '<details class="demo-route"><summary>'+testRoads[roadIndex][0]+'</summary>'+
+          list(...testRoads.map(([name],i)=>b('teslaRoad'+i,name+(i===roadIndex?' ✓':''))))+'</details>'+
+          '<div class="over">Выбери машину</div><div class="fleet">'+cars.map((name,i)=>
+            b('demoCar'+i,carImage(i)+'<span>'+name+'</span><b>'+(i===demoModel?'✓':'›')+'</b>','vehicle',i===demoModel)).join('')+'</div>'+
+          '<div class="drive-keys">'+para('V меняет камеру, T открывает радио. Пробел — '+(demoModel===11?'взлёт или посадка.':'ручник.'))+'</div>'+
+          row(b('close','Продолжить','main')),'tesla','Без сохранений');
         return;
       case 'flight':
         if(convoy.escort()&& !p.hover)return toast('Прикрытие работает на земле');
@@ -2676,6 +2698,8 @@
     if(opened==='convoy')convoy.refresh();
     benches.frame(t,!duel.active()&&!opened&&!p.inside&&!run&&!p.climb&&!cam.survey&&!law.rank()&&!custody.active&&!p.ride&&!p.action);
     if(custody.active){
+      radio.sync(false,false);
+      EngineSound.scene(detained,motion.traffic(),dt,cam.yaw);
       custody.step(dt);
       if(custody.active)world.draw(detained,[...custody.actors(),...motion.traffic()],dt,trip.clock(),cam);
       requestAnimationFrame(frame);return;
@@ -2742,6 +2766,9 @@
     }
     park.refresh();
     p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:h.hour;hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
+    const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
+    radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&tray.hidden&&!duel.active());
+    if(preview)EngineSound.scene({inside:1,car:-1},[],dt);
     if(opened==='heroes')gallery.show(KubachiHeroes[selectedHero].look,fullFigure,turn,dt,selectedHero,voice.acting?.read('cast'));
     else if(opened==='fitting')gallery.show(previewIndex,fullFigure,turn,dt);
     else if(S.circle)S.circle.frame(dt);
@@ -2750,7 +2777,9 @@
       p.navigationGoal=duel.active()?null:spots[targetOf(g)];
       const clock=trip.clock(),pulse=music.beat();
       if(opened==='film')film.frame(t,dt);
-      world.draw(p,duel.active()?peers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):peers.concat(street,benches.people()),dt,clock,cam,music.choreography(clock,pulse),pulse);
+      const actors=duel.active()?peers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):peers.concat(street,benches.people());
+      if(loaded)EngineSound.scene(p,actors,dt,cam.yaw,weddingLevel,cam.driver);
+      world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
       phone.capture();
       if(!opened){if(duel.active())duel.hud(peers);else hud(g)}
     }
@@ -2776,7 +2805,9 @@
   let roadIndex=0;
   function startTesla(){
     close();marker=null;
-    h.auto=p.car=11;p.stolen=false;p.paint=0;
+    h.auto=p.car=demoModel;h.own=[demoModel];
+    p.stolen=p.patrolRide=false;p.park=null;p.paint=0;
+    EngineSound.preload(demoModel);
     world.orderCar(h.auto);
     const [,x,z,a]=testRoads[roadIndex];
     place(x,z,a);

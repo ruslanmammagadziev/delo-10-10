@@ -1,0 +1,349 @@
+// Kubachi road mix. Speeds are metres per second. One shared context for
+// the scene, the inspector and the cast. All sound assets load on demand.
+window.EngineSound=(()=>{
+  'use strict';
+  // cylinders, idle, redline, shift speeds @ full load, drop, base texture rate,
+  // intake level, body resonance, driveline noise, relative level
+  const cars=[
+    [4,860,5800,[8.1,14.5,21,27],.61,.89,.81,335,0,1],        // 2107
+    [4,850,5900,[8.8,15.3,23,29],.63,.94,.55,435,.24,.87],    // 2114
+    [4,820,6500,[9.6,16.8,24,30],.66,.73,.68,570,0,.89],      // Priora
+    [4,900,5650,[6.7,12.2,18,25],.6,.84,.86,315,1,1],         // 21214
+    [4,700,6600,[10,17,24,30,35,41,48],.7,.95,.42,420,0,.66],// A25A
+    [8,660,5900,[9.1,15.7,22,29,36],.64,.88,1,240,.15,1.1],   // 1UR
+    [6,700,6500,[9.8,16.5,23,29,35,41,47],.68,1,.58,370,0,.83],// 2GR
+    [4,640,4100,[5.9,11.3,17.8],.58,.68,1.12,215,.53,1.09],   // 469
+    [4,800,4300,[6.3,12.8,18.1,25],.61,.95,.96,255,.27,1.03], // 4216
+    [6,690,6200,[10.3,17.2,25],.63,.84,.70,325,0,1.01],        // M103
+    [6,800,7100,[10.7,18.2,25,32,39,46,53],.7,1,1.13,460,0,1.04],// 690T
+    [0,0,16000,[],1,.92,0,0,0,.56]                             // electric
+  ];
+  const clamp=(n,lo=0,hi=1)=>Math.min(hi,Math.max(lo,n));
+  const follow=(a,b,dt,tau)=>a+(b-a)*(1-Math.exp(-dt/tau));
+  const prefs={motor:.72,street:.72,radio:.39};
+  try{for(const [k,v] of Object.entries(JSON.parse(localStorage.kubachiMix||'{}')))
+    if(Object.hasOwn(prefs,k)&&Number.isFinite(v))prefs[k]=clamp(v)}catch{}
+  let ac,out,motor,street,radio,noise,own,input,env,voiceUntil=0,depth=1,hidden=document.hidden,muted=false;
+  let nextCall=0,live=false,volumeTimer,report={traffic:[]};
+  const assets=new Map(), passing=new Map(),waves=new Map();
+  const now=()=>ac.currentTime;
+  function set(a,v,t=.05){
+    if(!a||!Number.isFinite(v)||a._aim===v)return;
+    a._aim=v;a.setTargetAtTime(v,now(),t);
+  }
+  function gain(parent,v=0){
+    const g=ac.createGain();g.gain.value=v;g.connect(parent);return g;
+  }
+  function low(parent,cut){
+    const f=ac.createBiquadFilter();f.frequency.value=cut;f.Q.value=-2;f.connect(parent);return f;
+  }
+  function pan(parent){
+    if(!ac.createStereoPanner)return gain(parent,1);
+    const f=ac.createStereoPanner();f.connect(parent);return f;
+  }
+  function master(){if(ac)set(out.gain,muted||hidden?0:1,.014)}
+  function context(){
+    if(!ac){
+      const C=window.AudioContext||window.webkitAudioContext;
+      if(!C)return null;
+      try{ac=new C()}catch{return null}
+      out=gain(ac.destination,hidden||muted?0:1);
+      motor=gain(out);street=gain(out);radio=gain(out);
+    }
+    if(!hidden&&ac.state!=='running')ac.resume?.().catch(()=>{});
+    return ac;
+  }
+  function visibility(off){
+    hidden=off;master();
+    if(!ac)return;
+    if(off)ac.suspend?.().catch(()=>{});
+    else context();
+  }
+  for(const ev of ['pointerdown','keydown','touchend','click'])
+    window.addEventListener(ev,()=>{if(!muted&&!hidden&&ac?.state!=='running')context()},{capture:true,passive:true});
+  document.addEventListener('visibilitychange',()=>visibility(document.hidden));
+  window.addEventListener('pagehide',()=>visibility(true));
+  window.addEventListener('pageshow',()=>{if(ac)visibility(document.hidden)});
+  function volume(k,v){
+    if(!Object.hasOwn(prefs,k))return;
+    if(Number.isFinite(v)){
+      prefs[k]=clamp(v);clearTimeout(volumeTimer);
+      volumeTimer=setTimeout(()=>{try{localStorage.kubachiMix=JSON.stringify(prefs)}catch{}},120);
+    }
+    return prefs[k];
+  }
+  function buffer(id){
+    if(!ac||muted)return null;
+    let b=assets.get(id);
+    if(!b||b.retry<now()){
+      b={};assets.set(id,b);
+      b.promise=fetch('audio/road/'+id+'.mp3').then(r=>{
+        if(!r.ok)throw Error('audio');return r.arrayBuffer();
+      }).then(data=>ac.decodeAudioData(data)).then(v=>b.value=v).catch(()=>{b.retry=now()+15});
+    }
+    return b.value;
+  }
+  function source(buf,dest,loop=true,offset=0){
+    const s=ac.createBufferSource();s.buffer=buf;s.loop=loop;s.connect(dest);s.start(now(),offset);return s;
+  }
+  function air(){
+    if(noise)return noise;
+    noise=ac.createBuffer(1,65536,24000);
+    const a=noise.getChannelData(0);
+    for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
+    return noise;
+  }
+  // Build a 720-degree combustion cycle. The two exhaust banks of the V8
+  // pulse in different groups. The 90-degree 690T has uneven firing intervals.
+  function cycle(i){
+    if(waves.has(i))return waves.get(i);
+    const n=cars[i][0],real=new Float32Array(65),imag=new Float32Array(65);
+    const weights=i===5?[1,.53,.53,1,.53,1,1,.53]:i===10?[1,.8,.94,.79,1,.85]:
+      i===7?[1,.66,.91,.79]:i===8?[1,.81,.95,.72]:n===6?[1,.93,.97,.94,1,.95]:[1,.91,.96,.88];
+    for(let h=1;h<real.length;h++){
+      const roll=Math.exp(-h/(n*(i===10?4.3:2.85)))*(h===n?.72:1)/(1+h/n*.31);
+      for(let j=0;j<n;j++){
+        const phase=h*Math.PI*2*(i===10?[0,90,240,330,480,570][j]/720:j/n);
+        real[h]+=weights[j]*Math.cos(phase)*roll;imag[h]+=weights[j]*Math.sin(phase)*roll;
+      }
+    }
+    const w=ac.createPeriodicWave(real,imag);waves.set(i,w);return w;
+  }
+  function voice(i,parent,isOwn){
+    const pos=pan(parent),bus=gain(pos),filter=low(bus,2200);
+    const sample=gain(i===1||i===5||i===7||i===11?low(filter,i===5?255:i===1?660:i===7?490:700):filter);
+    const nodes=[],v={i,pos,bus,filter,sample,nodes,rpm:cars[i][1],load:0,speed:0,gear:0,hold:0,shift:0};
+    if(i!==11){
+      v.body=gain(filter);v.pipe=low(v.body,cars[i][7]);v.pipe.Q.value=1.6;
+      // Turbulence follows the individual cylinder pulses, giving the pipe
+      // and the induction tract a grain that changes with load.
+      v.breath=gain(filter);
+      v.port=ac.createBiquadFilter();v.port.type='bandpass';v.port.Q.value=i===7||i===8?.86:1.37;v.port.connect(v.breath);
+      const valve=gain(v.port,.40);
+      nodes.push(source(air(),valve,true,Math.random()*2));
+      const pulse=gain(valve.gain,[1.15,.75,.79,.9,.36,1.1,.39,1.3,.93,.64,1.74][i]);
+      if(i===0){
+        v.chain=gain(filter);const guide=ac.createBiquadFilter();
+        guide.type='bandpass';guide.frequency.value=1820;guide.Q.value=1.75;guide.connect(v.chain);
+        nodes.push(source(air(),guide,true,.6));
+      }
+      v.fire=ac.createOscillator();v.fire.connect(pulse);v.fire.setPeriodicWave(cycle(i));v.fire.connect(v.pipe);v.fire.start(now());nodes.push(v.fire);
+    }
+    if(isOwn&&cars[i][8]){
+      v.gearAmp=gain(filter);v.box=ac.createOscillator();v.box.type='sine';v.box.connect(v.gearAmp);v.box.start(now());nodes.push(v.box);
+    }
+    if(i===10){
+      v.boost=gain(filter);v.turbo=ac.createBiquadFilter();
+      v.turbo.type='bandpass';v.turbo.Q.value=3.6;v.turbo.connect(v.boost);
+      nodes.push(source(air(),v.turbo,true,1.7));
+    }
+    v.tires=gain(filter);v.grit=low(v.tires,720);nodes.push(source(air(),v.grit,true,Math.random()));
+    if(isOwn){
+      v.wind=gain(bus);v.flow=low(v.wind,380);nodes.push(source(air(),v.flow,true,1.25));
+    }
+    return v;
+  }
+  function retire(v){
+    if(!v)return;
+    set(v.bus.gain,0,.033);
+    for(const n of v.nodes)n.stop(now()+.21);
+    v.nodes[0].onended=()=>v.pos.disconnect();
+  }
+  function rev(v,speed,throttle,dt,doppler,actor,cabin){
+    const i=v.i,[n,idle,limit,ratios,drop,rate,intake,cut,gearWhine]=cars[i];
+    const free=actor.hover||actor.airY!=null&&!actor.supported||actor.onGround===false;
+    const s=Math.abs(speed),a=now(),reverse=speed<-.15;
+    v.load=follow(v.load,throttle,dt,throttle>v.load?.09:.22);
+    const accel=v.load;
+    v.shift=Math.max(0,v.shift-dt);v.hold=Math.max(0,v.hold-dt);
+    if(!n){
+      v.rpm=s*397+(actor.hover?2300:0);
+    }else{
+      let g=v.gear;
+      if(reverse||s<1)g=0;
+      else if(!free&&!v.hold){
+        const point=.69+.31*accel;
+        if(g<ratios.length&&s>ratios[g]*point&&throttle>.09&&s>=v.speed-.05)g++;
+        else if(g>0&&s<ratios[g-1]*point*.69)g--;
+      }
+      if(g!==v.gear){
+        v.shift=g>v.gear?.23:.12;v.hold=.38;v.gear=g;
+      }
+      const edge=g?ratios[g-1]:0;
+      const top=ratios[g]||edge*1.46;
+      const r0=g?drop:0,ratio=s<edge?drop*s/edge:r0+(s-edge)/(top-edge)*(1-r0);
+      const idleWobble=1+.009*Math.sin(a*4+i)+.005*Math.sin(a*9);
+      const target=free?limit*(.27+.65*accel):Math.max(idle*idleWobble+accel*720,
+        limit*clamp(ratio,.01,.94)*(.86+.105*accel)+220*accel);
+      // Lift the clutch at low speed. No free throttle blips on overrun.
+      const coast=throttle<.055&&s<=v.speed&&s>.05&&!free;
+      const rpm=coast?Math.min(Math.max(idle,v.rpm),idle+(target-idle)*clamp((s-1.1)/5.5)):target;
+      v.rpm=follow(v.rpm,rpm,dt,coast?.15:v.shift?.083:target>v.rpm?.155:.205);
+    }
+    v.speed=s;
+    const rough=[.025,.019,.014,.024,.01,.026,.012,.037,.034,.009,.025,0][i];
+    const cycleDrift=1+rough*(.47*Math.sin(25.4*a+i)+.41*Math.cos(41*a)+.46*Math.sin(13.4*a+2*i));
+    const power=clamp(v.rpm/limit),pull=accel*(1-.85*Math.min(1,v.shift*7));
+    const push=.47*power+.53*pull;
+    if(!v.loop){
+      const b=buffer('motor'+i);
+      if(b){v.loop=source(b,v.sample,true,v.wind?0:b.duration*Math.random());v.nodes.push(v.loop)}
+    }
+    if(v.loop){
+      const pitch=n?rate*clamp((v.rpm/1850)**(i===1?.45:.61),.61,2.12)*cycleDrift:.43+s*.034+(actor.hover?.32:0);
+      set(v.loop.playbackRate,pitch*doppler,.046);
+      const texture=[.87,.43,1,.85,.93,.63,.85,.57,.78,.86,.83,1][i];
+      set(v.sample.gain,n?texture*(.223+.23*push):clamp(s/5+(actor.hover?1:0))*(.123+.19*pull),.067);
+    }
+    if(n){
+      set(v.fire.frequency,v.rpm/120*doppler*cycleDrift,.018);
+      set(v.pipe.frequency,cut*(.68+power*.82+pull*.62));
+      const muscle=[.85,1.17,.96,.88,1.13,.603,1,.91,.89,1,.89][i];
+      const throat=[438,515,690,379,575,314,517,287,366,370,580][i];
+      const rasp=[.77,.65,.6,.85,.51,.87,.49,1,.84,.65,.71][i];
+      set(v.port.frequency,throat*(.73+.58*power+.29*pull)*cycleDrift);
+      const fill=i===10?1:.63+.37*clamp((power-.12)*2.3);
+      set(v.breath.gain,(.058+.192*push+.082*pull)*rasp*(v.wind?1:.92)*fill,.054);
+      if(v.chain)set(v.chain.gain,.008+.017*power,.091);
+      set(v.body.gain,(.05+.131*push)*muscle*intake*(v.loop?1:1.45)*(v.wind?1:1.36),.048);
+      if(v.turbo){
+        const rush=clamp(v.shift*7+Math.max(0,accel-throttle)*1.15);
+        set(v.turbo.frequency,880+power*1690+1050*rush);
+        set(v.boost.gain,(.113*power**2*pull+.155*rush*power),.064);
+      }
+      if(v.box){
+        set(v.box.frequency,120+s*(i===3?20:13));set(v.gearAmp.gain,gearWhine*.016*clamp(s/9));
+      }
+    }
+    const gravel=(actor.drifting?1:actor.handbrake?.54:0)*(.9+.122*Math.cos(30*a)+.12*Math.sin(19.5*a));
+    set(v.grit.frequency,550+clamp(s/20)*700+gravel*900);
+    set(v.tires.gain,free?0:clamp(s/12)*(.118+gravel*.078)*(v.wind?(n?.75:1.18):.86));
+    if(v.wind){
+      set(v.flow.frequency,330+Math.min(26,s)*15);
+      set(v.wind.gain,clamp(s/27)**1.4*(cabin?.075:.17)*(n?1:1.46)+(actor.hover?.12:0),.19);
+    }
+  }
+  function stop(){
+    input=null;retire(own);own=null;
+  }
+  function streetMix(p,actors,dt,yaw,party,cabin,drive){
+    const candidates=[],ids=new Set();
+    let people=0,side=0;
+    const u=Math.cos(yaw),w=Math.sin(yaw);
+    for(const q of actors){
+      if(q===p||q.stale||q.inside||q.ride||q.disabled||q.engineDead||q.parked||q.pid!=null&&p.ride===q.pid)continue;
+      const x=q.x-p.x,z=q.z-p.z,d=Math.hypot(x,z,1);
+      if(!(d<64))continue;
+      const pan=clamp((z*u-x*w)/Math.hypot(d,2),-.94,.94);
+      if(q.car<0){
+        if(d<23&&!q.hit&&!q.police){const mass=1-d/23;people+=mass;side+=mass*pan}
+        continue;
+      }
+      const id=q.pid??q.id;
+      if(id==null||ids.has(id)||!cars[q.car])continue;
+      ids.add(id);
+      const speed=q.speed??q.travelSpeed??0;
+      if(Math.abs(speed)<.18&&d>13)continue;
+      candidates.push({q,id,d,pan,speed,score:d+(Math.abs(speed)<.2?21:0)-(passing.has(id)?6:0)});
+    }
+    const close=candidates.sort((a,b)=>a.score-b.score).slice(0,4);
+    for(const [id,v] of passing)if(!close.some(o=>o.id===id&&o.q.car===v.i)){
+      retire(v);passing.delete(id);
+    }
+    const traffic=[];
+    for(const {q,id,d,pan:lr,speed} of close){
+      let v=passing.get(id);
+      if(!v){
+        v=voice(q.car,street,false);passing.set(id,v);v.d=d;v.speed=Math.abs(speed);
+        v.gear=cars[q.car][3].filter(x=>v.speed>x*.83).length;
+      }
+      const relative=clamp((v.d-d)/Math.max(dt,.01),-39,39);
+      v.radial=follow(v.radial||0,relative,dt,.125);v.d=d;
+      const shift=343/(343-v.radial);
+      rev(v,speed,clamp(Math.abs(speed)*.026+(Math.abs(speed)-v.speed)/Math.max(.1,dt*12),0,.86),dt,shift,q,false);
+      const level=(.34+.52*clamp(v.speed/8))*cars[q.car][9]*clamp((64-d)/37)/(1+(d/8)**1.42)
+        *(cabin?.52:drive?.76:1);
+      set(v.pos.pan,lr,.044);set(v.filter.frequency,(cabin?1250:5900)/(1+d*.054));
+      set(v.bus.gain,level,.062);
+      traffic.push({id,car:q.car,pan:lr,gain:level,shift,distance:d});
+    }
+    const daylight=p.hour==null||p.hour>=6&&p.hour<20;
+    const village=(daylight?.015:.006)*(drive?.56:1)*(cabin?.55:1);
+    // In a crowd, directional walla blends in under the actual dialogue.
+    const crowd=clamp(people/2.55)*.165*(drive?.63:1)*(cabin?.34:1);
+    if(!env){
+      const group=pan(street),quiet=low(group,1540);
+      env={lane:gain(low(street,3150)),courtyard:gain(quiet),group};
+    }
+    if(!p.inside)for(const k of ['lane','courtyard']){
+      const level=k==='lane'?village:crowd;
+      if(level&&!env[k].loop){
+        const b=buffer(k);
+        if(b)env[k].loop=source(b,env[k],true,Math.random()*b.duration);
+      }
+      set(env[k].gain,level,.65);
+    }
+    set(env.group.pan,.57*side/Math.max(.01,people),.37);
+    return {traffic,village,crowd};
+  }
+  function birds(x,z,yaw){
+    if(!ac||!live||muted||hidden||now()<nextCall||Math.hypot(x,z)>38)return;
+    const b=buffer('eagle');if(!b)return;
+    const panNode=pan(street),amp=gain(low(panNode,3690));
+    const lr=(z*Math.cos(yaw)-x*Math.sin(yaw))/Math.hypot(x,z,15);
+    set(panNode.pan,lr);
+    const start=Math.floor(Math.random()*3),len=1+Math.floor(Math.random()*3);
+    const marks=[.17,1.08,1.98,2.85,3.87,4.88],rate=.82+.14*Math.random();
+    const s=source(b,amp,false,marks[start]),end=now()+(marks[start+len]-marks[start])/rate;
+    s.playbackRate.value=rate;set(amp.gain,own?.043:.076);
+    amp.gain.setTargetAtTime(0,end-.1,.022);s.stop(end);
+    s.onended=()=>panNode.disconnect();nextCall=now()+49+Math.random()*75;
+    report.birds=(report.birds||0)+1;
+  }
+  function duck(k,sec){
+    if(!ac)return;
+    depth=now()<voiceUntil?Math.min(depth,k):k;voiceUntil=Math.max(voiceUntil,now()+sec);
+    mix(depth);
+  }
+  function mix(k,party=report.party||0,inside=report.inside){
+    set(motor.gain,prefs.motor*k*(1-party*.48),k<1?.027:.24);
+    set(street.gain,prefs.street*k*(inside?0:1-party*.63),k<1?.035:.23);
+    set(radio.gain,prefs.radio*.91*k*(1-party)**3,k<1?.024:.16);
+  }
+  function scene(p,actors,dt,yaw=0,party=0,cabin=false){
+    if(!ac||hidden||muted)return;
+    live=!p.inside;
+    const driver=p.ride?actors.find(q=>q.pid===p.ride):p;
+    const car=driver?.car??-1;
+    const use=!!cars[car]&&live&&!driver.engineDead&&!driver.disabled;
+    if(own&&(!use||own.i!==car))stop();
+    if(use){
+      if(!own)own=voice(car,motor,true);
+      const f=input||{};
+      const speed=driver.speed??driver.travelSpeed??p.speed??0;
+      const throttle=driver===p?(f.braking?0:f.throttle||0):clamp(Math.abs(speed)*.044);
+      rev(own,speed,clamp(throttle),dt,1,driver,cabin);
+      set(own.bus.gain,cars[car][9]*(cabin?.78:.94),.12);
+      set(own.filter.frequency,cabin?1330:5200,.16);
+    }
+    input=null;
+    const k=now()<voiceUntil?depth:1;
+    mix(k,party,!live);
+    report={...streetMix(p,live?actors:[],dt,yaw,party,cabin,use),
+      car,rpm:Math.round(own?.rpm||0),gear:!own?'':car===11?(p.hover?'↑':p.speed<0?'R':'D'):p.speed<-.08?'R':1+own.gear,
+      load:own?.load||0,duck:k,party,inside:!live,birds:report.birds||0,radio:radio.gain._aim};
+  }
+  function impact(kind,severity){
+    if(!ac||hidden||muted)return;
+    const level=clamp(severity/9,.22,1);
+    const node=gain(motor,.24*level),body=low(node,440+level*800);
+    const s=source(air(),body,false,Math.random());
+    node.gain.exponentialRampToValueAtTime(.0001,now()+.42);
+    body.frequency.exponentialRampToValueAtTime(86,now()+.21);
+    s.stop(now()+.45);s.onended=()=>node.disconnect();
+  }
+  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,
+    update(info){input=info},preload(i){if(cars[i])buffer('motor'+i)},
+    setMuted(v){const wake=muted&&!v;muted=!!v;master();if(wake)context()},
+    get gear(){return muted||hidden?'':report.gear||''},debug:()=>({...report,muted})};
+})();

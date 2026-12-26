@@ -9,7 +9,7 @@ export function buildHighland(out,fonts){
   const js=f=>'<script>\n'+safe(read('js/'+f+'.js')
     .replace('KUBACHI_SQUARE_META',()=>JSON.stringify(meta)).replace('KUBACHI_SQUARE_INLINE','null').replace(/\.(kz|webp)\?v=1[234]\b/g,'.$1?v=15'))+'\n</script>';
   const css=[...new Set(fonts.split('\n').filter(l=>l.includes('Nunito')&&l.includes('weight: 800')))].join('\n')+
-    [read('css/circle.css'),read('css/highland.css'),read('css/arrest.css'),read('css/fleet.css'),read('css/bonnet.css'),read('css/phone.css'),read('css/hud.css'),read('css/yard.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
+    [read('css/circle.css'),read('css/highland.css'),read('css/arrest.css'),read('css/fleet.css'),read('css/bonnet.css'),read('css/phone.css'),read('css/hud.css'),read('css/yard.css'),read('css/radio.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
       (match,side)=>'max('+match+',var(--kubachi-'+side+',0px))');
   const modules=['telegram','cloud','circle_scene','circle','memory','family','mystery','engraving','courier','panel_damage','crash','hood','bumpers','parking','fleet','bonnet','coachwork','special_cars','gait','hands','feast','portrait','markharai_sign','markharai','coffee','landscape','sky','light','solids','fruit','family_estate','estate_site','yard_art','house_rooms','footing','yard_music','paltars','wedding_floor','pavilion','skyline','tower','stage','patrol_art','highland','trip','drive_motion','voice_index','acting','knitting','voices','road_lines','roadside','inspector','town','pursuit','convoy','arrest','pedestrian_impact','wedding_incident','missions','turns','crew','encounters','news','phone','rounds','duel','yard','orchard','journey'];
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
@@ -37,7 +37,7 @@ ${['atlas','people','d7_7','rooms','../circle/square'].map(k=>'<link rel="preloa
   <p role="status" hidden>Загружаем село…</p><button id="introRetry" hidden>Повторить</button>
 </section>
 ${js('village/intro')}
-${js('vendor/three.min')+js('vendor/fflate.min')+js('engine_sound')+modules.map(f=>js('village/'+f)).join('\n')}
+${js('vendor/three.min')+js('vendor/fflate.min')+js('village/road_sound')+js('village/car_radio')+js('village/eagles')+modules.map(f=>js('village/'+f)).join('\n')}
 <script>for(const s of document.scripts)if(s.textContent.length>16000)s.textContent='';</script></body></html>`;
   write(out,html);console.log(out,html.length);
 }

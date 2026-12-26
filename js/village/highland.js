@@ -873,6 +873,7 @@ window.KubachiHighland=async function(canvas){
     return danceRequest??=landmark('circle').catch(e=>{danceRequest=null;retryAfter=Date.now()+3200;throw e});
   }
   const frameStage=KubachiStage(T,scene);
+  const eagles=window.KubachiEagles?.(T,scene);
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
     parkedCars=[];
     if(!p.inside&&!p.detained){
@@ -1037,7 +1038,9 @@ window.KubachiHighland=async function(canvas){
     const cafePan=sin(KubachiCafe.approach[2]-yaw);
     const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02);
     camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
-    camera.fov=(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
+    const rush=car&&!cam.driver&&!chase?clamp((abs(p.speed||0)-5)/19,0,1):0;
+    cam.rush=car?(cam.rush||0)+(rush-(cam.rush||0))*(1-Math.exp(-dt*2.4)):0;
+    camera.fov=(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+cam.rush*5+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
       const deck=proximity(plot.points.terrace);
@@ -1217,6 +1220,7 @@ window.KubachiHighland=async function(canvas){
         if(u.inside===21&&a&&familyRooms.occluded(u))a.o.visible=false;
       }
     }
+    eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
