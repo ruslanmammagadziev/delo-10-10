@@ -85,7 +85,8 @@ window.EngineSound=(()=>{
     let b=assets.get(id);
     if(!b||b.retry<now()){
       b={};assets.set(id,b);
-      b.promise=fetch('audio/road/'+id+'.mp3').then(r=>{
+      const version=id.startsWith('horn')?'?v=diaphragm2':'';
+      b.promise=fetch('audio/road/'+id+'.mp3'+version).then(r=>{
         if(!r.ok)throw Error('audio');return r.arrayBuffer();
       }).then(data=>ac.decodeAudioData(data)).then(v=>b.value=v).catch(()=>{b.retry=now()+15});
     }
@@ -117,18 +118,29 @@ window.EngineSound=(()=>{
     }
     const w=ac.createPeriodicWave(real,imag);waves.set(i,w);return w;
   }
-  const hornKey=i=>'horn'+([0,3,0,3,1,2,2,3,2,1,1,0][i]??0);
+  // Disc, paired car, deep SUV and utility horns. Keep the two tones of
+  // a paired horn in the same recording, including its mechanical release.
+  const horns=[
+    [0,.99],[0,1.045],[1,1.065],[0,.945],[1,.985],[2,.93],
+    [2,1.03],[3,.94],[3,.89],[1,.94],[3,1.04],[1,1.035]
+  ];
+  const hornKey=i=>'horn'+horns[i][0];
+  let inCabin=false;
   function horn(c,distance=0,balance=0){
-    if(hidden||muted||distance>=50||!context())return;
-    const i=c.car,key=hornKey(i),start=now(),buf=buffer(key);
+    const i=c.car;
+    if(hidden||muted||!horns[i]||distance>=50||!context())return;
+    const key=hornKey(i),start=now(),buf=buffer(key);
     function play(data){
       if(!data||hidden||muted||now()-start>.7)return;
       const pos=pan(distance?street:motor);
-      if(pos.pan)pos.pan.value=clamp(balance,-.95,.95);
-      const level=gain(pos,.52*Math.max(0,1-distance/50)/(1+distance*.066));
-      const s=source(data,low(level,Math.max(1200,6500-distance*98)),false);
-      s.playbackRate.value=[1.05,.97,1.12,1,.97,.87,.91,.93,.84,1,1.08,1.16][i]||1;
-      s.onended=()=>pos.disconnect();
+      if(pos.pan)pos.pan.value=distance?clamp(balance,-.95,.95):0;
+      const level=gain(pos,(inCabin?.395:.47)*(1-distance/50)/(1+distance*.066));
+      const filter=low(level,Math.max(930,(inCabin?1740:3600)/(1+.035*distance)));
+      const s=ac.createBufferSource();
+      s.buffer=data;s.playbackRate.value=horns[i][1];
+      s.connect(filter);
+      s.onended=()=>{s.disconnect();filter.disconnect();level.disconnect();pos.disconnect()};
+      s.start();
     }
     if(buf)play(buf);else assets.get(key)?.promise.then(play);
   }
@@ -381,7 +393,7 @@ window.EngineSound=(()=>{
   }
   function scene(p,actors,dt,yaw=0,party=0,cabin=false){
     if(!ac||hidden||muted)return;
-    live=!p.inside;
+    live=!p.inside;inCabin=cabin;
     const driver=p.ride?actors.find(q=>q.pid===p.ride):p;
     const car=driver?.car??-1;
     const use=!!cars[car]&&live&&!driver.engineDead&&!driver.disabled;
@@ -412,7 +424,7 @@ window.EngineSound=(()=>{
     s.stop(now()+.45);s.onended=()=>node.disconnect();
   }
   return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,horn,
-    update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i)}},
+    update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i);buffer(hornKey(i))}},
     setMuted(v){const wake=muted&&!v;muted=!!v;master();if(wake)context()},
     get gear(){return muted||hidden?'':report.gear||''},debug:()=>({...report,muted})};
 })();

@@ -25,7 +25,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     c.sway=c.spin=c.vy=c.shock=c.dip=c.bank=c.pitchKick=c.pitchRate=0;c.airY=undefined;
     c.roadY=c.roadPitch=c.roadRoll=undefined;
     c.flightPitch=c.flightRoll=c.rollRate=c.lift=c.airTime=c.hitDelay=0;
-    c.turn=0;c.handbrake=c.drifting=false;c.supported=false;c.hover=false;c.descend=false;
+    c.turn=c.lockTime=0;c.handbrake=c.drifting=false;c.supported=false;c.hover=false;c.descend=false;
   }
   function setRoad(c,r){
     c.roadY=r.height;c.roadPitch=r.pitch;c.roadRoll=r.roll;
@@ -97,6 +97,24 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       c.hover=c.descend=false;c.vy=c.lift=0;c.airY=undefined;c.shock=-.38;
     }
   }
+  // Small drops at the edge of the road unload a wheel without launching
+  // the whole car. Only on a candidate take-off, check that the road keeps
+  // falling away under the axles along the current trajectory.
+  function leavingRoad(c,r,h){
+    const forward=c.speed,side=c.sway||0;
+    const t=clamp(2.9/abs(forward),.095,.18);
+    const x=c.x+t*(cos(c.a)*forward-sin(c.a)*side);
+    const z=c.z+t*(sin(c.a)*forward+cos(c.a)*side);
+    const ahead=surface({x,z,a:c.a,car:c.car});
+    if(!ahead)return true;
+    const slopeV=forward*Math.tan(c.roadPitch)-side*Math.tan(c.roadRoll);
+    const launch=clamp(c.vy,slopeV-.85,slopeV+.85);
+    const gap=c.roadY+launch*(t+h)-.5*G*(t+h)**2-ahead.height;
+    // A bank change may be entirely on one side of the car. Keep the
+    // wheels on the high side loaded until that side also clears.
+    const bank=min(.19,abs(ahead.roll-r.roll)*models[c.car].trackF);
+    return gap>.135+bank||c.roadY-r.height>.18;
+  }
   function integrateHeight(c,h){
     const r=surface(c);if(!r)return;
     if(c.hover){hover(c,h,r);return}
@@ -106,7 +124,8 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     // Release when the surface recedes faster than free fall. Tiny changes in
     // slope and paving seams are taken up by suspension travel.
     const airborne=c.airY!=null;
-    const release=abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height;
+    const release=!airborne&&abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height&&
+      (c!==p||leavingRoad(c,r,h));
     const fall=(airborne||release)&&nextY>r.height;
     // Horizontal motion is tested at the previous altitude. Test the vertical
     // sweep too, before committing an altitude that would bury the chassis.
@@ -163,7 +182,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           c.rollRate*=k;
         }
       }
-      c.turn*=exp(-h*3);
+      c.turn*=exp(-h*3);c.lockTime=0;
     }else{
       if(airborne&&!supported){
         const landing=max(0,supportVelocity-nextV)*cos(r.pitch);
@@ -178,7 +197,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       }
       c.airY=undefined;c.lift=0;c.airTime=0;
       // Reject one-frame terrain discontinuities as launch ramps.
-      c.vy=clamp(supportVelocity,-abs(c.speed)*.87,abs(c.speed)*.87);
+      const limit=abs(c.speed)*.87;
+      const grade=c.speed*Math.tan(r.pitch)-(c.sway||0)*Math.tan(r.roll);
+      c.vy=clamp(c===p?clamp(supportVelocity,grade-1.1,grade+1.1):supportVelocity,-limit,limit);
     }
     setRoad(c,r);
   }
@@ -259,24 +280,87 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       if(!displace(c,c.x+slip.x*d,c.z+slip.z*d)||(slip.left-=d)<=0)slip=null;
     }
   }
+  // At a wall the rear corner can block a turn OUT of the wall when
+  // rotating about the centre. Try a small swept shift towards the turn,
+  // checking both the shift and the resulting rotation against the hull.
+  function streetTurn(c,da){
+    const next=c.a+da;
+    if(rotate(c,next))return;
+    const step=models[c.car].length*da*Math.sign(c.speed)*1.04;
+    const x=c.x-sin(c.a)*step,z=c.z+cos(c.a)*step;
+    if(world.pass(c,x,z)&&world.pass({...c,a:next},x,z)){
+      c.x=x;c.z=z;c.a=next;
+    }
+  }
+  // Estimate the free tangent from local hull sweeps, not the map axes.
+  // A diagonal kerb should take only the normal component of velocity.
+  function graze(c,h,vx,vz){
+    const speed=hypot(vx,vz);
+    if(speed<1.35)return false;
+    const a=atan2(vz,vx),probe=.18;
+    const clear=q=>world.pass(c,c.x+probe*cos(q),c.z+probe*sin(q));
+    let side=0,hi=0,lo=0;
+    for(const turn of [.13,.36,.7]){
+      if(clear(a+turn)){side=1;hi=turn;break}
+      if(clear(a-turn)){side=-1;hi=turn;break}
+      lo=turn;
+    }
+    if(!side)return false;
+    for(let i=0;i<4;i++){
+      const mid=(lo+hi)*.5;
+      if(clear(a+side*mid))hi=mid;else lo=mid;
+    }
+    const q=a+side*hi,tx=cos(q),tz=sin(q);
+    const hit=speed*sin(hi),projected=speed*cos(hi)*exp(-h*.32);
+    // A harder scrape also sheds energy along the kerb. Bound the
+    // lateral kick without turning the resulting vector back into it.
+    const along=min(projected,5.2/max(.001,abs(sin(q-c.a))));
+    if(!displace(c,c.x+tx*h*along,c.z+tz*h*along))return false;
+    setVelocity(c,tx*along,tz*along);
+    if(hit>3.8)strike(c,hit,'wall',vx-tx*along,vz-tz*along);
+    return true;
+  }
   function move(c,h,steer,gas=0){
     if(c.roadY==null){const r=surface(c);if(r){setRoad(c,r);c.vy=c.speed*Math.tan(r.pitch)}}
     suspension(c,h);
     const flying=c.airY!=null&&!c.supported;
     c.drifting=false;
+    const roadDriver=c===p&&!flying&&!c.hover&&!c.handbrake;
+    const v=abs(c.speed);
+    // Preserve low-speed impact momentum. Blend in stability control
+    // at road speed or immediately when the driver counter-steers.
+    const assist=roadDriver?max(clamp((v-10)/7,0,1),clamp(-steer*c.spin,0,1)):0;
     if(!flying||c.hover){
-      c.turn+=(steer-c.turn)*(1-exp(-h*(steer?12:22)));
+      const fast=clamp((v-6)/13,0,1);
+      if(roadDriver){
+        // One thumb can sweep between arrows. Centre quickly on release
+        // and clear the previous lock before leaning into the other turn.
+        const opposite=c.turn*steer<0;
+        c.lockTime=steer?(opposite?h:min(.65,(c.lockTime||0)+h)):0;
+        const response=opposite?32:steer?14-3*fast:28;
+        c.turn+=(steer-c.turn)*(1-exp(-h*response));
+      }else{
+        c.lockTime=0;
+        c.turn+=(steer-c.turn)*(1-exp(-h*(steer?12:22)));
+      }
       const skid=c.handbrake&&!c.hover&&c.speed>3.2;
-      const rate=c.turn*(c.hover?1.12:clamp(c.speed*.72,-1.58,1.58)/(1+abs(c.speed)*.052));
+      const bend=roadDriver?clamp((c.lockTime-.12)/.33,0,1):0;
+      const progressive=fast*bend*bend*(3-2*bend);
+      const yaw=c.hover?1.12:clamp(c.speed*.72,-1.58,1.58)/(1+v*.052);
+      const rate=c.turn*yaw*(1+progressive*(.245+.012*clamp(v-19,0,22)));
       // With the rear axle locked, yaw the body faster than the velocity vector.
       if(skid){
         const [x,z]=velocity(c);
         if(rotate(c,c.a+rate*h*1.62))setVelocity(c,x,z);
         c.sway*=exp(-1.38*h);
       }else{
-        if(abs(rate)>.0001)rotate(c,c.a+h*rate);
-        c.sway-=clamp(c.sway,-h*7.7,h*7.7);
-        c.sway*=exp(-1.16*h);
+        if(abs(rate)>.0001){
+          if(roadDriver)streetTurn(c,h*rate);
+          else rotate(c,c.a+h*rate);
+        }
+        const grip=7.7+assist*6.3;
+        c.sway-=clamp(c.sway,-h*grip,h*grip);
+        c.sway*=exp(-(1.16+assist*1.64)*h);
       }
       c.drifting=skid&&abs(c.sway)>1.15;
     }
@@ -284,15 +368,16 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(abs(c.spin)>.0001){
       if(rotate(c,c.a+c.spin*h))setVelocity(c,vx,vz);
       else c.spin=0;
-      c.spin*=exp(-h*(flying?.06:2.8));
+      c.spin*=exp(-h*(flying?.06:2.8+assist*1.5));
     }
     const x=c.x+vx*h,z=c.z+vz*h;
-    if((vx||vz)&&!displace(c,x,z)){
+    if((vx||vz)&&!displace(c,x,z)&&!(roadDriver&&graze(c,h,vx,vz))){
       // Keep the free tangent on a glancing hit. Never carry a chassis
       // through a wall during rotation or overlap correction.
       const slideX=()=>abs(vx)>.015&&displace(c,x,c.z);
       const slideZ=()=>abs(vz)>.015&&displace(c,c.x,z);
-      const free=abs(vx)>abs(vz)?(slideX()?1:slideZ()?2:0):(slideZ()?2:slideX()?1:0);
+      const stop=roadDriver&&hypot(vx,vz)>1.35;
+      const free=stop?0:abs(vx)>abs(vz)?(slideX()?1:slideZ()?2:0):(slideZ()?2:slideX()?1:0);
       const hit=hypot(free===1?0:vx,free===2?0:vz);
       const bounce=hit>3?-.106:0;
       setVelocity(c,vx*(free===1?.986:bounce),vz*(free===2?.986:bounce));
@@ -715,6 +800,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(driver)p.sweepFrom={x:p.x,z:p.z,a:p.a,y:p.airY??p.roadY};
     const flats=p.hover?0:(p.flatMask||0);
     const count=(flats&1)+((flats>>1)&1)+((flats>>2)&1)+((flats>>3)&1);
+    steering=clamp(steering,-1,1);
     if(flats){
       const pull=(flats&1?-1:0)+(flats&2?1:0)+(flats&4?-.38:0)+(flats&8?.38:0);
       steering=clamp(steering*(1-.09*count)+pull*.16,-1,1);
@@ -742,7 +828,15 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           const thrust=gas/(1+.31*count)*(gas*p.speed<0?14:(p.car===11?12.1:p.car===10?9.2:6.8)+motor);
           const slope=p.hover?0:sin(p.roadPitch||0)*3.2;
           const before=p.speed;
-          p.speed+=h*(thrust-p.speed*.12-slope);
+          let acceleration=thrust-p.speed*.12-slope;
+          // Scrub speed gradually in a sustained hard bend. Lane changes,
+          // counter-steering, manual drift, reverse and flight stay free.
+          if(gas>0&&p.speed>11&&p.turn*steering>.72&&!p.handbrake&&!p.hover){
+            const lock=clamp((p.lockTime-.24)/.37,0,1)*clamp((abs(p.turn)-.72)/.28,0,1);
+            const target=-min(5.4,(p.speed-11)*.58);
+            acceleration+=min(0,target-acceleration)*lock;
+          }
+          p.speed+=h*acceleration;
           if(p.handbrake)p.speed-=clamp(p.speed,-h*3.4,h*3.4);
           else if(!gas)p.speed-=clamp(p.speed,-4*h,4*h);
           // A downhill pull can exceed drag even at the governor. Only an

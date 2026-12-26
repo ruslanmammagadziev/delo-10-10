@@ -2019,7 +2019,14 @@
     if(!old||old==='instant')return;
     if(!e.buttons&&e.pointerType==='mouse')return assignTouch(e.pointerId,null);
     if(old==='stick')return shift(e);
-    const code=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-hold]')?.dataset.hold;
+    const button=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-hold]');
+    const code=button?.dataset.hold;
+    // A slide from the pedals can still start a drift. Require reaching
+    // the inside of the handbrake button, not just brushing its edge.
+    if(code==='h'&&old!=='h'){
+      const b=button.getBoundingClientRect();
+      if(e.clientX<b.left+5||e.clientX>b.right-5||e.clientY<b.top+5||e.clientY>b.bottom-5)return;
+    }
     const group='adL'.includes(old)?'adL':'wshR';
     if(code&&group.includes(code))assignTouch(e.pointerId,code);
     else{
@@ -2204,7 +2211,7 @@
     }
     if(drive){
       // Ease the view into a bend without snapping on a short steering tap.
-      const lead=p.drifting?.6*atan2(p.sway,p.speed):.111*(p.turn||0)*clamp(p.speed/9,0,1);
+      const lead=p.drifting?.6*atan2(p.sway,p.speed):.071*(p.turn||0)*clamp(p.speed/9,0,1);
       if(!drag)cam.yaw+=diff(p.a+lead,cam.yaw)*(1-Math.exp(-dt*5.9));
     }else{
       const m=hypot(u,f);

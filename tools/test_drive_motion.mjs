@@ -204,4 +204,44 @@ for(const fps of [15,30,60,120]){
   }
   assert(p.x>2&&p.z>.23,'No progress out of the open side');
 }
+// A thumb reversal should take priority over lingering lock. A short
+// correction must not engage the drift brake or dump motorway speed.
+for(const fps of [15,30,60,120])for(let car=0;car<garage.length;car++){
+  const {m,p}=fixture(),dt=1/fps;
+  const top=car===11?35:car===10?30:19;
+  p.car=car;p.speed=top;
+  const drive=(seconds,u)=>{for(let j=0;j<Math.round(seconds*fps);j++)m.step(dt,1,u)};
+  drive(.2,1);
+  const right=p.a;
+  assert(right>.05&&right<.18,'Short tap response '+[fps,car,right]);
+  drive(.067,-1);
+  assert(p.turn<-.18&&p.a<right,'Steering reversed late '+[fps,car]);
+  drive(.14,0);
+  assert(!p.drifting&&Math.abs(p.turn)<.03&&Math.abs(p.sway)<.01);
+  near(p.speed,top);
+  drive(1,1);
+  assert(p.speed<top-1&&p.speed>top-4.9&&p.a>right+.58,'Long bend '+[fps,car,p.speed,p.a]);
+  drive(.8,0);
+  assert(p.speed>top-2,'Throttle did not recover');
+}
+
+// Contact at six degrees should scrub only the normal velocity. Changing
+// the compass direction must not change the severity of the same graze.
+for(const fps of [15,30,60,120])for(const sign of [-1,1]){
+  const distances=[];
+  for(const road of [-.83,0,.35,.72,1.08,Math.PI/2,2.42]){
+    const side=(x,z)=>sign*(z*Math.cos(road)-x*Math.sin(road));
+    const pass=(q,x,z)=>side(x,z)+.84*Math.abs(Math.cos(q.a-road))+2.175*Math.abs(Math.sin(q.a-road))<1.4;
+    const {m,p,impacts}=fixture(()=>0,pass);
+    p.car=2;p.speed=19;p.a=road+sign*.11;
+    for(let j=0;j<Math.round(.8*fps);j++){
+      m.step(1/fps,1,j<Math.round(.25*fps)?0:-sign);
+      assert(pass(p,p.x,p.z),'Crossed shoulder barrier');
+      assert(p.speed>16&&Math.abs(p.sway)<3,'Glance induced a spin '+[fps,road,p.speed,p.sway]);
+    }
+    assert(!impacts.length&&side(p.x,p.z)<-.35,'Could not steer away from barrier');
+    distances.push(Math.hypot(p.x,p.z));
+  }
+  assert(Math.max(...distances)-Math.min(...distances)<.1,'Map-axis dependence');
+}
 console.log('Driving OK · 5 frame rates, apex '+Math.min(...jumps).toFixed(2)+'–'+Math.max(...jumps).toFixed(2)+' m · airborne controls, landing, centre and glancing hits, mass transfer, overtaking and wall recovery');

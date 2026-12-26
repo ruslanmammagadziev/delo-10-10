@@ -145,6 +145,30 @@ for(let car=0;car<atlas.garage.length;car++)for(const reverse of [false,true])fo
   assert(result.worst<2&&result.lift<.03&&result.pitch<10&&result.roll<5&&result.speed>7,JSON.stringify(result));
   playerDrives.push(result);
 }
+// Actual shoulder on the road to the tower. Previously an 8 cm dip
+// disabled the steering for nearly this entire right/left manoeuvre.
+{
+  const g=new T.Group();g.position.set(50,0,50);
+  for(const [id,geo] of meshes('d7_7'))g.add(new T.Mesh(geo,mats[id]));
+  mWorld.tiles.set('7_7',{g,grid:mWorld.index(g,true,true)});
+  const a=.5435;
+  for(const fps of [15,30,60,120])for(const side of [-2.4,0,2.4]){
+    const p={x:24.8-side*Math.sin(a),z:29.85+side*Math.cos(a),a,speed:19,car:2,duelling:true};
+    const m=hooks.KubachiDriveMotion(mWorld,p,()=>assert.fail('Unexpected shoulder collision'));
+    let airborne=0;
+    function steer(time,turn){
+      for(let i=0;i<Math.round(time*fps);i++){
+        m.step(1/fps,1,turn);
+        if(p.airY!=null)airborne+=1/fps;
+      }
+    }
+    steer(.22,0);steer(.27,1);
+    assert(p.a>a+.09,'Lost right steering on graded shoulder '+[side,fps]);
+    steer(.34,-1);steer(.35,0);
+    assert(p.a<a-.015&&airborne<.05,'Lost left steering on graded shoulder '+[side,fps]);
+    assert(p.speed>18&&!p.drifting);
+  }
+}
 const peak=k=>short(Math.max(...playerDrives.map(r=>r[k])));
 console.log('Gate player OK · '+playerDrives.length+' runs at 15/30/60 fps',
   {maxSeconds:peak('time'),maxPitch:peak('pitch'),maxRoll:peak('roll'),maxLift:peak('lift'),maxKmh:peak('speed')*3.6});
