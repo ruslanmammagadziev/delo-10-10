@@ -114,7 +114,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   // Two short lines of light along the edges and chevrons on the turn-in.
   // Refresh on distance travelled, not on every render frame.
   let gatePoints=path.gates.map(s=>path.at(s));
-  function course(track){path=track;gatePoints=path.gates.map(s=>path.at(s))}
+  function course(track,active=true){path=track;trip.course?.(active?track:null);gatePoints=path.gates.map(s=>path.at(s))}
   function signs(m,mark,d){
     const next=path.gates.findIndex(s=>s>m+1);
     const i=next<0?path.gates.length-1:next;
@@ -151,32 +151,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     if(lights.instanceColor)lights.instanceColor.needsUpdate=true;
     lastStrip=loaded?station:-1;
   }
-  // Extrapolate at most one missed network sample. Follow the course arc,
-  // including during interpolation, instead of cutting across a hairpin.
-  const carsAI=new Map();
-  function traffic(d,now,dt){
-    const field=[];
-    for(const pid of d.bots||[]){
-      if(d.out?.[pid])continue;
-      const [v,lane]=d.ai[pid],stop=d.finish[pid];
-      const lead=min(.24,max(0,((now-d.start)||0)*.001-d.tick*.1));
-      const target=stop?path.length+6+6*d.order.indexOf(pid):d.meters[pid]+lead*v;
-      const last=carsAI.get(pid);
-      const smooth=last&&abs(last.s-target)<8;
-      const s=smooth?min(target,last.s+v*dt+(target-last.s-v*dt)*min(1,dt*12)):target;
-      const k=stop?Math.sign(lane)*3.8:lane;
-      const side=smooth?last.side+(k-last.side)*min(1,dt*11):k;
-      const [x,z]=path.at(s,side);
-      const [X,Z]=path.at(s-1.7),[xx,zz]=path.at(s+1.7);
-      const a=atan2(zz-Z,xx-X)+(smooth?Math.atan2(side-last.side,max(.09,v*dt))*.42:0);
-      const [paint,livery,kit=0]=d.trim[pid],i=d.bots.indexOf(pid);
-      const car={x,z,a,car:d.model,paint,livery,kit,hero:[1,0,1][i],look:[2,0,3][i],profile:0,
-        pid,peer:true,inside:0,speed:v,travelSpeed:v,run:v>0,s,side,name:d.names[pid],
-        sweepFrom:smooth?{x:last.x,z:last.z,a:last.a}:undefined};
-      carsAI.set(pid,car);field.push(car);
-    }
-    return field;
-  }
+  const opponents=window.KubachiRaceMotion?.();
   function fire(d){
     const me=trip.state.me,now=trip.now(),fuel=d.fuel?.[me],used=fuel?.used||0;
     if(!p.raceSetup?.nitro||d.out?.[me]||d.finish[me]||p.speed<=2||warning||
@@ -185,7 +160,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   }
   function step(d,dt,f,u,brake,peers,mark){
     const me=trip.state.me,now=trip.now(),elapsed=now-d.start;
-    const bots=traffic(d,now,dt);
+    const bots=opponents?.frame(d,path,now,dt)||[];
     p.nitro=!!d.fuel?.[me]&&now-d.fuel[me].at<RaceGarage.duration;
     const reset=d.recovery[me]||0;
     if(reset>freeze){
@@ -268,7 +243,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     if(lights){
       world.scene.remove(lights);lights.geometry.dispose();lights.material.dispose();lights.dispose?.();lights=null;
     }
-    carsAI.clear();play.classList.remove('rd-burst');
+    opponents?.clear();trip.course?.(null);play.classList.remove('rd-burst');
     lastStrip=-1;progress=freeze=wake=0;warning=false;
   }
   return {step,fire,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};

@@ -111,6 +111,12 @@ try{
   const follow=()=>call('b','tripPulse',{room,pose:{...pose,ride:me,seq:202}});
   const fast=await follow();
   assert.equal(fast.poses.find(p=>p.pid===me).x,3);
+  // A faster lane must also win in a full snapshot. Late samples must not
+  // replace it or resurrect an old seat after the driver has exited.
+  await call('a','tripPulse',{room,pose:{...moving,x:2,seq:99}});
+  const latest=(await call('b','tripSync',{room})).peers.find(p=>p.pid===me);
+  assert.equal(latest.seq,101);assert.equal(latest.x,3);assert(!latest.pulse);
+  assert.equal((await follow()).poses.find(p=>p.pid===me).x,3);
   assert(!/bubble|only-b|only-d|just-two|invite|fm/.test(JSON.stringify(fast)));
   await assert.rejects(call('outside','tripPulse',{room,pose:moving}));
   await call('a','tripSync',{room,pose:{...moving,x:7,seq:103}});

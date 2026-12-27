@@ -131,7 +131,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(!original)return;
     const o=original;original=null;roundId=null;
     if(gate)gate.visible=false;
-    sprint?.clear();sprint?.course(window.MayakTrack);games.exit();
+    sprint?.clear();sprint?.course(window.MayakTrack,false);games.exit();
     p.duelling=false;p.car=-1;play.className='';
     place(o.x,o.z,o.a,o.footY);
     Object.assign(p,o);motion.reset();cam.yaw=p.a;

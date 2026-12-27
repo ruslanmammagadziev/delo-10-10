@@ -10,7 +10,7 @@ const world={ground:()=>0,walkFloor:()=>0,walkCeiling:()=>Infinity,footPass:()=>
   ready:()=>true,atlas:{routes:[],garage}};
 // Two unmodified network clients on a deterministic clock. Delay both the
 // upload and the reply, independently, in opposite phases of the same trace.
-async function run(type,jitters,fps){
+async function run(type,jitters,fps,slowSync=false){
   let now=0,seq=0;const room='r'.repeat(24),jobs=new Map(),users=new Map();
   const post=(fn,ms=0)=>{jobs.set(++seq,{at:now+Math.max(0,ms),fn});return seq};
   const step=async ms=>{
@@ -27,7 +27,7 @@ async function run(type,jitters,fps){
     const env={window:win,document:{hidden:false,addEventListener(){}},navigator:{onLine:true},localStorage:{setItem(){},removeItem(){},getItem(){}},performance:{now:()=>now},Date:{now:()=>100000+now},setTimeout:post,clearTimeout:k=>jobs.delete(k),console,AbortController};
     vm.runInNewContext(src,env);
     const trip=win.KubachiTrip({ready:true,profile:letter,api(op,args){
-      const lag=jitters[index++%jitters.length],packet=JSON.parse(JSON.stringify(args.pose||{}));
+      const lag=slowSync&&op==='tripSync'&&now>4100&&now<11400?1980:jitters[index++%jitters.length],packet=JSON.parse(JSON.stringify(args.pose||{}));
       return new Promise(resolve=>{post(()=>{
         const at=100000+now;
         if(op==='tripPulse'){
@@ -78,9 +78,9 @@ async function run(type,jitters,fps){
       }
       await step(1000/fps);
     }
-    assert(longest<.72,'frozen '+type+' for '+longest);
+    assert(longest<.15,'frozen '+type+' for '+longest);
     assert(back<fps*.4,'large rollback count '+back);
-    assert(lag/seen<v*1.5,'lag '+lag/seen);
+    assert(lag/seen<v*.25,'lag '+lag/seen);
     console.log(type+' at '+fps+' fps, mean lag '+(lag/seen/v).toFixed(2)+' s, longest pause '+longest.toFixed(2)+' s');
     a.trip.leave();
     for(let i=0;i<fps*5;i++){await step(1000/fps);b.trip.frame(dt)}
@@ -116,4 +116,7 @@ async function run(type,jitters,fps){
 for(const fps of [15,30,60])for(const lag of [[72,95,63],[65,132,90,285,110]])
   for(const type of ['both','one','cars','bumper'])await run(type,lag,fps);
 for(const fps of [15,30,60])for(const type of ['ride','walk'])await run(type,[700,810,620,935,750],fps);
+// Real action requests and leaderboard writes can take multiple seconds.
+for(const fps of [15,30,60])for(const type of ['ride','walk'])
+  await run(type,[120,218,379,440,180,350],fps,true);
 console.log('24 peer contacts · sprint, stationary friend, opposing cars, pedestrian impact');

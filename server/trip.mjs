@@ -121,25 +121,32 @@ export async function trip(sql,{id,name},q,check,nonce){
     const pose=f&&v.seq&&f.seq>v.seq&&now-f.at<2200&&f.car===v.car&&
       !v.ride&&!v.inside&&!v.reaction&&!v.action&&!v.orchardSeat?f:v;
     const {x,z,a,at,seq,velocity,walk,flight,run}=pose;
-    return {pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at:Math.max(v.at,at),seq,velocity,walk,flight,run};
+    return {pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at,seq,velocity,walk,flight,run};
   };
   if(op==='tripPulse'){
     check(state.seq&&token(room));
-    let current;
-    if(!state.ride&&!state.inside&&state.velocity){
-      const sample=JSON.stringify(movement(state));
-      [current]=await sql`UPDATE kb_trips SET players=jsonb_set(players,
-        ARRAY[${id}::text,'pulse'],${sample}::jsonb)
-        WHERE room=${room} AND expires>now() AND players ? ${id}
-        RETURNING players`;
-    }else{
-      [current]=await sql`SELECT players FROM kb_trips
-        WHERE room=${room} AND expires>now() AND players ? ${id}`;
-    }
+    // Reordered motion packets can only replace an older sample. Return
+    // only the few fields needed for movement, even in a big championship.
+    const sample=!state.ride&&!state.inside&&state.velocity?JSON.stringify(movement(state)):null;
+    const [current]=await sql`WITH written AS (
+      UPDATE kb_trips SET players=jsonb_set(players,ARRAY[${id}::text,'pulse'],${sample}::jsonb)
+        WHERE ${sample!==null}::boolean AND room=${room} AND expires>now() AND players ? ${id}
+          AND (COALESCE((players->${id}::text->'pulse'->>'seq')::bigint,0)<${state.seq}::bigint OR
+               COALESCE((players->${id}::text->'pulse'->>'at')::bigint,0)<${now-2200})
+        RETURNING players
+    ), active AS (
+      SELECT players FROM written UNION ALL
+      SELECT players FROM kb_trips WHERE room=${room} AND expires>now() AND players ? ${id}
+        AND NOT EXISTS (SELECT 1 FROM written)
+    ) SELECT (SELECT jsonb_agg(jsonb_build_object(
+        'pid',v->'pid','car',v->'car','at',v->'at','seq',v->'seq','pulse',v->'pulse',
+        'x',v->'x','z',v->'z','a',v->'a','velocity',v->'velocity','run',v->'run','flight',v->'flight','walk',v->'walk'))
+      FROM jsonb_each(active.players) AS person(uid,v)
+      WHERE uid<>${id} AND (v->>'at')::bigint>${now-4500} AND COALESCE(v->>'ride','')=''
+        AND (v->>'inside')::int=0 AND COALESCE(v->>'action','')='' AND NOT(v ? 'reaction' OR v ? 'orchardSeat')
+      ) AS poses FROM active`;
     if(!current)closed();
-    return {now,poses:Object.entries(current.players)
-      .filter(([uid,v])=>uid!==id&&v.at>now-4500&&!v.ride&&!v.inside&&!v.action&&!v.reaction&&!v.orchardSeat)
-      .map(([,v])=>movement(v))};
+    return {now,sent:Date.now(),poses:(current.poses||[]).map(movement)};
   }
   // Invitations are transient poses, scoped to the outdoor wedding.
   // A client can only set its own half of a duet, never another player's.
@@ -259,7 +266,7 @@ export async function trip(sql,{id,name},q,check,nonce){
   const mine=row.owner===id,me=row.players[id].pid;
   const active=new Set(Object.values(row.players).filter(v=>v.at>now-18000&&v.pid!==me).map(v=>v.pid));
   const ack=state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
-  return {room:row.room,mine,invite:mine?row.invite:undefined,me,ack,errand:row.players[id].errand,
+  return {room:row.room,sent:Date.now(),mine,invite:mine?row.invite:undefined,me,ack,errand:row.players[id].errand,
     yardRev:row.players[row.owner]?.yardRev||0,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
       .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,...v}])=>{
@@ -270,6 +277,14 @@ export async function trip(sql,{id,name},q,check,nonce){
           if(recent.length)v.bubble={at:bubble.at,text:recent.at(-1).text,recent};
         }
         if(fm&&state.ride===v.pid&&state.car<0&&!state.inside&&v.car>=0&&!v.ride&&!v.inside)v.fm=fm;
+        // Never roll a peer back to its last slow room poll.
+        if(pulse&&v.seq){
+          const f=movement({...v,pulse});
+          if(f.seq>v.seq){
+            Object.assign(v,f);
+            if(v.car>=0)v.travelSpeed=Math.abs(f.velocity?.[0]||0);
+          }
+        }
         return {...v,host:row.owner===uid};
       })};
 }

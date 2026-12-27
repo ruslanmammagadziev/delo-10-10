@@ -1945,6 +1945,115 @@ window.RaceGarage=(()=>{
   }
   return {prices,budget,cost,stages,valid,presets,setup,plan,top,pull,chassis,cool,duration};
 })();</script>
+<script>
+// Shared fixed-step simulation. The server owns the race. A renderer may
+// advance an isolated copy between snapshots without awarding places or fuel.
+window.RaceSim=(()=>{const R=window.RaceGarage;
+  function use(d,id,now,shot){
+    const old=d.fuel[id],used=old?.used||0;
+    if(shot!==used+1||used>=(d.builds[id]?.[d.stage||0]?.[3]||0)||old&&now-old.at<R.cool)return;
+    d.fuel[id]={used:shot,at:now};
+    return d;
+  }
+  // The room clock is the sole time source. Each tenth of a second is consumed
+  // once even if every phone posts a fresh pose in the same frame.
+  const {min,max,abs,cos,sin,sqrt}=Math;
+  const curves=[[3.28,2.75,1.72],[3.65,3.12,2.06],[3.75,3.68,2.52],[3.61,2.43,1.48]];
+  function driveBots(d,track,now,special,blocks=[]){
+    if(!d.bots?.length)return;
+    const target=Math.floor((min(now,d.until)-d.start)/100);
+    if(d.tick>=target)return;
+    const group=d.bots.map((id,i)=>({id,i,q:R.setup(d.builds[id][d.stage||0])}));
+    const [launch,mid,high]=curves[d.model],skill=d.level;
+    while(d.tick<target){
+      const stamp=d.start+(++d.tick)*100;
+      if(stamp>d.until)break;
+      for(const {id,i,q} of group){
+        if(d.finish[id]||d.out?.[id]||d.tick<([8,5,2][skill]+i)||stamp-(d.recovery[id]||0)<track.freeze)continue;
+        const m=d.meters[id],[speed,side,targetLane=side]=d.ai[id];
+        let lane=targetLane,road=[];
+        let cap=[.64,.795,.965][skill]*(1-.018*i),straight=track.length-m;
+        let limit=Infinity;
+        for(const turn of track.turns){
+          const dist=turn.s-m;
+          if(dist< -6)continue;
+          straight=min(straight,dist);
+          if(dist>60)break;
+          const bend=(6.9+3.7/abs(turn.delta))*q.grip*(.78+skill*.095);
+          limit=min(limit,sqrt(bend*bend+max(0,dist-6)*12));
+        }
+        let wake=0;
+        for(const other of d.members){
+          if(other===id||d.finish[other]||d.out?.[other]||d.off[other])continue;
+          const gap=d.meters[other]-m;
+          if(gap< -26||gap>25)continue;
+          const [x,z,a]=track.at(d.meters[other]);
+          const [X,Z]=d.samples[other];
+          const across=d.ai[other]?.[1]??((Z-z)*cos(a)-(X-x)*sin(a));
+          if(gap>5&&abs(side-across)<1.6)wake=.7;
+          const otherV=d.ai[other]?.[0]??d.samples[other][3]??speed;
+          road.push({gap,across,otherV,aim:d.ai[other]?.[2]??across});
+        }
+        // Reserve both lanes until the rear bumper has cleared. A following
+        // driver cannot slip into a slot that is about to close from behind.
+        const blocksLane=(car,x,y=x)=>max(x,y)>=min(car.across,car.aim)-2.055&&min(x,y)<=max(car.across,car.aim)+2.055;
+        const trap=blocks.find(([s])=>m<s&&m>s-36);
+        if(abs(side-lane)<.02){
+          const sign=lane>0?1:-1,edge=min(3.78,track.edge-1.2);
+          const inner=sign*1.55;
+          const leader=road.find(c=>c.gap>0&&c.gap<15&&blocksLane(c,side));
+          const clear=x=>!road.some(c=>{
+            // Reserve the entire crossing, not just the destination lane.
+            if(abs(c.gap)<4.85&&blocksLane(c,x,side))return true;
+            return blocksLane(c,x)&&c.gap> -6-max(0,c.otherV-speed)*1.5&&c.gap<15+max(0,speed-c.otherV)*.45;
+          });
+          if(trap&&trap[1]*lane>0&&clear(-inner))lane=-inner;
+          else if(!trap&&leader&&speed>=leader.otherV-.3){
+            const wide=sign*min(edge,abs(leader.across)+2.28);
+            const options=[-inner,wide,-wide,sign*edge,-sign*edge];
+            lane=options.find(x=>abs(x-side)>.3&&clear(x))??lane;
+          }else if(abs(lane)>1.8&&clear(inner))lane=inner;
+        }
+        let clearance=Infinity;
+        for(const c of road){
+          if(c.gap<=0||!blocksLane(c,side,lane))continue;
+          const space=max(0,c.gap-4.85);
+          clearance=min(clearance,space);
+          limit=min(limit,sqrt(c.otherV*c.otherV+space*11),space*2+c.otherV*.96);
+        }
+        if(straight>51&&speed>9&&limit>18&&d.tick>32+i*8)use(d,id,stamp,(d.fuel[id]?.used||0)+1);
+        const boost=!!d.fuel[id]&&stamp-d.fuel[id].at<R.duration;
+        const pull=speed<8?launch+(mid-launch)*speed/8:mid+(high-mid)*min(1,(speed-8)/11);
+        const maxV=min(limit,R.top(q,wake,boost)*cap);
+        const v=max(speed-.79,min(maxV,speed+.1*cap*(pull*R.pull(q,speed,boost)+.74*wake)));
+        const shift=min(.215,.119+.018*v);
+        const lateral=side+max(-shift,min(shift,lane-side));
+        const delta=min(clearance,(v+speed)*.05);
+        const s=m+delta;
+        d.ai[id]=[min(v,delta*20),lateral,lane];
+        d.meters[id]=s;
+        const [x,z]=track.at(s,lateral);
+        d.samples[id]=[x,z,stamp];
+        d.points[id]=track.gates.filter(g=>g<=s).length;
+        if(s>=track.length){
+          d.finish[id]=Math.max(1,Math.round(stamp-d.start-100*(s-track.length)/(s-m)));
+          if(!d.first)d.until=min(d.until,stamp+30000);
+          d.order.push(id);d.order.sort((a,b)=>d.finish[a]-d.finish[b]);d.first=d.order[0];
+          d.ai[id][0]=0;
+          if(['Knock','Breakout'].includes(d.mode))return d;
+        }else if(special){
+          special(d,{pid:id,x,z,velocity:[v,0]},stamp,m,0);
+          if(d.phase==='done')return d;
+          if(d.recovery[id]===stamp)d.ai[id]=[0,lateral];
+        }
+      }
+      if(d.bots.every(id=>d.finish[id]||d.out?.[id])){d.tick=target;break}
+    }
+    return d;
+  }
+  return {driveBots,use};
+})();
+</script>
 <script>// Ordered, metric road centrelines in village X/Z space. The opening
 // stage reuses the original hotel sprint so both modes share its geometry.
 window.CupRoutes=[
@@ -23995,29 +24104,66 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   // The joint animation loops every 30 seconds. Keep the full room time
   // for music, including when a friend joins a performance in progress.
   const songTime=()=>state?.started?Math.max(0,(Date.now()+offset-state.started)/1000):null;
-  let sequence=0,probing=false;
+  let sequence=0,probes=0,probeTimer,lastSend=0,lastProbe=0,lastAlign=0,network=0,track,movingUntil=0;
   const nextSample=()=>sequence=Math.max(sequence+1,Date.now());
-  // One lightweight in-flight request at most. A normal fast round trip
-  // cancels the timer before it fires. The signed sync is still authoritative.
+  // Strip server work out of RTT. In particular a slow SQL commit is not
+  // clock skew. Slew the game clock instead of rewinding the race at each ACK.
+  function align(r,t){
+    const wall=Date.now(),sent=r.sent||r.now;
+    const rtt=Math.max(0,wall-t-Math.max(0,sent-r.now));
+    delays.push({rtt,offset:r.now-t-rtt/2});
+    if(delays.length>32)delays.shift();
+    const best=delays.slice().sort((a,b)=>a.rtt-b.rtt).slice(0,4);
+    radioOffset=best.reduce((s,d)=>s+d.offset,0)/best.length;
+    network=best.reduce((s,d)=>s+d.rtt,0)/best.length;
+    const limit=Math.max(0,wall-lastAlign)*.06;
+    offset=delays.length===1?radioOffset:offset+Math.max(-limit,Math.min(limit,radioOffset-offset));
+    lastAlign=wall;
+  }
+  // The independent motion lane must keep sampling even when a full room
+  // request takes several seconds. Fast polls suppress redundant probes.
+  function pump(){
+    clearTimeout(probeTimer);
+    if(!room||!state?.peers.length||document.hidden)return;
+    const run=serial;
+    const tick=()=>{
+      if(run!==serial||!room||!state?.peers.length||document.hidden)return;
+      const now=Date.now(),racing=player.duelling||player.ride;
+      if(racing||player.speed||state.peers.some(u=>u.run))movingUntil=now+640;
+      const moving=now<movingUntil;
+      const period=moving?110:220;
+      const elapsed=now-Math.max(lastProbe,lastSend);
+      if(moving&&elapsed>=period-3&&probes<2&&!player.inside&&errors<4){
+        lastProbe=now;sample(run);
+      }
+      probeTimer=setTimeout(tick,elapsed>=period-3?period:Math.max(16,period-elapsed));
+    };
+    probeTimer=setTimeout(tick,110);
+  }
   async function sample(run){
-    if(probing||run!==serial||!room||document.hidden||!state?.peers.length||errors>1)return;
-    if(!player.ride&&!player.speed&&!state.peers.some(u=>u.run||u.car>=0)&&player.car<0)return;
-    probing=true;
+    probes++;
     const t=Date.now();
     try{
-      const {x,z,a,car,ride,inside,run:moving,seq,velocity,walk,flight}=pose();
-      const r=await cloud.api('tripPulse',{room,pose:{x,z,a,car,ride,inside,run:moving,seq,velocity,walk,flight}});
+      const {x,z,a,car,ride,inside,speed}=player;
+      const packet={x,z,a,car,ride,inside,run:Math.abs(speed)>.15,seq:nextSample()};
+      if(!ride){
+        packet.velocity=[speed||0,car>=0?player.sway||0:0];
+        if(car<0&&player.footY!=null)packet.walk=[player.footY,player.lift||0];
+        if(car>=0&&player.lift>.015)packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];
+      }
+      const r=await cloud.api('tripPulse',{room,pose:packet});
       if(run!==serial||!state||!r.poses)return;
+      align(r,t);
       const poses=[];
       for(const f of r.poses){
-        const old=view.get(f.pid),base=old?.to;
+        const base=view.get(f.pid)?.to;
         if(!base||base.ride||base.inside||base.action||base.reaction||base.orchardSeat||
-           f.car!==base.car||!f.seq||f.seq<=(base.seq||0)||f.at<=base.at)continue;
+           f.car!==base.car||!f.seq||f.seq<=(base.seq||0))continue;
         poses.push({...base,...f,walk:f.walk,flight:f.flight,travelSpeed:Math.abs(f.velocity?.[0]||0)});
       }
-      updateView(poses,r.now,t,state.me,false);
+      updateView(poses,r.now,t,state.me,false,r.sent);
     }catch{/* Main sync handles retries and reports connection status. */}
-    finally{if(run===serial)probing=false}
+    finally{if(run===serial)probes--}
   }
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
@@ -24079,22 +24225,59 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       packet.walk=[player.footY,player.lift||0];
     return packet;
   }
-  function updateView(poses,serverTime,t,me,previous){
+  const motionFields=['at','seq','x','z','a','velocity','run','travelSpeed','walk','flight'];
+  function metadata(u,full){
+    // A position-only packet can overtake an action. Keep the newer wheels
+    // on the road but don't discard the horn, damage, chat or driver outfit.
+    const next={...full};
+    for(const key of motionFields)next[key]=u.to[key];
+    for(const key of Object.keys(u.to))if(!(key in next))delete u[key];
+    for(const key of Object.keys(full))if(!motionFields.includes(key))u[key]=full[key];
+    u.to=next;
+  }
+  function updateView(poses,serverTime,t,me,previous,sent=serverTime){
     const now=performance.now();
     for(const p of poses){
       const old=view.get(p.pid);
-      // Repeated polls of one pose must not restart its motion clock.
-      if(old&&p.at!=null&&old.at>=p.at)continue;
-      const dt=old?Math.max(.025,Math.min(1.3,((p.at-old.at)||(now-old.time))/1000)):.15;
+      // Sample order comes from the sender, not from the order in which
+      // the full snapshot and fast lanes happened to reach different workers.
+      const seqDelta=p.seq&&old?.to.seq?p.seq-old.to.seq:null;
+      const sameMode=old&&p.car===old.car&&p.ride===old.ride&&p.inside===old.inside&&p.action===old.action;
+      if(old&&sameMode&&seqDelta!=null&&seqDelta<=0&&now-old.time<3200){
+        if(previous)metadata(old,p);
+        continue;
+      }
+      if(old&&p.at!=null&&old.at>=p.at&&!(seqDelta>0))continue;
+      const sampleMs=seqDelta>0?seqDelta:old&&p.at-old.at;
+      const dt=old?Math.max(.025,Math.min(2,(sampleMs||now-old.time)/1000)):.15;
       const jump=!old||p.visit!==old.visit||p.guestSeat!==old.guestSeat||p.orchardSeat!==old.orchardSeat||p.inside!==old.inside||p.car!==old.car||p.ride!==old.ride||
         Math.hypot(old.to.x-p.x,old.to.z-p.z)>Math.max(6,(p.car>=0?48:15)*dt+2);
       const from=jump?p:old;
-      const delay=Math.max(0,(serverTime-(p.at||serverTime)+(Date.now()-t)*.5)/1000);
+      const transit=Math.max(0,Date.now()-t-(sent-serverTime));
+      const delay=Math.max(0,(sent-(p.at||serverTime)+transit*.5)/1000);
       const speed=p.velocity?.[0]??p.travelSpeed??(p.run?4:0),sway=p.velocity?.[1]||0;
       const silence=Math.max(0,(serverTime-(p.at||serverTime))/1000);
-      const cadence=jump ? .14 : Math.min(1.16,Math.max(.075,(old.cadence||.14)*.4+.6*dt));
-      const u={...p,peer:true,remote:true,time:now,dt,delay,silence,cadence,v:speed,slide:sway,speed,sway,x:from.x,z:from.z,a:from.a,to:p,
+      const cadence=jump?.14:Math.min(1.35,Math.max(.075,(old.cadence||.14)*.62+.38*dt));
+      const arrival=jump?.14:Math.min(1.8,Math.max((now-old.time)*.001,(old.arrival||.14)*.78));
+      const u={...p,peer:true,remote:true,time:now,dt,delay,silence,cadence,arrival,v:speed,slide:sway,speed,sway,x:from.x,z:from.z,a:from.a,to:p,
         ix:jump?p.roomPos?.[0]??1.1:old.ix,iz:jump?p.roomPos?.[1]??0:old.iz};
+      if(p.seq&&p.at){
+        // Only compare timestamps from the same sender. A friend's phone
+        // can be minutes ahead of ours; variation still measures upload jitter.
+        const skew=p.at-p.seq;
+        u.floor=jump||old.floor==null?skew:Math.min(old.floor+dt*6,skew);
+        u.extra=Math.min(.55,(skew-u.floor)*.001);
+      }
+      if(track&&player.duelling&&p.car>=0&&!p.ride){
+        const s=state?.duel?.meters?.[p.pid];
+        if(Number.isFinite(s)){
+          const hit=track.project(p.x,p.z,s);
+          if(hit.gap<track.edge){
+            const [x,z,a]=track.at(hit.m);
+            if(Math.cos(a-p.a)>.83)u.road={m:hit.m,side:(p.z-z)*Math.cos(a)-(p.x-x)*Math.sin(a)};
+          }
+        }
+      }
       if(!jump&&dt<.6){
         const turn=p.a-old.to.a;
         u.turnRate=Math.max(-2.4,Math.min(2.4,Math.atan2(Math.sin(turn),Math.cos(turn))/dt));
@@ -24104,7 +24287,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
         u.ix=snap?p.cafe.ix:old.ix;u.iz=snap?p.cafe.iz:old.iz;
       }
       if(!jump&&old.bump)u.bump=old.bump;
-      if(!jump&&p.run&&old.to.run&&dt<1.12){
+      if(!jump&&p.run&&old.to.run&&dt<1.96){
         const turn=p.a-old.to.a;
         const dx=p.x-old.to.x,dz=p.z-old.to.z;
         const along=dx*Math.cos(p.a)+dz*Math.sin(p.a);
@@ -24142,14 +24325,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     }
   }
   function accept(r,t){
-    offset=r.now-(Date.now()+t)/2;
     if(state?.room!==r.room)delays.length=0;
-    delays.push({rtt:Date.now()-t,offset});
-    if(delays.length>32)delays.shift();
-    const best=delays.slice().sort((a,b)=>a.rtt-b.rtt).slice(0,4);
-    radioOffset=best.reduce((s,d)=>s+d.offset,0)/best.length;
+    align(r,t);
     const previous=state;room=r.room;state=r;if(!previous)remember();
-    updateView(r.peers,r.now,t,r.me,previous);
+    if(!!previous?.peers.length!==!!r.peers.length)pump();
+    updateView(r.peers,r.now,t,r.me,previous,r.sent);
     for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid))view.delete(pid);
     // A spectator's menu must stay mounted while other drivers bank points.
     const spectator=r.duel?.phase==='live'&&previous?.duel?.phase==='live'&&r.duel.id===previous.duel.id&&
@@ -24159,7 +24339,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   }
   function cancel(){
     const old=room;
-    serial++;clearTimeout(timer);state=room=null;event={};view.clear();probing=busy=kick=false;errors=0;player.ride='';
+    serial++;clearTimeout(timer);clearTimeout(probeTimer);probes=0;track=null;
+    state=room=null;event={};view.clear();busy=kick=false;movingUntil=0;errors=0;player.ride='';
     remember();if(old)onChange(null,old);
     return old;
   }
@@ -24169,7 +24350,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     if(busy){kick=true;return}
     busy=true;
     const run=serial,t=Date.now(),sent=event;
-    const half=state?.peers.length?setTimeout(()=>sample(run),Math.min(460,Math.max(190,(delays.at(-1)?.rtt||0)*.48))):null;
+    lastSend=t;
     event={};
     try{
       const r=await cloud.api('tripSync',{room,pose:pose(),...sent});
@@ -24196,7 +24377,6 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       event={...sent,...event};
       if(++errors===2)toast('Потеряна связь с друзьями. Подключаемся…');
     }finally{
-      clearTimeout(half);
       if(run===serial){
         busy=false;
         const motion=player.speed||player.ride||player.action||state?.peers.some(p=>p.run||p.action);
@@ -24240,36 +24420,53 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       // round trip is common on mobile. A late *new* pose must still move.
       const elapsed=Math.max(0,(performance.now()-u.time)*.001);
       const gap=u.cadence;
-      u.stale=elapsed+u.silence>Math.max(2.1,2.65*gap);
-      const horizon=Math.max(.38,Math.min(1.14,gap*1.45+.08));
-      const coast=Math.min(1,Math.max(0,(elapsed+u.silence-horizon)/.26));
+      // A passenger is attached to a driver, with no independent pulse.
+      u.stale=elapsed+u.silence>Math.max(u.ride?5:2.1,2.65*gap);
+      const steady=u.steady||0;
+      const horizon=Math.min(1.85,Math.max(.48+.44*steady,gap*1.7+.12,u.arrival*1.18));
+      const coast=Math.min(1,Math.max(0,(elapsed-horizon)/.29));
       const moving=u.stale?0:1-coast;
       u.speed=u.v*moving;u.sway=u.slide*moving;
       u.travelSpeed=(u.to.travelSpeed||0)*moving;
       u.run=!!u.to.run&&moving>.1;
-      const follow=gap>.24?Math.max(3.4,2.35/gap):u.car>=0?10:17;
+      const follow=u.car>=0?10:17;
       const k=1-Math.exp(-dt*follow);
       if(u.roomPos){u.ix+=(u.roomPos[0]-u.ix)*k;u.iz+=(u.roomPos[1]-u.iz)*k}
       if(u.cafe&&!u.cafe.table){
         u.ix+=(u.cafe.ix-u.ix)*k;u.iz+=(u.cafe.iz-u.iz)*k;
       }
-      // Use bounded motion between updates. On a gap, settle at the last
-      // projected position instead of reversing towards the old packet.
-      // Compensate the upload leg only after consecutive steady samples.
-      // A brake, impact or corner immediately removes the extra lead.
-      const steady=u.steady||0;
-      const advance=steady*Math.min(.43,Math.max(0,u.delay-.14)*.94);
+      // Project from capture time, removing server processing, not from
+      // the time the last HTTP response happened to paint. Blend corrections
+      // on top of velocity, so new packets never restart an easing animation.
+      const upload=Math.min(.51,network*.0005)+(u.extra||0);
       const lead=u.inside||u.hit||u.ride||u.to.action==='dance'||!u.to.run?0:
-        Math.min(.87+.39*steady,Math.min(.31,u.delay)+advance+Math.min(horizon,elapsed));
-      const da=u.car>=0?(u.turnRate||0)*Math.min(.34,lead):0;
-      const a=u.to.a+da,mid=u.to.a+da*.5;
-      const dx=lead*(u.v*Math.cos(mid)-u.slide*Math.sin(mid));
-      const dz=lead*(u.v*Math.sin(mid)+u.slide*Math.cos(mid));
-      const ex=u.to.x+dx-u.x,ez=u.to.z+dz-u.z;
+        Math.min(.83+1.48*steady,Math.min(.62+.78*steady,u.delay+upload)+Math.min(horizon,elapsed));
+      const da=u.car>=0?(u.turnRate||0)*Math.min(.36,lead):0;
+      let a=u.to.a+da;
+      const mid=u.to.a+da*.5;
+      let x=u.to.x+lead*(u.v*Math.cos(mid)-u.slide*Math.sin(mid));
+      let z=u.to.z+lead*(u.v*Math.sin(mid)+u.slide*Math.cos(mid));
+      if(u.road&&track&&u.v>0&&lead>.09){
+        // Use the bend, not the tangent, when the next packet is on the
+        // far side of a hairpin. Preserve the driver's lateral position.
+        const m=u.road.m+lead*u.v;
+        const [cx,cz]=track.at(m),[ax,az]=track.at(m-1.4),[bx,bz]=track.at(m+1.4);
+        const heading=Math.atan2(bz-az,bx-ax),mix=Math.min(1,(lead-.09)*3.8);
+        a+=Math.atan2(Math.sin(heading-a),Math.cos(heading-a))*mix;
+        x+=(cx-Math.sin(heading)*u.road.side-x)*mix;
+        z+=(cz+Math.cos(heading)*u.road.side-z)*mix;
+      }
+      const ex=x-u.x,ez=z-u.z;
       const distance=Math.hypot(ex,ez);
-      const cap=u.car>=0?Math.max(10,1.47*Math.abs(u.speed)+5):Math.max(6,Math.abs(u.speed)*1.5);
-      const blend=u.stale?0:Math.min(k,dt*cap/(distance||1));
-      u.x+=ex*blend;u.z+=ez*blend;
+      const cap=u.car>=0?Math.max(12,1.55*Math.abs(u.v)+5):Math.max(7,Math.abs(u.v)*1.7);
+      const predict=lead&&elapsed<horizon?Math.max(steady,u.car<0?.5:0)*dt*(1-k):0;
+      let dx=ex*k+predict*u.speed*Math.cos(a),dz=ez*k+predict*u.speed*Math.sin(a);
+      const along=dx*Math.cos(a)+dz*Math.sin(a);
+      if(steady&&along*u.speed<0&&distance<Math.abs(u.v)*.65){
+        dx-=along*Math.cos(a);dz-=along*Math.sin(a);
+      }
+      const blend=u.stale?0:Math.min(1,dt*cap/(Math.hypot(dx,dz)||1));
+      u.x+=dx*blend;u.z+=dz*blend;
       u.a+=Math.atan2(Math.sin(a-u.a),Math.cos(a-u.a))*k;
       if(u.to.walk){
         const [height,lift]=u.to.walk;
@@ -24332,10 +24529,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     else window.open(url,'_blank','noopener,noreferrer');
   }
   window.addEventListener('pagehide',()=>{if(room)remember()});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);if(room)remember()}else send()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);clearTimeout(probeTimer);if(room)remember()}else{send();pump()}});
   window.addEventListener('online',()=>send());
   window.addEventListener('pageshow',e=>{if(e.persisted)send()});
-  return {radioNow,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
+  return {radioNow,course:path=>track=path,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
 };
 
 </script>
@@ -31676,6 +31873,73 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
 
 </script>
 <script>
+// Server packets are checkpoints, not animation frames. Run the same driver
+// decisions on a private copy, then interpolate on the road at display rate.
+window.KubachiRaceMotion=function(){
+  const {sin,cos,abs,min,max,atan2,exp}=Math;
+  const vehicles=new Map();
+  let source,sim,blocks,stamp;
+  function clear(){source=sim=blocks=stamp=null;vehicles.clear()}
+  function copy(d,path){
+    const samples={};
+    for(const id of d.members){
+      const [x,z,v]=d.drivers?.[id]||path.at(d.meters[id],d.ai[id]?.[1]||0);
+      samples[id]=[x,z,0,d.drivers?.[id]?v:0];
+    }
+    return {...d,samples,meters:{...d.meters},ai:Object.fromEntries(d.bots.map(id=>[id,d.ai[id].slice()])),
+      fuel:{...d.fuel},points:{...d.points},finish:{...d.finish},order:d.order.slice()};
+  }
+  function frame(d,path,now,dt){
+    if(!d.bots?.length)return [];
+    const key=d.id+':'+(d.stage||0);
+    if(stamp!==key){clear();stamp=key}
+    if(source!==d){
+      source=d;sim=copy(d,path);
+      blocks=d.mode==='Breakout'?RaceSpec.blocks(path.length):[];
+    }
+    // Don't advance through a prolonged outage. Never commit speculative
+    // race events, and never sweep a teleport through the local vehicle.
+    const end=min(d.until,d.start+100*d.tick+5000);
+    const time=d.phase==='live'?min(now,end):0;
+    if(time>d.start&&window.RaceSim)window.RaceSim.driveBots(sim,path,time,null,blocks);
+    const fraction=time>d.start?min(.1,max(0,(time-d.start)*.001-sim.tick*.1)):0;
+    const field=[];
+    for(const pid of d.bots){
+      if(d.out?.[pid])continue;
+      const [velocity,lane,aim=lane]=sim.ai[pid],stop=d.finish[pid];
+      const v=time===end?0:velocity;
+      const target=stop?path.length+6+6*d.order.indexOf(pid):sim.meters[pid]+fraction*v;
+      const last=vehicles.get(pid);
+      const smooth=last&&last.reset===d.recovery[pid]&&abs(last.s-target)<24;
+      let s=target;
+      if(smooth){
+        const error=target-last.s-v*dt;
+        // Ease in a small correction instead of replaying old road metres.
+        const speed=max(v*.24,min(v+9,error*4.8+v));
+        s=last.s+dt*speed;
+        if(!v)s=last.s+(target-last.s)*(1-exp(-dt*6));
+      }
+      const goal=stop?Math.sign(lane)*3.8:lane+max(-2.15*fraction,min(2.15*fraction,aim-lane));
+      const side=smooth?last.side+(goal-last.side)*(1-exp(-dt*11)):goal;
+      const [cx,cz]=path.at(s);
+      const [X,Z]=path.at(s-1.7),[xx,zz]=path.at(s+1.7);
+      const heading=atan2(zz-Z,xx-X);
+      const x=cx-sin(heading)*side,z=cz+cos(heading)*side;
+      const direction=heading+(smooth?atan2(side-last.side,max(.01,max(v,2)*dt))*.45:0);
+      const a=smooth?last.a+atan2(sin(direction-last.a),cos(direction-last.a))*(1-exp(-dt*17)):direction;
+      const [paint,livery,kit=0]=d.trim[pid],i=d.bots.indexOf(pid);
+      const car={x,z,a,car:d.model,paint,livery,kit,hero:[1,0,1][i],look:[2,0,3][i],profile:0,
+        pid,peer:true,inside:0,speed:v,travelSpeed:v,run:v>0,s,side,name:d.names[pid],reset:d.recovery[pid],
+        sweepFrom:smooth?{x:last.x,z:last.z,a:last.a}:undefined};
+      vehicles.set(pid,car);field.push(car);
+    }
+    return field;
+  }
+  return {clear,frame};
+};
+
+</script>
+<script>
 // A same-car road sprint. Visual choices are local until acknowledged in the room.
 window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   const {raceDesk:desk,b,row,list,para,sheet,html,place,play,hold,round,cars,carPhoto}=ui;
@@ -31792,7 +32056,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   // Two short lines of light along the edges and chevrons on the turn-in.
   // Refresh on distance travelled, not on every render frame.
   let gatePoints=path.gates.map(s=>path.at(s));
-  function course(track){path=track;gatePoints=path.gates.map(s=>path.at(s))}
+  function course(track,active=true){path=track;trip.course?.(active?track:null);gatePoints=path.gates.map(s=>path.at(s))}
   function signs(m,mark,d){
     const next=path.gates.findIndex(s=>s>m+1);
     const i=next<0?path.gates.length-1:next;
@@ -31829,32 +32093,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     if(lights.instanceColor)lights.instanceColor.needsUpdate=true;
     lastStrip=loaded?station:-1;
   }
-  // Extrapolate at most one missed network sample. Follow the course arc,
-  // including during interpolation, instead of cutting across a hairpin.
-  const carsAI=new Map();
-  function traffic(d,now,dt){
-    const field=[];
-    for(const pid of d.bots||[]){
-      if(d.out?.[pid])continue;
-      const [v,lane]=d.ai[pid],stop=d.finish[pid];
-      const lead=min(.24,max(0,((now-d.start)||0)*.001-d.tick*.1));
-      const target=stop?path.length+6+6*d.order.indexOf(pid):d.meters[pid]+lead*v;
-      const last=carsAI.get(pid);
-      const smooth=last&&abs(last.s-target)<8;
-      const s=smooth?min(target,last.s+v*dt+(target-last.s-v*dt)*min(1,dt*12)):target;
-      const k=stop?Math.sign(lane)*3.8:lane;
-      const side=smooth?last.side+(k-last.side)*min(1,dt*11):k;
-      const [x,z]=path.at(s,side);
-      const [X,Z]=path.at(s-1.7),[xx,zz]=path.at(s+1.7);
-      const a=atan2(zz-Z,xx-X)+(smooth?Math.atan2(side-last.side,max(.09,v*dt))*.42:0);
-      const [paint,livery,kit=0]=d.trim[pid],i=d.bots.indexOf(pid);
-      const car={x,z,a,car:d.model,paint,livery,kit,hero:[1,0,1][i],look:[2,0,3][i],profile:0,
-        pid,peer:true,inside:0,speed:v,travelSpeed:v,run:v>0,s,side,name:d.names[pid],
-        sweepFrom:smooth?{x:last.x,z:last.z,a:last.a}:undefined};
-      carsAI.set(pid,car);field.push(car);
-    }
-    return field;
-  }
+  const opponents=window.KubachiRaceMotion?.();
   function fire(d){
     const me=trip.state.me,now=trip.now(),fuel=d.fuel?.[me],used=fuel?.used||0;
     if(!p.raceSetup?.nitro||d.out?.[me]||d.finish[me]||p.speed<=2||warning||
@@ -31863,7 +32102,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   }
   function step(d,dt,f,u,brake,peers,mark){
     const me=trip.state.me,now=trip.now(),elapsed=now-d.start;
-    const bots=traffic(d,now,dt);
+    const bots=opponents?.frame(d,path,now,dt)||[];
     p.nitro=!!d.fuel?.[me]&&now-d.fuel[me].at<RaceGarage.duration;
     const reset=d.recovery[me]||0;
     if(reset>freeze){
@@ -31946,7 +32185,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     if(lights){
       world.scene.remove(lights);lights.geometry.dispose();lights.material.dispose();lights.dispose?.();lights=null;
     }
-    carsAI.clear();play.classList.remove('rd-burst');
+    opponents?.clear();trip.course?.(null);play.classList.remove('rd-burst');
     lastStrip=-1;progress=freeze=wake=0;warning=false;
   }
   return {step,fire,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};
@@ -32836,7 +33075,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(!original)return;
     const o=original;original=null;roundId=null;
     if(gate)gate.visible=false;
-    sprint?.clear();sprint?.course(window.MayakTrack);games.exit();
+    sprint?.clear();sprint?.course(window.MayakTrack,false);games.exit();
     p.duelling=false;p.car=-1;play.className='';
     place(o.x,o.z,o.a,o.footY);
     Object.assign(p,o);motion.reset();cam.yaw=p.a;

@@ -42,6 +42,15 @@ export function sprintGrid(d,track=road,seats=d.members){
 export function sprintView(d){
   const {samples,...view}=d;
   if(!d.meters)return view;
+  // Compact, race-only input for deterministic client prediction. Do not
+  // expose timestamps, the private sample arrays or unvalidated poses.
+  if(d.bots?.length&&d.phase==='live'){
+    view.drivers={};
+    for(const pid of d.members)if(!d.ai[pid]){
+      const [x,z,,v=0]=samples[pid];
+      view.drivers[pid]=[x,z,v];
+    }
+  }
   const places={};
   for(const pid of d.members){
     places[pid]=d.finish[pid]?d.order.indexOf(pid)+1:1+d.members.filter(other=>
