@@ -45,7 +45,7 @@ export function assignRivals(d){
   }
 }
 export function sprintGrid(d,track=road,seats=d.members){
-  d.tick=0;d.ai={};d.fuel={};d.builds??={};
+  d.tick=0;d.ai={};d.fuel={};d.battle={};d.builds??={};
   d.meters={};d.samples={};d.off={};d.finish={};d.order=[];d.rescues={};d.restarts={};
   return Object.fromEntries(seats.map((pid,i)=>{
     d.builds[pid]??=R.plan(d);
@@ -108,6 +108,42 @@ function restartSlot(d,me,track){
   }
   return best;
 }
+// The client already resolves the driver's side of a shunt. Keep the bot's
+// reaction in the room too, so its next lane and speed survive a new snapshot.
+// Infer closing from two accepted samples. No "I hit this player" message.
+function bumpBot(d,me,track,now,m,X,Z,x,z,dt){
+  if(!d.bots?.length||!d.battle||dt<16||dt>520||now-d.start<1000||
+     now-(d.recovery[me]||0)<track.freeze+1300||d.off[me])return;
+  const [width,length]=R.size[d.grid[me][3]];
+  for(const id of d.bots){
+    if(d.finish[id]||d.out?.[id]||abs(m-d.meters[id])>6.2||now-(d.recovery[id]||0)<track.freeze+1300)continue;
+    const state=d.battle[id]??={};
+    if(state.grace>d.tick||state.hit>d.tick)continue;
+    const [w,l]=R.size[d.grid[id][3]],[v,side]=d.ai[id];
+    const [cx,cz,a]=track.at(d.meters[id],side);
+    const ax=Math.cos(a),az=Math.sin(a),left=(z-cz)*ax-(x-cx)*az;
+    const over=(x-cx)*ax+(z-cz)*az,span=(w+width)/2000,reach=(l+length)/2000;
+    if(abs(left)>span+.14||abs(over)>reach+.22)continue;
+    const vx=(x-X)*1000/dt,vz=(z-Z)*1000/dt,along=vx*ax+vz*az;
+    if(along<2||along>26)continue;
+    const doors=abs(left)-span>abs(over)-reach;
+    const close=doors?-(vz*ax-vx*az)*Math.sign(left):(v-along)*Math.sign(over);
+    if(close<.7)continue;
+    if(doors){
+      const dir=-Math.sign(left),lane=max(-track.edge+1.2,min(track.edge-1.2,side+dir*min(1.4,.46+close*.21)));
+      const clear=!d.members.some(other=>{
+        if(other===me||other===id||d.out?.[other]||d.finish[other]||abs(d.meters[other]-d.meters[id])>6)return false;
+        const [u,b]=d.samples[other],offset=(b-cz)*ax-(u-cx)*az;
+        return offset*dir>0&&abs(offset)<abs(lane-side)+2.2;
+      });
+      state.lane=clear?lane:side;state.exit=d.tick+10;
+      d.ai[id][2]=state.lane;
+      d.ai[id][0]=max(0,v-min(2,close*.42));
+    }else d.ai[id][0]=max(0,min(24.45,v-Math.sign(over)*min(4.5,close*.54)));
+    delete state.mark;
+    state.hit=d.tick+12;state.cool=d.tick+28;
+  }
+}
 export function sprintStep(d,player,cmd,now,done,track=road){
   const me=player.pid;
   const result=()=>done(d.first?'finish':'timeout',d.first||null);
@@ -143,6 +179,7 @@ export function sprintStep(d,player,cmd,now,done,track=road){
     return;
   }
   if(!d.off[me]&&x===X&&z===Z&&stamp&&dt<450)return;
+  if(stamp)bumpBot(d,me,track,now,m,X,Z,x,z,dt);
   delete d.off[me];
   d.samples[me]=[x,z,now];
   if(d.bots?.length)d.samples[me].push(max(0,min(25,player.velocity?.[0]??(delta*1000/max(1,dt)))));

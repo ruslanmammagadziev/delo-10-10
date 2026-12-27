@@ -1040,6 +1040,24 @@ body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
 .mk-lobby>button{width:100%}
 .mk-lobby>.row button{flex:1}
 .sheet .mk-lobby p{font-size:13px;text-align:left;margin:10px 0}
+.pack-finish{display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:2px 10px;background:linear-gradient(118deg,#ffcf6b27,#ffcf6b06);border-left:3px solid #edbb5a;border-radius:4px 12px 12px 4px;padding:9px 12px;margin:8px 0}
+.pack-finish small{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:#ffcf6b;font-weight:900}
+.pack-finish strong{grid-column:1;overflow-wrap:anywhere;font-size:14px}
+.pack-finish b{grid-column:2;grid-row:1/3;font-size:18px;font-variant-numeric:tabular-nums;color:#ffcf6b}
+/* The proximity arrows and tow meter never intercept a second thumb. */
+#pack{position:absolute;inset:0;pointer-events:none}
+#pack i{position:absolute;top:54%;width:14px;height:46px;transform:translateY(-50%);color:#ffcf69;opacity:0;transition:opacity .1s;filter:drop-shadow(0 1px 4px #2018089c)}
+#pack i:before,#pack i:after{content:'';position:absolute;inset:0;background:currentColor;clip-path:polygon(0 50%,67% 0,100% 0,48% 50%,100% 100%,67% 100%)}
+#pack i:after{transform:translateX(10px) scale(.68);opacity:.62}
+#pack i:first-child{left:14px}
+#pack i:nth-child(2){right:14px;transform:translateY(-50%) scaleX(-1)}
+#pack i:nth-child(3){left:50%;top:66%;transform:translate(-50%,-50%) rotate(-90deg) scale(.71)}
+#pack i[data-near="1"]{opacity:.92}
+#pack i[data-near="2"]{opacity:1;color:#ff704a}
+#pack>div{position:absolute;top:calc(var(--top) + 82px);left:14px;border-radius:7px;background:#14242ede;box-shadow:0 2px 8px #07132028;padding:7px 11px;color:#c1efff;font-weight:900;font-size:13px}
+#pack>div.attack{background:#ffcf6b;color:#261c0d}
+#pack span:not([hidden]){display:block;transform-origin:left;height:3px;margin-top:4px;background:currentColor;border-radius:3px}
+@media(max-height:510px){#pack>div{top:calc(var(--top) + 69px)}#pack i:nth-child(3){top:59%}}
 #play.circuit #wheel[hidden]{display:none}
 @media(max-width:355px){.mk-lobby .mk-options button{font-size:11px}.mk-tone:before{width:24px;height:24px}
 .mk-car strong{font-size:14px}}
@@ -1082,7 +1100,7 @@ body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
 .cc-log{padding:12px 4px;font-size:14px}
 #cc-hud{position:absolute;right:12px;top:calc(var(--top) + 80px);padding:10px 11px;font-weight:900;color:#ffe2ab;background:#162633e8;border:1px solid #ffdf995a;border-radius:21px;font-size:13px;white-space:nowrap}
 #cc-hud.cc-alert{background:#912f21;color:white}
-@media(max-width:365px){.company .cup-list button{font-size:13px;padding:8px}.cup-main strong{font-size:19px}.cc-route svg{width:74px}.cc-route strong{font-size:14px}#play:has(#cc-hud) #vs-way{font-size:12px;padding:6px 9px}#cc-hud{font-size:11px;padding:10px 7px}#play:has(#cc-hud) #vs-top{gap:4px}#play:has(#cc-hud) #vs-top .round{width:39px;height:39px}#play:has(#cc-hud) #vs-clock{font-size:13px}#play:has(#cc-hud) #vs-goal{font-size:11px}}
+@media(max-width:365px){.company .cup-list button{font-size:13px;padding:8px}.cup-main strong{font-size:19px}.cc-route svg{width:74px}.cc-route strong{font-size:14px}#play:has(#cc-hud) #vs-way{font-size:12px;padding:6px 9px}#cc-hud{font-size:11px;padding:10px 7px}#play:has(#cc-hud) #vs-top{gap:4px}#play:has(#cc-hud) #vs-top .round{width:39px;height:39px}#play:has(#cc-hud) #vs-clock{font-size:25px}#play:has(#cc-hud) #vs-goal{font-size:11px}}
 #cc-watch{position:absolute;left:50%;top:43%;transform:translateX(-50%);border-radius:18px;border:1px solid #ffefc542;background:#17232dea;width:min(300px,86%);padding:13px;font-size:14px}
 #cc-watch small,#cc-watch b{color:#ffdf99}
 #cc-watch div{margin-top:5px;display:flex;gap:9px;align-items:center}
@@ -2193,7 +2211,7 @@ window.RaceGarage=(()=>{
     return {engine,gear,susp,nitro,model,launch,mid,high,brakes,rack,ratio:[1,.8,1.21,.94][gear],
       max:19+engine*.73+[0,-1.65,1.65,.35][gear],grip:grip*[1,1.065,1.165,1.13][susp]};
   }
-  const top=(q,wake=0,boost=false)=>Math.min(24.45,q.max+Math.min(1,wake)*2+(boost?4.45:0));
+  const top=(q,wake=0,boost=false,pass=false)=>Math.min(24.45,q.max+Math.max(Math.min(1,wake)*2+(boost?4.45:0),pass?4:0));
   function pull(q,v,boost=false){
     const band=Math.min(1,v/17),rpm=v/q.ratio;
     // The torque dip at the two upshifts narrows with a quick-shift box.
@@ -2226,6 +2244,58 @@ window.RaceSim=(()=>{const R=window.RaceGarage;
   // The room clock is the sole time source. Each tenth of a second is consumed
   // once even if every phone posts a fresh pose in the same frame.
   const {min,max,abs,cos,sin,sqrt}=Math;
+  // Bodywork battles use the same road coordinates and 100 ms clock on the
+  // server and in the renderer. Only a fresh, moving driver can be challenged.
+  // Never trust a client-supplied hit, position correction or target ID.
+  const clamp=(v,a,b)=>max(a,min(b,v));
+  function fight(d,id,i,m,speed,side,road,edge,straight,trap){
+    const skill=d.level,t=d.tick,box=d.battle[id]??={};
+    if(t<box.exit)return {lane:box.lane};
+    // Cancel the old aim too, or a dropout can leave a bot cutting
+    // across the driver's last known lane all the way through a corner.
+    function abort(){
+      if(!box.mark)return;
+      const lane=clamp(side+box.sign*.8,-edge,edge);
+      const blocked=road.some(c=>c.id!==box.mark&&abs(c.gap)<c.buffer+1.25&&
+        min(lane,side)<=max(c.across,c.aim)+c.span&&max(lane,side)>=min(c.across,c.aim)-c.span);
+      Object.assign(box,{exit:t+8,lane:blocked?side:lane,last:box.mark,grace:t+19,cool:t+29});
+      delete box.mark;
+      return {lane:box.lane};
+    }
+    if(t<box.cool||!skill||m<13||speed<7||straight<10||trap)return abort();
+    const valid=c=>c.human&&c.fresh&&c.otherV>=7&&abs(c.otherV-speed)<5.8&&
+      abs(c.across)<edge-.35&&abs(side-c.across)<4.35;
+    const target=box.mark?road.find(c=>c.id===box.mark&&valid(c)):
+      road.filter(valid).sort((a,b)=>abs(a.parallel)-abs(b.parallel))[0];
+    const sign=target&&Math.sign(side-target.across);
+    const blocked=x=>road.some(c=>c!==target&&abs(c.gap)<c.buffer+1.25&&
+      min(x,side)<=max(c.across,c.aim)+c.span&&max(x,side)>=min(c.across,c.aim)-c.span);
+    if(!target||!sign||abs(target.parallel)>3.6||box.mark&&(sign!==box.sign||t>box.until)){
+      return abort();
+    }
+    const width=target.width,dist=abs(side-target.across);
+    // Close up alongside first. Give the other driver an escape lane
+    // and reserve a single attacker, even in a three-wide finish.
+    if(!box.mark){
+      if(dist<width-.12||abs(target.parallel)>(skill===2?2.8:2.15)||
+        abs(target.parallel+(target.otherV-speed)*max(0,dist-width)/2.2)>3.15||
+        Object.values(d.battle).some(q=>q.mark===target.id&&q.until>=t||q.last===target.id&&q.grace>t))return;
+      if(blocked(target.across+sign*width))return;
+      Object.assign(box,{mark:target.id,sign,until:t+14});
+    }
+    // A brief shoulder check, then actively give the lane back. A defender
+    // can brake, pull away or cross to the opposite lane to break the move.
+    const lane=clamp(target.across+sign*(width-.30),-edge,edge);
+    if(blocked(lane))return abort();
+    if(dist<=width-.12){
+      const escape=clamp(side+sign*1.03,-edge,edge);
+      Object.assign(box,{last:target.id,grace:t+32,exit:t+10,cool:t+(skill===2?56:86)+i*4,
+        lane:blocked(escape)?side:escape});
+      delete box.mark;
+      return {lane:box.lane,recoil:.72};
+    }
+    return {lane,target};
+  }
   function driveBots(d,track,now,special,blocks=[]){
     if(!d.bots?.length)return;
     const target=Math.floor((min(now,d.until)-d.start)/100);
@@ -2233,6 +2303,8 @@ window.RaceSim=(()=>{const R=window.RaceGarage;
     const model=id=>d.grid?.[id]?.[3]??d.cars?.[id]??d.model;
     const group=d.bots.map((id,i)=>({id,i,q:R.setup(d.builds[id][d.stage||0],model(id))}));
     const skill=d.level;
+    const contact=d.mode!=='Khinkal';
+    d.battle??={};
     while(d.tick<target){
       const stamp=d.start+(++d.tick)*100;
       if(stamp>d.until)break;
@@ -2263,7 +2335,8 @@ window.RaceSim=(()=>{const R=window.RaceGarage;
           const drift=min(.6,age)+max(0,age-.6)*(1-(age-.6)/1.2);
           const measured=d.meters[other]-m;
           // A forecast cannot overtake the bot by driving through its rear.
-          const gap=measured>0?measured+speedAhead*drift:min(0,measured+speedAhead*drift);
+          const predicted=measured+speedAhead*drift;
+          const gap=measured>0?predicted:min(0,predicted);
           if(gap< -26||gap>25)continue;
           const [x,z,a]=track.at(d.meters[other]);
           const [X,Z]=d.samples[other];
@@ -2273,14 +2346,19 @@ window.RaceSim=(()=>{const R=window.RaceGarage;
           const [width,length]=R.size[q.model],[otherWidth,otherLength]=R.size[model(other)];
           const buffer=max(4.85,(length+otherLength)/2000+.51);
           const span=max(2.055,(width+otherWidth)/2000+.15);
-          road.push({gap,across,otherV,buffer,span,aim:d.ai[other]?.[2]??across});
+          const fresh=!npc&&!!sample[2]&&age<=.55&&stamp-sample[2]>=0&&
+            stamp-(d.recovery[other]||0)>track.freeze+1300;
+          road.push({id:other,human:!npc,fresh,gap,parallel:predicted,across,otherV,buffer,span,width:(width+otherWidth)/2000,aim:d.ai[other]?.[2]??across});
         }
         // Reserve both lanes until the rear bumper has cleared. A following
         // driver cannot slip into a slot that is about to close from behind.
         const blocksLane=(car,x,y=x)=>max(x,y)>=min(car.across,car.aim)-car.span&&min(x,y)<=max(car.across,car.aim)+car.span;
         const trap=blocks.find(([s])=>m<s&&m>s-36);
-        if(abs(side-lane)<.02){
-          const sign=lane>0?1:-1,edge=min(3.78,track.edge-1.2);
+        const edge=min(3.78,track.edge-1.2);
+        const press=contact&&fight(d,id,i,m,speed,side,road,edge,straight,trap);
+        if(press)lane=press.lane;
+        else if(abs(side-lane)<.02){
+          const sign=lane>0?1:-1;
           const inner=sign*1.55;
           const leader=road.find(c=>c.gap>0&&c.gap<15&&blocksLane(c,side));
           const clear=x=>!road.some(c=>{
@@ -2300,9 +2378,40 @@ window.RaceSim=(()=>{const R=window.RaceGarage;
             lane=options.find(x=>abs(x-side)>.3&&clear(x))??lane;
           }else if(abs(lane)>1.8&&clear(inner))lane=inner;
         }
+        // Two rivals can stop together after a rub. Re-plan the whole
+        // lane change while approaching, even if the previous move hasn't
+        // finished yet. A slot on the far side of another car is not free.
+        const queue=road.filter(c=>c.gap>0&&c.gap<max(13,speed*1.7)&&c.otherV<4.5);
+        if(!press&&!trap&&queue.some(c=>blocksLane(c,side,lane))){
+          const openings=[side,-edge,edge,0,...queue.flatMap(c=>[c.across-c.span-.2,c.across+c.span+.2])];
+          const free=x=>abs(x)<=edge&&!queue.some(c=>blocksLane(c,x))&&!road.some(c=>
+            c.gap<max(6,speed*.68)&&c.gap> -c.buffer-max(0,c.otherV-speed)*.85&&
+            blocksLane(c,side,x)&&(c.gap<c.buffer-.5||(!queue.includes(c)&&blocksLane(c,x))));
+          lane=openings.filter(free).sort((a,b)=>abs(a-side)-abs(b-side))[0]??lane;
+        }
+        // If a faster human catches our rear bumper, carry part of the
+        // momentum instead of mistaking the next packet for a wall ahead.
+        // No positional corrections and no instant lane changes.
+        let shove=0;
+        const rear=road.find(c=>c.fresh&&c.otherV>speed+.4&&c.parallel<.1&&
+          c.parallel> -c.buffer-.55&&abs(c.across-side)<c.width-.18);
+        if(rear&&!press){
+          const free=x=>abs(x)<=edge&&!road.some(c=>c!==rear&&
+            abs(c.gap)<c.buffer+2.5&&blocksLane(c,x,side));
+          const dir=Math.sign(side-rear.across)||Math.sign(side)||1;
+          lane=[dir,-dir].map(sign=>rear.across+sign*(rear.width+.36)).find(free)??lane;
+          if(rear.parallel> -rear.buffer+.25)shove=min(3.2,(rear.otherV-speed)*.72);
+        }
         let clearance=Infinity;
         for(const c of road){
-          if(c.gap<=0||!blocksLane(c,side,lane))continue;
+          if(c.gap<=0||!blocksLane(c,side,lane)||press?.target===c)continue;
+          if(c.fresh&&c.otherV>5&&c.gap<c.buffer&&c.otherV>=speed-.25){
+            limit=min(limit,c.otherV*.92);continue;
+          }
+          // A nearly parallel driver at our door is beside us, not a
+          // stationary obstruction in front of us. Let the bodies separate.
+          if(contact&&c.fresh&&c.otherV>5&&abs(side-c.across)>=c.width-.42&&
+             c.gap<3.75&&abs(lane-c.across)>=abs(side-c.across)-.04)continue;
           // Allow matching the leader's speed at bumper distance. Keep the
           // stationary hard stop, with the extra buffer used for braking.
           const space=max(0,c.gap-c.buffer+min(.46,c.otherV*.1));
@@ -2312,8 +2421,12 @@ window.RaceSim=(()=>{const R=window.RaceGarage;
         if(straight>51&&speed>9&&limit>18&&d.tick>32+i*8)use(d,id,stamp,(d.fuel[id]?.used||0)+1);
         const boost=!!d.fuel[id]&&stamp-d.fuel[id].at<R.duration;
         const pull=speed<8?launch+(mid-launch)*speed/8:mid+(high-mid)*min(1,(speed-8)/11);
+        // Use remaining engine headroom to contest a nearby position.
+        // The governor, corner braking and nitro budget still apply.
+        const hunt=contact&&skill&&road.some(c=>c.fresh&&c.otherV>7&&c.gap>1.5&&c.gap<25);
+        if(hunt)cap=min(1,cap+.115);
         const maxV=min(limit,R.top(q,wake,boost)*cap);
-        const v=max(speed-q.brakes*.1,min(maxV,speed+.1*cap*(pull*R.pull(q,speed,boost)+.74*wake)));
+        const v=max(0,min(24.45,max(speed-q.brakes*.1,min(maxV,speed+.1*cap*(pull*R.pull(q,speed,boost)+.74*wake)))+shove-(press?.recoil||0)));
         const shift=min(.215,.119+.018*v);
         const lateral=side+max(-shift,min(shift,lane-side));
         const delta=min(clearance,(v+speed)*.05);
@@ -3083,7 +3196,28 @@ window.EngineSound=(()=>{
     body.frequency.exponentialRampToValueAtTime(86,now()+.21);
     s.stop(now()+.45);s.onended=()=>node.disconnect();
   }
-  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,horn,
+  // A short low knock with a second, sliding metal layer on a door rub.
+  // The normal damage sound already supplies the thump on a heavy crash.
+  function rub(hit){
+    if(!ac||hidden||muted)return;
+    const t=now(),stereo=pan(motor);
+    if(stereo.pan)stereo.pan.value=clamp(hit.side,-1,1)*.75;
+    const weight=clamp(hit.speed/4,.25,1),tail=hit.scrape?.22+.11*clamp(hit.slide/6):.13;
+    const env=gain(stereo,.0001),body=low(env,560+weight*320);
+    env.gain.linearRampToValueAtTime(.16*weight,t+.007);
+    env.gain.exponentialRampToValueAtTime(.0001,t+.145);
+    body.frequency.exponentialRampToValueAtTime(97,t+.105);
+    const s=source(air(),body,false,Math.random());
+    if(hit.scrape){
+      const metal=gain(stereo,.075*weight),band=low(metal,2400);
+      band.type='bandpass';band.Q.value=2.6;
+      band.frequency.exponentialRampToValueAtTime(680,t+tail);
+      metal.gain.exponentialRampToValueAtTime(.0001,t+tail);
+      s.connect(band);
+    }
+    s.stop(t+tail+.05);s.onended=()=>stereo.disconnect();
+  }
+  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,rub,horn,
     update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i);buffer(hornKey(i))}},
     preview,stopPreview,
     setMuted(v){if(v)stopPreview();const wake=muted&&!v;muted=!!v;master();if(wake)context()},
@@ -3911,7 +4045,7 @@ window.KubachiRaces=({play,b,html,sheet,trip,cloud,data,go,photo})=>{
     const start=busy?b('duelLobby','Вернуться к заезду','main rc-one'):
       cloud.ready?b('duelSolo','<strong>Один</strong><small>Против трёх ботов</small>','main rc-one')+b('duelPair','<strong>С другом</strong><small>Позвать по ссылке</small>','rc-one'):
       b('telegram','<strong>Открыть в Telegram</strong><small>Там ждут соперники, боты и друзья</small>','main rc-one');
-    const big='<h3>Большие заезды</h3>'+entry('duelGrand','Кубок Кубачи','4 трассы, общий зачёт',10)+entry('duelMatch','Дуэль на серебро','Весь банк победителю',4)+
+    const big='<h3>Большие заезды</h3>'+entry('duelGrand','Кубок Кубачи','4 трассы, общий зачёт',10)+entry('duelDerby','Последний на колёсах','Таран на Нивах · 2–4 игрока',3)+entry('duelMatch','Дуэль на серебро','Весь банк победителю',4)+
       entry('duelKnock','На выбывание','Каждые 45 секунд уходит последний',2)+entry('duelBreakout','Побег от патруля','Три звезды и засады',7)+entry('duelKhinkal','Доставка хинкала','Довези обед без потерь',8);
     const solo=entry('duelNight','Ночной спуск','12 ворот за 105 секунд',10)+entry('duelSlide','Дрифт у школы','Минута на ВАЗ-2107',0);
     // Without an account only the cargo runs start here, so they come first.
@@ -24582,7 +24716,8 @@ window.KubachiHighland=async function(canvas){
     camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
     const rush=car&&!cam.driver&&!chase?clamp((abs(p.speed||0)-5)/19,0,1):0;
     cam.rush=car?(cam.rush||0)+(rush-(cam.rush||0))*(1-Math.exp(-dt*2.4)):0;
-    camera.fov=(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+cam.rush*5+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
+    if(car&&p.duelling&&!cam.driver&&cam.packRoll)camera.rotateZ(cam.packRoll);
+    camera.fov=(p.duelling&&!cam.driver?(cam.packRush||0)*3:0)+(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+cam.rush*5+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
       const deck=proximity(plot.points.terrace);
@@ -27098,7 +27233,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     let [xa,za]=velocity(a),[xb,zb]=velocity(b),sa=a.spin||0,sb=b.spin||0;
     const closing=(xa-xb)*nx+(za-zb)*nz+ta*sa-tb*sb;
     if(closing>0){
-      const elasticity=.08+.13*clamp(closing/6,0,1);
+      // On the circuit, spring apart from a door rub instead of sticking
+      // together. Both cars receive opposite impulses at the same point.
+      const race=a===p&&p.duelling&&p.raceSetup&&b.peer;
+      const bump=race&&abs(ax*nx+az*nz)<.38&&ax*bx+az*bz>.8;
+      const elasticity=(bump?.42:race?.21:.08)+.13*clamp(closing/6,0,1);
       const impulse=(1+elasticity)*closing/(inv+ta*ta*A.invi+tb*tb*B.invi);
       sa-=ta*impulse*A.invi;sb+=tb*impulse*B.invi;
       const slide=(xa-xb)*tx+(za-zb)*tz+la*sa-lb*sb;
@@ -27110,7 +27249,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       b.pitchRate=clamp((b.pitchRate||0)+(bx*jx+bz*jz)*B.invm*.135,-1.4,1.4);
       // Limit twisting on a long scrape between nearly parallel doors.
       const rub=b.peer&&abs(ax*nx+az*nz)<.20&&ax*bx+az*bz>.95&&abs(across)<min(A.length,B.length);
-      const torque=rub?.18+.82*clamp((closing-2)/4,0,1):1;
+      const torque=bump?.10+.46*clamp((closing-3)/5,0,1):rub?.18+.82*clamp((closing-2)/4,0,1):1;
       const yawA=a.spin||0,yawB=b.spin||0;
       a.spin=clamp(yawA+(sa-la*friction*A.invi-yawA)*torque,-2.91,2.91);
       b.spin=clamp(yawB+(sb+lb*friction*B.invi-yawB)*torque,-2.91,2.91);
@@ -27121,6 +27260,12 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       // Keep separating touching bodies, but don't charge for the same
       // bump again while the old trajectory is still being reconciled.
       const damage=impulse*A.invm;
+      // Publish only the strongest real contact in this substep batch. This
+      // stays local to the race, separate from the garage's permanent damage.
+      if(a===p&&p.duelling&&b.peer&&b.pid&&closing>.48&&(!p.raceHit||p.raceHit.speed<closing)){
+        p.raceHit={id:b.pid,x:a.x+la*nx+touch*tx,z:a.z+la*nz+touch*tz,
+          side:ax*nz-az*nx,speed:closing,scrape:bump,slide:abs(slide)};
+      }
       if(!b.peer||!b.impactDamage||damage>b.impactDamage+1.5){
         if(b.peer&&a===p&&!(p.hitDelay>0)&&damage>=2.3)b.impactDamage=damage;
         strike(a,damage,'car',nx,nz,la*nx+touch*tx,la*nz+touch*tz);
@@ -27521,7 +27666,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     }
     const kit=p.duelling&&p.raceSetup;
     const boost=kit&&kit.nitro>0&&p.nitro&&gas>0&&p.speed>2&&!brake&&!p.hover;
-    const top=(kit?RaceGarage.top(kit,motor,boost):(p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
+    p.raceHit=null;
+    const pass=kit&&p.passRush&&gas>0&&!brake;
+    const top=(kit?RaceGarage.top(kit,motor,boost,pass):(p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
     const model=kit?chassis(p):models[p.car];
     // A peer owns its next packet. Resolve both chassis on local copies,
     // retaining the swept path even when the other client brakes mid-frame.
@@ -27594,7 +27741,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           // Handbrake locks the rear. Do not feed full engine thrust into
           // the slide, even on a tuned electric car.
           const force=braking?model.brakes:p.handbrake?min(traction*.21,1.65):
-            traction+v*.12+motor*.74;
+            traction+v*.12+motor*.74+(pass&&!boost?2.6:0);
           const thrust=gas/(1+.31*count)*force;
           const slope=p.hover?0:sin(p.roadPitch||0)*(kit&&p.car===7&&p.roadPitch>0?1.55:3.2);
           const before=p.speed;
@@ -27686,7 +27833,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     return rolled;
   }
   function reset(){
-    p.driveCue=null;rebounds.clear();groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
+    p.driveCue=null;p.raceHit=null;p.passRush=false;rebounds.clear();groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
   }
   function remove(c){
     const i=active.indexOf(c);if(i<0)return false;
@@ -34272,7 +34419,7 @@ window.KubachiRaceMotion=function(){
       const [x,z,v,age=0]=d.drivers?.[id]||path.at(d.meters[id],d.ai[id]?.[1]||0);
       samples[id]=[x,z,d.start+d.tick*100-age,d.drivers?.[id]?v:0];
     }
-    return {...d,samples,meters:{...d.meters},ai:Object.fromEntries(d.bots.map(id=>[id,d.ai[id].slice()])),
+    return {...d,samples,battle:Object.fromEntries(Object.entries(d.battle||{}).map(([pid,box])=>[pid,{...box}])),meters:{...d.meters},ai:Object.fromEntries(d.bots.map(id=>[id,d.ai[id].slice()])),
       fuel:{...d.fuel},points:{...d.points},finish:{...d.finish},order:d.order.slice()};
   }
   function frame(d,path,now,dt){
@@ -34328,11 +34475,14 @@ window.KubachiRaceMotion=function(){
           x+=dx*k;z+=dz*k;
         }
       }
-      const direction=heading+(smooth?atan2(side-last.side,max(.01,max(v,2)*dt))*.45:0);
+      const lateral=smooth&&dt>0?max(-2.65,min(2.65,(side-last.side)/dt)):0;
+      const direction=heading+atan2(lateral,max(v,2))*.45;
       const a=smooth?last.a+atan2(sin(direction-last.a),cos(direction-last.a))*(1-exp(-dt*17)):direction;
       const [paint,livery,kit=0]=d.trim[pid],i=d.bots.indexOf(pid);
       const car={x,z,roadX,roadZ,a,car:d.grid?.[pid]?.[3]??d.cars?.[pid]??d.model,paint,livery,kit,hero:[1,0,1][i],look:[2,0,3][i],profile:0,
-        pid,peer:true,inside:0,speed:v,travelSpeed:v,run:v>0,s,side,name:d.names[pid],reset:d.recovery[pid],
+        pid,peer:true,inside:0,speed:v,travelSpeed:v,run:v>0,s,side,
+        // Include the component of a lane change not represented by yaw.
+        sway:lateral-v*sin(a-heading),name:d.names[pid],reset:d.recovery[pid],
         sweepFrom:smooth?{x:last.x,z:last.z,a:last.a}:undefined};
       vehicles.set(pid,car);field.push(car);
     }
@@ -34343,8 +34493,149 @@ window.KubachiRaceMotion=function(){
 
 </script>
 <script>
+// Race-only feedback. Dynamic positions are read from the same cars that the
+// contact solver sees, never from a second interpolation or from a standings row.
+window.KubachiRacePack=function(T,world,p,cam){
+  const {max,min,cos,sin,abs,exp}=Math;
+  const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  let target,charge=0,rush=0,lock=0,cool=0,flame,marks=new Map(),flash=0,chain=0,
+    detail='',message=0,left=0,right=0,tail=0,kick=0,finish=false;
+  const html='<div id="pack" aria-hidden="true"><i></i><i></i><i></i><div hidden><strong></strong><span></span></div></div>';
+  const tip='Держись за соперником до сигнала «На обгон». Смещайся вбок под газом, чтобы ускориться.';
+  function reset(){
+    marks.clear();target=null;charge=rush=lock=cool=message=left=right=tail=kick=flash=chain=0;
+    p.passRush=false;cam.packRoll=cam.packRush=0;finish=false;detail='';
+    if(flame)flame.mesh.visible=false;
+  }
+  function clear(){
+    reset();
+    if(!flame)return;
+    const {mesh}=flame;
+    world.scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose?.();flame=null;
+  }
+  function announce(text,life){
+    detail=text;message=life;
+  }
+  // A valid tow is linked to one rival. Losing packets, taking a shortcut,
+  // braking, or simply losing the car ahead must not fire a free boost.
+  function step(dt,field,m,meters,remaining,gas){
+    const ax=cos(p.a),az=sin(p.a);
+    let tow,nearest=Infinity,canPass=false;
+    left=right=tail=0;
+    message=max(0,message-dt);lock=max(0,lock-dt);rush=max(0,rush-dt);flash=max(0,flash-dt);
+    if(!flash)chain=0;
+    const eligible=gas&&p.speed>=9&&!lock&&!p.nitro;
+    const live=new Set();
+    for(const u of field){
+      if(u.stale||u.inside||u.ride||u.lift>1||u.sampleAge>.85)continue;
+      const dx=u.x-p.x,dz=u.z-p.z,gap=dx*ax+dz*az,side=dz*ax-dx*az;
+      if(abs(gap)>24||abs(side)>8||(meters&&abs(meters[u.pid]-m)>33)||cos(u.a-p.a)<.6)continue;
+      live.add(u.pid);
+      if(abs(gap)<5.6&&abs(side)<4.6&&abs(side)>.68){
+        const close=abs(gap)<3.4&&abs(side)<2.55?2:1;
+        if(side<0)left=max(left,close);else right=max(right,close);
+      }
+      if(gap< -3.1&&gap> -14&&abs(side)<2.3&&u.speed>p.speed+.9)tail=1;
+      // Pass credited only after both bumpers clear. Hysteresis prevents
+      // counting a pair of vibrating doors as multiple passes.
+      const space=(RaceGarage.size[p.car][1]+RaceGarage.size[u.car][1])/2000;
+      if(gap>space+.35&&u.speed>5&&!marks.has(u.pid))marks.set(u.pid,true);
+      if(marks.has(u.pid)&&gap< -space-.35&&p.speed>9&&u.speed>4&&m>15){
+        marks.delete(u.pid);chain++;flash=4;
+        announce(chain>1?'Обгон ×'+chain:'Обгон!',1.35);
+      }
+      if(!eligible||u.speed<9)continue;
+      // Measure the tow in the leading car's frame. A twitch of the
+      // steering wheel alone is not a pass, nor is the leader veering off.
+      const nx=cos(u.a),nz=sin(u.a),along=dx*nx+dz*nz,across=dz*nx-dx*nz;
+      const alignment=cos(u.a-p.a);
+      const leaving=p.speed*sin(p.a-u.a)+(p.sway||0)*alignment;
+      const armed=u.pid===target&&charge>=1;
+      if(alignment<(armed?.82:.945)||along<(armed?space-1:space-.35)||along>17)continue;
+      if(abs(across)<1.48&&along<nearest){nearest=along;tow=u.pid}
+      if(armed&&abs(across)>=1.48&&abs(across)<3.3&&leaving*Math.sign(across)<-.32)canPass=true;
+    }
+    for(const id of marks.keys())if(!live.has(id))marks.delete(id);
+    if(!gas)rush=0;
+    if(canPass){
+      rush=1.48;lock=4.8;charge=0;target=null;
+    }else{
+      charge=tow?min(1,(target===tow?charge:0)+dt/.95):0;
+      target=tow;
+    }
+    if(!finish&&remaining<160&&remaining>20&&field.length){
+      finish=true;if(!message)announce('Финиш близко',1.4);
+    }
+    p.passRush=rush>0&&!p.nitro;
+    cam.packRush=calm?0:(cam.packRush||0)+((p.passRush?1:0)-(cam.packRush||0))*(1-exp(-dt*6));
+  }
+  // Short, world-space metal flecks at the clipped point of contact.
+  // A single reusable instanced mesh, hidden between impacts.
+  function sparks(hit){
+    if(!T||calm)return;
+    if(!flame){
+      const mesh=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({toneMapped:false}),18);
+      mesh.frustumCulled=false;
+      const obj=new T.Object3D();
+      for(let i=0;i<18;i++)mesh.setColorAt(i,new T.Color([0xfff6cf,0xffb537,0xff8732][i%3]));
+      world.scene.add(mesh);flame={mesh,obj,age:0};
+    }
+    const y=world.ground(hit.x,hit.z)??p.roadY??0;
+    Object.assign(flame,{age:0,x:hit.x,y:y+.46,z:hit.z,ax:cos(p.a),az:sin(p.a),
+      v:p.speed,sign:Math.sign(hit.side)||1});
+    flame.mesh.count=min(18,6+Math.round(hit.speed*3));flame.mesh.visible=true;
+  }
+  function after(dt){
+    cool=max(0,cool-dt);
+    const hit=p.raceHit;
+    if(hit&&!cool){
+      cool=hit.scrape?.36:.47;
+      if(hit.scrape||hit.speed<4)window.EngineSound?.rub?.(hit);
+      if(hit.speed>1.05){
+        try{window.KubachiTG?.pulse?.()}catch{}
+        sparks(hit);
+        kick=calm?0:Math.sign(hit.side||1)*min(.027,.007+hit.speed*.004);
+      }
+      if(hit.side<-.5)left=2;else if(hit.side>.5)right=2;
+    }
+    kick*=exp(-dt*12);cam.packRoll=kick;
+    if(!flame?.mesh.visible)return;
+    const f=flame,t=f.age,{mesh,obj}=f;
+    f.age+=dt;
+    if(t>.31){mesh.visible=false;return}
+    for(let i=0;i<mesh.count;i++){
+      const q=max(0,1-t/(.17+.028*(i%6))),r=(.4+i%4)*f.sign,along=f.v*.43-2-(i%7)*1.15;
+      obj.position.set(f.x+t*(f.ax*along-f.az*r),f.y+t*(.34*(i%9)-7*t),f.z+t*(f.az*along+f.ax*r));
+      obj.rotation.set(.11*i,-p.a,.17*(i%6)-t*4);
+      obj.scale.set(q*(.085+.026*(i%5)),q*.024,q*.023);
+      obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate=true;
+  }
+  function hud(el,enabled){
+    if(!el)return;
+    el.hidden=!enabled;
+    if(!enabled)return;
+    const [a,b,c,info]=el.children;
+    const label=p.passRush?'Рывок':charge===1?'На обгон':charge>.1?'В потоке':message?detail:'';
+    for(const [node,value] of [[a,left],[b,right],[c,tail]]){
+      if(+node.dataset.near!==value)node.dataset.near=value;
+    }
+    info.hidden=!label;
+    if(!label)return;
+    if(info.firstChild.textContent!==label)info.firstChild.textContent=label;
+    const fill=p.passRush?rush/1.48:charge>.1?charge:0;
+    info.lastChild.hidden=!fill;
+    info.lastChild.style.transform='scaleX('+fill.toFixed(2)+')';
+    info.classList.toggle('attack',!!(p.passRush||charge===1));
+  }
+  return {step,after,reset,clear,html,hud,tip};
+};
+
+</script>
+<script>
 // A mixed-grid road sprint. Visual choices are local until acknowledged in the room.
-window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
+window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
   const {raceDesk:desk,b,row,list,para,sheet,html,place,play,hold,round,cars,carPhoto}=ui;
   const {max,min,abs,sin,cos,atan2,ceil,floor,round:nearest}=Math;
   let path=window.MayakTrack;
@@ -34370,6 +34661,12 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     };
     poll();
   }
+  function closeFinish(d){
+    const [first,second]=d.order||[],gap=d.finish?.[second]-d.finish?.[first];
+    if(!(gap>=0&&gap<=500)||d.mode==='Khinkal')return '';
+    return '<div class="pack-finish"><small>Фотофиниш</small><strong>'+html(d.names[first])+' · '+html(d.names[second])+
+      '</strong><b>'+(gap?gap+' мс':'Время совпало')+'</b></div>';
+  }
   function panel(d,me){
     const host=me===d.host,mine=d.members.includes(me);
     const won=d.winner===me;
@@ -34379,7 +34676,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
         (d.finish?.[pid]?price(d.finish[pid]):d.grid?dist(path.length-d.meters[pid])+' до финиша':'—')+'</b></div>').join('');
       const reason={timeout:'Время вышло',cancel:'Заезд отменён',quit:'Участник вышел',offline:'Потеряна связь'}[d.reason];
       return sheet(reason||(d.practice?'Финиш тренировки':won?'Победа!':html(d.names[d.winner]||'')+' на первом месте'),
-        '<div class="vs-grid">'+board+'</div>'+(d.finish?.[me]?ui.record(d):'')+
+        closeFinish(d)+'<div class="vs-grid">'+board+'</div>'+(d.finish?.[me]?ui.record(d):'')+
         list(mine&&d.reason!=='cancel'?b('duelAgain','Реванш','main'):'',b('duelBack','В село')),
         'duel',route+' · '+cars[d.cars?.[me]??d.model]);
     }
@@ -34406,7 +34703,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
       '<div class="mk-note">Своя машина у каждого · по 10 очков</div>'+
       tuning+(d.bots?.length?action:'')+'<div class="mk-grid">'+participants+'</div>'+(d.bots?.length?'':action)+
       (mine&&trip.state.mine&&desk.space(d)&&!(host&&solo&&ui.pairing)?row(b('share','Пригласить'),b('copy','Ссылка')):'')+
-      para('Через базар и родник к Верхней мечети. Толкайся или пристройся сзади для разгона. За срезку по склону вернём на трассу.')+
+      para(pack.tip+' За срезку вернём на трассу.')+
       (solo?para('Одному доступна тренировка без награды.'):'')+
       (mine?b('duelQuit',host?'Отменить':'Покинуть гонку'):'')+'</div>','duel','Спринт · '+km(path.length)+' · '+d.members.length+'/4');
     preview(car,paint,draft.stripe,draft.kit);
@@ -34511,7 +34808,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     p.nitro=!!d.fuel?.[me]&&now-d.fuel[me].at<RaceGarage.duration;
     const reset=d.recovery[me]||0;
     if(reset>freeze){
-      freeze=reset;
+      freeze=reset;wake=0;pack.reset();
       const [x,z,a]=d.restarts[me];
       p.car=-1;place(x,z,a);p.car=d.grid[me][3];motion.reset();
       progress=d.meters[me];trip.send();
@@ -34521,15 +34818,18 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     progress=warning?d.meters[me]:q.m;
     signs(progress,mark,d);
     if(d.phase==='grid'||elapsed<0||now>=d.until||d.finish[me]||d.out?.[me]||now<reset+path.freeze){
-      wake=0;p.speed=0;EngineSound.stop();return bots;
+      wake=0;pack.reset();p.speed=0;EngineSound.stop();return bots;
     }
     // Rubbing doors and spinning an opponent are allowed. A short grace
     // period after a recovery prevents ramming someone who cannot move yet.
     const rivals=now-reset<path.freeze+1300?[]:peers.concat(bots).filter(q=>d.members.includes(q.pid)&&!d.finish[q.pid]&&!d.out?.[q.pid]&&
       now-(d.recovery[q.pid]||0)>path.freeze+1300&&q.car===d.grid[q.pid]?.[3]);
     wake=warning||brake||f<=0?0:path.slipstream(p,rivals,d.meters,progress,dt,wake);
+    const racing=!warning&&!brake&&f>0&&(p.airY==null||p.supported);
+    pack.step(dt,rivals,progress,d.meters,path.length-progress,racing);
     motion.step(dt,f,u,wake,0,brake,rivals);
-    EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:p.raceSetup?RaceGarage.top(p.raceSetup,wake,p.nitro):19+2*wake,throttle:abs(f),braking:brake||f*p.speed<0},dt);
+    pack.after(dt);
+    EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:p.raceSetup?RaceGarage.top(p.raceSetup,wake,p.nitro,p.passRush):19+2*wake,throttle:abs(f),braking:brake||f*p.speed<0},dt);
     if(!ui.drag)cam.yaw+=atan2(sin(p.a-cam.yaw),cos(p.a-cam.yaw))*min(1,dt*5);
     return bots;
   }
@@ -34539,7 +34839,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
       play.className='circuit';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
         round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div>'+
-        '<div id="vs-count"></div>'+KubachiPace.html+
+        '<div id="vs-count"></div>'+KubachiPace.html+pack.html+
         '<div id="wheel">'+round('duelReset','На трассу','rescue')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
         round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
@@ -34572,16 +34872,17 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     const wrong=cos(atan2(Z-p.z,X-p.x)-p.a)<-.48&&p.speed>3&&rest>30;
     const notice=grid?(d.mode==='Mayak'?'Собираемся у отеля':'На старт…'):!live?String(ceil((d.start-now)/1000)):
       finished?'Финиш!':reset>0?'Возврат на дорогу':warning?'Вернись на трассу':now<d.start+800?'Поехали!':wrong?'Развернись':'';
+    pack.hud($('pack'),!notice&&live&&!finished&&!d.out?.[me]);
     text($('vs-count'),notice);$('vs-count').classList.toggle('digit',notice.length===1);
   }
   function clear(){
     if(lights){
       world.scene.remove(lights);lights.geometry.dispose();lights.material.dispose();lights.dispose?.();lights=null;
     }
-    opponents?.clear();trip.course?.(null);play.classList.remove('rd-burst');
+    pack.clear();opponents?.clear();trip.course?.(null);play.classList.remove('rd-burst');
     lastStrip=-1;progress=freeze=wake=0;warning=false;
   }
-  return {step,fire,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};
+  return {tip:pack.tip,closeFinish,step,fire,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};
 };
 
 </script>
@@ -34677,7 +34978,7 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
     sheet(title(d),'<div id="cc-root" class="mk-lobby">'+routes+
       '<div class="mk-car">'+prev+'<div><img alt="" src="'+carPhoto(car)+'"><canvas id="mk-car" width="456" height="200" hidden></canvas>'+desk.garage(draft,'duelCk',own)+'</div>'+next+'</div>'+desk.picker(draft,'duelCk')+
       tune+amounts+(d.bots?.length?action:'')+'<div class="mk-grid">'+friends+'</div>'+(d.bots?.length?'':action)+share+
-      '<p>'+info[champ?'Grand':d.mode]+' Срезка возвращает на дорогу.</p>'+
+      '<p>'+info[champ?'Grand':d.mode]+' '+sprint.tip+' Срезка возвращает на дорогу.</p>'+
       (mine?b('duelQuit',host?'Отменить':paid?'Отменить и вернуть взнос':'Выйти'):'')+'</div>','duel',
       (champ?km(seriesLength(d))+' · '+legs(d)+(legs(d)===5?' этапов':' этапа'):'Кубачи · гонки')+' · '+d.members.length+'/4');
     sprint.preview(car,paint,draft.stripe,draft.kit);
@@ -34777,7 +35078,7 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
     const prize=due?(d.winner?'Банк '+coin(d.bank):'Возврат '+coin(d.stake))+' · забери в «Серебре»':'';
     const log=d.mode==='Khinkal'&&d.finish?.[me]?'<div><span>Заказ · '+d.quality[me]+'%</span><b>'+4*d.quality[me]+' очк.</b></div>'+
       '<div><span>Время · '+time(d.finish[me])+'</span><b>+'+(d.tips[me]-4*d.quality[me])+' очк.</b></div>':d.rounds.map(r=>'<div><span>'+stageName(d,r.route)+'</span><b>'+(r.times[me]?time(r.times[me]):'Без финиша')+'</b></div>').join('');
-    sheet(name,'<div class="cc-end">'+(d.mode==='Custom'?'<strong>'+html(d.cupName||d.custom.name)+' · '+km(d.series?seriesLength(d):path(d).length)+'</strong>':'')+table(d,me)+
+    sheet(name,'<div class="cc-end">'+(series(d)?'':sprint.closeFinish(d))+(d.mode==='Custom'?'<strong>'+html(d.cupName||d.custom.name)+' · '+km(d.series?seriesLength(d):path(d).length)+'</strong>':'')+table(d,me)+
       (d.unranked?'<p>Заезд с ботами · вне рейтинга</p>':'')+
       (d.winner&&reason[d.reason]?'<p>'+reason[d.reason]+'</p>':'')+
       (prize?b('duelCupBank',prize,'main'):d.paid[me]&&d.winner?'<p>Твой взнос −'+coin(d.stake)+'. Банк '+coin(d.bank)+' забирает '+html(d.names[d.winner])+'.</p>':'')+
@@ -34799,7 +35100,7 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
     if(d.phase==='pause'){
       if(!byId('cc-time')){
         const i=d.stage+1,t=d.series?path(d,i):tracks[i];
-        play.innerHTML='<div class="cc-break"><section><small>'+(d.series?html(d.cupName):'КУБОК КУБАЧИ')+'　·　'+(d.stage+1)+' / '+legs(d)+(d.stake?' · '+coin(d.stake*Object.keys(d.paid).length):'')+'</small><h2>Общий зачёт</h2>'+table(d,me)+
+        play.innerHTML='<div class="cc-break"><section><small>'+(d.series?html(d.cupName):'КУБОК КУБАЧИ')+'　·　'+(d.stage+1)+' / '+legs(d)+(d.stake?' · '+coin(d.stake*Object.keys(d.paid).length):'')+'</small><h2>Общий зачёт</h2>'+sprint.closeFinish(d)+table(d,me)+
           '<div class="cc-route">'+(d.series?routeSvg(t):shapes[i])+'<span><small>Дальше · '+km(t.length)+'</small><strong>'+stageName(d,i)+'</strong></span></div>'+
           '<strong id="cc-time"></strong>'+b('duelQuit','Выйти')+'</section></div>';
       }
@@ -35348,7 +35649,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   const {b,list,row,para,sheet,html,toast,close,place,hold,round,play}=ui;
   const $=id=>document.getElementById(id);
   const games=KubachiRounds(T,world,p,cam,trip,motion,ui);
-  const sprint=window.KubachiMayak?.(T,world,p,cam,trip,motion,ui);
+  const pack=window.KubachiRacePack(T,world,p,cam);
+  const sprint=window.KubachiMayak?.(T,world,p,cam,trip,motion,ui,pack);
   const cup=window.KubachiSeries?.(T,world,p,cam,trip,ui,sprint);
   const racing=d=>d.mode==='Mayak'||cup?.has(d.mode);
   const state=()=>trip.state?.duel;
@@ -35399,7 +35701,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(d.phase!=='invite')return sheet(title(d),board+para('Матч уже идёт. Следующий заезд можно начать после финиша.'),'duel',over);
     const seat=mine?role(d,me):extra?games.games[d.mode][d.prefer===d.host?3:2]:!d.cop?'Гонщик':d.cop==='guest'?'Патруль':'Угонщик';
     const rules=extra?games.games[d.mode][1]:d.cop?'Угонщик забирает красную семёрку и уходит от погони 2 минуты. Патрулю нужно прижать её, замедлить до 12 км/ч и удержаться рядом 2,4 с. У обоих есть форсаж.':
-      'Пройди 12 ворот по порядку и финишируй первым. Возврат на трассу стоит 2,5 с.';
+      'Пройди 12 ворот по порядку и финишируй первым. '+pack.tip+' Возврат на трассу стоит 2,5 с.';
     const solo=night(d.mode)&&d.members.length===1;
     const pick={car:entry(d,me),pick:picker===d.id};
     const wheels=mine&&quick(d)?'<div class="mk-lobby"><div class="mk-car"><div>'+ui.raceDesk.garage(pick,'duelQuick',true)+
@@ -35515,7 +35817,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(d.phase==='invite'){
       if(bots&&d.mode==='Mayak'&&d.host===r.me){
         bots=false;
-        if(!d.bots?.length&&d.members.length===1)trip.send({duel:{action:'bots',id:d.id,count:3,level:0}});
+        if(!d.bots?.length&&d.members.length===1)trip.send({duel:{action:'bots',id:d.id,count:3,level:1}});
       }
       if(ui.opened==='duel'&&old?.id===d.id&&old?.members.includes(r.me)&&!mine){ui.friends();return true}
       if(ui.opened==='duel'||ui.opened==='friends'&&old?.id!==d.id||mine&&old?.id!==d.id){panel();return true}
@@ -35586,19 +35888,29 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       const traffic=sprint.step(d,dt,f,u,brake,peers,mark);
       return d.mode==='Breakout'?traffic.concat(cup.pursuit(d)):traffic;
     }
-    if(extra)return games.move(d,dt,f,u,brake,peers,mark);
+    if(extra){
+      p.raceHit=null;
+      const field=games.move(d,dt,f,u,brake,peers,mark);
+      if(d.mode==='Tag'||d.mode==='Derby'||d.mode==='Night')pack.after(dt);
+      return field;
+    }
     mark(d,n);
     if(!taken)return [{pid:'laneDuel',car:0,x,z,a,inside:0,look:2,profile:0,paint:1,speed:0}];
     const back=d.recovery[me]||0;
     if(back>recovered){
-      recovered=back;
+      recovered=back;pack.reset();
       const [X,Z]=d.gates[n-1]||[x,z],next=d.gates[n];
       const angle=Math.atan2(next[1]-Z,next[0]-X);
       p.car=-1;place(X,Z,angle);p.car=d.grid[me][3];motion.reset();
     }
     if(now>=d.start&&now<d.until&&now-back>=2500){
       const motor=now-d.boost[me]<3000?3:d.cop===me?1:0;
-      motion.step(dt,f,u,motor,0,brake,peers.filter(q=>d.members.includes(q.pid)));
+      const field=peers.filter(q=>d.members.includes(q.pid)&&q.car>=0&&(d.cop||
+        q.car===d.grid[q.pid]?.[3]&&now-(d.recovery[q.pid]||0)>2500));
+      if(!d.cop)pack.step(dt,field.filter(q=>(d.points[q.pid]||0)===n),0,null,Infinity,
+        !brake&&f>0&&(p.airY==null||p.supported));
+      motion.step(dt,f,u,motor,0,brake,field);
+      if(!d.cop)pack.after(dt);
       EngineSound.update({driving:true,onGround:p.airY==null||p.supported,speed:p.speed,vmax:19+motor*2,throttle:Math.abs(f),braking:brake||f*p.speed<0},dt);
       if(!ui.drag)cam.yaw+=Math.atan2(Math.sin(p.a-cam.yaw),Math.cos(p.a-cam.yaw))*Math.min(1,dt*5);
     }
@@ -35612,7 +35924,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     const other=peers.find(u=>d.members.includes(u.pid)),q=d.cop?other&&[other.x,other.z]:d.gates[n];
     if(!$('vs-top')){
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
-        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+KubachiPace.html+
+        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+KubachiPace.html+(d.cop?'':pack.html)+
         '<div id="wheel">'+b('duelTake','Угнать семёрку','main')+
         b(d.cop?'duelBoost':'duelReset',d.cop?'Форсаж':'На трассу',d.cop?'main':'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
@@ -35642,6 +35954,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     $('vs-count').classList.toggle('digit',message.length===1);
     // The gate itself is the sign. The pointer helps only when it is out of view.
     const way=$('vs-way');way.hidden=!q||grid||!d.cop&&Math.cos(Math.atan2(q[1]-p.z,q[0]-p.x)-cam.yaw)>.8;
+    if(!d.cop)pack.hud($('pack'),!message&&way.hidden);
     if(q){
       const dx=q[0]-p.x,dz=q[1]-p.z;
       way.firstChild.style.transform='rotate('+(Math.atan2(dz,dx)-cam.yaw)+'rad)';
@@ -43752,6 +44065,7 @@ window.KubachiKin=function(ui){
   if(chaseDemo)return scenario();
   if(testDrive)return startTesla();
   if(invite)sheet(yardInvite?'Вас зовут в общий двор':'Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram и имена героев, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
+  else if(tg.param==='races')races.page();
   else if(tg.param==='tracks')tracks.library();
   else if(tg.param==='cup'||tg.param==='mayak')friends(1);
   else if(tg.param==='neighbours'){

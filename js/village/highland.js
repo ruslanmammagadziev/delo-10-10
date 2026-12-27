@@ -1143,7 +1143,8 @@ window.KubachiHighland=async function(canvas){
     camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
     const rush=car&&!cam.driver&&!chase?clamp((abs(p.speed||0)-5)/19,0,1):0;
     cam.rush=car?(cam.rush||0)+(rush-(cam.rush||0))*(1-Math.exp(-dt*2.4)):0;
-    camera.fov=(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+cam.rush*5+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
+    if(car&&p.duelling&&!cam.driver&&cam.packRoll)camera.rotateZ(cam.packRoll);
+    camera.fov=(p.duelling&&!cam.driver?(cam.packRush||0)*3:0)+(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+cam.rush*5+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
       const deck=proximity(plot.points.terrace);

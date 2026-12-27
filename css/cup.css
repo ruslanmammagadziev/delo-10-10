@@ -36,7 +36,7 @@
 .cc-log{padding:12px 4px;font-size:14px}
 #cc-hud{position:absolute;right:12px;top:calc(var(--top) + 80px);padding:10px 11px;font-weight:900;color:#ffe2ab;background:#162633e8;border:1px solid #ffdf995a;border-radius:21px;font-size:13px;white-space:nowrap}
 #cc-hud.cc-alert{background:#912f21;color:white}
-@media(max-width:365px){.company .cup-list button{font-size:13px;padding:8px}.cup-main strong{font-size:19px}.cc-route svg{width:74px}.cc-route strong{font-size:14px}#play:has(#cc-hud) #vs-way{font-size:12px;padding:6px 9px}#cc-hud{font-size:11px;padding:10px 7px}#play:has(#cc-hud) #vs-top{gap:4px}#play:has(#cc-hud) #vs-top .round{width:39px;height:39px}#play:has(#cc-hud) #vs-clock{font-size:13px}#play:has(#cc-hud) #vs-goal{font-size:11px}}
+@media(max-width:365px){.company .cup-list button{font-size:13px;padding:8px}.cup-main strong{font-size:19px}.cc-route svg{width:74px}.cc-route strong{font-size:14px}#play:has(#cc-hud) #vs-way{font-size:12px;padding:6px 9px}#cc-hud{font-size:11px;padding:10px 7px}#play:has(#cc-hud) #vs-top{gap:4px}#play:has(#cc-hud) #vs-top .round{width:39px;height:39px}#play:has(#cc-hud) #vs-clock{font-size:25px}#play:has(#cc-hud) #vs-goal{font-size:11px}}
 #cc-watch{position:absolute;left:50%;top:43%;transform:translateX(-50%);border-radius:18px;border:1px solid #ffefc542;background:#17232dea;width:min(300px,86%);padding:13px;font-size:14px}
 #cc-watch small,#cc-watch b{color:#ffdf99}
 #cc-watch div{margin-top:5px;display:flex;gap:9px;align-items:center}

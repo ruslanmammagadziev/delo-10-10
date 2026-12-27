@@ -3347,6 +3347,7 @@
   if(chaseDemo)return scenario();
   if(testDrive)return startTesla();
   if(invite)sheet(yardInvite?'Вас зовут в общий двор':'Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram и имена героев, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
+  else if(tg.param==='races')races.page();
   else if(tg.param==='tracks')tracks.library();
   else if(tg.param==='cup'||tg.param==='mayak')friends(1);
   else if(tg.param==='neighbours'){

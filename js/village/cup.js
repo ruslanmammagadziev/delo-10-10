@@ -89,7 +89,7 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
     sheet(title(d),'<div id="cc-root" class="mk-lobby">'+routes+
       '<div class="mk-car">'+prev+'<div><img alt="" src="'+carPhoto(car)+'"><canvas id="mk-car" width="456" height="200" hidden></canvas>'+desk.garage(draft,'duelCk',own)+'</div>'+next+'</div>'+desk.picker(draft,'duelCk')+
       tune+amounts+(d.bots?.length?action:'')+'<div class="mk-grid">'+friends+'</div>'+(d.bots?.length?'':action)+share+
-      '<p>'+info[champ?'Grand':d.mode]+' Срезка возвращает на дорогу.</p>'+
+      '<p>'+info[champ?'Grand':d.mode]+' '+sprint.tip+' Срезка возвращает на дорогу.</p>'+
       (mine?b('duelQuit',host?'Отменить':paid?'Отменить и вернуть взнос':'Выйти'):'')+'</div>','duel',
       (champ?km(seriesLength(d))+' · '+legs(d)+(legs(d)===5?' этапов':' этапа'):'Кубачи · гонки')+' · '+d.members.length+'/4');
     sprint.preview(car,paint,draft.stripe,draft.kit);
@@ -189,7 +189,7 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
     const prize=due?(d.winner?'Банк '+coin(d.bank):'Возврат '+coin(d.stake))+' · забери в «Серебре»':'';
     const log=d.mode==='Khinkal'&&d.finish?.[me]?'<div><span>Заказ · '+d.quality[me]+'%</span><b>'+4*d.quality[me]+' очк.</b></div>'+
       '<div><span>Время · '+time(d.finish[me])+'</span><b>+'+(d.tips[me]-4*d.quality[me])+' очк.</b></div>':d.rounds.map(r=>'<div><span>'+stageName(d,r.route)+'</span><b>'+(r.times[me]?time(r.times[me]):'Без финиша')+'</b></div>').join('');
-    sheet(name,'<div class="cc-end">'+(d.mode==='Custom'?'<strong>'+html(d.cupName||d.custom.name)+' · '+km(d.series?seriesLength(d):path(d).length)+'</strong>':'')+table(d,me)+
+    sheet(name,'<div class="cc-end">'+(series(d)?'':sprint.closeFinish(d))+(d.mode==='Custom'?'<strong>'+html(d.cupName||d.custom.name)+' · '+km(d.series?seriesLength(d):path(d).length)+'</strong>':'')+table(d,me)+
       (d.unranked?'<p>Заезд с ботами · вне рейтинга</p>':'')+
       (d.winner&&reason[d.reason]?'<p>'+reason[d.reason]+'</p>':'')+
       (prize?b('duelCupBank',prize,'main'):d.paid[me]&&d.winner?'<p>Твой взнос −'+coin(d.stake)+'. Банк '+coin(d.bank)+' забирает '+html(d.names[d.winner])+'.</p>':'')+
@@ -211,7 +211,7 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
     if(d.phase==='pause'){
       if(!byId('cc-time')){
         const i=d.stage+1,t=d.series?path(d,i):tracks[i];
-        play.innerHTML='<div class="cc-break"><section><small>'+(d.series?html(d.cupName):'КУБОК КУБАЧИ')+'　·　'+(d.stage+1)+' / '+legs(d)+(d.stake?' · '+coin(d.stake*Object.keys(d.paid).length):'')+'</small><h2>Общий зачёт</h2>'+table(d,me)+
+        play.innerHTML='<div class="cc-break"><section><small>'+(d.series?html(d.cupName):'КУБОК КУБАЧИ')+'　·　'+(d.stage+1)+' / '+legs(d)+(d.stake?' · '+coin(d.stake*Object.keys(d.paid).length):'')+'</small><h2>Общий зачёт</h2>'+sprint.closeFinish(d)+table(d,me)+
           '<div class="cc-route">'+(d.series?routeSvg(t):shapes[i])+'<span><small>Дальше · '+km(t.length)+'</small><strong>'+stageName(d,i)+'</strong></span></div>'+
           '<strong id="cc-time"></strong>'+b('duelQuit','Выйти')+'</section></div>';
       }

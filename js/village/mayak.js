@@ -1,5 +1,5 @@
 // A mixed-grid road sprint. Visual choices are local until acknowledged in the room.
-window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
+window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
   const {raceDesk:desk,b,row,list,para,sheet,html,place,play,hold,round,cars,carPhoto}=ui;
   const {max,min,abs,sin,cos,atan2,ceil,floor,round:nearest}=Math;
   let path=window.MayakTrack;
@@ -25,6 +25,12 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     };
     poll();
   }
+  function closeFinish(d){
+    const [first,second]=d.order||[],gap=d.finish?.[second]-d.finish?.[first];
+    if(!(gap>=0&&gap<=500)||d.mode==='Khinkal')return '';
+    return '<div class="pack-finish"><small>Фотофиниш</small><strong>'+html(d.names[first])+' · '+html(d.names[second])+
+      '</strong><b>'+(gap?gap+' мс':'Время совпало')+'</b></div>';
+  }
   function panel(d,me){
     const host=me===d.host,mine=d.members.includes(me);
     const won=d.winner===me;
@@ -34,7 +40,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
         (d.finish?.[pid]?price(d.finish[pid]):d.grid?dist(path.length-d.meters[pid])+' до финиша':'—')+'</b></div>').join('');
       const reason={timeout:'Время вышло',cancel:'Заезд отменён',quit:'Участник вышел',offline:'Потеряна связь'}[d.reason];
       return sheet(reason||(d.practice?'Финиш тренировки':won?'Победа!':html(d.names[d.winner]||'')+' на первом месте'),
-        '<div class="vs-grid">'+board+'</div>'+(d.finish?.[me]?ui.record(d):'')+
+        closeFinish(d)+'<div class="vs-grid">'+board+'</div>'+(d.finish?.[me]?ui.record(d):'')+
         list(mine&&d.reason!=='cancel'?b('duelAgain','Реванш','main'):'',b('duelBack','В село')),
         'duel',route+' · '+cars[d.cars?.[me]??d.model]);
     }
@@ -61,7 +67,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
       '<div class="mk-note">Своя машина у каждого · по 10 очков</div>'+
       tuning+(d.bots?.length?action:'')+'<div class="mk-grid">'+participants+'</div>'+(d.bots?.length?'':action)+
       (mine&&trip.state.mine&&desk.space(d)&&!(host&&solo&&ui.pairing)?row(b('share','Пригласить'),b('copy','Ссылка')):'')+
-      para('Через базар и родник к Верхней мечети. Толкайся или пристройся сзади для разгона. За срезку по склону вернём на трассу.')+
+      para(pack.tip+' За срезку вернём на трассу.')+
       (solo?para('Одному доступна тренировка без награды.'):'')+
       (mine?b('duelQuit',host?'Отменить':'Покинуть гонку'):'')+'</div>','duel','Спринт · '+km(path.length)+' · '+d.members.length+'/4');
     preview(car,paint,draft.stripe,draft.kit);
@@ -166,7 +172,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     p.nitro=!!d.fuel?.[me]&&now-d.fuel[me].at<RaceGarage.duration;
     const reset=d.recovery[me]||0;
     if(reset>freeze){
-      freeze=reset;
+      freeze=reset;wake=0;pack.reset();
       const [x,z,a]=d.restarts[me];
       p.car=-1;place(x,z,a);p.car=d.grid[me][3];motion.reset();
       progress=d.meters[me];trip.send();
@@ -176,15 +182,18 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     progress=warning?d.meters[me]:q.m;
     signs(progress,mark,d);
     if(d.phase==='grid'||elapsed<0||now>=d.until||d.finish[me]||d.out?.[me]||now<reset+path.freeze){
-      wake=0;p.speed=0;EngineSound.stop();return bots;
+      wake=0;pack.reset();p.speed=0;EngineSound.stop();return bots;
     }
     // Rubbing doors and spinning an opponent are allowed. A short grace
     // period after a recovery prevents ramming someone who cannot move yet.
     const rivals=now-reset<path.freeze+1300?[]:peers.concat(bots).filter(q=>d.members.includes(q.pid)&&!d.finish[q.pid]&&!d.out?.[q.pid]&&
       now-(d.recovery[q.pid]||0)>path.freeze+1300&&q.car===d.grid[q.pid]?.[3]);
     wake=warning||brake||f<=0?0:path.slipstream(p,rivals,d.meters,progress,dt,wake);
+    const racing=!warning&&!brake&&f>0&&(p.airY==null||p.supported);
+    pack.step(dt,rivals,progress,d.meters,path.length-progress,racing);
     motion.step(dt,f,u,wake,0,brake,rivals);
-    EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:p.raceSetup?RaceGarage.top(p.raceSetup,wake,p.nitro):19+2*wake,throttle:abs(f),braking:brake||f*p.speed<0},dt);
+    pack.after(dt);
+    EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:p.raceSetup?RaceGarage.top(p.raceSetup,wake,p.nitro,p.passRush):19+2*wake,throttle:abs(f),braking:brake||f*p.speed<0},dt);
     if(!ui.drag)cam.yaw+=atan2(sin(p.a-cam.yaw),cos(p.a-cam.yaw))*min(1,dt*5);
     return bots;
   }
@@ -194,7 +203,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
       play.className='circuit';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
         round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div>'+
-        '<div id="vs-count"></div>'+KubachiPace.html+
+        '<div id="vs-count"></div>'+KubachiPace.html+pack.html+
         '<div id="wheel">'+round('duelReset','На трассу','rescue')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
         round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
@@ -227,14 +236,15 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     const wrong=cos(atan2(Z-p.z,X-p.x)-p.a)<-.48&&p.speed>3&&rest>30;
     const notice=grid?(d.mode==='Mayak'?'Собираемся у отеля':'На старт…'):!live?String(ceil((d.start-now)/1000)):
       finished?'Финиш!':reset>0?'Возврат на дорогу':warning?'Вернись на трассу':now<d.start+800?'Поехали!':wrong?'Развернись':'';
+    pack.hud($('pack'),!notice&&live&&!finished&&!d.out?.[me]);
     text($('vs-count'),notice);$('vs-count').classList.toggle('digit',notice.length===1);
   }
   function clear(){
     if(lights){
       world.scene.remove(lights);lights.geometry.dispose();lights.material.dispose();lights.dispose?.();lights=null;
     }
-    opponents?.clear();trip.course?.(null);play.classList.remove('rd-burst');
+    pack.clear();opponents?.clear();trip.course?.(null);play.classList.remove('rd-burst');
     lastStrip=-1;progress=freeze=wake=0;warning=false;
   }
-  return {step,fire,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};
+  return {tip:pack.tip,closeFinish,step,fire,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};
 };

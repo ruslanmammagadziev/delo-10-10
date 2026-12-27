@@ -459,7 +459,28 @@ window.EngineSound=(()=>{
     body.frequency.exponentialRampToValueAtTime(86,now()+.21);
     s.stop(now()+.45);s.onended=()=>node.disconnect();
   }
-  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,horn,
+  // A short low knock with a second, sliding metal layer on a door rub.
+  // The normal damage sound already supplies the thump on a heavy crash.
+  function rub(hit){
+    if(!ac||hidden||muted)return;
+    const t=now(),stereo=pan(motor);
+    if(stereo.pan)stereo.pan.value=clamp(hit.side,-1,1)*.75;
+    const weight=clamp(hit.speed/4,.25,1),tail=hit.scrape?.22+.11*clamp(hit.slide/6):.13;
+    const env=gain(stereo,.0001),body=low(env,560+weight*320);
+    env.gain.linearRampToValueAtTime(.16*weight,t+.007);
+    env.gain.exponentialRampToValueAtTime(.0001,t+.145);
+    body.frequency.exponentialRampToValueAtTime(97,t+.105);
+    const s=source(air(),body,false,Math.random());
+    if(hit.scrape){
+      const metal=gain(stereo,.075*weight),band=low(metal,2400);
+      band.type='bandpass';band.Q.value=2.6;
+      band.frequency.exponentialRampToValueAtTime(680,t+tail);
+      metal.gain.exponentialRampToValueAtTime(.0001,t+tail);
+      s.connect(band);
+    }
+    s.stop(t+tail+.05);s.onended=()=>stereo.disconnect();
+  }
+  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,rub,horn,
     update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i);buffer(hornKey(i))}},
     preview,stopPreview,
     setMuted(v){if(v)stopPreview();const wake=muted&&!v;muted=!!v;master();if(wake)context()},

@@ -34,7 +34,7 @@ export const RaceGarage=(()=>{
     return {engine,gear,susp,nitro,model,launch,mid,high,brakes,rack,ratio:[1,.8,1.21,.94][gear],
       max:19+engine*.73+[0,-1.65,1.65,.35][gear],grip:grip*[1,1.065,1.165,1.13][susp]};
   }
-  const top=(q,wake=0,boost=false)=>Math.min(24.45,q.max+Math.min(1,wake)*2+(boost?4.45:0));
+  const top=(q,wake=0,boost=false,pass=false)=>Math.min(24.45,q.max+Math.max(Math.min(1,wake)*2+(boost?4.45:0),pass?4:0));
   function pull(q,v,boost=false){
     const band=Math.min(1,v/17),rpm=v/q.ratio;
     // The torque dip at the two upshifts narrows with a quick-shift box.

@@ -4,7 +4,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   const {b,list,row,para,sheet,html,toast,close,place,hold,round,play}=ui;
   const $=id=>document.getElementById(id);
   const games=KubachiRounds(T,world,p,cam,trip,motion,ui);
-  const sprint=window.KubachiMayak?.(T,world,p,cam,trip,motion,ui);
+  const pack=window.KubachiRacePack(T,world,p,cam);
+  const sprint=window.KubachiMayak?.(T,world,p,cam,trip,motion,ui,pack);
   const cup=window.KubachiSeries?.(T,world,p,cam,trip,ui,sprint);
   const racing=d=>d.mode==='Mayak'||cup?.has(d.mode);
   const state=()=>trip.state?.duel;
@@ -55,7 +56,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(d.phase!=='invite')return sheet(title(d),board+para('Матч уже идёт. Следующий заезд можно начать после финиша.'),'duel',over);
     const seat=mine?role(d,me):extra?games.games[d.mode][d.prefer===d.host?3:2]:!d.cop?'Гонщик':d.cop==='guest'?'Патруль':'Угонщик';
     const rules=extra?games.games[d.mode][1]:d.cop?'Угонщик забирает красную семёрку и уходит от погони 2 минуты. Патрулю нужно прижать её, замедлить до 12 км/ч и удержаться рядом 2,4 с. У обоих есть форсаж.':
-      'Пройди 12 ворот по порядку и финишируй первым. Возврат на трассу стоит 2,5 с.';
+      'Пройди 12 ворот по порядку и финишируй первым. '+pack.tip+' Возврат на трассу стоит 2,5 с.';
     const solo=night(d.mode)&&d.members.length===1;
     const pick={car:entry(d,me),pick:picker===d.id};
     const wheels=mine&&quick(d)?'<div class="mk-lobby"><div class="mk-car"><div>'+ui.raceDesk.garage(pick,'duelQuick',true)+
@@ -171,7 +172,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(d.phase==='invite'){
       if(bots&&d.mode==='Mayak'&&d.host===r.me){
         bots=false;
-        if(!d.bots?.length&&d.members.length===1)trip.send({duel:{action:'bots',id:d.id,count:3,level:0}});
+        if(!d.bots?.length&&d.members.length===1)trip.send({duel:{action:'bots',id:d.id,count:3,level:1}});
       }
       if(ui.opened==='duel'&&old?.id===d.id&&old?.members.includes(r.me)&&!mine){ui.friends();return true}
       if(ui.opened==='duel'||ui.opened==='friends'&&old?.id!==d.id||mine&&old?.id!==d.id){panel();return true}
@@ -242,19 +243,29 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       const traffic=sprint.step(d,dt,f,u,brake,peers,mark);
       return d.mode==='Breakout'?traffic.concat(cup.pursuit(d)):traffic;
     }
-    if(extra)return games.move(d,dt,f,u,brake,peers,mark);
+    if(extra){
+      p.raceHit=null;
+      const field=games.move(d,dt,f,u,brake,peers,mark);
+      if(d.mode==='Tag'||d.mode==='Derby'||d.mode==='Night')pack.after(dt);
+      return field;
+    }
     mark(d,n);
     if(!taken)return [{pid:'laneDuel',car:0,x,z,a,inside:0,look:2,profile:0,paint:1,speed:0}];
     const back=d.recovery[me]||0;
     if(back>recovered){
-      recovered=back;
+      recovered=back;pack.reset();
       const [X,Z]=d.gates[n-1]||[x,z],next=d.gates[n];
       const angle=Math.atan2(next[1]-Z,next[0]-X);
       p.car=-1;place(X,Z,angle);p.car=d.grid[me][3];motion.reset();
     }
     if(now>=d.start&&now<d.until&&now-back>=2500){
       const motor=now-d.boost[me]<3000?3:d.cop===me?1:0;
-      motion.step(dt,f,u,motor,0,brake,peers.filter(q=>d.members.includes(q.pid)));
+      const field=peers.filter(q=>d.members.includes(q.pid)&&q.car>=0&&(d.cop||
+        q.car===d.grid[q.pid]?.[3]&&now-(d.recovery[q.pid]||0)>2500));
+      if(!d.cop)pack.step(dt,field.filter(q=>(d.points[q.pid]||0)===n),0,null,Infinity,
+        !brake&&f>0&&(p.airY==null||p.supported));
+      motion.step(dt,f,u,motor,0,brake,field);
+      if(!d.cop)pack.after(dt);
       EngineSound.update({driving:true,onGround:p.airY==null||p.supported,speed:p.speed,vmax:19+motor*2,throttle:Math.abs(f),braking:brake||f*p.speed<0},dt);
       if(!ui.drag)cam.yaw+=Math.atan2(Math.sin(p.a-cam.yaw),Math.cos(p.a-cam.yaw))*Math.min(1,dt*5);
     }
@@ -268,7 +279,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     const other=peers.find(u=>d.members.includes(u.pid)),q=d.cop?other&&[other.x,other.z]:d.gates[n];
     if(!$('vs-top')){
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
-        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+KubachiPace.html+
+        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+KubachiPace.html+(d.cop?'':pack.html)+
         '<div id="wheel">'+b('duelTake','Угнать семёрку','main')+
         b(d.cop?'duelBoost':'duelReset',d.cop?'Форсаж':'На трассу',d.cop?'main':'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
@@ -298,6 +309,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     $('vs-count').classList.toggle('digit',message.length===1);
     // The gate itself is the sign. The pointer helps only when it is out of view.
     const way=$('vs-way');way.hidden=!q||grid||!d.cop&&Math.cos(Math.atan2(q[1]-p.z,q[0]-p.x)-cam.yaw)>.8;
+    if(!d.cop)pack.hud($('pack'),!message&&way.hidden);
     if(q){
       const dx=q[0]-p.x,dz=q[1]-p.z;
       way.firstChild.style.transform='rotate('+(Math.atan2(dz,dx)-cam.yaw)+'rad)';

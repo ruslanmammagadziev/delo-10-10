@@ -545,7 +545,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     let [xa,za]=velocity(a),[xb,zb]=velocity(b),sa=a.spin||0,sb=b.spin||0;
     const closing=(xa-xb)*nx+(za-zb)*nz+ta*sa-tb*sb;
     if(closing>0){
-      const elasticity=.08+.13*clamp(closing/6,0,1);
+      // On the circuit, spring apart from a door rub instead of sticking
+      // together. Both cars receive opposite impulses at the same point.
+      const race=a===p&&p.duelling&&p.raceSetup&&b.peer;
+      const bump=race&&abs(ax*nx+az*nz)<.38&&ax*bx+az*bz>.8;
+      const elasticity=(bump?.42:race?.21:.08)+.13*clamp(closing/6,0,1);
       const impulse=(1+elasticity)*closing/(inv+ta*ta*A.invi+tb*tb*B.invi);
       sa-=ta*impulse*A.invi;sb+=tb*impulse*B.invi;
       const slide=(xa-xb)*tx+(za-zb)*tz+la*sa-lb*sb;
@@ -557,7 +561,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       b.pitchRate=clamp((b.pitchRate||0)+(bx*jx+bz*jz)*B.invm*.135,-1.4,1.4);
       // Limit twisting on a long scrape between nearly parallel doors.
       const rub=b.peer&&abs(ax*nx+az*nz)<.20&&ax*bx+az*bz>.95&&abs(across)<min(A.length,B.length);
-      const torque=rub?.18+.82*clamp((closing-2)/4,0,1):1;
+      const torque=bump?.10+.46*clamp((closing-3)/5,0,1):rub?.18+.82*clamp((closing-2)/4,0,1):1;
       const yawA=a.spin||0,yawB=b.spin||0;
       a.spin=clamp(yawA+(sa-la*friction*A.invi-yawA)*torque,-2.91,2.91);
       b.spin=clamp(yawB+(sb+lb*friction*B.invi-yawB)*torque,-2.91,2.91);
@@ -568,6 +572,12 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       // Keep separating touching bodies, but don't charge for the same
       // bump again while the old trajectory is still being reconciled.
       const damage=impulse*A.invm;
+      // Publish only the strongest real contact in this substep batch. This
+      // stays local to the race, separate from the garage's permanent damage.
+      if(a===p&&p.duelling&&b.peer&&b.pid&&closing>.48&&(!p.raceHit||p.raceHit.speed<closing)){
+        p.raceHit={id:b.pid,x:a.x+la*nx+touch*tx,z:a.z+la*nz+touch*tz,
+          side:ax*nz-az*nx,speed:closing,scrape:bump,slide:abs(slide)};
+      }
       if(!b.peer||!b.impactDamage||damage>b.impactDamage+1.5){
         if(b.peer&&a===p&&!(p.hitDelay>0)&&damage>=2.3)b.impactDamage=damage;
         strike(a,damage,'car',nx,nz,la*nx+touch*tx,la*nz+touch*tz);
@@ -968,7 +978,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     }
     const kit=p.duelling&&p.raceSetup;
     const boost=kit&&kit.nitro>0&&p.nitro&&gas>0&&p.speed>2&&!brake&&!p.hover;
-    const top=(kit?RaceGarage.top(kit,motor,boost):(p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
+    p.raceHit=null;
+    const pass=kit&&p.passRush&&gas>0&&!brake;
+    const top=(kit?RaceGarage.top(kit,motor,boost,pass):(p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
     const model=kit?chassis(p):models[p.car];
     // A peer owns its next packet. Resolve both chassis on local copies,
     // retaining the swept path even when the other client brakes mid-frame.
@@ -1041,7 +1053,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           // Handbrake locks the rear. Do not feed full engine thrust into
           // the slide, even on a tuned electric car.
           const force=braking?model.brakes:p.handbrake?min(traction*.21,1.65):
-            traction+v*.12+motor*.74;
+            traction+v*.12+motor*.74+(pass&&!boost?2.6:0);
           const thrust=gas/(1+.31*count)*force;
           const slope=p.hover?0:sin(p.roadPitch||0)*(kit&&p.car===7&&p.roadPitch>0?1.55:3.2);
           const before=p.speed;
@@ -1133,7 +1145,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     return rolled;
   }
   function reset(){
-    p.driveCue=null;rebounds.clear();groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
+    p.driveCue=null;p.raceHit=null;p.passRush=false;rebounds.clear();groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
   }
   function remove(c){
     const i=active.indexOf(c);if(i<0)return false;
