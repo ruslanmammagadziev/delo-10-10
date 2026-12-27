@@ -381,7 +381,7 @@ window.KubachiPhone=function(ui){
       if((danced+=dt)>6)news.note('dance');
     }else danced=0;
     collect();
-    const btn=document.querySelector('#look [data-go=phone]');
+    const btn=document.querySelector('#look [data-go=phone]')||document.getElementById('tamga');
     if(btn)btn.classList.toggle('ph-new',!!(news.unseen()+unread));
     const quick=document.querySelector('#play [data-go=openChat]');
     if(quick&&quick.dataset.unread!==String(unread)){

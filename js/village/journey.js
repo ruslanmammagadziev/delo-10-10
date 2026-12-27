@@ -49,7 +49,7 @@
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
   const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),touches=new Map(),lastHUD='',lastMove=0;
-  let sprint=false;
+  let sprint=false,guided=false;
   const icons={
     link:'M14 2 4 14h7l-1 8 10-12h-7z',
     menu:'M4 6h16M4 12h16M4 18h16',
@@ -73,7 +73,16 @@
     book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
     auto:'M4 11l2-6h12l2 6M4 11h16l2 3v5H2v-5zM6 15h2m8 0h2M5 19v2m14-2v2',
     up:'M4 16l8-8 8 8',down:'M4 8l8 8 8-8',left:'M11 4l-8 8 8 8M3 12h18',right:'M13 4l8 8-8 8M21 12H3',
-    jump:'M12 20V4M4 12l8-8 8 8',look:'M2 12q10-15 20 0-10 15-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'
+    jump:'M12 20V4M4 12l8-8 8 8',
+    talk:'M3.5 4.5h12V13H9l-3.5 3v-3h-2zM18.5 8.5h2V17h-2v3L15 17h-4.5',
+    door:'M5 21V3h11v18M3 21h18M12.500 11.500v1.500M16 6h3v15',
+    helm:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3.200 11 9 11.500M20.800 11 15 11.500M12 15v6',
+    camera:'M4 8h4l2-3h4l2 3h4v11H4ZM12 16.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Z',
+    jobs:'M4 8h16v11H4ZM9 8V5h6v3M4 13h16',
+    hand:'M8 13V5.500a1.500 1.500 0 0 1 3 0V11m0-6.500a1.500 1.500 0 0 1 3 0V11m0-5a1.500 1.500 0 0 1 3 0v8q0 7-6 7-4 0-6-4l-2.300-4a1.600 1.600 0 0 1 2.600-1.800L8 13',
+    bag:'M5 8h14l1 13H4ZM8.500 11V7a3.500 3.500 0 0 1 7 0v4',
+    cup:'M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6ZM17 10h1.500a2.500 2.500 0 0 1 0 5H17M8 3v3m4.500-3v3',
+    look:'M2 12q10-15 20 0-10 15-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'
   };
   const icon=(k,size=22)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>';
   const b=(id,label,cls='',off=false)=>'<button data-go="'+id+'" class="'+cls+'" '+(off?'disabled':'')+'>'+label+'</button>';
@@ -943,6 +952,7 @@
   function follow(focus){
     if(run)return runPanel();
     track(focus);close();
+    guided=focus!=='free';
     const g=activeGoal();
     if(g?.at!=null&&!within(g))toast(g.title+' · '+names[g.at]);
   }
@@ -1992,46 +2002,44 @@
     }
     return guide;
   }
-  // This tray is separate from the steering surface. Opening the camera
-  // shortcut must never reset the speed or drop a held joystick.
-  const tray=document.createElement('div');
-  tray.id='village-menu';tray.hidden=true;document.body.append(tray);
-  let trayPress;
-  function dismiss(){
-    trayPress=null;
-    if(tray.hidden)return;
-    tray.hidden=true;tray.replaceChildren();tg.back(null);
-    play.querySelector('[data-go=menu]')?.setAttribute('aria-expanded','false');
+  // The wheel is separate from the steering surface. Opening it must never
+  // reset the speed or drop a held joystick.
+  const ringSeen=on=>{try{if(on)localStorage.setItem('kubachi-ring','1');return !!localStorage.getItem('kubachi-ring')}catch{return !!on}};
+  const ring=KubachiRing({play,icon,seen:ringSeen,go:id=>act(id),back:f=>tg.back(f),
+    sectors(){
+      const r=trip.state,away=Math.round(distance(3));
+      return [['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
+        ['home','Дом','house',p.inside===21||away<16?'Ты дома':away<1000?away+' м':(away/1000).toFixed(1).replace('.',',')+' км'],
+        ['phCamera','Камера','camera','Снять кадр'],
+        ['phone','Люди','people',r?.peers.length?'Вместе · '+(r.peers.length+1):'Чаты и друзья',$('tamga').classList.contains('ph-new')],
+        ['board','Дела','jobs','Работа и сюжет']];
+    },
+    extras(){
+      const drive=p.car>=0,out=[];
+      if(drive&&!p.ride&&!p.hover)out.push(['rescue','На дорогу','rescue']);
+      if(drive||p.ride)out.push(['face',cam.driver?'За машиной':'Из салона','look']);
+      if(nearCircle(p))out.push(['party','Свадьба','dance']);
+      else if(!p.inside&&!drive&&!p.ride&&distance(0)<16)out.push(['bazaar','На площади','map']);
+      else if(keep.near(p)&&!drive&&!p.inside)out.push(['towerMenu','У башни','map']);
+      else if(p.inside===10)out.push(['cafeTale','Истории Мархарая','book']);
+      out.push(['settings','Настройки','tune']);
+      return out;
+    }});
+  const dismiss=()=>ring.hide();
+  // One round button speaks for whoever or whatever is closest. The caption is
+  // a name or a short verb, the icon tells people, doors and cars apart.
+  const deeds=[
+    [/^(town-person|lifeTalk|guestTalk|kin:menu|mediate|listenBench|do0$|crew$|convoy|yd:open)/,'talk'],
+    [/^(passenger|steal|convoyGo|convoyBack|tyres|hoodOpen|hoodClose|bonnet)/,'helm'],
+    [/^(enter|fromDeck|toDeck|outside|kin:leave|home$|circle-arch|gardenGrip)/,'door'],
+    [/^(party|dance)/,'dance'],[/^(circle-doors|fruit:sale|sell|deliver|business)/,'bag'],
+    [/^(cafe|tea|kin:tea|kin:sit)/,'cup'],[/^(ascend|finishClimb|circle-tower)/,'up'],
+    [/^(panorama|hill|viewRoom|stopView|clue)/,'look'],[/^(stop\d|runPanel)/,'map']];
+  function deed([id,label],cls=''){
+    const ico=/^(Остановиться|Встать)$/.test(label)?'x':deeds.find(([test])=>test.test(id))?.[1]||'hand';
+    const name=id==='do0'?'Амин':label==='Остановиться'?'Стоп':label.replace(/^(Поговорить|Сесть|Угнать|Продать) · /,'').replace(/ · ★+$/,'');
+    return '<button data-go="'+id+'" class="deed '+cls+'" aria-label="'+label+'">'+icon(ico,30)+'<span aria-hidden="true">'+name+'</span></button>';
   }
-  function menu(){
-    if(!tray.hidden)return dismiss();
-    const r=trip.state,drive=p.car>=0;
-    const nearbyAction=nearby!=null&&p.car<0&&!p.inside&&!law.rank()&&!p.action&&!crew.open()?b('town-person'+nearby,icon('people',19)+'Поговорить · '+residents[nearby].name,'context-link'):'';
-    const local=nearCircle(p)?b('party',icon('dance',19)+'Свадьба на базаре','context-link'):
-      !p.inside&&!drive&&!p.ride&&distance(0)<16?b('bazaar',icon('map',19)+'Рядом на площади','context-link'):
-      keep.near(p)&&!drive&&!p.inside?b('towerMenu',icon('map',19)+'У башни','context-link'):
-      p.inside===10?b('cafeTale',icon('book',19)+'Истории Мархарая','context-link'):'';
-    const items=[['map','Карта','map'],['board','Дневник','book'],['friends',r?'Вместе · '+(r.peers.length+1):'Вместе','people'],
-      ['home','Мой дом','house'],['garage','Гараж','garage'],['face',drive?(cam.driver?'За машиной':'Из салона'):'Камера','look']];
-    tray.innerHTML='<section role="dialog" aria-label="Меню игры"><div class="menu-top"><span>Кубачи</span><small>'+timeText()+'　·　'+data.silver+' ✦</small>'+round('dismiss','Закрыть','x')+'</div>'+
-      '<div class="menu-shortcuts">'+items.map(([id,name,ico])=>b(id,icon(ico,23)+'<span>'+name+'</span>')).join('')+'</div>'+
-      (drive&&!p.ride&&!p.hover?b('rescue',icon('rescue',19)+'Вернуть на дорогу','context-link'):'')+local+nearbyAction+
-      (drive?b('phone',icon('phone',19)+'Телефон','context-link'):'')+
-      b('settings',icon('tune',19)+'Настройки','context-link')+'</section>';
-    tray.hidden=false;tg.back(dismiss);
-    play.querySelector('[data-go=menu]')?.setAttribute('aria-expanded','true');
-  }
-  // On touch the compatibility click can land on the newly opened tray.
-  // Only act if the same target received the initial press in this tray.
-  tray.onpointerdown=e=>{trayPress=e.target.closest('button[data-go]')||e.target};
-  tray.onpointercancel=()=>{trayPress=null};
-  tray.onclick=e=>{
-    const btn=e.target.closest('button[data-go]');
-    const pressed=trayPress;trayPress=null;
-    if(e.detail&&pressed!==(btn||e.target))return;
-    if(!btn&&e.target!==tray)return;
-    dismiss();if(btn&&btn.dataset.go!=='dismiss')act(btn.dataset.go);
-  };
   function places(tower=false){
     sheet(tower?'У башни':'Базарная площадь',list(...(tower?
       [b('enter2','Внутрь башни'),b('circle-tower','У ворот'),b('travel16','К свадьбе')]:
@@ -2045,37 +2053,44 @@
       '<button data-go="map" class="compass" aria-label="Карта"><span id="bearing">↑</span>'+icon('map',21)+'</button>'+
       '<button id="task" data-go="'+page+'"><strong id="distance"></strong><span'+(title==='Базарная площадь'?' data-short="Базар"':'')+'>'+title+'</span></button></div>'+
       (r?.peers.length?round('openChat','Чат с друзьями','chat'):'')+
-      '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):round('phone','Телефон','phone'))+'</div>'+
-      (testDrive?round('face','Повернуть камеру','look'):'<button class="round" aria-label="Меню" data-go="menu" aria-expanded="'+!tray.hidden+'">'+icon('menu',21)+
-        (r?'<small>'+(r.peers.length+1)+'</small>':'')+'</button>')+'</header>'+
+      '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):testDrive?round('phone','Телефон','phone'):'')+'</div>'+
+      (testDrive?round('face','Повернуть камеру','look'):'')+'</header>'+
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
   function hud(g,visiblePeers=peers){
+    play.classList.toggle('ringed',!testDrive&&!p.drawStep&&!p.drawAt);
     if(p.drawStep||p.drawAt){
       if(lastHUD!=='drawing'){lastHUD='drawing';play.innerHTML='';reset()}
       return;
     }
     const benchLine=benches.label();play.classList.toggle('listening',!!benchLine);
-    const r=trip.state,drive=p.car>=0||!!p.ride,act=nextAction(g),target=targetOf(g);
-    const arrived=!run&&marker==null&&within(g);
+    const r=trip.state,drive=p.car>=0||!!p.ride,act=nextAction(g);
     const crewCar=convoy.member()&&convoy.open();
-    const page=crewCar?'convoy':run?'runPanel':marker!=null?'stop'+marker:g?.page||(chaseDemo?'demoMenu':testDrive?'teslaHelp':'board');
+    // The story waits in the diary. It gets a pointer only after the player
+    // asks for one, and never a chapter title on the play screen.
+    const story=!run&&marker==null&&!crewCar&&!testDrive&&['campaign','team'].includes(g?.page);
+    if(story&&guided&&within(g))guided=false;
+    play.dataset.story=story?g.label:'';
+    const routed=story?guided:!!(run||marker!=null||crewCar||testDrive||g);
+    const target=routed?targetOf(g):null,arrived=routed&&!run&&marker==null&&within(g);
+    const page=crewCar?'convoy':run?'runPanel':marker!=null?'stop'+marker:story?'map':g?.page||(chaseDemo?'demoMenu':testDrive?'teslaHelp':'board');
     const task=run?.tasks[run.leg];
     const title=crewCar?(convoy.active()?(convoy.escort()?'Прикрытие':'Уходите от патруля'):convoy.escort()?'Жди старта':'Чужие ключи'):run?(run.near&&cues[task]?cues[task]:names[target]):
-      marker!=null?names[target]:!g?(testDrive?(cars[p.car]||(chaseDemo?'Чужие ключи':'Tesla Roadster')):'Выбрать задание'):arrived?g.title:names[target];
-    const label=crewCar?'В экипаже · '+r.chase.members.length:run?'':marker!=null?'Метка':g?.label||(chaseDemo?'Погоня':testDrive?'Тест-драйв':'Дневник');
+      marker!=null?names[target]:!g?(testDrive?(cars[p.car]||(chaseDemo?'Чужие ключи':'Tesla Roadster')):''):!routed?'':arrived?g.title:names[target];
+    const label=crewCar?'В экипаже · '+r.chase.members.length:run?'':marker!=null?'Метка':story?'Маршрут':g?.label||(chaseDemo?'Погоня':testDrive?'Тест-драйв':'');
     const yard=nearCircle(p),partner=world.floorFrame?.partner;
     const inviteBar=yard?(invitationPanel()||prankPanel()):'';
     const panoramic=p.climb||cam.survey;
     const spare=!run&&!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
     const visiting=p.inside===22,roomName=visiting?kin.family(p.visit).name:p.inside===21&&KubachiRooms.name(p.ix,p.iz);
     const carrying=carryRoute();
-    const id=[roomName,carrying,garden.portions(),servedTea(),!!p.teaAt,...act,benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
+    const id=[routed,roomName,carrying,garden.portions(),servedTea(),!!p.teaAt,...act,benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.classList.add('village-hud');
       const taskHere=arrived&&!run&&!p.action&&g?.title===act[1];
       const wedding=yard&&p.action==='dance';
+      const atParty=yard||act[0]==='party';
       const showAction=!roadside.choosing&&act[0]!=='map'&&act[0]!=='party'&&!(yard&&act[0]==='guestTalk');
       play.innerHTML=topBar(visiting?'kin:menu':carrying?'orchard':roomName?'housePlan':page,carrying?'В сад':roomName||(taskHere?names[target]||title:title),r)+
         (visiting?'<div id="quick">'+(act[0]!=='kin:leave'?b('kin:leave','Во двор'):'')+'</div>':p.inside===10?'<div id="quick">'+b('cafeTale','Истории')+(act[0]==='outside'?'':b('outside','На улицу'))+'</div>':
@@ -2086,23 +2101,25 @@
         (drive&&!p.ride&&!convoy.guest()?'<div id="wheel">'+
           (p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):b('exit',icon('quit',18)+'Выйти'))+
           (p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+
-          (convoy.mixed()?b('cover','На меня','main'):p.ride||p.hover?'':'<button data-go="rescue" hidden>На дорогу</button>')+
+          (convoy.guest()?'':round('horn','Сигнал · H','horn'))+(convoy.mixed()?b('cover','На меня','main'):p.ride||p.hover?'':'<button data-go="rescue" hidden>На дорогу</button>')+
           (fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+'</div>':'')+
         '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':
           '<div class="ride-strip">'+b('friends',icon('auto',21)+'<span id="ride-driver"><small></small><strong></strong></span>')+
             b('exit',icon('quit',18)+'Выйти')+'</div>':drive?
-        '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
+        '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.orchardSeat?'<div id="pad">'+(garden.portions()?b('fruit:eat','Шашлык · '+garden.portions(),'main'):'')+(servedTea()?b('teaSip',p.teaAt?'Пьём чай':'Выпить чаю','main',!!p.teaAt):'')+b('teaStand','Встать',servedTea()?'':'main')+'</div>':
         visiting?(p.guestSeat?'':'<div id="stick"><i></i></div>')+
-          '<div id="pad">'+b(...act,'main')+(p.guestSeat?b('kin:stand','Встать'):act[0]!=='kin:menu'?b('kin:menu','Семья'):'')+'</div>':
+          '<div id="pad">'+(p.guestSeat?b('kin:stand','Встать'):act[0]!=='kin:menu'?b('kin:menu','Семья'):'')+deed(act)+'</div>':
         p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
-        '<div id="pad">'+b(...act,'main')+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+'</div>':
+        '<div id="pad">'+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+deed(act)+'</div>':
         '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose','Закрыть капот'):'')+
-        (showAction?b(...act,wedding?'stop-dance':'main'):'')+
-        '<div class="rack">'+(wedding?'':p.inside?'':sprintButton())+
-        (keep.roof(p)?b('descend','Вниз'):roomName?b('decorate','Интерьер'):p.inside?b('roomAction','Дела'):yard||act[0]==='party'?b('party',icon('dance',18)+'Свадьба','party-key'):round('auto','За руль','auto'))+
-        (wedding||roomName?'':round('jump','Прыжок','jump'))+'</div></div>')+'</div>';
+        // Upper row: movement and text. Lower row: the car and, in the corner,
+        // the one contextual action, which goes away when nothing is near.
+        '<div class="rack">'+(keep.roof(p)?b('descend','Вниз'):roomName?b('decorate','Интерьер'):p.inside?b('roomAction','Дела'):wedding?'':sprintButton())+
+        (wedding||roomName?'':round('jump','Прыжок','jump'))+'</div>'+
+        '<div class="rack low">'+(keep.roof(p)||p.inside?'':atParty?showAction?round('party','Свадьба','people'):'':round('auto','За руль','helm'))+
+        (showAction?deed(act,wedding?'stop-dance':''):atParty?deed(['party','Свадьба']):'')+'</div></div>')+'</div>';
       showHolds();
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
@@ -2141,9 +2158,9 @@
       badge.classList.toggle('caught',(convoy.remote?.arrest??law.arrest)>0);
     }
     play.classList.toggle('skid',!!(drive&&p.drifting));
-    $('task').hidden=p.inside===10||!!panoramic||!!$('jest')||!drive&&!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6);
+    $('task').hidden=!routed&&!drive||p.inside===10||!!panoramic||!!$('jest')||!drive&&!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6);
     play.classList.toggle('joking',!!$('jest'));
-    $('look').hidden=!!panoramic||!!p.sitting||!!stars&&!drive&&!testDrive;
+    $('look').hidden=!$('look').firstChild||!!panoramic||!!p.sitting||!!stars&&!drive&&!testDrive;
     play.classList.toggle('observing',!!panoramic);
     const pin=$('objective'),bearing=$('bearing'),meters=target==null?0:Math.ceil(distance(target));
     const spot=spots[target],locked=arrived||!spot;
@@ -2177,6 +2194,7 @@
     const prefixText=compact&&!drive&&!run&&prefix.startsWith('Вместе · ')?prefix.slice(9):prefix;
     $('distance').textContent=fleet.broken()?'Не заводится':prefixText+freight+(target==null||arrived&&drive||seat&&!peerReady(driver)?'':arrived?' · На месте':' · '+remain);
     if(!run&&!drive&&arrived)$('distance').textContent=compact?label:label+' · Здесь';
+    $('route').classList.toggle('pace',drive&&!routed);
     if(roomName){bearing.hidden=true;$('task').hidden=false;$('distance').textContent=visiting?'В гостях':r?'Общий дом':'Мой дом'}
     if(carrying){
       const [u,v]=KubachiPlot.local(p.x,p.z);
@@ -2236,7 +2254,7 @@
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['horn','radio','menu','passenger','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['horn','radio','passenger','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','duelBoost','duelNitro','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -2297,10 +2315,7 @@
       if(custody.taking&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code))keys.add(e.code);
       return;
     }
-    if(!tray.hidden){
-      if(e.key==='Escape'){e.preventDefault();dismiss()}
-      return;
-    }
+    if(ring.open)return ring.key(e);
     if(opened==='heroes'){
       if(el.querySelector('dialog[open]'))return;
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();act('cast'+(1+(selectedHero+(e.key==='ArrowRight'?0:3))%5));return}
@@ -2325,6 +2340,7 @@
     if(e.code==='KeyH'&&!e.repeat)return act('horn');
     if(e.code==='KeyT'&&!e.repeat)return act('radio');
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
+    if(e.code==='KeyQ'&&!e.repeat&&play.classList.contains('ringed')){e.preventDefault();return ring.show()}
     if(e.code==='Space'&&p.car>=0&&!p.hover&&!(testDrive&&p.car===11)){e.preventDefault();keys.add(e.code);return}
     if(duel.active()){
       if(!e.repeat&&['KeyE','KeyR','KeyV','KeyF','KeyN','Escape'].includes(e.code))
@@ -2855,7 +2871,7 @@
     if(id?.startsWith('rt')&&!duel.active())return tracks.act(id);
     if(id?.startsWith('duel'))return duel.act(id);
     if(duel.active()&&id!=='face')return;
-    if(id==='phone'||id==='phLead'||id==='phCup'||id?.startsWith('ph')&&opened==='phone'){
+    if(id==='phone'||id==='phCamera'||id==='phLead'||id==='phCup'||id?.startsWith('ph')&&opened==='phone'){
       if(law.rank()||convoy.active()||p.climb)return toast('Телефон будет доступен после погони или подъёма');
       return phone.act(id);
     }
@@ -2907,7 +2923,7 @@
         }
         toast('История уже изменилась. Смотри дневник.');return journal();
       }
-      case 'menu':return menu();
+      case 'menu':return ring.show();
       case 'bazaar':return places();
       case 'towerMenu':return places(true);
       case 'board':return journal();
@@ -3213,7 +3229,7 @@
     if(!p.ride)park.refresh();
     p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:(p.ride?remotePeer(p.ride)?.hour??h.hour:h.hour);hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
     const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
-    radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&tray.hidden&&!duel.active(),
+    radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&!ring.open&&!duel.active(),
       p.ride,p.ride?trip.state?.peers.find(q=>q.pid===p.ride):null,
       p.car>=0&&!!trip.state&&peers.some(q=>!q.stale&&q.ride===trip.state.me));
     if(preview)EngineSound.scene({inside:1,car:-1},[],dt);
@@ -3222,7 +3238,7 @@
     else if(S.circle)S.circle.frame(dt);
     else{
       const g=activeGoal();
-      p.navigationGoal=duel.active()?null:spots[targetOf(g)];
+      p.navigationGoal=duel.active()||!guided&&!run&&marker==null&&['campaign','team'].includes(g?.page)?null:spots[targetOf(g)];
       const clock=trip.clock(),pulse=music.beat();
       if(opened==='film')film.frame(t,dt);
       const presentPeers=peers.filter(u=>!u.stale||u.pid===p.ride);
