@@ -1,3 +1,4 @@
+import {trackSchema,personalTracks} from './my_tracks.mjs';
 import {yardSchema,yard} from './yard.mjs';
 import {createTrips,trip} from './trip.mjs';
 import {createPublicKey, verify, randomBytes} from 'node:crypto';
@@ -27,6 +28,7 @@ export function identity(raw,key=telegramKey){
 import {raceBankSchema,racePay,raceRefunds} from './cup_bank.mjs';
 export async function schema(sql){
   await raceBankSchema(sql);
+  await trackSchema(sql);
   await createTrips(sql);
   await yardSchema(sql);
   await sql`CREATE TABLE IF NOT EXISTS kb_silver (
@@ -62,6 +64,7 @@ export async function play(sql,{id,name},q){
   const {op,room,invite}=q;
   if(['tripOpen','tripJoin','tripSync','tripPulse','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='yard')return yard(sql,id,q,check);
+  if(['trackList','trackSave','trackDelete'].includes(op))return personalTracks(sql,id,q,check);
   if(op==='cupPay')return racePay(sql,id,q,check,nonce);
   if(op==='load'||op==='bank')await raceRefunds(sql,id);
   if(op==='load'){

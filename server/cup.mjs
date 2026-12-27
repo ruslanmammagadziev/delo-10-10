@@ -1,3 +1,4 @@
+import {pinnedTrack} from './my_tracks.mjs';
 import {newSprint,sprintLobby,sprintGrid,sprintStep,sprintView} from './mayak.mjs';
 import {MayakTrack} from './mayak_track.mjs';
 import {CupRoutes} from './cup_routes.mjs';
@@ -5,6 +6,7 @@ import {RaceSpec as rules} from './race_spec.mjs';
 
 const tracks=rules.tracks(CupRoutes,MayakTrack);
 const {abs,min,max,round}=Math;
+const racePath=d=>d.mode==='Custom'?pinnedTrack(d):tracks[d.route];
 export const championship=mode=>Object.hasOwn(rules.modes,mode);
 export const openCup=(mode,last,me)=>({...newSprint(last,me),mode,
   stake:0,route:last?.mode===mode&&mode!=='Grand'?last.route:mode==='Khinkal'?1:0,
@@ -29,7 +31,7 @@ export function cupView(d){
 function stageGrid(d,now){
   const laneOrder=d.standings?.slice().reverse()||d.members;
   // Reverse the championship order so the leader has to earn the next pass.
-  const grid=sprintGrid(d,tracks[d.route],laneOrder);
+  const grid=sprintGrid(d,racePath(d),laneOrder);
   delete d.first; delete d.start; delete d.until;
   return Object.assign(d,{grid,at:now,phase:'grid',ready:[],points:{},recovery:{},boost:{},lock:0,lastSpeed:{},caught:{},traps:{},out:{}});
 }
@@ -38,7 +40,7 @@ function finish(d,reason,winner,now){
   return Object.assign(d,{phase:'done',reason,winner,end:now,bank:d.stake*Object.keys(d.paid).length});
 }
 function complete(d,now){
-  const track=tracks[d.route];
+  const track=racePath(d);
   if(d.mode==='Khinkal'){
     for(const pid of d.order)d.tips[pid]=rules.bill(d.quality[pid],d.finish[pid]);
     d.order.sort((a,b)=>d.tips[b]-d.tips[a]||d.finish[a]-d.finish[b]);
@@ -77,11 +79,11 @@ function configure(d,player,cmd,req,now,lookup,drive){
   if(!mine||!['tune','sign','go'].includes(cmd))return;
   if(!rules.stakes.includes(req.stake)||!Number.isInteger(req.route)||!tracks[req.route])return;
   if(d.mode==='Knock'&&![0,2,4].includes(req.route))return;
-  if(d.mode==='Grand'&&req.route!==0||req.stake&&!['Grand','Match'].includes(d.mode))return;
+  if((d.mode==='Grand'||d.mode==='Custom')&&req.route!==0||req.stake&&!['Grand','Match'].includes(d.mode))return;
   const change=req.stake!==d.stake||req.route!==d.route||req.car!==d.model;
   if(change&&(!host||cmd!=='tune'||locked))return;
   if(cmd==='sign'&&req.stake)return;
-  if(cmd==='go'&&(!host||d.members.length<2))return;
+  if(cmd==='go'&&(!host||d.members.length<2&&d.mode!=='Custom'))return;
   if(!sprintLobby(d,me,cmd==='go'?'tune':cmd,req))return;
   if(change){d.signed=[];d.stake=req.stake;d.route=req.route}
   if(cmd!=='go')return d;
@@ -93,6 +95,7 @@ function configure(d,player,cmd,req,now,lookup,drive){
     d.scores[id]=d.elapsed[id]=d.wins[id]=0;
     d.quality[id]=100;
   }
+  if(d.mode==='Custom')d.practice=d.members.length===1;
   return stageGrid(d,now);
 }
 function playSpecial(d,player,now,prev,oldResets){
@@ -149,6 +152,7 @@ function playSpecial(d,player,now,prev,oldResets){
 }
 export function cupStep(d,player,cmd,req,now,lookup,drive){
   const me=player.pid,mine=d.members.includes(me);
+  if(d.mode==='Custom'&&!racePath(d))return finish(d,'cancel',null,now);
   if(d.phase==='invite')return configure(d,player,cmd,req,now,lookup,drive);
   if(req?.stage!==d.stage)cmd=null;
   const lateGrid=d.phase==='grid'&&now-d.at>65000;
@@ -185,7 +189,7 @@ export function cupStep(d,player,cmd,req,now,lookup,drive){
     if(now<d.next)return;
     d.route=++d.stage;return stageGrid(d,now);
   }
-  const track=tracks[d.route];
+  const track=racePath(d);
   if(d.phase==='grid'){
     if(lateGrid&&d.ready.length!==d.members.length)return finish(d,'timeout',null,now);
     if(mine&&cmd==='ready'&&!d.ready.includes(me)&&drive(player)&&player.car===d.model&&

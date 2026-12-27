@@ -12,7 +12,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   const role=(d,id)=>games.has(d.mode)?games.role(d,id):!d.cop?'Гонщик':id===d.cop?'Патруль':'Угонщик';
   const title=d=>cup?.has(d.mode)?cup.title(d):d.mode==='Mayak'?'Отель → Маяк':games.has(d.mode)?games.games[d.mode][0]:d.cop?'Перехват':'Гонка по Кубачи';
   const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
-  const request=(action,mode)=>trip.send({duel:{id:state()?.id,action,mode,stage:state()?.stage}});
+  const request=(action,mode)=>trip.send({duel:{id:state()?.id,action,mode,stage:state()?.stage,
+    ...(mode==='Custom'?{track:ui.chosenTrack()}: {})}});
   let original,roundId,taking=false,taken=false,retry=0,recovered=0,confirm=0;
   const active=()=>!!original;
   const night=k=>k==='Night'||k==='Slide';
@@ -82,6 +83,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       return;
     }
     if(ui.blocked())return toast('Сначала заверши текущее дело и выйди на улицу');
+    if(mode==='Custom'&&!ui.chosenTrack())return ui.trackList();
     if(mode&&!trip.state)return ui.enter(null,id);
     if(mode||id==='duelAgain'){
       if(trip.state.duel&&trip.state.duel.phase!=='done')return panel();

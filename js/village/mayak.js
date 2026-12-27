@@ -186,7 +186,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     way.firstChild.style.transform='rotate('+arrow+'rad)';
     const other=d.members.filter(pid=>pid!==me&&!d.finish[pid]&&!d.out?.[pid]).sort((a,b)=>abs(d.meters[a]-d.meters[me])-abs(d.meters[b]-d.meters[me]))[0];
     const gap=other?d.meters[me]-d.meters[other]:0;
-    const duel=live&&other&&abs(gap)>2?(gap>0?'Отрыв ':'До соперника ')+dist(abs(gap)):d.route?'По трассе':'К маяку';
+    const duel=live&&other&&abs(gap)>2?(gap>0?'Отрыв ':'До соперника ')+dist(abs(gap)):d.route||d.mode==='Custom'?'По трассе':'К маяку';
     text($('mk-bend'),wrong?'Развернись':bend?(abs(next.delta)>2?'Шпилька ':next.delta>0?'Направо ':'Налево ')+dist(next.s-progress):
       rest<120?'Финиш · '+dist(rest):wake>.35?'В потоке · разгон':duel);
     way.classList.toggle('mk-hot',!!bend||wrong||warning);

@@ -1,3 +1,4 @@
+import {forRace} from './my_tracks.mjs';
 import {championship,openCup,cupStep,cupView} from './cup.mjs';
 import {newSprint,sprintLobby,sprintGrid,sprintStep,sprintView} from './mayak.mjs';
 import {MayakTrack as course} from './mayak_track.mjs';
@@ -19,7 +20,7 @@ function grid(d){
     return [pid,[x-back*u-side*v,z-back*v+side*u,a,police?7:d.cop?0:2]];
   }));
 }
-function step(row,id,req,now,nonce){
+function step(row,id,req,now,nonce,snapshot){
   const seats=Object.values(row.players),player=row.players[id],me=player.pid,old=get(row);
   const lookup=pid=>seats.find(p=>p.pid===pid);
   const fresh=p=>p&&now-p.at<16000;
@@ -31,7 +32,9 @@ function step(row,id,req,now,nonce){
     if(!drive(player)||player.patrol||['live','invite'].includes(host.chase?.phase)||['live','invite'].includes(host.team?.status))return;
     const cop=again?old.cop?(old.cop===me?'guest':me):null:req.mode==='cop'?me:req.mode==='run'?'guest':null;
     const mode=again?(old.mode||(old.cop?'cop':'race')):req.mode;
-    return {id:nonce(),mode,...(championship(mode)?openCup(mode,again?old:null,me):mode==='Mayak'?newSprint(again?old:null,me):{}),prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
+    const custom=mode==='Custom'?(again?old.custom:snapshot):null;
+    if(mode==='Custom'&&!custom)return;
+    return {id:nonce(),mode,...(custom?{custom}:{}),...(championship(mode)?openCup(mode,again?old:null,me):mode==='Mayak'?newSprint(again?old:null,me):{}),prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
   }
   const d=structuredClone(old),mine=d.members.includes(me),host=d.host===me;
   if(championship(d.mode))return cupStep(d,player,cmd,req,now,lookup,drive);
@@ -175,14 +178,15 @@ export async function standings(sql,room,id){
   return {scores,until:(k+1)*604800000+345600000-10800000};
 }
 export async function contest(sql,row,id,req,now,nonce){
+  const snapshot=req?.action==='open'&&req.mode==='Custom'?await forRace(sql,id,req.track):null;
   for(let k=0;row&&k<4;k++){
     const prev=get(row);
-    const result=step(row,id,req,now,nonce);
+    const result=step(row,id,req,now,nonce,snapshot);
     if(!result)return row;
     // Existing rooms from before the weekly cup only carried the cop flag.
     result.mode||=result.cop?'cop':'race';
     result.rev=(prev?.rev||0)+1;
-    const winners=result.phase==='done'&&!result.practice&&!['quit','offline','cancel'].includes(result.reason)
+    const winners=result.phase==='done'&&result.mode!=='Custom'&&!result.practice&&!['quit','offline','cancel'].includes(result.reason)
       ?result.victors||(result.winner?[result.winner]:[]):[];
     const settle=result.phase==='done'&&result.stake>0;
     const recipient=settle&&result.winner||'';

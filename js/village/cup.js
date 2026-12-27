@@ -3,11 +3,13 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
   const {colors,names,stripe}=sprint;
   const rules=window.RaceSpec,tracks=rules.tracks(window.CupRoutes,window.MayakTrack);
   const has=k=>Object.hasOwn(rules.modes,k),title=d=>rules.modes[d.mode][0];
-  const path=d=>has(d.mode)?tracks[d.route]:null;
+  const customPath=rules.customFactory(window.RoadBuilder,window.MayakTrack);
+  const path=d=>d.mode==='Custom'?customPath(d.custom.anchors):has(d.mode)?tracks[d.route]:null;
   const km=n=>(n/1000).toFixed(2).replace('.',',')+' км';
   const time=ms=>!ms?'—':Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+','+String(Math.floor(ms%1000/10)).padStart(2,'0');
   const length=tracks.reduce((n,t)=>n+t.length,0);
   const info={
+    Custom:'Собери друзей или испытай маршрут в одиночку. Вне зачёта Кубка, без взносов.',
     Grand:'За места с 1-го по 4-е получишь 10, 7, 5 или 3 очка. Без финиша — 0. При равенстве решают победы, затем суммарное время. После этапа меняемся местами на старте по зачёту.',
     Match:'Вся ставка достаётся первому на финише. Трассу и модель выбирает ведущий.',
     Knock:'Раз в 45 секунд выбывает последний. Финишируй первым или останься последним на трассе.',
@@ -20,7 +22,7 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
   const flag='<svg width="26" height="28" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 3h12v6c0 5-3 7-6 7S6 14 6 9zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 16v6m-5 0h10"/><path fill="currentColor" stroke="none" d="m12 5 1 2 2 .5-1.5 1.5.3 2-1.8-1-1.8 1 .3-2L9 7.5l2-.5z"/></svg>';
   function banner(){
     return b('duelGrand',flag+'<span><strong>Кубок Кубачи</strong><small>5 трасс · '+km(length)+' · 2–4 игрока</small></span><b>›</b>','cup-main')+
-      '<div class="mode-grid cup-list">'+Object.keys(rules.modes).slice(1).map(k=>b('duel'+k,'<span>'+rules.modes[k][0]+'</span><small>'+rules.modes[k][1]+'</small>')).join('')+'</div>';
+      ui.trackButton()+'<div class="mode-grid cup-list">'+Object.keys(rules.modes).filter(k=>!['Grand','Custom'].includes(k)).map(k=>b('duel'+k,'<span>'+rules.modes[k][0]+'</span><small>'+rules.modes[k][1]+'</small>')).join('')+'</div>';
   }
   function routeSvg(track){
     const x=track.points.map(p=>p[0]),y=track.points.map(p=>p[1]),L=Math.min(...x),U=Math.min(...y);
@@ -49,26 +51,31 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
       (ready(pid)?stake?'Взнос ✓':pid===d.host?'Ведущий':'Готов ✓':stake?'Ждём взнос':'Настраивает')+'</small></div>').join('');
     const flagRow=champ?'<div class="cc-legs">'+tracks.map((t,i)=>opt('Leg'+i,String(i+1),i===(draft.leg||0))).join('')+'</div>':'';
     const idx=champ?draft.leg||0:route;
-    const track=tracks[idx];
+    const custom=d.mode==='Custom';
+    const track=custom?path(d):tracks[idx];
+    const count=custom?d.custom.anchors.length+(d.custom.anchors.length<5?' точки':' точек'):'';
+    const routeName=custom?html(d.custom.name):track.name;
+    const detail=custom?ui.trackDetails(d.custom,track):'<p>'+track.note+'</p>';
     const toggle=(id,caption)=>b('duelCk'+id,'<span>'+caption+'</span><b>'+(section===id?'−':'+')+'</b>','cc-toggle');
     const canChoose=mine&&host&&!locked;
     const prev=canChoose?b('duelCkPrev','‹'):'',next=canChoose?b('duelCkNext','›'):'';
     const tune=mine?toggle('Look','Окраска · '+names[paint]+' · '+stripe[draft.stripe])+
       (section==='Look'?'<div class="mk-options">'+colors.map((tone,i)=>'<button data-go="duelCkP'+i+'" title="'+names[i]+'" aria-label="'+names[i]+'" aria-pressed="'+(i===paint)+'" class="mk-tone" style="--paint:'+tone+'"></button>').join('')+
       '</div><div class="mk-options">'+stripe.map((s,i)=>opt('S'+i,s,draft.stripe===i)).join('')+'</div>':''):'';
-    const routes=flagRow+b('duelCkRoad',shapes[idx]+'<span><strong>'+track.name+'</strong><small>'+(champ?'Этап '+(idx+1)+'/5':canChoose?'Сменить трассу':'Трасса')+' · '+km(track.length)+'</small></span><b>'+(section==='Road'?'−':'+')+'</b>','cc-route')+
-      (section==='Road'?'<p>'+track.note+'</p>'+(!champ&&canChoose?'<div class="cc-pick">'+tracks.map((v,i)=>d.mode==='Knock'&&i%2?'':opt('Track'+i,v.name+' · '+km(v.length),i===route)).join('')+'</div>':''):'');
+    const routes=flagRow+b('duelCkRoad',(custom?routeSvg(track):shapes[idx])+'<span><strong>'+routeName+'</strong><small>'+(champ?'Этап '+(idx+1)+'/5':custom?count:canChoose?'Сменить трассу':'Трасса')+' · '+km(track.length)+'</small></span><b>'+(section==='Road'?'−':'+')+'</b>','cc-route')+
+      (section==='Road'?detail+(!champ&&!custom&&canChoose?'<div class="cc-pick">'+tracks.map((v,i)=>d.mode==='Knock'&&i%2?'':opt('Track'+i,v.name+' · '+km(v.length),i===route)).join('')+'</div>':''):'');
     const money=champ||d.mode==='Match';
     const collected=Object.keys(d.paid).length,goal=stake*d.members.length;
     const pot=collected===d.members.length?'Банк '+coin(goal):'Внесено '+collected*stake+' из '+coin(goal);
     const amounts=money?'<div class="cc-money"><b>'+(stake?pot:'Без ставки')+'</b><span>У тебя '+coin(Math.floor(data.silver))+'</span></div>'+
       (canChoose?'<div class="cc-legs">'+rules.stakes.map(v=>opt('Bet'+v,v?coin(v):'0 ✦',v===stake,v>data.silver)).join('')+'</div>':'')+
       (stake?'<p class="cc-stake">'+coin(stake)+' с игрока за '+(champ?'весь Кубок':'заезд')+'. Победитель забирает банк. Отмена до старта — возврат. Выход после старта — потеря взноса. Получение в «Серебре».</p>':''):'';
-    const all=sync&&d.members.length>1&&d.members.every(ready);
+    const solo=custom&&d.members.length===1;
+    const all=sync&&(solo||d.members.length>1)&&d.members.every(ready);
     let action;
     if(!mine)action=b('duelJoin',d.members.length<4?'Войти в гонку':'Мест нет','main',d.members.length===4);
     else if(stake&&!paid)action=b('duelCkPay',paying?'Подтверждаем…':data.silver<stake?'Недостаточно серебра':confirmLabel(stake),'main',paying||!sync||data.silver<stake||d.members.length<2);
-    else if(host)action=b('duelGo',all?'Дать старт':d.members.length===1?'Ждём соперника':'Ждём готовности','main',!all);
+    else if(host)action=b('duelGo',solo?'Пробный заезд':all?'Дать старт':d.members.length===1?'Ждём соперника':'Ждём готовности','main',!all);
     else action=b('duelCkSign',ready(me)?'Готово · ждём старта':'Я готов','main',!!ready(me));
     const share=mine&&trip.state.mine&&d.members.length<4?'<div class="cc-share">'+b('share','Пригласить')+b('copy','Ссылка')+'</div>':'';
     sheet(title(d),'<div id="cc-root" class="mk-lobby">'+routes+
@@ -126,16 +133,16 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
   }
   function results(d,me){
     const reason={caught:'Патруль всех догнал',cancel:'Заезд отменён',timeout:'Время вышло',offline:'Связь потеряна',concede:'Соперник вышел',survivor:'Последний на трассе'};
-    const name=d.winner?d.winner===me?'Победа!':'Победа · '+html(d.names[d.winner]):reason[d.reason]||'Финиш';
+    const name=d.practice&&d.winner?'Трасса пройдена':d.winner?d.winner===me?'Победа!':'Победа · '+html(d.names[d.winner]):reason[d.reason]||'Финиш';
     const due=d.paid[me]&&(!d.winner||d.winner===me);
     const prize=due?(d.winner?'Банк '+coin(d.bank):'Возврат '+coin(d.stake))+' · забери в «Серебре»':'';
     const log=d.mode==='Khinkal'&&d.finish?.[me]?'<div><span>Заказ · '+d.quality[me]+'%</span><b>'+4*d.quality[me]+' очк.</b></div>'+
       '<div><span>Время · '+time(d.finish[me])+'</span><b>+'+(d.tips[me]-4*d.quality[me])+' очк.</b></div>':d.rounds.map(r=>'<div><span>'+tracks[r.route].name+'</span><b>'+(r.times[me]?time(r.times[me]):'Без финиша')+'</b></div>').join('');
-    sheet(name,'<div class="cc-end">'+table(d,me)+
+    sheet(name,'<div class="cc-end">'+(d.mode==='Custom'?'<strong>'+html(d.custom.name)+' · '+km(path(d).length)+'</strong>':'')+table(d,me)+
       (d.winner&&reason[d.reason]?'<p>'+reason[d.reason]+'</p>':'')+
       (prize?b('duelCupBank',prize,'main'):d.paid[me]&&d.winner?'<p>Твой взнос −'+coin(d.stake)+'. Банк '+coin(d.bank)+' забирает '+html(d.names[d.winner])+'.</p>':'')+
       (log?'<div class="cc-log">'+log+'</div>':'')+
-      (d.members.includes(me)&&d.reason!=='cancel'?b('duelAgain','Реванш',prize?'':'main'):'')+b('duelBack','В село')+'</div>','duel',title(d));
+      (d.members.includes(me)&&d.reason!=='cancel'?b('duelAgain',d.practice?'Ещё заезд':'Реванш',prize?'':'main'):'')+(d.mode==='Custom'?b('rtList','Мои трассы'):'')+b('duelBack','В село')+'</div>','duel',title(d));
   }
   function pursuit(d){
     const road=path(d),m=d.meters[trip.state.me],actors=[];
@@ -173,7 +180,13 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
       const block=rules.blocks(path(d).length).find(([s])=>s>m);
       msg=d.caught[me]?'★★★ Уходи!':block&&block[0]-m<80?(block[1]>0?'Левее ':'Правее ')+Math.round(block[0]-m)+' м':'★★★ '+Math.max(0,tail)+' м';
     }
-    if(d.phase==='grid'||now<d.start)msg=d.mode==='Grand'?'Этап '+(d.stage+1)+'/5':km(path(d).length);
+    if(d.mode==='Custom'){
+      const via=path(d).via,next=via.findIndex(s=>s>m);
+      const dist=via[next]-m;
+      msg=next<0?'К финишу':'Точка '+(next+1)+' · '+(dist>=1000?km(dist):Math.ceil(dist)+' м');
+      if(d.finish[me])msg='Финиш';
+    }
+    if(d.phase==='grid'||now<d.start)msg=d.mode==='Custom'?d.custom.anchors.length+(d.custom.anchors.length<5?' точки':' точек'):d.mode==='Grand'?'Этап '+(d.stage+1)+'/5':km(path(d).length);
     if(d.mode!=='Grand'&&d.finish[me])byId('vs-top').lastChild.disabled=true;
     if(out){
       msg='Вне гонки';

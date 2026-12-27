@@ -1,6 +1,29 @@
 // Pure rules shared with the Telegram client. Inputs are metre / millisecond units.
 export const RaceSpec={
+  maxTracks:24,
+  trackName(s){
+    if(typeof s!=='string'||s.length>180)return '';
+    return s.normalize('NFC').replace(/[\p{Cc}\p{Cf}<>]/gu,' ').trim().replace(/\s+/g,' ');
+  },
+  customFactory(graph,base){
+    const recent=new Map();
+    return anchors=>{
+      const key=JSON.stringify(anchors);
+      if(recent.has(key))return recent.get(key);
+      const plan=graph.build(anchors);
+      if(plan.error||!plan.points?.length||plan.points.some(([x,z],i,list)=>i&&Math.hypot(x-list[i-1][0],z-list[i-1][1])<.001))return;
+      const course=base.make(plan.points);
+      const via=plan.via.slice(1,-1);
+      course.via=via;
+      course.gates=[...course.gates.filter(s=>s===course.length||!via.some(m=>Math.abs(m-s)<30)),...via].sort((a,b)=>a-b);
+      course.limit=Math.max(course.limit,Math.ceil(course.length*110));
+      if(recent.size>=16)recent.delete(recent.keys().next().value);
+      recent.set(key,course);
+      return course;
+    };
+  },
   modes:{
+    Custom:['Своя трасса','По дорогам Кубачи'],
     Grand:['Кубок Кубачи','5 трасс · общий зачёт'],
     Match:['Дуэль на серебро','Одна трасса · общий банк'],
     Knock:['На выбывание','Каждые 45 с уходит последний'],
