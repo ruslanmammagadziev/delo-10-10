@@ -15,6 +15,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   const request=(action,mode)=>trip.send({duel:{id:state()?.id,action,mode,stage:state()?.stage,
     ...(mode==='Custom'?{track:ui.chosenTrack()}: {})}});
   let original,roundId,taking=false,taken=false,retry=0,recovered=0,confirm=0;
+  // «Один» means a full grid straight away, without a visit to the settings.
+  let bots=false;
   const active=()=>!!original;
   const night=k=>k==='Night'||k==='Slide';
 
@@ -59,7 +61,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
         mine?b('duelQuit',host?'Отменить матч':'Покинуть состав'):b('duelBack','В село')),'duel',over);
   }
   function act(id){
-    const mode=cup?.has(id.slice(4))||games.has(id.slice(4))?id.slice(4):{duelMayak:'Mayak',duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
+    const mode=cup?.has(id.slice(4))||games.has(id.slice(4))?id.slice(4):{duelMayak:'Mayak',duelSolo:'Mayak',duelPair:'Mayak',duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
     if(id==='duelLobby')return panel();
     if(id==='duelCupBank')return ui.bank();
     if(id==='duelBack')return close();
@@ -88,6 +90,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(mode&&!trip.state)return ui.enter(null,id);
     if(mode||id==='duelAgain'){
       if(trip.state.duel&&trip.state.duel.phase!=='done')return panel();
+      bots=id==='duelSolo';ui.pairing=id==='duelPair';
       sheet('Собираем игроков…',para('Подключаемся к старту'),'duel');
       return request(mode?'open':'again',mode);
     }
@@ -151,9 +154,13 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(!d){if(ui.opened==='duel')close();return false}
     if(d.phase==='done'&&(had||mine&&old?.phase==='invite'&&ui.opened==='duel')){panel();return true}
     if(d.phase==='invite'){
+      if(bots&&d.mode==='Mayak'&&d.host===r.me){
+        bots=false;
+        if(!d.bots?.length&&d.members.length===1)trip.send({duel:{action:'bots',id:d.id,count:3,level:0}});
+      }
       if(ui.opened==='duel'&&old?.id===d.id&&old?.members.includes(r.me)&&!mine){ui.friends();return true}
       if(ui.opened==='duel'||ui.opened==='friends'&&old?.id!==d.id||mine&&old?.id!==d.id){panel();return true}
-      if(prev&&old?.id!==d.id)toast(title(d)+' · открой «Вместе», чтобы принять вызов',5200);
+      if(prev&&old?.id!==d.id)toast(title(d)+' · открой «Гонки», чтобы принять вызов',5200);
     }
     return false;
   }

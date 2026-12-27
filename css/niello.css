@@ -1,0 +1,117 @@
+/* One look for every page behind the wheel: niello black, a silver rim, gold
+   only for the thing to press. Loaded last, over the older sheets. */
+@font-face{font-family:'Sofia XC';font-weight:800;font-display:swap;src:url(FONT_CYRILLIC) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:'Sofia XC';font-weight:800;font-display:swap;src:url(FONT_LATIN) format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+2190-2193}
+:root{--niello:#15181a;--plate:#23282a;--line:#ffffff24;--rimmed:linear-gradient(140deg,#fff,#aab4b8 45%,#5d676b 70%,#dfe4e5);--head:800 34px/1 'Sofia XC','Arial Narrow',Nunito,sans-serif}
+#day[data-mode=sheet],#day[data-mode=phone]{background:#0a0d0e99;backdrop-filter:none;-webkit-backdrop-filter:none}
+#day[data-mode=sheet]{padding:var(--top) 8px max(8px,env(safe-area-inset-bottom))}
+.sheet,.ph-shell,.grow-strip.sheet{border:1.5px solid #0000;border-radius:26px;background:linear-gradient(#191d1f,#121517) padding-box,var(--rimmed) border-box;box-shadow:0 14px 40px #0008;backdrop-filter:none;-webkit-backdrop-filter:none}
+.sheet h2,.sheet:has(.lane-line) h2,.sheet:has(#cc-root) h2,.sheet:has(.company) h2,.grow-strip.sheet h2{font:var(--head);margin:2px 0 13px;letter-spacing:.005em}
+.sheet h3,.sheet h4,.sheet .company h4{font:800 21px/1.1 'Sofia XC','Arial Narrow',Nunito,sans-serif;color:#f4f5f2;margin:20px 2px 8px;letter-spacing:.01em}
+.sheet .over{color:#aeb8bb;letter-spacing:.02em;text-transform:none;font-size:13px}
+.sheet p{color:#d5dbdb}.sheet small{color:#aeb8bb}
+.sheet .bar button,.ph-head .ph-icon{border:2px solid #0000;background:linear-gradient(#121517,#121517) padding-box,var(--rimmed) border-box;box-shadow:none;width:44px;height:44px;min-height:44px;color:#fff}
+.sheet .bar{position:sticky;top:-14px;z-index:3;background:linear-gradient(#191d1f 78%,#191d1f00);margin:-14px -18px 0;padding:12px 18px 8px}
+#day .sheet:has(.fleet) .bar,.sheet:has(.quest-tabs) .bar{background:linear-gradient(#191d1f 78%,#191d1f00);padding:12px 18px 8px}
+.sheet:has(.company) .bar{margin:0;padding:0;position:static}
+.sheet button:not(.main,.mk-tone,.quest-tabs button,.company-tabs button,.bar button,[data-link]),.ph-shell .list button,.ph-shell .row button:not(.main),.ph-shell article{background:var(--plate);border:1px solid var(--line);box-shadow:none}
+.sheet .list>button,.sheet .grid button{min-height:48px;border-radius:15px}
+.sheet button.main,.ph-shell button.main,.sheet .list>button.main{background:#ffcf6b;border:1px solid #ffe5ad;color:#241900;box-shadow:none}
+.sheet button.main small{color:#5b4308}
+.sheet .quest,.sheet .brief{border-radius:17px}
+.sheet .quest.focus,.sheet .brief,.sheet button.rt-gold{background:linear-gradient(110deg,#4a3b1c,#292c2b 70%);border:1px solid #ffcf6b66}
+.sheet .quest-note{letter-spacing:.01em;text-transform:none;font-size:12.5px}
+.sheet .quest-tabs,.company-tabs{background:#0b0d0e;border-radius:16px;padding:4px}
+.sheet .quest-tabs button,.company-tabs button{min-height:44px;border-radius:12px;font-size:14px}
+.sheet .quest-tabs .chosen,.company-tabs .selected{background:#e6eaea;color:#15181a;border-color:#fff;box-shadow:none}
+.steps i.done{background:#e6eaea}
+#map{max-height:38vh;background:#0c0f10;border:1px solid var(--line)}
+.property img{max-height:30vh}
+.sheet h3.quiet{color:#aeb8bb;font-size:19px}
+
+/* Garage: the car first, everything about it below. */
+.gr-stage{position:relative;margin:0 -18px;overflow:hidden;background:#0c0f10}
+.sheet:has(.gr-stage) .bar{margin-bottom:0}
+.gr-stage img{display:block;width:100%;height:clamp(170px,34vh,300px);object-fit:cover;object-position:48% 60%}
+.gr-stage>div{position:absolute;inset:auto 0 0;padding:52px 18px 10px;background:linear-gradient(#0000,#15181a)}
+.gr-stage h2,.rc-hero h2{margin:0!important;font-size:40px!important}
+.gr-stage p{margin:3px 0 0;color:#fff;font-size:14px}
+.sheet .gr-stage>button{position:absolute;top:38%;width:46px;height:46px;min-height:46px;border-radius:50%;padding:0 0 4px;font:30px/1 Georgia,serif;z-index:1;left:12px;background:#121517d9;border:1px solid #fff7}
+.sheet .gr-stage>button+button{left:auto;right:12px}
+.gr-strip{display:flex;gap:8px;overflow-x:auto;touch-action:pan-x;margin:10px -18px 0;padding:2px 18px;scrollbar-width:none;position:relative}
+.gr-strip::-webkit-scrollbar{display:none}
+.sheet .gr-strip button{position:relative;flex:none;width:84px;height:56px;min-height:56px;padding:0;border-radius:13px;overflow:hidden;border:2px solid #0000;touch-action:pan-x}
+.gr-strip img{width:100%;height:100%;object-fit:cover}
+.sheet .gr-strip .on{border-color:#ffcf6b}
+.gr-strip .shop img{filter:brightness(.62) saturate(.6)}
+.gr-strip small{position:absolute;inset:auto 0 3px;text-align:center;color:#fff;font-size:12px;text-shadow:0 1px 3px #000}
+.sheet:has(.gr-stage) .row{display:grid;grid-template-columns:1.5fr 1fr;gap:8px}
+.sheet:has(.gr-stage) .row button{min-height:52px;border-radius:16px;padding:8px}
+.gr-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sheet .gr-tiles button{justify-content:flex-start;text-align:left;border-radius:16px;padding:10px 12px;gap:10px;min-height:60px}
+.gr-tiles svg{color:#dfe4e5}.gr-tiles small{display:block;line-height:1.2;margin-top:2px}
+
+/* Races */
+#race-call{position:absolute;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:var(--top);max-width:440px;margin:auto;height:112px;border-radius:22px;border:1.5px solid #0000;background:linear-gradient(#121517,#121517) padding-box,var(--rimmed) border-box;box-shadow:0 5px 18px #0007;overflow:hidden}
+#play[hidden]~#race-call,body:has(#ring.open) #race-call,#play:has(#duets,#jest,#road-talk)~#race-call{display:none}
+#race-call .rc-open{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:20px;padding:12px 14px;display:grid;grid-template:auto auto 1fr/1fr;justify-items:start;align-content:start;gap:0;text-align:left;color:#fff;background:linear-gradient(90deg,#101314f2 22%,#101314a6 40%,#10131400 62%),url(highland/race-call.webp) right 62%/cover;box-shadow:none}
+.rc-open small{font-size:13px;color:#ffcf6b}
+.rc-open strong{font:800 38px/.95 'Sofia XC','Arial Narrow',Nunito,sans-serif}
+.rc-open span{font-size:13px;margin-top:2px}
+.rc-open b{position:absolute;right:12px;bottom:12px;background:#ffcf6b;color:#241900;border-radius:14px;padding:9px 13px;font-size:14px}
+#race-call .rc-close{position:absolute;right:4px;top:4px;width:44px;height:44px;min-height:44px;padding:0;border:0;background:radial-gradient(circle,#121517d9 14px,#0000 15px);box-shadow:none;font:22px/1 system-ui;color:#fff}
+body:has(#race-call:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var(--top) + 122px)}
+.sheet:has(#rc-root) .bar{position:absolute;left:0;right:0;top:0;margin:0;background:none;padding:12px 14px;pointer-events:none}
+.sheet:has(#rc-root) .bar button{pointer-events:auto;margin-left:auto}.sheet:has(#rc-root) .over{display:none}
+.sheet:has(#rc-root){position:relative}
+.rc-hero{margin:-14px -18px 0;padding:96px 18px 12px;min-height:clamp(180px,32vh,270px);display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(#0000 30%,#15181a),url(highland/race-call.webp) 78% center/cover}
+.rc-hero small{color:#ffcf6b;font-size:14px}.rc-hero p{margin:3px 0 0;color:#fff}
+.rc-start{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.sheet .rc-one{flex-direction:column;align-items:flex-start;gap:1px;min-height:68px;border-radius:18px;padding:10px 14px;text-align:left}
+.rc-one:only-child{grid-column:1/-1}
+.rc-one strong{font:800 25px/1 'Sofia XC','Arial Narrow',Nunito,sans-serif}
+.sheet .rc-entry{width:100%;justify-content:flex-start;text-align:left;border-radius:17px;padding:6px 14px 6px 6px;gap:12px;margin-bottom:7px;min-height:62px}
+.rc-entry img{width:82px;height:50px;object-fit:cover;border-radius:12px;flex:none}
+.rc-entry span{flex:1;min-width:0}.rc-entry strong{display:block;font-size:16px;line-height:1.2}.rc-entry small{display:block;line-height:1.25;margin-top:2px}
+.rc-entry i{font:24px/1 Georgia,serif;color:#dfe4e5}
+.rc-more{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+
+/* Phone: the same black plate, silver medallions instead of coloured tiles. */
+.ph-start{background:linear-gradient(#121517b8,#121517e8 60%) padding-box,url(highland/kubachi-start-v2.webp) center/cover padding-box,var(--rimmed) border-box}
+.ph-status div,.ph-head strong{font-family:'Sofia XC','Arial Narrow',Nunito,sans-serif;font-weight:800;letter-spacing:0}
+.ph-head strong{font-size:25px}
+.ph-status span,.ph-label{letter-spacing:0;font-size:13px}
+.ph-apps i{border-radius:50%;border:2px solid #0000;background:linear-gradient(#15181a,#15181a) padding-box,var(--rimmed) border-box;box-shadow:0 3px 6px #0006}
+.ph-story,.ph-cars button,.ph-album button,.ph-shell .ph-mine{background:var(--plate)}
+.ph-shell .ph-lead{background:var(--plate);border:1px solid #ffcf6b66}
+/* The viewfinder shows the village, not a page about a camera. */
+#day[data-mode=phone]:has(.ph-finder){background:none}
+.ph-shell:has(.ph-finder){background:none;border-color:#0000;box-shadow:none;width:100%;height:100%;border-radius:0}
+.ph-shell:has(.ph-finder) .ph-body{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:0 4px}
+.ph-shell:has(.ph-finder) .ph-head{text-shadow:0 1px 6px #000}
+.ph-finder{flex:1;position:relative;margin:8px 14px 18px;min-height:90px}
+.ph-finder i{position:absolute;width:34px;height:34px;border:solid #fff;border-width:3px 0 0 3px;border-radius:9px 0 0;filter:drop-shadow(0 1px 3px #000a)}
+.ph-finder i:nth-child(2){right:0;transform:rotate(90deg)}.ph-finder i:nth-child(3){right:0;bottom:0;transform:rotate(180deg)}.ph-finder i:nth-child(4){bottom:0;transform:rotate(-90deg)}
+.ph-shoot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;justify-items:center;margin-bottom:12px;text-shadow:0 1px 4px #000}
+.ph-shoot [data-go=phSelf]{background:#121517d9;border:1px solid #fff7}
+.ph-shoot [data-go=phSnap]{width:78px;height:78px;border-radius:50%;padding:0;border:5px solid #fff;background:#fff;background-clip:content-box;padding:5px;box-shadow:0 3px 10px #0007}
+.ph-shell:has(.ph-finder) .ph-album{display:flex;overflow-x:auto;touch-action:pan-x;gap:7px;margin:0}
+.ph-shell:has(.ph-finder) .ph-album button{flex:none;width:64px;height:64px}.ph-shell:has(.ph-finder) .ph-album img{height:100%;object-fit:cover}
+
+/* Race screens keep their layout and take the same metal. */
+#play :is(.vs-card,#vs-way,#match-note),#cc-hud,#cc-watch{background:#15181ae6;border-color:#ffffff40}
+#play.circuit #wheel button:not(.held),#play.circuit #ride button:not(.main,.held){background:#15181ab8}
+.cup-main,.company .cup-main,.company .mayak-invite,.cc-route{background:linear-gradient(110deg,#4a3b1c,#292c2b 70%);border-color:#ffcf6b66}
+.cc-break section{border-color:#dfe4e5;background:linear-gradient(#191d1f,#121517)}
+@media(max-width:359px){.sheet h2{font-size:30px}.rc-open strong{font-size:33px}#race-call{height:104px}}
+@media(max-height:510px){
+  #race-call{right:auto;margin:0;width:min(420px,56vw);height:92px}
+  .rc-open strong{font-size:29px}
+  .gr-stage img{height:170px}.sheet .gr-stage>button{top:12px}.rc-hero{min-height:150px;padding-top:40px}
+  #day[data-mode=sheet]:has(.gr-stage,#rc-root) .sheet{width:min(620px,100%)}
+}
+
+/* The last serif titles of the older skin. */
+.cup-main strong,.cc-break h2,.kt-driver,#arrival h2,.try-head h2,.cast-title h1,.cast-foot h2,.hero-editor label,.slate h2,.ring-mid b,.yd-head strong,#farmHud .tea-party strong,#boot h1,#boot h2,#boot strong{font-family:'Sofia XC','Arial Narrow',Nunito,sans-serif;font-weight:800;letter-spacing:.005em}
+.sheet:not(:has(.company)) .row:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}
+.sheet:has([data-go=quality]) .row{display:grid;grid-template-columns:1fr 1fr}

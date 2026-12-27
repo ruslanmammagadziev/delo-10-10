@@ -54,12 +54,13 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     const tuning=mine?desk.controls(d,me,'duelMk',draft):desk.guests(d);
     const arrows=host?[b('duelMkPrev','‹'),b('duelMkNext','›')]:['',''];
     const action=!mine?(desk.space(d)?b('duelJoin',d.members.length===4?'Занять место ИИ':'Войти в гонку','main'):para('Все места заняты')):
+      host&&solo&&ui.pairing?b('share','Позвать друга','main')+'<div class="row">'+b('copy','Ссылка')+b('duelGo','Пробный заезд','',!ok)+'</div>':
       host?b('duelGo',solo?'Пробный заезд':ok?'Дать старт':'Ждём готовности','main',!ok):
       b('duelMkSign',d.signed.includes(me)?'Готово · ждём старта':'Я готов','main',d.signed.includes(me));
     sheet(route,'<div class="mk-lobby"><div class="mk-car">'+arrows[0]+'<div><img alt="" src="'+carPhoto(car)+'"><canvas width="456" height="200" id="mk-car" hidden></canvas><strong>'+cars[car]+'</strong></div>'+arrows[1]+'</div>'+
       '<div class="mk-note">'+(host?'Ты выбираешь модель':'Общая модель')+' · по 10 очков</div>'+
       tuning+(d.bots?.length?action:'')+'<div class="mk-grid">'+participants+'</div>'+(d.bots?.length?'':action)+
-      (mine&&trip.state.mine&&desk.space(d)?row(b('share','Пригласить'),b('copy','Ссылка')):'')+
+      (mine&&trip.state.mine&&desk.space(d)&&!(host&&solo&&ui.pairing)?row(b('share','Пригласить'),b('copy','Ссылка')):'')+
       para('Через базар и родник к Верхней мечети. Толкайся или пристройся сзади для разгона. За срезку по склону вернём на трассу.')+
       (solo?para('Одному доступна тренировка без награды.'):'')+
       (mine?b('duelQuit',host?'Отменить':'Покинуть гонку'):'')+'</div>','duel','Спринт · '+km(path.length)+' · '+d.members.length+'/4');
