@@ -6,7 +6,8 @@ window.KubachiDirect=function(cloud,toast,receive){
   const peers=new Map(),invited=new Set();
   const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
   let room,me,roster=[],sent=0,lastActive=0;
-  const fresh=(u,limit=900)=>u?.chan?.readyState==='open'&&performance.now()-u.heard<limit;
+  const fresh=(u,limit=900)=>u?.chan?.readyState==='open'&&performance.now()-u.good<limit&&u.delay<.4&&
+    (limit>500||u.delay<=.165)&&(!u.seated||Date.now()-u.ack<Math.max(270,limit+u.delay*1000));
   function stop(u){
     clearTimeout(u.poll);clearTimeout(u.limit);clearTimeout(u.ice);
     if(u.done)u.done();
@@ -103,7 +104,8 @@ window.KubachiDirect=function(cloud,toast,receive){
       c.onopen=()=>{
         if(!current())return;
         clearTimeout(u.limit);u.failures=0;u.pingAt=-Infinity;u.opened=performance.now();
-        u.heard=-Infinity;u.last=0;u.delay=.03;
+        u.heard=u.good=u.ack=-Infinity;u.last=0;u.delay=.03;
+        u.rtts=[];u.applied=u.seatSeq=0;u.seated=false;u.priority=-Infinity;
       };
       c.onmessage=e=>{
         if(!current()||typeof e.data!=='string'||e.data.length>384||document.hidden)return;
@@ -111,19 +113,38 @@ window.KubachiDirect=function(cloud,toast,receive){
         if(e.data==='?'){if(c.readyState==='open'&&c.bufferedAmount<1024)c.send('!');return}
         if(e.data==='!'){
           const rtt=now-u.pingAt;
-          if(rtt>=0&&rtt<1200)u.delay=Math.min(.32,rtt*.0005);
+          if(rtt>=0&&rtt<1400){
+            u.heard=now;
+            // One stalled frame on either device is not a new link delay.
+            // Rebase immediately on a better path, require two slow probes
+            // before extending the motion forecast.
+            u.rtts.push(rtt*.0005);
+            if(u.rtts.length>3)u.rtts.shift();
+            const median=u.rtts.slice().sort((a,b)=>a-b)[u.rtts.length===3?1:0];
+            u.delay=Math.min(.56,median,rtt*.0005,u.rtts.length===1?.105:1);
+          }
           return;
         }
         // A brake edge may share a rendering frame with the preceding
         // datagram. Reserve a separate, bounded lane for that newer pose.
-        if(now-u.last<8&&now-(u.priority??-Infinity)<65)return;
+        if(now-u.last<8&&now-u.priority<18)return;
         let a;try{a=JSON.parse(e.data)}catch{return}
         if(!Array.isArray(a)||(a.length!==14&&a.length!==15&&a.length!==18&&a.length!==22&&a.length!==23)||!a.every(Number.isFinite))return;
         if(a.length>=18&&(a[14]&2)){
-          if(now-(u.priority??-Infinity)<65)return;
+          if(now-u.priority<18)return;
           u.priority=now;
         }else if(now-u.last<8)return;
-        u.last=now;u.heard=now;receive(u.pid,a,u.delay);
+        u.last=now;u.heard=now;
+        const used=receive(u.pid,a,u.delay);
+        // Keep transport liveness independent from useful, ordered motion.
+        // A queued or rejected packet must not switch off server sampling.
+        if(used==='seat'&&a[0]>u.seatSeq){
+          u.seatSeq=a[0];u.seated=true;u.good=now;
+          if(a.length===15&&Number.isSafeInteger(a[14])&&a[14]<=Date.now()+20)
+            u.ack=Math.max(u.ack,a[14]);
+        }else if(used===true){
+          u.applied=a[0];u.seated=false;u.good=now;
+        }
       };
       if(offer)local().then(signal).catch(fail);else signal();
     }catch{
@@ -140,7 +161,7 @@ window.KubachiDirect=function(cloud,toast,receive){
     const edge=previousView!=null&&view!=null&&now-lastViewEdge>90&&
       (Math.abs((view>>8)-(previousView>>8))>=96||Math.abs((view&255)-(previousView&255))>=96);
     if(!urgent&&now-sent<(edge?10:paired?28:46))return;
-    if(p.speed||p.lift||p.action||p.run)lastActive=now;
+    if(p.speed||p.lift||p.action||p.run||p.ride)lastActive=now;
     if(!urgent&&!edge&&now-lastActive>550&&now-sent<220)return;
     if(edge)lastViewEdge=now;
     previousView=view;
@@ -164,6 +185,9 @@ window.KubachiDirect=function(cloud,toast,receive){
           // Never send gameplay authority, wanted levels or damage here.
           const flags=(urgent?2:0)|(p.wanted?4:0)|(urgent==='impact'?8:0);
           c.send(msg.slice(0,-1)+','+flags+','+extra.join(',')+']');
+        }else if(p.ride===u.pid&&u.applied){
+          // Reuse the rider heartbeat, no additional packets or timers.
+          c.send(msg.slice(0,-1)+','+u.applied+']');
         }else c.send(p.peerTouch?.pid===u.pid?msg.slice(0,-1)+',1]':msg);
       }catch{/* the next signed poll remains authoritative */}
     }

@@ -180,21 +180,23 @@ test('Only confirmed riders see cabin and traffic, never in a later vehicle',asy
  const cabin=Array(18).fill(0),street=[['local:2088',0,0,0,-1,0,4,0,1,2,0,0,0,0,8,8,3],['patrol1',1,0,0,7,0,0,2,0,0,1,0,0,0]];
  const valid=[[322,1,0,0,0,0,0,0,0],[60,.1,0,0,0,0,0,0,0]];
  const ridePath=[...valid,[59,300,0,0,0,0,0,0,0],[45,0,0,0,-999,0,0,0,0],[33,1,0],valid[0]];
- const {vehicle}=await sync('a',{...car(),cabin,street,ridePath});
+ const {vehicle}=await sync('a',{...car(),cabin,street,ridePath,frameLag:39});
  const guest=who(await sync('b',board(vehicle)),'a');
- assert.deepEqual(guest.cabin,cabin);assert.deepEqual(guest.street,street);assert.deepEqual(guest.ridePath,valid);
+ assert.equal(guest.frameLag,39);assert.deepEqual(guest.cabin,cabin);assert.deepEqual(guest.street,street);assert.deepEqual(guest.ridePath,valid);
  const spectator=who(await sync('c',board(vehicle)),'a');
- assert(!spectator.street&&!spectator.cabin&&!spectator.ridePath);
+ assert(!spectator.frameLag&&!spectator.street&&!spectator.cabin&&!spectator.ridePath);
  cabin[0]=.4;
  cabin.push(.66,.32); // Shared camera lift, with legacy 18-field cabins above.
- await pulse('a',{...car(),vehicle,cabin,street,ridePath});
+ await pulse('a',{...car(),vehicle,cabin,street,ridePath,frameLag:23});
  const movement=async id=>(await pulse(id)).poses.find(p=>p.pid===users.a);
+ assert.equal((await movement('b')).frameLag,23);
+ assert.equal((await movement('c')).frameLag,undefined);
  assert.deepEqual((await movement('b')).cabin,cabin);
  assert.deepEqual((await movement('b')).ridePath,valid);
  assert(!(await movement('c')).street);assert(!(await movement('c')).ridePath);
  const next=await sync('a',car(3));
  const arrived=who(await sync('d',board(next.vehicle)),'a');
- assert(!arrived.cabin&&!arrived.street&&!arrived.ridePath,'do not reuse a cabin from a previous drive');
+ assert(!arrived.frameLag&&!arrived.cabin&&!arrived.street&&!arrived.ridePath,'do not reuse a cabin from a previous drive');
 });
 test('Fresh heartbeats after a long disconnect cannot occupy an already reassigned seat',async()=>{
  const driver={...car(),cabin:Array(18).fill(0)};

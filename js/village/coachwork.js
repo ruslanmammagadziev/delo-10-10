@@ -207,7 +207,8 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     // The model, cabin, paint and damage fields are per-material uniforms.
     // Compiling identical Phong programs again for each passing model can
     // block WebGL for hundreds of ms during an otherwise healthy ride.
-    m.customProgramCacheKey=()=>windowPane?'coach-glass-v2':'coach-paint-v2';
+    m.doorClip=window.KubachiDoorShader;
+    m.customProgramCacheKey=()=>windowPane?'coach-glass-v3':'coach-paint-v3';
     m.onBeforeCompile=s=>{
       const {panels,crash,...uniforms}=params;Object.assign(s.uniforms,uniforms);
       s.vertexShader='attribute float coach; varying float part; varying vec3 hardpoint; uniform vec3 remount, pivot; uniform float inside,model;\n'+s.vertexShader.replace('#include <begin_vertex>',
@@ -461,6 +462,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         #include <output_fragment>`);
       if(!windowPane)panels.apply(s,'coach<.5');
       crash.shader(s,windowPane);
+      m.doorClip?.(s,new T.Vector4(),0,true);
     };
     return m;
   }

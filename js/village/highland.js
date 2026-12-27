@@ -895,6 +895,24 @@ window.KubachiHighland=async function(canvas){
   }
   const frameStage=KubachiStage(T,scene);
   const eagles=window.KubachiEagles?.(T,scene);
+  // Integrate a critically damped spring from the instant its target changed.
+  // A late frame must not spend the entire preceding interval on a NEW car
+  // behind us. A passenger can replay an edge at its estimated capture time
+  // without speeding up the other axes or repeatedly adding network latency.
+  function boomAxis(axis,goal,now,age,rate){
+    if(axis.goal!==goal){
+      const edge=Math.max(axis.at,now-age),t=edge-axis.at;
+      const d=axis.level-axis.goal,k=axis.speed+rate*d,e=Math.exp(-rate*t);
+      axis.level=axis.goal+(d+k*t)*e;
+      axis.speed=(axis.speed-rate*k*t)*e;
+      axis.at=edge;axis.goal=goal;
+    }
+    const t=Math.max(0,now-axis.at),d=axis.level-goal,k=axis.speed+rate*d;
+    return clamp(goal+(d+k*t)*Math.exp(-rate*t),0,1);
+  }
+  function boomOrigin(goal,at){
+    return {goal,at,level:goal,speed:0};
+  }
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
     parkedCars=[];
     if(!p.inside&&!p.detained){
@@ -998,7 +1016,6 @@ window.KubachiHighland=async function(canvas){
     const scenic=tower+plaza+cafe,portrait=clamp(1.32-camera.aspect,0,1);
     // Raise the boom before a following van can obscure the player's car.
     const chase=car&&(subject.chaseView??subject.wanted??p.wanted)&&!cam.driver&&!subject.hover;
-    cam.pursuit=(cam.pursuit||0)+((chase?1:0)-(cam.pursuit||0))*(1-Math.exp(-dt*9));
     // Only a car actually moving into the view ray needs extra height.
     // Fade along both edges so rounding one bumper cannot lift the camera
     // three metres. Replay the same automatic lift for the passenger.
@@ -1018,16 +1035,26 @@ window.KubachiHighland=async function(canvas){
     // on exit and only use it for live frames of the confirmed driver.
     p.cabView=!parked&&car&&p.passengers?.length?
       (Math.round(255*tail)<<8)|Math.round(255*van):undefined;
-    if(cam.publishDrive){cam.publishDrive();cam.publishDrive=null}
     const view=parked&&subject.quick&&!subject.stale?subject.directView:null;
-    // Spend a small part of the measured transit time on just the new
-    // edge, never on repeated packets or on the player's own manual view.
-    const edgeAge=view!=null&&view!==cam.lastView?clamp(subject.sampleAge||0,0,.024):0;
-    cam.lastView=view;
     cam.tailGoal=view!=null?(view>>8)/255:shared?subject.cabin[18]:tail;
     cam.vanGoal=view!=null?(view&255)/255:shared?subject.cabin[19]:van;
-    cam.liftTail=(cam.liftTail||0)+(cam.tailGoal-(cam.liftTail||0))*(1-Math.exp(-(dt+edgeAge)*7));
-    cam.tailVan=(cam.tailVan||0)+(cam.vanGoal-(cam.tailVan||0))*(1-Math.exp(-(dt+edgeAge)*(cam.vanGoal?10:4)));
+    if(cam.publishDrive){cam.publishDrive();cam.publishDrive=null}
+    if(car){
+      const stamp=performance.now(),now=stamp*.001;
+      const age=view==null&&!shared?0:clamp(subject.sceneAge??(
+        subject.captureAge!=null&&subject.time!=null?
+          subject.captureAge+(stamp-subject.time+(subject.frameLag||0))*.001:subject.sampleAge||0),0,view==null?.105:.065);
+      const owner=parked?p.ride:'me';
+      if(cam.boom?.owner!==owner){
+        cam.boom={owner,tail:boomOrigin(cam.tailGoal,now),van:boomOrigin(cam.vanGoal,now),
+          chase:boomOrigin(chase?1:0,now)};
+      }
+      cam.liftTail=boomAxis(cam.boom.tail,cam.tailGoal,now,age,11);
+      cam.tailVan=boomAxis(cam.boom.van,cam.vanGoal,now,age,13);
+      cam.pursuit=boomAxis(cam.boom.chase,chase?1:0,now,age,13);
+    }else{
+      cam.boom=null;cam.liftTail=cam.tailVan=cam.pursuit=0;
+    }
     const dist=car?6.29+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;

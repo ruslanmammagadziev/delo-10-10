@@ -49,6 +49,9 @@ export function network(mode,race=false,direct=false){
       if(op==='tripLink')return wire.api(args);
       const {pose}=args;
       const pulse=op==='tripPulse',sync=op==='tripSync',rtt=trace[n++%trace.length];
+      outage.sent?.(index,op,pose);
+      if(pulse&&outage.closed===index)return new Promise((_,reject)=>post(()=>reject(Error('closed')),80));
+      if(sync&&outage.stopSync===index)return new Promise((_,reject)=>post(()=>reject(Error('sync timeout')),1100));
       const t=(now-start)/1000,up=round(rtt*[.45,.34,.63,.5][n%4]);
       const work=local==='commit'&&sync&&t>4.1&&t<11.4?1875:7;
       if(pulse)pulses++;else syncs++;
@@ -56,10 +59,15 @@ export function network(mode,race=false,direct=false){
         if(local==='loss'&&t>1.4&&(pulse?pulses%8===0:sync&&syncs%13===0))return post(()=>reject(Error('offline')),rtt);
         post(()=>{
           const at=wall(),old=records.get(pid),u={...pose,pid,at};
+          // Opt in to the signed seat fields returned by the real server.
+          if(outage.vehicle&&u.car>=0&&!u.ride)u.vehicle=outage.vehicle;
+          const rideVehicle=outage.vehicle&&u.ride?records.get(u.ride)?.vehicle:undefined;
+          if(rideVehicle)u.rideVehicle=rideVehicle;
           for(const k of ['x','z','a'])u[k]=round((k==='a'?u[k]%(2*PI):u[k])*100)/100;
           if(u.velocity)u.velocity=u.velocity.map(v=>round(v*100)/100);
           // In-memory link with independent uploads/replies and ordered motion samples.
           if(!pulse)records.set(pid,{...u,latest:old?.latest});
+          else if(rideVehicle&&old&&at-(old.seenAt||old.at)>=750)old.seenAt=at;
           else if(!u.ride&&old&&u.seq>max(old.seq,old.latest?.seq||0))old.latest=u;
           const peers=[];
           for(const [id,{latest,links:keys,...q}] of records)if(id!==pid&&(!pulse||!q.ride)){
@@ -68,7 +76,7 @@ export function network(mode,race=false,direct=false){
             peers.push(q);
           }
           const duel=race?{mode:'Mayak',id:1,phase:'live',members:[...records.keys()],meters:Object.fromEntries(clients.map(c=>[c.pid,c.p.m||0]))}:undefined;
-          const reply=JSON.stringify({room,me:pid,now:at,sent:at+work,started:1,duel,[pulse?'poses':'peers']:peers});
+          const reply=JSON.stringify({room,me:pid,now:at,...(outage.vehicle?{ride:u.ride,rideVehicle,vehicle:u.vehicle}:{}),sent:at+work,started:1,duel,[pulse?'poses':'peers']:peers});
           post(()=>resolve(JSON.parse(reply)),work+rtt-up);
         },up);
       });
@@ -100,7 +108,9 @@ function fakeRTC(post,users,mode,outage){
     createDataChannel(){
       const channel={readyState:'connecting',bufferedAmount:0,send:data=>{
         const n=this.n++;
-        if(outage.direct||mode==='loss'&&n%10===2)return;
+        const rule=outage.dropMessage?.(data,this.id);
+        if(typeof rule==='string')data=rule;
+        if(rule===true||outage.direct||mode==='loss'&&n%10===2)return;
         const lag=outage.lag||(mode==='wifi'?[12,15,10,12]:mode==='loss'?[46,72,140,45,88,37]:[30,32,44,19,24,57,23]);
         post(()=>{if(this.other?.chan.readyState==='open')this.other.chan.onmessage?.({data})},lag[n%lag.length]);
       },close:()=>{channel.readyState='closed'}};

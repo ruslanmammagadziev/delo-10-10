@@ -178,6 +178,9 @@ export async function trip(sql,{id,name},q,check,nonce){
     if(p.cabin.length===20)limits.push(1,1);
     if(p.cabin.length===limits.length&&p.cabin.every((v,i)=>Number.isFinite(v)&&Math.abs(v)<=limits[i])){
       state.cabin=p.cabin;
+      // Time since the driver integrated this position. Purely visual,
+      // never used as the room timestamp or for command ordering.
+      if(Number.isInteger(p.frameLag)&&p.frameLag>0&&p.frameLag<=75)state.frameLag=p.frameLag;
       const cue=p.driveCue;
       if(Array.isArray(cue)&&cue.length===4&&cue.every(Number.isFinite)&&
          (cue[0]===0||cue[0]===1)&&Math.abs(cue[1])<=18&&Math.abs(cue[2])<=2.4&&Math.abs(cue[3])<=1)state.driveCue=cue;
@@ -210,7 +213,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const {x,z,a,at,seq,clock,velocity,rates,walk,flight,run}=pose;
     const result={pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at,seq,clock,velocity,rates,walk,flight,run};
     // A newer sample without a cabin must also clear the previous brake.
-    result.cabin=pose.cabin;result.driveCue=pose.driveCue;
+    result.cabin=pose.cabin;result.driveCue=pose.driveCue;result.frameLag=pose.frameLag;
     result.street=pose.street;result.ridePath=pose.ridePath;
     if(pose.reaction&&now-at<1150)result.reaction=pose.reaction;
     return result;
@@ -250,7 +253,7 @@ export async function trip(sql,{id,name},q,check,nonce){
         AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
         AND NOT EXISTS (SELECT 1 FROM written)
     ) SELECT (SELECT jsonb_agg(jsonb_build_object(
-        'cabin',v->'cabin','driveCue',v->'driveCue','street',v->'street','ridePath',v->'ridePath','ping',v->'ping','ride',v->'ride','inside',v->'inside',
+        'cabin',v->'cabin','frameLag',v->'frameLag','driveCue',v->'driveCue','street',v->'street','ridePath',v->'ridePath','ping',v->'ping','ride',v->'ride','inside',v->'inside',
         'still',COALESCE(v->>'action','')<>'' OR v ? 'orchardSeat','reaction',v->'reaction',
         'pid',v->'pid','car',v->'car','vehicle',v->'vehicle','at',v->'at','seq',v->'seq','clock',v->'clock','pulse',v->'pulse',
         'x',v->'x','z',v->'z','a',v->'a','velocity',v->'velocity','rates',v->'rates','run',v->'run','flight',v->'flight','walk',v->'walk'))
@@ -267,7 +270,7 @@ export async function trip(sql,{id,name},q,check,nonce){
       if(!v.ride&&!v.inside&&!v.still){
         const pose=movement(v);
         if(v.car>=0&&v.vehicle)pose.vehicle=v.vehicle;
-        if(current.rider!==v.pid){delete pose.cabin;delete pose.driveCue;delete pose.street;delete pose.ridePath}
+        if(current.rider!==v.pid){delete pose.cabin;delete pose.driveCue;delete pose.frameLag;delete pose.street;delete pose.ridePath}
         if(pose.at>now-4500&&(!v.reaction||pose.reaction)){poses.push(pose);continue}
       }
       present.push({pid:v.pid,at});
@@ -405,7 +408,7 @@ export async function trip(sql,{id,name},q,check,nonce){
             AND d->'pulse'->'car'=d->'car' THEN d->'pulse' ELSE d END last
            FROM (SELECT players->${id}::text d) seated) previous)
         ELSE players END,ARRAY[${id}::text],((players->${id}::text) - ARRAY[
-        'vehicle','driveStart','rideVehicle','leftRide','cabin','driveCue','street','ridePath',
+        'vehicle','driveStart','rideVehicle','leftRide','cabin','frameLag','driveCue','street','ridePath',
         'velocity','rates','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
         'stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
         'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','errand','visit',
@@ -551,7 +554,7 @@ export async function trip(sql,{id,name},q,check,nonce){
             if(v.car>=0)v.travelSpeed=Math.abs(f.velocity?.[0]||0);
           }
         }
-        if(riding!==v.pid){delete v.cabin;delete v.driveCue;delete v.street;delete v.ridePath}
+        if(riding!==v.pid){delete v.cabin;delete v.driveCue;delete v.frameLag;delete v.street;delete v.ridePath}
         const at=seen(row.players[uid]);
         if(at>v.at)v.seenAt=at;
         return {...v,host:row.owner===uid};

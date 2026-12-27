@@ -117,7 +117,11 @@ try{
   const latest=(await call('b','tripSync',{room})).peers.find(p=>p.pid===me);
   assert.equal(latest.seq,101);assert.equal(latest.x,3);assert(!latest.pulse);
   assert.equal((await follow()).poses.find(p=>p.pid===me).x,3);
-  assert(!/bubble|only-b|only-d|just-two|invite|fm/.test(JSON.stringify(fast)));
+  // Random seat IDs can contain "fm". Check actual field names, as
+  // well as leaked content and the invitation value anywhere in the reply.
+  const rawPulse=JSON.stringify(fast);
+  assert(!/"(?:bubble|invite|fm)"\s*:|only-b|only-d|just-two|everyone/.test(rawPulse));
+  assert(!rawPulse.includes(invite));
   await assert.rejects(call('outside','tripPulse',{room,pose:moving}));
   await call('a','tripSync',{room,pose:{...moving,x:7,seq:103}});
   await call('a','tripPulse',{room,pose:{...moving,x:4,seq:102}});

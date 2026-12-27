@@ -1,5 +1,29 @@
 // The stop is staged in the actual road frame. The player's transform, car,
 // inventory and the host's economic transaction are owned by journey.js.
+// One shared cut for body and moving door. Mode 0 leaves the parked
+// car intact. Magnitude selects the outline, sign selects the moving half.
+// Using uniforms avoids compiling four large Phong programs in traffic.
+window.KubachiDoorShader=function(shader,box,mode,coach){
+  shader.uniforms.doorBox={value:box};
+  shader.uniforms.doorMode={value:mode};
+  if(!coach)shader.vertexShader='varying vec3 doorP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndoorP=position;');
+  shader.fragmentShader=(coach?'':'varying vec3 doorP; ')+'uniform float doorMode; uniform vec4 doorBox;\n'+shader.fragmentShader.replace('void main() {',`void main() {
+    if(doorMode!=0.){
+      ${coach?'vec3 doorP=hardpoint;':''}
+      float lip=max(0.,doorP.y-doorBox.z+.453);
+      bool inDoorPanel=doorP.x>doorBox.x-1.04&&doorP.x<doorBox.x-lip*.57&&
+        doorP.y>doorBox.w&&doorP.y<doorBox.z&&doorP.z*sign(doorBox.y)>abs(doorBox.y)-.201-lip*.26;
+      if(abs(doorMode)>1.5){
+      // The external hinge is above the sill. Follow the sloping rear seam,
+      // keep the windscreen pillar, gutter and door mirror on the body.
+      float trailing=-.1-.188*clamp((.998-doorP.y)/.50,0.,1.);
+      float leading=.584-.047*smoothstep(1.07,1.31,doorP.y)-.288*max(0.,doorP.y-1.31);
+      inDoorPanel=doorP.x>trailing&&doorP.x<leading&&doorP.y>doorBox.w&&doorP.y<doorBox.z
+        &&doorP.z*sign(doorBox.y)>.669&&abs(doorP.z)<.903;
+      }
+      if(inDoorPanel!=(doorMode>0.))discard;
+    }`);
+};
 window.KubachiArrest=function(T,world,player,voice){
   const {PI,cos,sin,hypot,abs,min,max}=Math;
   const V=(...a)=>new T.Vector3(...a),clamp=(v,l=0,h=1)=>max(l,min(h,v));
@@ -67,23 +91,13 @@ window.KubachiArrest=function(T,world,player,voice){
       const id=src.uuid+flap;
       if(mats.has(id))return mats.get(id);
       const m=src.clone();
-      m.customProgramCacheKey=()=>src.customProgramCacheKey()+'-stop-'+flap;
+      m.customProgramCacheKey=()=>src.customProgramCacheKey()+(src.doorClip?'':'-door-mask');
       m.onBeforeCompile=(shader,renderer)=>{
         src.onBeforeCompile(shader,renderer);
-        shader.uniforms.doorBox={value:box};
-        shader.vertexShader='varying vec3 doorP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndoorP=position;');
-        shader.fragmentShader='varying vec3 doorP; uniform vec4 doorBox;\n'+shader.fragmentShader.replace('void main() {',`void main() {
-          float lip=max(0.,doorP.y-doorBox.z+.453);
-          bool inDoorPanel=doorP.x>doorBox.x-1.04&&doorP.x<doorBox.x-lip*.57&&
-            doorP.y>doorBox.w&&doorP.y<doorBox.z&&doorP.z*sign(doorBox.y)>abs(doorBox.y)-.201-lip*.26;
-          ${uaz?`
-          // The external hinge is above the sill. Follow the sloping rear seam,
-          // keep the windscreen pillar, gutter and door mirror on the body.
-          float trailing=-.1-.188*clamp((.998-doorP.y)/.50,0.,1.);
-          float leading=.584-.047*smoothstep(1.07,1.31,doorP.y)-.288*max(0.,doorP.y-1.31);
-          inDoorPanel=doorP.x>trailing&&doorP.x<leading&&doorP.y>doorBox.w&&doorP.y<doorBox.z
-            &&doorP.z*sign(doorBox.y)>.669&&abs(doorP.z)<.903;`:''}
-          if(${flap?'!':''}inDoorPanel)discard;`);
+        const mode=(flap?1:-1)*(uaz?2:1);
+        if(src.doorClip){
+          shader.uniforms.doorBox.value=box;shader.uniforms.doorMode.value=mode;
+        }else window.KubachiDoorShader(shader,box,mode,false);
       };
       mats.set(id,m);return m;
     }

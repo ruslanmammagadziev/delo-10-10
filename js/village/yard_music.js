@@ -9,7 +9,9 @@ window.KubachiYardMusic=function(roomSeconds){
     audio=new Audio();audio.preload='none';audio.loop=true;
     const AudioCtx=window.AudioContext||window.webkitAudioContext;
     if(AudioCtx)try{
-      ctx=new AudioCtx();
+      // Reuse the audio device opened by the first tap. Starting a
+      // second context in traffic can stall input and trip transmission.
+      ctx=window.EngineSound?.context?.()||new AudioCtx();
       level=ctx.createGain();level.gain.value=0;
       filter=ctx.createBiquadFilter();filter.type='lowpass';filter.Q.value=-.6;
       if(ctx.createStereoPanner){

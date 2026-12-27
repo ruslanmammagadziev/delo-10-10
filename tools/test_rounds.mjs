@@ -9,14 +9,16 @@ const pose={x:-8,z:9,a:0,car:-1};
 const call=(id,op,opts={})=>play(sql,{id,name:id},{op,pose,...opts});
 const clock=Date.now;
 try{
+  // Keep all simulated victories in one cup week, including when the
+  // suite is run just before midnight on Sunday in the village.
+  let now=Date.UTC(2026,11,22,9),d,positions,id;
+  Date.now=()=>now;
   await schema(sql);
   for(const id of ['a','b','c','d'])await call(id,'load');
   const {room,invite,me:a}=await call('a','tripOpen');
   const {me:b}=await call('b','tripJoin',{invite});
   const {me:c}=await call('c','tripJoin',{invite});
   const {me:fourth}=await call('d','tripJoin',{invite});
-  let now=clock(),d,positions,id;
-  Date.now=()=>now;
   const send=async(who,action='',patch={},mode)=>{
     const seat=who===a?'a':who===b?'b':who===fourth?'d':'c';
     positions[seat]={...positions[seat],...patch};
