@@ -135,7 +135,7 @@ window.KubachiMyTracks=function({world,p,spots,names,cloud,trip,b,html,sheet,pan
     const track=graph.build(t.anchors);
     const route=track.error?'<p>'+html(track.error)+'</p>':shape(track)+details(t,{...track,via:track.via.slice(1,-1)});
     sheet(html(t.name),'<div class="rt-info">'+route+
-      (cloud.ready?b('rtGo','Открыть гонку','main',!!track.error)+'<p>Пригласи друзей, выбери ставку или начни бесплатный пробный заезд.</p>':
+      (cloud.ready?b('rtGo','Открыть гонку','main',!!track.error)+'<p>Добавь ботов, пригласи друзей или попробуй трассу один. Ставки доступны только с друзьями.</p>':
         '<p>Гонки с друзьями доступны в Telegram. Эта трасса сохранена в браузере.</p>')+
       '<div class="rt-line">'+b('rtEdit','Изменить')+b('rtConfirm','Удалить')+'</div>'+b('rtList','Все трассы')+'</div>','routes',heading('Моя трасса · '+len(t.length)));
     tg.back(listing);

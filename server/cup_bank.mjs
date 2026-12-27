@@ -16,7 +16,7 @@ export async function racePay(sql,id,q,check,nonce){
     FROM kb_trips WHERE room=${room} AND expires>now() AND players ? ${id} FOR UPDATE
   ), eligible AS (
     SELECT * FROM seat WHERE d->>'id'=${cup} AND d->>'mode' IN ('Grand','Match','Custom') AND jsonb_array_length(d->'members') BETWEEN 2 AND 4
-    AND d->>'phase'='invite' AND d->'members' ? pid AND NOT (d->'paid' ? pid)
+    AND d->>'phase'='invite' AND coalesce(jsonb_array_length(d->'bots'),0)=0 AND d->'members' ? pid AND NOT (d->'paid' ? pid)
     AND d->>'stake'=${String(stake)} AND d->>'model'=${String(car)} AND d->>'route'=${String(route)}
     AND (d->>'at')::bigint>${Date.now()-300000}
     AND NOT EXISTS (SELECT 1 FROM kb_race_holds WHERE contest=${cup} AND uid=${id})

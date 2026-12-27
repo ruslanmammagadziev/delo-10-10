@@ -360,7 +360,8 @@
   const tracks=KubachiMyTracks({world,p,spots,names,cloud,trip,b,html,sheet,panel,toast,close,el,tg,
     play:()=>duel.act('duelCustom'),back:()=>cloud.ready?friends(1):map(),attach:dispose=>{cleanup=dispose}});
   const styling=KubachiAtelier({sheet,world,el,attach:dispose=>{cleanup=dispose},tg,b,cars,h,save,html,carPhoto:i=>carPhoto(i)});
-  const duel=KubachiDuel(T,world,p,cam,trip,motion,{styling,cars,cloud,data,save,bank:()=>phone.act('phBank'),carPhoto:i=>carPhoto(i),b,list,row,para,sheet,html,close,toast,place,play,enter,friends,walk,space,keep,
+  const raceDesk=window.KubachiRaceDesk?.({b,sheet,el,tg,trip,html,toast,cars});
+  const duel=KubachiDuel(T,world,p,cam,trip,motion,{raceDesk,styling,cars,cloud,data,save,bank:()=>phone.act('phBank'),carPhoto:i=>carPhoto(i),b,list,row,para,sheet,html,close,toast,place,play,enter,friends,walk,space,keep,
     trackButton:tracks.button,trackDetails:tracks.details,trackList:tracks.library,chosenTrack:tracks.selection,
     hold:(...args)=>hold(...args),round:(...args)=>round(...args),
     get opened(){return opened},get drag(){return drag},
@@ -368,7 +369,7 @@
     record(d){
       const slide=d.mode==='Slide',book=h.circuit?.[d.mode];
       const best=book?(slide?book.best+' очк.':(book.best/1000).toFixed(1)+' с'):'—';
-      const paid=d.mode==='Mayak'&&d.practice?' · Тренировка':book?.round===d.id?' · +'+book.pay+' ✦':book?.day===h.day?' · Приз дня получен':' · За первую победу дня 260 ✦';
+      const paid=d.unranked?' · Без наград':d.mode==='Mayak'&&d.practice?' · Тренировка':book?.round===d.id?' · +'+book.pay+' ✦':book?.day===h.day?' · Приз дня получен':' · За первую победу дня 260 ✦';
       return para('Твой рекорд · '+best+paid);
     },
     clear(){dismiss();law.clear();removeBait();voice.stop();inspector.stop();if(custody.taking)custody.skip()},
@@ -395,7 +396,7 @@
         if(result>0){
           const entry=records[d.mode]||={best:result};
           entry.best=(slide?Math.max:Math.min)(entry.best,result);
-          const prize=win&&(d.mode!=='Mayak'||!d.practice);
+          const prize=win&&!d.unranked&&(d.mode!=='Mayak'||!d.practice);
           if(prize&&prevBest?.day!==h.day){
             entry.pay=260;entry.round=d.id;entry.day=h.day;data.silver+=entry.pay;
           }
@@ -2027,7 +2028,7 @@
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
   const onPress=new Set(['horn','radio','menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
-    'jump','sprint','cover','duelBoost','duelReset','duelJump','duelMark','duelFind']);
+    'jump','sprint','cover','duelBoost','duelNitro','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
     // it separately so releasing it cannot cancel the joystick's pointer.
@@ -2106,6 +2107,7 @@
       return;
     }
     if((opened==='phone'||opened==='yard')&&e.target.tagName==='INPUT'&&e.key!=='Escape')return;
+    if(e.key==='Escape'&&opened==='engineering')return raceDesk.act('dynExit');
     if(e.key==='Escape'&&opened==='styling')return styling.act('kitLeave');
     if(e.key==='Escape'&&opened==='routes')return tracks.escape();
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
@@ -2116,8 +2118,8 @@
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
     if(e.code==='Space'&&p.car>=0&&!p.hover&&!(testDrive&&p.car===11)){e.preventDefault();keys.add(e.code);return}
     if(duel.active()){
-      if(!e.repeat&&['KeyE','KeyR','KeyV','KeyF','Escape'].includes(e.code))
-        return act({KeyE:'duelTake',KeyR:'duelReset',KeyV:'face',KeyF:'duelBoost',Escape:'duelQuit'}[e.code]);
+      if(!e.repeat&&['KeyE','KeyR','KeyV','KeyF','KeyN','Escape'].includes(e.code))
+        return act({KeyE:'duelTake',KeyR:'duelReset',KeyV:'face',KeyF:'duelBoost',KeyN:'duelNitro',Escape:'duelQuit'}[e.code]);
       keys.add(e.code);return;
     }
     const cmd={KeyE:p.car>=0||p.ride?'exit':'auto',KeyM:'map',KeyF:nextAction()[0],KeyJ:chaseDemo?'demoMenu':testDrive?'teslaHelp':'board',Space:testDrive&&p.car===11?'flight':'jump',KeyR:'rescue',KeyV:'face'}[e.code];
@@ -2524,6 +2526,7 @@
       lastHUD='';return;
     }
     if(id?.startsWith('yd:'))return court.act(id);
+    if(opened==='engineering'&&(id==='close'||id?.startsWith('dyn')))return raceDesk.act(id);
     if(opened==='styling'&&id?.startsWith('kit'))return styling.act(id);
     if(id?.startsWith('rt')&&!duel.active())return tracks.act(id);
     if(id?.startsWith('duel'))return duel.act(id);

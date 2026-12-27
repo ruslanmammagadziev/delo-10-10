@@ -189,7 +189,8 @@ window.EngineSound=(()=>{
     v.nodes[0].onended=()=>v.pos.disconnect();
   }
   function rev(v,speed,throttle,dt,doppler,actor,cabin){
-    const i=v.i,[n,idle,limit,ratios,drop,rate,intake,cut,gearWhine]=cars[i];
+    const i=v.i,[n,idle,limit,box,drop,rate,intake,cut,gearWhine]=cars[i];
+    const build=actor.duelling&&actor.raceSetup,ratios=build?box.map(n=>n*build.ratio):box;
     const free=actor.hover||actor.airY!=null&&!actor.supported||actor.onGround===false;
     const s=Math.abs(speed),a=now(),reverse=speed<-.15;
     v.load=follow(v.load,throttle,dt,throttle>v.load?.09:.22);
@@ -226,7 +227,7 @@ window.EngineSound=(()=>{
         else if(g>0&&s<ratios[g-1]*point*.675)g--;
       }
       if(g!==v.gear){
-        v.shift=g>v.gear?.215:.12;v.hold=.43;v.gear=g;
+        v.shift=build?.gear===3?.078:g>v.gear?.215:.12;v.hold=build?.gear===3?.25:.43;v.gear=g;
       }
       const edge=g?ratios[g-1]:0;
       const top=ratios[g]||edge*1.46;

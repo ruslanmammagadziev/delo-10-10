@@ -58,7 +58,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(c.roadY==null)return;
     const air=c.airY!=null&&!c.supported;
     const y=c.airY??c.roadY, pitch=air?c.flightPitch:c.roadPitch, roll=air?c.flightRoll:c.roadRoll;
-    const m=models[c.car],w=m.spring,k=w*w,d=2*m.damping*w;
+    const m=chassis(c),w=m.spring,k=w*w,d=2*m.damping*w;
     let b=c.chassis;
     if(!b||b.car!==c.car||abs(y-b.y)>1.6){
       b=c.chassis={car:c.car,y,pitch,roll,v:c.vy,dp:0,dr:0,lean:0,nod:0,travel:m.travel};
@@ -108,7 +108,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   }
   function suspension(c,h){
     // Damped compression belongs to the sprung mass only.
-    const m=models[c.car],w=m.spring+4;
+    const m=chassis(c),w=m.spring+4;
     c.shock+=h*(-w*w*c.dip-1.34*m.damping*w*c.shock);
     c.dip=clamp(c.dip+h*c.shock,-.82*m.travel,.42*m.travel);
     c.bank*=exp(-h*5.4);
@@ -423,7 +423,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         c.guide=abs(c.guide-correction)<.001?0:c.guide-correction;
       }else c.guide=0;
     }
-    const v=abs(c.speed),m=models[c.car];
+    const v=abs(c.speed),m=chassis(c);
     c.yawRate=0;
     // Preserve low-speed impact momentum. Blend in stability control
     // at road speed or immediately when the driver counter-steers.
@@ -892,6 +892,13 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     return clamp(yaw*2.24,-1,1)*(back?-1:1);
   }
 
+  let prepared,base,tuned;
+  function chassis(c){
+    const m=models[c.car],q=c===p&&p.duelling&&p.raceSetup;
+    if(!q)return m;
+    if(base!==m||prepared!==q){prepared=q;base=m;tuned=RaceGarage.chassis(m,q)}
+    return tuned;
+  }
   function step(dt,gas=0,steering=0,motor=0,wear=0,brake=false,peers=[]){
     if(!dt||p.inside)return 0;
     let rolled=0;
@@ -912,7 +919,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       const pull=(flats&1?-1:0)+(flats&2?1:0)+(flats&4?-.38:0)+(flats&8?.38:0);
       steering=clamp(steering*(1-.09*count)+pull*.16,-1,1);
     }
-    const top=((p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
+    const kit=p.duelling&&p.raceSetup;
+    const boost=kit&&kit.nitro>0&&p.nitro&&gas>0&&p.speed>2&&!brake&&!p.hover;
+    const top=(kit?RaceGarage.top(kit,motor,boost):(p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
     const model=models[p.car];
     // A peer owns its next packet. Resolve both chassis on local copies,
     // retaining the swept path even when the other client brakes mid-frame.
@@ -938,7 +947,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
             model.mid+(model.high-model.mid)*min(1,(v-8)/11);
           // Reverse stays in its low gear. Do not shift through the forward
           // torque curve while backing out of a tight alley.
-          const traction=gas<0?min(model.launch,3.65):pull;
+          const traction=gas<0?min(model.launch,3.65):kit?pull*RaceGarage.pull(kit,v,boost):pull;
           // Handbrake locks the rear. Do not feed full engine thrust into
           // the slide, even on a tuned electric car.
           const force=braking?model.brakes:p.handbrake?min(traction*.21,1.65):
@@ -959,7 +968,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           else if(!gas)p.speed-=clamp(p.speed,-model.coast*h,model.coast*h);
           // A downhill pull can exceed drag even at the governor. Only an
           // existing overspeed (e.g. a rear impact) may decay over time.
-          if(p.speed>top)p.speed=min(p.speed,max(top,before-h*9));
+          if(p.speed>top)p.speed=min(p.speed,max(top,before-h*(kit?3.45:9)));
           if(p.speed< -6)p.speed=max(p.speed,min(-6,before+h*13));
         }
         const ox=p.x,oz=p.z,contact=!p.hover&&(p.airY==null||p.supported);

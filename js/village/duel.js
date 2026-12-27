@@ -78,6 +78,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       }
       if(d.phase==='live'&&trip.now()>=d.start){
         if(id==='duelBoost'&&d.cop)request('boost');
+        if(id==='duelNitro'&&racing(d))return sprint.fire(d);
         if(id==='duelReset'&&!d.cop)request('reset');
       }
       return;
@@ -103,16 +104,17 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   }
   function start(d){
     const [x,z,a,car]=d.grid[my()];
-    original=Object.fromEntries('x z a hero look car paint park stolen patrolRide livery kit scars damage disabled engineDead flatMask loanDamage footY'.split(' ').map(k=>[k,p[k]]));
+    original=Object.fromEntries('x z a hero look car paint park stolen patrolRide livery kit scars damage disabled engineDead flatMask loanDamage footY raceSetup nitro'.split(' ').map(k=>[k,p[k]]));
     roundId=d.id+':'+(d.stage||0);retry=recovered=confirm=0;
     taken=!d.cop||car!==0||d.phase==='live'||d.ready.includes(my());
     ui.clear();close();$('tags').replaceChildren();
     for(const c of motion.traffic().slice())motion.remove(c);
-    Object.assign(p,{duelling:true,car:-1,patrolRide:false,stolen:false,damage:null,scars:[],flatMask:0,disabled:false,engineDead:false,loanDamage:null,livery:0,kit:0,patrol:null,wanted:0,roadTrap:null});
+    Object.assign(p,{duelling:true,raceSetup:null,nitro:false,car:-1,patrolRide:false,stolen:false,damage:null,scars:[],flatMask:0,disabled:false,engineDead:false,loanDamage:null,livery:0,kit:0,patrol:null,wanted:0,roadTrap:null});
     if(car>=0)world.orderCar(car);
     if(taken){
       place(x,z,a);seat(d);
       if(racing(d)){
+        if(d.builds?.[my()])p.raceSetup=RaceGarage.setup(d.builds[my()][d.stage||0]);
         sprint.course(cup?.path(d)||window.MayakTrack);
         if(d.mode==='Breakout')world.orderCar(7);
         if(d.phase==='live'&&d.meters[my()]>5){
@@ -216,7 +218,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     }
     if(racing(d)){
       const traffic=sprint.step(d,dt,f,u,brake,peers,mark);
-      return d.mode==='Breakout'?cup.pursuit(d):traffic;
+      return d.mode==='Breakout'?traffic.concat(cup.pursuit(d)):traffic;
     }
     if(extra)return games.move(d,dt,f,u,brake,peers,mark);
     mark(d,n);

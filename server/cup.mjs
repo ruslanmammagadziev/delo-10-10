@@ -1,3 +1,4 @@
+import {ai,admit,roster,driveBots,nitro} from './race_ai.mjs';
 import {pinnedTrack} from './my_tracks.mjs';
 import {newSprint,sprintLobby,sprintGrid,sprintStep,sprintView} from './mayak.mjs';
 import {MayakTrack} from './mayak_track.mjs';
@@ -34,7 +35,7 @@ function stageGrid(d,now){
   // Reverse the championship order so the leader has to earn the next pass.
   const grid=sprintGrid(d,racePath(d),laneOrder);
   delete d.first; delete d.start; delete d.until;
-  return Object.assign(d,{grid,at:now,phase:'grid',ready:[],points:{},recovery:{},boost:{},lock:0,lastSpeed:{},caught:{},traps:{},out:{}});
+  return Object.assign(d,{grid,at:now,phase:'grid',ready:d.bots?.slice()||[],points:{},recovery:{},boost:{},lock:0,lastSpeed:{},caught:{},traps:{},out:{}});
 }
 function finish(d,reason,winner,now){
   if(winner&&reason==='concede')d.standings=[winner,...(d.standings||d.members).filter(id=>id!==winner)];
@@ -67,18 +68,19 @@ function complete(d,now){
 function configure(d,player,cmd,req,now,lookup,drive){
   const me=player.pid,host=d.host===me,mine=d.members.includes(me);
   const locked=Object.keys(d.paid).length>0;
-  const missing=d.members.filter(pid=>!lookup(pid)||cmd==='quit'&&pid===me);
+  const missing=d.members.filter(pid=>!ai(d,pid)&&(!lookup(pid)||cmd==='quit'&&pid===me));
   if(now-d.at>=300000||missing.includes(d.host)||missing.some(pid=>d.paid[pid]))return finish(d,'cancel',null,now);
   if(missing.length){
     d.members=d.members.filter(pid=>!missing.includes(pid));
     d.signed=d.signed.filter(pid=>d.members.includes(pid));return d;
   }
-  if(cmd==='join'&&!mine&&d.members.length<4&&drive(player)&&!player.patrol){
-    d.members.push(me);d.names[me]=player.heroName||player.name;
+  if(cmd==='bots')return roster(d,me,req);
+  if(cmd==='join'&&!mine&&(d.members.length<4||d.bots?.length)&&drive(player)&&!player.patrol){
+    admit(d,me,player.heroName||player.name);
     return sprintLobby(d,me,cmd,req);
   }
   if(!mine||!['tune','sign','go'].includes(cmd))return;
-  if(!rules.stakes.includes(req.stake)||!Number.isInteger(req.route)||!tracks[req.route])return;
+  if(req.stake&&d.bots?.length||!rules.stakes.includes(req.stake)||!Number.isInteger(req.route)||!tracks[req.route])return;
   if(d.mode==='Knock'&&![0,2,4].includes(req.route))return;
   if((d.mode==='Grand'||d.mode==='Custom')&&req.route!==0||req.stake&&!['Grand','Match','Custom'].includes(d.mode))return;
   const change=req.stake!==d.stake||req.route!==d.route||req.car!==d.model;
@@ -89,6 +91,7 @@ function configure(d,player,cmd,req,now,lookup,drive){
   if(change){d.signed=[];d.stake=req.stake;d.route=req.route}
   if(cmd!=='go')return d;
   if(!d.members.every(id=>{
+    if(ai(d,id))return true;
     const u=lookup(id);
     return drive(u)&&!u.patrol&&now-u.at<16000&&(d.stake?d.paid[id]:id===me||d.signed.includes(id));
   }))return;
@@ -174,7 +177,7 @@ function advance(d,player,cmd,req,now,lookup,drive){
   const lateGrid=d.phase==='grid'&&now-d.at>65000;
   if(lateGrid&&(!d.stage||!d.ready.length))return finish(d,'timeout',null,now);
   const gone=d.members.filter(id=>{
-    if(!multi(d)&&d.finish[id])return false;
+    if(ai(d,id)||!multi(d)&&d.finish[id])return false;
     if(lateGrid&&!d.ready.includes(id))return true;
     const u=lookup(id);
     return !u||now-u.at>30000||cmd==='quit'&&id===me;
@@ -184,6 +187,7 @@ function advance(d,player,cmd,req,now,lookup,drive){
     // withdrawal concedes, but cannot collect or erase another player's win.
     if(!d.stage&&(d.phase==='grid'||d.phase==='live'&&now<d.start))return finish(d,'cancel',null,now);
     const left=d.members.filter(id=>!gone.includes(id));
+    if(d.bots?.length&&left.every(id=>ai(d,id)))return finish(d,'offline',null,now);
     if(d.mode==='Knock'){
       const running=left.filter(id=>onRoad(d,id));
       if(running.length===1)return finish(d,'survivor',running[0],now);
@@ -218,12 +222,17 @@ function advance(d,player,cmd,req,now,lookup,drive){
     return d;
   }
   if(now<d.start)return;
+  const dirty=driveBots(d,track,now,['Knock','Breakout','Khinkal'].includes(d.mode)?playSpecial:null,
+    d.mode==='Breakout'?rules.blocks(track.length):[]);
+  if(d.phase==='done')return d;
+  if(d.first&&['Knock','Breakout'].includes(d.mode))return complete(d,now);
   if(d.mode==='Breakout'&&d.members.every(id=>d.out[id]))return finish(d,'caught',null,now);
   if(now>=d.until||d.members.every(id=>!onRoad(d,id)))return complete(d,now);
-  if(!mine||!onRoad(d,me))return;
+  if(!mine||!onRoad(d,me))return dirty;
+  const fired=nitro(d,player,cmd,req,now,track);
   const prev=d.meters[me],oldResets=d.rescues[me]||0;
   let ended=false;
-  const moved=sprintStep(d,player,cmd,now,()=>{ended=true;return d},track);
+  const moved=sprintStep(d,player,cmd,now,()=>{ended=true;return d},track)||fired||dirty;
   if(d.mode==='Khinkal')playSpecial(d,player,now,prev,oldResets);
   if(ended||d.first&&['Knock','Breakout'].includes(d.mode))return complete(d,now);
   if(d.mode==='Knock'||d.mode==='Breakout')return playSpecial(d,player,now,prev,oldResets)||moved;

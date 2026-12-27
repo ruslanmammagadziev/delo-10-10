@@ -39,7 +39,7 @@
 
 #kit-tabs[hidden]{display:none}
 .kt-driver{font:700 22px Georgia;overflow-wrap:anywhere;color:#ffde9c}
-#cc-root button.cc-peek{padding:0;width:44px;min-height:40px;color:#ffdf9e;font:24px Georgia;background:#ffffff0d;border:1px solid #ffffff26}
+.mk-lobby button.cc-peek{padding:0;width:44px;min-height:40px;color:#ffdf9e;font:24px Georgia;background:#ffffff0d;border:1px solid #ffffff26}
 #kit-parts .kt-sill,#kit-parts .kt-coat,#kit-parts .kt-wrap{display:grid;grid-template-columns:.84fr 1.04fr .96fr 1.29fr}
 #kit-parts .kt-coat{grid-template-columns:.9fr .9fr 1.4fr .9fr}
 #kit-parts .kt-wrap{grid-template-columns:repeat(4,minmax(0,1fr))}

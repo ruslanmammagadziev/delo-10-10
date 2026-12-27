@@ -20,12 +20,12 @@ window.KubachiAtelier=function({sheet,world,el,attach,tg,b,cars,h,save,html,carP
   const setColor=i=>{draft.kit=put(draft.kit,'tone',i>6?i:0);draft.paint=i<=6?i:0};
   const slots=()=>h.builds?.[draft.car]||[];
   function look(car){return [h.paint[car]||0,h.livery?.[car]||0,h.kits?.[car]||0]}
-  function open(car,recipe,race,done,owner){
+  function open(car,recipe,race,done,owner,specs=[]){
     const [base,band,value=0]=recipe;
     sheet('','<div id="kit-root"><div id="kit-view"><img src="'+carPhoto(car)+'" alt=""><canvas id="kit-car" width="736" height="356" hidden></canvas>'+
       '<span id="kit-turn">↔</span></div><div id="kit-views"></div><div id="kit-tabs"></div>'+
       '<div id="kit-parts"></div><div id="kit-apply"></div></div>','styling',cars[car]+'　·　'+(race?'Гоночная сборка':'Тюнинг'));
-    draft={owner,paint:base,stripe:band,kit:value,car,race,done,angle:angles[0],tab:0,initial:paint(base,value)};
+    draft={owner,specs,paint:base,stripe:band,kit:value,car,race,done,angle:angles[0],tab:0,initial:paint(base,value)};
     el.querySelector('[data-go="close"]').dataset.go='kitLeave';
     tg.back(()=>act('kitLeave'));
     attach(()=>{clearTimeout(delay);cancelAnimationFrame(frame);frame=delay=0;draft=null});
@@ -73,8 +73,9 @@ window.KubachiAtelier=function({sheet,world,el,attach,tg,b,cars,h,save,html,carP
     }
     function partsInfo(){
       const lines=[
+        ...draft.specs,
         ['Кузов',names[tone()]+' · '+['Лак','Мат','Перламутр','Хром'][get(kit,'coat')]],
-        ['Винил',['Нет','Сдвиг','Линия','Когти','Волна','Шахматы','Ромб','Вираж'][get(kit,'wrap')]+(draft.stripe?' · полосы':'')],
+        ['Винил',draft.stripe&&!get(kit,'wrap')?'Полосы':['Нет','Сдвиг','Линия','Когти','Волна','Шахматы','Ромб','Вираж'][get(kit,'wrap')]+(draft.stripe?' · полосы':'')],
         ['Диски',['Сток','Пять спиц','Турбина','Ралли'][get(kit,'rim')]],
         ['Обвес',['Сток','Пороги','Аэро','Диффузор'][get(kit,'sill')]],
         ['Спойлер',['Нет','Кромка','Спорт','GT'][get(kit,'wing')]]
@@ -102,7 +103,7 @@ window.KubachiAtelier=function({sheet,world,el,attach,tg,b,cars,h,save,html,carP
       content=group('wing','Спойлер',['Нет','Кромка','Спорт','GT'])+group('sill','Обвес',['Сток','Пороги','Аэро','Диффузор'])+group('ink','Акцент',inkNames,ink.map(hex));
     }
     const parts=$('kit-parts'),scroll=parts.scrollTop;parts.innerHTML=content;parts.scrollTop=scroll;
-    $('kit-apply').innerHTML='<small>'+(race?'Мощность и сцепление равны.':price?'Перекраска стоит 120 ✦. Детали бесплатно.':'Без изменения цвета · бесплатно')+'</small><div class="kt-row">'+
+    $('kit-apply').innerHTML='<small>'+(race?'Отделка не расходует очки сборки.':price?'Перекраска стоит 120 ✦. Детали бесплатно.':'Без изменения цвета · бесплатно')+'</small><div class="kt-row">'+
       b('kitReset','Сток')+b('kitApply',price?'Установить · 120 ✦':race?'Применить':'Установить','main')+'</div>';
     draw();
   }

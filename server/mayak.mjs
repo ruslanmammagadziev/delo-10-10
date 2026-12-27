@@ -1,30 +1,38 @@
+import {RaceGarage as R} from './race_garage.mjs';
 import {MayakTrack as road} from './mayak_track.mjs';
 const {min,max,abs,hypot}=Math;
 const gridSlot=(index,car,track)=>[...track.at(-6.2*Math.floor(index/2),index%2?1.44:-1.44),car];
 const valid=(n,top)=>Number.isInteger(n)&&n>=0&&n<=top;
 
 export function newSprint(prev,me){
-  return {model:prev?.model??2,trim:{[me]:prev?.trim?.[me]||[1,1]},signed:[]};
+  return {bots:[],level:1,builds:{},model:prev?.model??2,trim:{[me]:prev?.trim?.[me]||[1,1]},signed:[]};
 }
 export function sprintLobby(d,me,cmd,req){
   if(cmd==='join'){
+    (d.builds??={})[me]??=R.plan(d);
     d.trim[me]??=[1+d.members.indexOf(me),0];
     return d;
   }
   if(!d.members.includes(me)||!['tune','sign'].includes(cmd))return;
   if(!valid(req.kit??0,16777215)||!valid(req.paint,6)||!valid(req.stripe,3)||!road.models.includes(req.car))return;
+  const builds=req.builds===undefined?(d.builds?.[me]||R.plan(d)):req.builds;
+  if(!R.valid(d,builds)||d.paid?.[me]&&JSON.stringify(builds)!==JSON.stringify(d.builds?.[me]||R.plan(d)))return;
   if(req.car!==d.model){
     if(me!==d.host)return;
     d.model=req.car;d.signed=[];
   }
+  (d.builds??={})[me]=builds;
   d.trim[me]=req.kit?[req.paint,req.stripe,req.kit]:[req.paint,req.stripe];
   d.signed=d.signed.filter(pid=>pid!==me);
   if(cmd==='sign')d.signed.push(me);
   return d;
 }
 export function sprintGrid(d,track=road,seats=d.members){
+  d.tick=0;d.ai={};d.fuel={};d.builds??={};
   d.meters={};d.samples={};d.off={};d.finish={};d.order=[];d.rescues={};d.restarts={};
   return Object.fromEntries(seats.map((pid,i)=>{
+    d.builds[pid]??=R.plan(d);
+    if(d.bots?.includes(pid))d.ai[pid]=[0,i%2?1.44:-1.44];
     const slot=gridSlot(i,d.model,track);
     d.meters[pid]=i<2?0:-6.2;
     d.samples[pid]=[slot[0],slot[1],0];
@@ -77,7 +85,9 @@ export function sprintStep(d,player,cmd,now,done,track=road){
   }
   if(!d.off[me]&&x===X&&z===Z&&stamp&&dt<450)return;
   delete d.off[me];
-  d.samples[me]=[x,z,now];d.meters[me]=m;
+  d.samples[me]=[x,z,now];
+  if(d.bots?.length)d.samples[me].push(max(0,min(25,player.velocity?.[0]??(delta*1000/max(1,dt)))));
+  d.meters[me]=m;
   d.points[me]=track.gates.filter(g=>g<=m).length;
   if(m>=track.length&&delta>0){
     // Estimate the instant the nose crossed the line between two server

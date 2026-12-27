@@ -1,3 +1,4 @@
+import {ai,admit,seed,roster,driveBots,nitro} from './race_ai.mjs';
 import {forRace} from './my_tracks.mjs';
 import {championship,openCup,cupStep,cupView} from './cup.mjs';
 import {newSprint,sprintLobby,sprintGrid,sprintStep,sprintView} from './mayak.mjs';
@@ -34,7 +35,8 @@ function step(row,id,req,now,nonce,snapshot){
     const mode=again?(old.mode||(old.cop?'cop':'race')):req.mode;
     const custom=mode==='Custom'?(again?old.series?{series:old.series,name:old.cupName}:old.custom:snapshot):null;
     if(mode==='Custom'&&!custom)return;
-    return {id:nonce(),mode,...(custom?.series?{series:custom.series,cupName:custom.name}:custom?{custom}:{}),...(championship(mode)?openCup(mode,again?old:null,me):mode==='Mayak'?newSprint(again?old:null,me):{}),prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
+    const race={id:nonce(),mode,...(custom?.series?{series:custom.series,cupName:custom.name}:custom?{custom}:{}),...(championship(mode)?openCup(mode,again?old:null,me):mode==='Mayak'?newSprint(again?old:null,me):{}),prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
+    return race.bots?seed(race,again?old:null):race;
   }
   const d=structuredClone(old),mine=d.members.includes(me),host=d.host===me;
   if(championship(d.mode))return cupStep(d,player,cmd,req,now,lookup,drive);
@@ -43,13 +45,14 @@ function step(row,id,req,now,nonce,snapshot){
   }
   if(d.phase==='invite'){
     if(now-d.at>300000||!lookup(d.host)||cmd==='quit'&&host)return done('cancel');
-    if(cmd==='join'&&!mine&&d.members.length<(d.cop||pair(d.mode)?2:4)&&drive(player)&&!player.patrol){
-      d.members.push(me);d.names[me]=name(player);
+    if(cmd==='bots'&&d.mode==='Mayak')return roster(d,me,req);
+    if(cmd==='join'&&!mine&&(d.bots?.length||d.members.length<(d.cop||pair(d.mode)?2:4))&&drive(player)&&!player.patrol){
+      admit(d,me,name(player));
       if(d.cop==='guest')d.cop=me;
       if(d.mode==='Mayak')sprintLobby(d,me,'join',req);
       return d;
     }
-    const members=d.members.filter(pid=>lookup(pid)&&!(cmd==='quit'&&pid===me));
+    const members=d.members.filter(pid=>ai(d,pid)||lookup(pid)&&!(cmd==='quit'&&pid===me));
     if(members.length!==d.members.length){
       d.members=members;
       if(d.mode==='Mayak')d.signed=d.signed.filter(pid=>members.includes(pid));
@@ -58,16 +61,17 @@ function step(row,id,req,now,nonce,snapshot){
     if(d.mode==='Mayak'&&cmd!=='go')return sprintLobby(d,me,cmd,req);
     if(cmd!=='go'||!host)return;
     if(d.mode==='Mayak'){
-      if(!members.every(pid=>pid===me||d.signed.includes(pid)))return;
-      if(!sprintLobby(d,me,'tune',req)||members.some(pid=>pid!==me&&!d.signed.includes(pid)))return;
+      if(!members.every(pid=>ai(d,pid)||pid===me||d.signed.includes(pid)))return;
+      if(!sprintLobby(d,me,'tune',req)||members.some(pid=>!ai(d,pid)&&pid!==me&&!d.signed.includes(pid)))return;
     }
     d.practice=members.length===1&&['Night','Slide','Mayak'].includes(d.mode);
-    if(!d.practice&&members.length<2||!members.every(pid=>fresh(lookup(pid))&&drive(lookup(pid))&&!lookup(pid).patrol))return;
+    if(!d.practice&&members.length<2||!members.every(pid=>ai(d,pid)||fresh(lookup(pid))&&drive(lookup(pid))&&!lookup(pid).patrol))return;
     const positions=d.mode==='Mayak'?sprintGrid(d):setup(d,grid(d),gates);
-    return {...d,phase:'grid',at:now,grid:positions,ready:[],points:{},recovery:{},boost:{},lock:0};
+    return {...d,phase:'grid',at:now,grid:positions,ready:d.bots?.slice()||[],points:{},recovery:{},boost:{},lock:0};
   }
-  const gone=d.members.filter(pid=>!fresh(lookup(pid))||cmd==='quit'&&pid===me);
+  const gone=d.members.filter(pid=>!ai(d,pid)&&(!fresh(lookup(pid))||cmd==='quit'&&pid===me));
   if(gone.length){
+    if(d.bots?.length&&d.members.every(pid=>ai(d,pid)||gone.includes(pid)))return done('offline');
     if(d.mode==='Mayak'&&d.first&&gone.includes(d.first))return done('finish',d.first);
     const rest=d.members.filter(pid=>!gone.includes(pid));
     if(!d.cop&&!pair(d.mode)&&rest.length>=2){
@@ -100,7 +104,10 @@ function step(row,id,req,now,nonce,snapshot){
     return d;
   }
   if(now<d.start)return;
-  if(d.mode==='Mayak')return sprintStep(d,player,cmd,now,done);
+  if(d.mode==='Mayak'){
+    const moved=driveBots(d,course,now),fired=nitro(d,player,cmd,req,now,course);
+    return sprintStep(d,player,cmd,now,done)||fired||moved;
+  }
   if(special(d.mode))return playRound(d,lookup,me,cmd,now,done);
   if(now>=d.until)return done(d.cop?'escaped':'timeout',d.cop?d.members.find(pid=>pid!==d.cop):null);
   if(!mine)return;
@@ -186,7 +193,7 @@ export async function contest(sql,row,id,req,now,nonce){
     // Existing rooms from before the weekly cup only carried the cop flag.
     result.mode||=result.cop?'cop':'race';
     result.rev=(prev?.rev||0)+1;
-    const winners=result.phase==='done'&&result.mode!=='Custom'&&!result.practice&&!['quit','offline','cancel'].includes(result.reason)
+    const winners=result.phase==='done'&&result.mode!=='Custom'&&!result.practice&&!result.unranked&&!['quit','offline','cancel'].includes(result.reason)
       ?result.victors||(result.winner?[result.winner]:[]):[];
     const settle=result.phase==='done'&&result.stake>0;
     const recipient=settle&&result.winner||'';
