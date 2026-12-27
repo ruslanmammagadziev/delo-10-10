@@ -750,7 +750,7 @@ body:has(#play.village-hud :is(#wanted:not([hidden]),#quick,.test-links,#jest)) 
 .ring-tip{position:absolute;left:50%;bottom:calc(var(--bottom) + 162px);transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:14px;background:#121517e6;color:#fff;font-size:14px;white-space:nowrap}
 .ring-veil{position:absolute;inset:0;background:#0008;opacity:0;visibility:hidden;transition:opacity .12s,visibility .12s;touch-action:none}
 #ring.open{pointer-events:auto;z-index:62}
-#ring.open .ring-veil{opacity:1;visibility:visible}
+#ring.open .ring-veil{opacity:1;visibility:visible;transition:opacity .12s}
 .ring-wheel{--d:min(94vw,420px,calc(100vh - var(--top) - var(--bottom) - 8px));position:absolute;left:50%;top:56%;width:var(--d);height:var(--d);transform:translate(-50%,-50%) scale(.8);transition:transform .16s}
 #ring.open .ring-wheel{transform:translate(-50%,-50%)}
 .ring-wheel>svg{width:100%;height:100%;overflow:visible}
