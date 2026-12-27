@@ -57,6 +57,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     const packet={seq:nextSample(),x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
     if(!ride){
       packet.velocity=[speed||0,car>=0?player.sway||0:0].map(v=>Math.round(v*100)/100);
+      if(inside===22){
+        packet.visit=player.visit;packet.guestSeat=player.guestSeat||0;packet.guestTray=player.guestTray||0;
+        if(player.guestSip)packet.guestSip=player.guestSip;
+      }
       if(inside&&inside!==10)packet.roomPos=[player.ix||0,player.iz||0];
       if(player.bump?.age<.55)packet.shoulder=[player.bump.age,player.bump.side,player.bump.force];
       if(car>=0){packet.stolen=!!player.stolen;packet.livery=player.livery||0;packet.disabled=!!player.disabled}
@@ -67,6 +71,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       if(fm)packet.fm=fm;
     }
     if(player.court)packet.court=player.court;
+    if(!inside&&player.kinDrivers?.length)packet.kinDrivers=player.kinDrivers;
     if(player.errand)packet.errand=player.errand;
     if(player.gardenPull>0&&!inside&&car<0)packet.gardenPull=1;
     if(player.orchardSeat&&!inside&&car<0&&!ride)packet.orchardSeat=player.orchardSeat;
@@ -114,7 +119,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       // Repeated polls of one pose must not restart its motion clock.
       if(old&&p.at!=null&&old.at>=p.at)continue;
       const dt=old?Math.max(.025,Math.min(1.3,((p.at-old.at)||(now-old.time))/1000)):.15;
-      const jump=!old||p.orchardSeat!==old.orchardSeat||p.inside!==old.inside||p.car!==old.car||p.ride!==old.ride||
+      const jump=!old||p.visit!==old.visit||p.guestSeat!==old.guestSeat||p.orchardSeat!==old.orchardSeat||p.inside!==old.inside||p.car!==old.car||p.ride!==old.ride||
         Math.hypot(old.to.x-p.x,old.to.z-p.z)>Math.max(6,(p.car>=0?48:15)*dt+2);
       const from=jump?p:old;
       const delay=Math.max(0,(serverTime-(p.at||serverTime)+(Date.now()-t)*.5)/1000);
@@ -352,7 +357,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   function link(yard=false){return state?.invite?'https://t.me/delo1010_bot/delo?startapp='+(yard?'yard_':'trip_')+state.invite:''}
   function share(yard=false){
     if(!link())return;
-    const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:player.inside===21?'Заходи в дом в Кубачи! Давай обустроим его вместе.':yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
+    const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:player.inside===22?'Мы у соседей за чаем в Кубачи. Заходи к нам!':player.inside===21?'Заходи в дом в Кубачи! Давай обустроим его вместе.':yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }

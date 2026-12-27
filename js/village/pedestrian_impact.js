@@ -351,7 +351,7 @@ window.KubachiPersonalSpace=function(world,p,pulse){
     if(p.bump&&(p.bump.age+=dt)>.64)delete p.bump;
     if(p.action==='dance'||p.ride||p.climb||p.hit||p.car>=0){held.clear();return}
     for(const q of people){
-      if(q===p||q.car>=0||q.ride||(q.inside||0)!==(p.inside||0))continue;
+      if(q===p||q.car>=0||q.ride||(q.inside||0)!==(p.inside||0)||p.inside===22&&q.visit!==p.visit)continue;
       let X=p.inside?q.ix:q.x,Z=p.inside?q.iz:q.z;
       const reach=q.peer?6:2;
       if(!Number.isFinite(X+Z)||abs(X-x)>reach||abs(Z-z)>reach||q.stale)continue;

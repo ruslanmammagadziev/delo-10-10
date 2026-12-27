@@ -69,7 +69,7 @@ button.main,#play button.main{background:linear-gradient(150deg,#ffedc2,#f5c77e)
 @media (orientation:landscape){#day:has(.lane-line){align-items:flex-end}.sheet:has(.lane-line){width:min(48%,460px)}}
 #day[data-mode=sheet]{background:#10182139;align-items:center;justify-content:flex-end;padding:var(--top) 10px var(--bottom);touch-action:pan-y}
 .sheet{width:min(100%,478px);max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;border:1px solid #fff4;background:linear-gradient(150deg,#293334ee,#141b22f7);border-radius:28px;padding:14px 18px 20px;box-shadow:0 14px 55px #0005;backdrop-filter:blur(24px)}
-.sheet .bar,.sheet .row,.sheet .grid{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.sheet .bar{justify-content:space-between}.sheet .bar button{min-height:38px;width:38px;border-radius:50%;padding:0;font-size:23px}
+.sheet .bar,.sheet .row,.sheet .grid{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.sheet .bar{justify-content:space-between}.sheet .bar>.over{flex:1 1 0;min-width:0;overflow-wrap:anywhere}.sheet .bar button{min-height:38px;width:38px;border-radius:50%;padding:0;font-size:23px}
 .sheet .list{display:grid;gap:7px;margin-top:14px}.sheet .list>button,.sheet .item{justify-content:space-between;width:100%;background:#ffffff0d;border-color:#fff2;text-align:left}
 .sheet .list>button.main{background:linear-gradient(140deg,#ffeec9,#f3cc87)}
 .sheet .row{margin:10px 0}.sheet .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.sheet .grid button{padding:10px 6px;font-size:13px;border-color:#fff2}

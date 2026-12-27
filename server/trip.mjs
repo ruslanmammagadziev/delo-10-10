@@ -58,7 +58,16 @@ export async function trip(sql,{id,name},q,check,nonce){
     const max=state.car<0?13:46;
     state.velocity=[round(Math.max(-max,Math.min(max,p.velocity[0]))),state.car<0?0:round(Math.max(-22,Math.min(22,p.velocity[1])))];
   }
-  if(state.inside&&state.inside!==10&&pair(p.roomPos))
+  if(!state.inside&&Array.isArray(p.kinDrivers)){
+    state.kinDrivers=p.kinDrivers.slice(0,3).filter(i=>Number.isInteger(i)&&i>=0&&i<1005);
+  }
+  if(p.inside===22&&state.car<0&&!state.ride&&Number.isInteger(p.visit)&&p.visit>=0&&p.visit<1005&&pair(p.roomPos)){
+    state.inside=22;state.visit=p.visit;
+    state.guestSeat=Number.isInteger(p.guestSeat)&&p.guestSeat>=1&&p.guestSeat<=4?p.guestSeat:0;
+    state.guestTray=Number.isInteger(p.guestTray)&&p.guestTray>=1&&p.guestTray<=3?p.guestTray:0;
+    if(state.guestSeat&&Number.isFinite(p.guestSip)&&Math.abs(now-p.guestSip)<3400)state.guestSip=p.guestSip;
+    state.roomPos=[round(Math.max(-4.14,Math.min(4.14,p.roomPos[0]))),round(Math.max(-4.59,Math.min(2.49,p.roomPos[1])))];
+  }else if(state.inside&&state.inside!==10&&pair(p.roomPos))
     state.roomPos=state.inside===21?
       [round(Math.max(-7.8,Math.min(10.7,p.roomPos[0]))),round(Math.max(-13.28,Math.min(0,p.roomPos[1])))]:
       p.roomPos.map(x=>round(Math.max(-1.8,Math.min(1.8,x))));
@@ -208,7 +217,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const decision=state.errand?.[3]>=0?JSON.stringify(state.errand.slice(0,3)):null;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'seq' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'hornAt' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply' - 'errand') || ${raw}::jsonb ||
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'seq' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'hornAt' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply' - 'errand' - 'visit' - 'guestSeat' - 'guestTray' - 'guestSip' - 'kinDrivers') || ${raw}::jsonb ||
         CASE WHEN ${decision!==null}::boolean THEN COALESCE((
           SELECT jsonb_build_object('errand',f.value->'errand') FROM jsonb_each(t.players) f
           WHERE f.value ? 'errand' AND ((f.value->'errand') - 3)=${decision}::jsonb

@@ -117,5 +117,22 @@ for(const first of [1,0]){
   await sync(0);assert.equal((await sync(1)).peers[0].errand,undefined);
 }
 assert.equal((await sync(0,[0,1005,0,0])).errand,undefined);
+// A neighbour's house is a distinct room, including address zero. Leaving it
+// must clear both the address and the tea settings in the shared row.
+const publish=pose=>call(0,'tripSync',{room,pose:{a:0,x:1,z:1,car:-1,...pose}});
+const see=async()=> (await sync(1)).peers[0];
+for(const visit of [0,4,1004]){
+  await publish({inside:22,visit,roomPos:[.38,-.68],guestSeat:1,guestTray:2,guestSip:Date.now()});
+  const guest=await see();
+  assert.deepEqual([guest.inside,guest.visit,guest.guestSeat,guest.guestTray],[22,visit,1,2]);
+  assert.deepEqual(guest.roomPos,[.38,-.68]);
+  await publish({inside:0,kinDrivers:[0,1004,1005,2]});
+  const outside=await see();
+  assert.deepEqual(outside.kinDrivers,[0,1004]);
+  for(const k of ['visit','roomPos','guestSeat','guestTray','guestSip'])assert.equal(outside[k],undefined);
+}
+await publish({inside:22,visit:1005,roomPos:[1,1]});
+assert.equal((await see()).visit,undefined);
+assert.equal((await see()).kinDrivers,undefined);
 await db.close();
 console.log('OK · 1005 addresses, 24 stories × 2 endings, saves, callbacks and room choice arbitration');

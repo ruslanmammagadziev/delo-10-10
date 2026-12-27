@@ -354,6 +354,13 @@ window.KubachiHighland=async function(canvas){
   }
   async function landmark(key){
     const {geometries,animation}=await special(key);
+    // The tower road index compares the mesh with terrain. A quick trip
+    // across the map may unload that tile while road.kz is in flight.
+    if(key==='road'&&!tiles.has('7_7')){
+      await request('7_7');
+      while(waiting.has('7_7'))await new Promise(resolve=>setTimeout(resolve,25));
+      if(!tiles.has('7_7'))throw Error('Road terrain unavailable');
+    }
     const g=group(),[x,z,y]=C.meta.frames[key];g.position.set(x,y,z);
     mesh(geometries.get(100),key==='circle'?scenery.party:mats[6],g);
     scenery.landmark?.(key,g,ground);
@@ -541,12 +548,15 @@ window.KubachiHighland=async function(canvas){
     }
     item.patrol?.(dt,p);
     if(item.gateDoor&&(!p.door||Math.sign(p.door)!==item.hingeSide)){
-      item.gateDoor.remove();item.gateDoor=null;
+      // Restore the paint, but leave the driver hidden when the car is empty.
+      if(p.parked)item.gateDoor.move(0,true);
+      item.gateDoor.remove(!!p.parked);item.gateDoor=null;
     }
-    if(p.door&&p.police==='uaz'&&arrest){
+    if(p.door&&(p.police==='uaz'||p.kin)&&arrest){
       item.hingeSide=Math.sign(p.door);
-      item.gateDoor??=arrest.hingedDoor(model.root,0,atlas.garage[7][2]/2000,2,item.hingeSide,true);
-      item.gateDoor?.move(abs(p.door),false);
+      const spec=atlas.garage[p.car];
+      item.gateDoor??=arrest.hingedDoor(model.root,p.kin?spec[13]/1000:0,spec[2]/2000,p.kin?spec[3]/1000:2,item.hingeSide,!p.kin);
+      item.gateDoor?.move(abs(p.door),!!p.parked);
     }
     if(!car&&p.police==='officer'&&model.limbs&&!p.hit){
       const lean=1-(p.exit??1);
@@ -698,7 +708,7 @@ window.KubachiHighland=async function(canvas){
       if(estate.root.visible)estate.update(p,dt,peers);
     }
   }
-  let coffeeRoom;
+  let coffeeRoom,guestRoom;
   function insideScene(p){
     const key=p.inside+'-'+(p.home||'');
     if(key===roomKey)return;
@@ -708,6 +718,10 @@ window.KubachiHighland=async function(canvas){
     if(p.inside===21){
       familyRooms??=KubachiRooms.build(T,scenery,loader);
       room=familyRooms.root;scene.add(room);return;
+    }
+    if(p.inside===22){
+      guestRoom??=KubachiVisitRoom.build(T,scenery,loader);
+      room=guestRoom.root;scene.add(room);return;
     }
     const geo=rooms.get(p.inside);
     room=group();room.position.set(0,-500,0);mesh(geo,matte,room);
@@ -902,11 +916,15 @@ window.KubachiHighland=async function(canvas){
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
     if(!interior&&(performance.now()-lastCheck>320||!tiles.has(keyAt(x,z)))){lastCheck=performance.now();stream(x,z)}
+    if(interior===22)peers=peers.filter(q=>q.inside===22&&q.visit===p.visit);
     scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p,dt,peers);
     if(estate&&p.shared&&estate.root.visible)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
     household?.update(p,peers,clock);
     indoorGlow.visible=!!p.inside;
-    if(interior===21){
+    if(interior===22){
+      indoorGlow.position.set(.38,-497.39,-1.68);indoorGlow.intensity=.61;
+      indoorGlow.color.setHex(guestRoom.update(p,peers,p.familyArt));
+    }else if(interior===21){
       familyRooms.update(p);indoorGlow.position.set(p.ix+.61,-497.58,p.iz+.461);indoorGlow.intensity=.901;
       indoorGlow.color.setHex(0xffefe4);
     }else{indoorGlow.position.set(1.45,-497.5,.55);indoorGlow.intensity=1.45;indoorGlow.color.setHex(0xffd99a)}
@@ -1252,6 +1270,7 @@ window.KubachiHighland=async function(canvas){
         if(u.inside===21&&a&&familyRooms.occluded(u))a.o.visible=false;
       }
     }
+    if(interior===22)guestRoom.view(camera,p,cam,actors,peers);
     eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
@@ -1259,7 +1278,7 @@ window.KubachiHighland=async function(canvas){
   }
   function label(p){
     if((p.inside===10||p.inside===21)&&actors.get(p.pid)?.o.visible===false)return null;
-    const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+(p.orchardSeat?1.49:p.sitting?1.62:2.03),p.inside?p.iz:p.z);
+    const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+(p.inside===22&&p.guestSeat?.76:p.orchardSeat?1.49:p.sitting?1.62:2.03),p.inside?p.iz:p.z);
     const pose=performanceFrame?.poses.get(p);
     if(pose){a.x=pose.x;a.z=pose.z}
     a.project(camera);

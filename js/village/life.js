@@ -161,10 +161,11 @@ window.KubachiLife=function(ui){
       const job=book.work(i,task.job),state={...task,job,label:acts[job]};
       const late=task.period===3;
       if(late&&i%3===0&&!book.wanted(i)&&current.length>1&&row!==current[0]&&!living.has('local:'+2*i))continue;
-      append(row,person(2*i),{x:row.x,z:row.z,a:row.a,speed:0},state);
-      if((!late||job===11||living.has('local:'+(2*i+1)))&&far<45){
+      const hosted=ui.kin?.()?.hostAt(i);
+      if(!hosted)append(row,person(2*i),{x:row.x,z:row.z,a:row.a,speed:0},state);
+      if((hosted||!late||job===11||living.has('local:'+(2*i+1)))&&far<45){
         const who=person(2*i+1);
-        const pose=job===11?{x:row.X,z:row.Z,a:row.a+PI,visiting:true,speed:0}:sample(row,c,who,0);
+        const pose=hosted||job===11?{x:row.X,z:row.Z,a:row.a+PI,visiting:true,speed:0}:sample(row,c,who,0);
         append(row,who,pose,state);
         if(pose.visiting&&list.at(-2)?.localId===2*i){
           const owner=list.at(-2);
@@ -207,6 +208,6 @@ window.KubachiLife=function(ui){
     }
     return false;
   }
-  return {sites,person,activity,clock,step,clear,blocked,...book,get actors(){return locals},
+  return {sites,person,activity,clock,step,clear,blocked,...book,get art(){return art},get actors(){return locals},
     hit(npc,force){book.offend(npc,force);h.rep-=force>=3.45?2:1;save();toast(npc.name+' · «Эй, куда же ты?»')}};
 };

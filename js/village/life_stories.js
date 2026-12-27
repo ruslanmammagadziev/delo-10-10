@@ -151,10 +151,12 @@ window.KubachiLaneStories=function(ui){
     const archive=m.book.slice(0,7).map(o=>card('lifeGo'+o.a,'День '+o.day+' · '+host(o.a),cases[o.k][0],end(o)[2])).join('');
     sheet('По соседству',task+(goal()?b('lifeStop','Скрыть маршрут'):'')+
       para(j?'Можно заглянуть и к другим соседям. История сохранится.':'Выбери двор или просто подойди к человеку на улице.')+
-      options.join('')+(archive?'<h3>Чем всё кончилось</h3>'+archive:''),'lanes','Кубачи · день '+h.day);
+      options.join('')+(ui.kin?.()?.familiar?.()||'')+(archive?'<h3>Чем всё кончилось</h3>'+archive:''),'lanes','Кубачи · день '+h.day);
   }
   function panel(i,title,text,buttons){
     const who=person(current.localId);
+    if(relation(i)>=0&&ui.kin?.()&&buttons.length<=2&&!buttons.some(id=>/lifePick|lifeChoose|lifeFinish/.test(id)))
+      buttons=[...buttons,ui.kin().link(i)];
     sheet(title,'<div class="lane-line">'+para(text)+list(...buttons)+'</div>','lane',who.name+' · '+(who.role?'Здесь живёт '+host(i):friendly(i)));
   }
   function talk(){
@@ -237,5 +239,5 @@ window.KubachiLaneStories=function(ui){
     close();
   }
   if(m.job)p.errand=[m.job.a,m.job.b,m.job.k,m.job.side];
-  return {act,focus,prompt,response,offend,goal,work,pause,wanted:i=>!!(m.job&&(i===m.job.a||i===m.job.b)||m.pin===i)};
+  return {act,focus,prompt,response,offend,goal,work,pause,nearby:()=>current,wanted:i=>!!(m.job&&(i===m.job.a||i===m.job.b)||m.pin===i)};
 };

@@ -406,6 +406,12 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(c.roadY==null){const r=surface(c);if(r){setRoad(c,r);c.vy=c.speed*Math.tan(r.pitch)}}
     suspension(c,h);
     const flying=c.airY!=null&&!c.supported;
+    if(c.kin&&!c.dispute&&!c.back&&c.kin.steer(c,h)){
+      c.turn+=(steer-c.turn)*(1-exp(-h*11));
+      c.wheelAngle=c.turn*.42;
+      integrateHeight(c,h);
+      return;
+    }
     c.drifting=false;
     const roadDriver=c===p&&!flying&&!c.hover&&!c.handbrake;
     if(!roadDriver)c.guide=0;
@@ -604,7 +610,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const t=Date.now()/1000;
     for(let i=active.length-1;i>=0;i--){
       const c=active[i],d=hypot(c.x-p.x,c.z-p.z);
-      if(c.police)continue;
+      if(c.police||c.kin)continue;
       if(d>87||d>35&&(c.stalled>2||c.finished)||!world.ready(c.x,c.z)){
         active.splice(i,1);lastSeen.set(c.id,clock+9);
       }
@@ -863,7 +869,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const back=c.back;
     const q=path(c,back?-2.65:clamp(2.6+c.speed*.25,2.6,4.55)),offset=c.offset||0;
     const yaw=angle(atan2(q.z+offset*q.u-c.z,q.x-offset*q.v-c.x)-c.a-(back?PI:0));
-    let speed=min(c.limit??lane.speed,lane.speed*clamp(1-.65*abs(yaw),.36,1));
+    let speed=min(c.limit??lane.speed,lane.speed*(c.kin?clamp(1-.24*abs(yaw),.69,1):clamp(1-.65*abs(yaw),.36,1)));
     // Final distance check uses the actual orientation of both bodies, not
     // the nominal lane. Do not touch the human player's steering or throttle.
     for(let i=-1;i<active.length;i++){

@@ -117,12 +117,12 @@ window.KubachiArrest=function(T,world,player,voice){
     return {move(k,hide){
       hinge.rotation.y=side*1.19*k;
       const rider=driver();if(rider)rider.visible=!hide;
-    },remove(){
+    },remove(hide=false){
       hinge.removeFromParent();
       if(returnPanel){returnPanel.geometry.dispose();returnPanel.material.dispose()}
       for(const [child,m] of refs)child.material=m;
       for(const m of mats.values())m.dispose();
-      const rider=driver();if(rider)rider.visible=true;
+      const rider=driver();if(rider)rider.visible=!hide;
     }};
   }
   // Solve in the actor's own skeleton so that wrists meet the same target
