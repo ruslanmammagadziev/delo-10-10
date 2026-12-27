@@ -954,6 +954,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(gate.length)for(const c of active)if(c.police)patrolLane(c);
     think-=dt;if(think<=0){think=.1;plan()}
     const driver=p.car>=0&&!p.ride;
+    const incoming=p.speed;
     if(driver&&p.vy==null)groundCar(p);
     p.ramDelay=max(0,(p.ramDelay||0)-dt);
     p.handbrake=driver&&brake&&!p.hover;
@@ -1121,10 +1122,18 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         rebounds.set(u.pid,{...rebound,x:body.x,z:body.z,vx,vz,spin:body.spin,impactDamage:body.impactDamage});
       }
     }
+    // Signed motion after all substeps. A rebound is an impulse, not
+    // sustained brake force. Never feed this telemetry back into physics.
+    if(driver&&p.passengers?.length){
+      const acc=(p.speed-incoming)/dt;
+      const yaw=p.handbrake||abs(p.spin||0)>.1?0:p.yawRate||0;
+      p.driveCue=[+(p.handbrake||gas*incoming<0),abs(acc)<=18?Math.round(acc*100)/100:0,
+        Math.round(clamp(yaw,-2.4,2.4)*1000)/1000,Math.round(clamp(gas,-1,1)*100)/100];
+    }else p.driveCue=null;
     return rolled;
   }
   function reset(){
-    rebounds.clear();groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
+    p.driveCue=null;rebounds.clear();groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
   }
   function remove(c){
     const i=active.indexOf(c);if(i<0)return false;

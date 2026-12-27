@@ -118,6 +118,10 @@
   const engine={driving:true,onGround:true};
   const motion=KubachiDriveMotion(world,p,(kind,severity,x,z,at)=>{
     window.EngineSound?.impact?.(kind,severity);
+    if(p.passengers?.length){
+      lastImpact={at:trip.now(),force:Math.min(90,severity),type:Math.max(0,['car','wall','landing','person'].indexOf(kind))};
+      pendingImpact=true;
+    }
     if(p.duelling)return;
     fleet.hit(kind,severity,x,z,at);
     if(run){run.bumps++;if(!run.foot&&jobs[run.i].cargo&&run.bumps<=5)toast('Удар −15 ✦ · За груз осталось '+(75-15*run.bumps)+' ✦')}
@@ -253,7 +257,7 @@
   }
   let checkParking=false,lastDriver;
   function place(x,z,a,surface,keepPark=false){
-    lastDriver=p.rideOrigin=null;
+    lastDriver=p.rideOrigin=p.rideVehicle=null;p.rideConfirmed=p.rideInstant=false;p.pedal=0;
     if(p.inside===22)kin?.forget();
     p.withdraw=0;p.gateStep=null;p.gardenPull=0;p.drawStep=null;p.bucketFull=p.drawTime=p.drawAt=p.wellLid=0;p.orchardSeat=0;p.teaAt=p.teaLift=0;
     benches.stop();if(!keepPark)park.forget();roadside.end();
@@ -345,7 +349,7 @@
     }
     trip.send();lastHUD='';
   }
-  const trip=KubachiTrip(cloud,p,changed,toast,radio);
+  const trip=KubachiTrip(cloud,p,changed,toast,radio,cabinScene);
   const convoy=KubachiConvoy(trip,p,world,law,motion,{close,toast,b,list,row,para,sheet,place,scenario,steal,removeBait,arrest:arrestScene,friends,
     model:()=>cars[h.auto],available:()=>!fleet.data(h.auto).fault,caught:caughtHere,
     park(index){
@@ -586,6 +590,20 @@
       go.setAttribute('aria-label',go.textContent+' · '+identity);
       card.querySelector('.co-tools').hidden=go.hidden&&quick.hidden;
     }
+  }
+  function rideLink(){
+    const driver=p.ride&&remotePeer(p.ride);
+    if(!driver)return friends();
+    const link=directState(p.ride);
+    const enabled=link==='none'||link==='offer';
+    const label=link==='offer'?'Принять приглашение':'Предложить прямую связь';
+    const info=link==='live'?'Прямая связь работает.':link==='request'?'Ждём согласия водителя.':
+      link==='unavailable'?'Доступно соединение через сервер.':enabled?'Прямая связь сокращает задержку, если оба игрока согласны.':'Пробуем подключиться напрямую.';
+    sheet('Связь с водителем',para('За рулём · <b>'+html(driver.name)+'</b>')+para(info)+
+      (enabled?b('directPeer'+driver.pid,label,'main'):'')+
+      para('«Плавно» повторяет путь водителя с небольшой задержкой. «Быстро» предсказывает движение. На поворотах возможны рывки.')+
+      row(b('rideSmooth',p.rideInstant?'Плавно':'✓ Плавно'),b('rideFast',p.rideInstant?'✓ Быстро':'Быстро'))+
+      row(b('friends','Вместе'),b('close','К поездке')),'rideLink','Кубачи　/　Пассажир');
   }
   function directContact(pid,confirm=false){
     const u=remotePeer(pid),status=directState(pid);
@@ -1857,12 +1875,16 @@
     stopAction();reset();motion.reset();walk.reset();
     cam.service=null;cam.driver=cam.show=false;cam.yaw=driver.a;cam.pitch=.015;
     lastDriver=driver;
+    p.rideVehicle=driver.vehicle;p.rideConfirmed=false;
+    rideActors.clear();heardImpact=trip.now();
     p.ride=driver.pid;p.car=-1;p.x=driver.x;p.z=driver.z;p.a=driver.a;
     checkParking=false;$('notify').hidden=true;trip.send();lastHUD='';
   }
   function leavePassenger(reason){
     const driver=remotePeer(p.ride);
-    const car=driver?.car>=0?driver:lastDriver?.pid===p.ride?lastDriver:null;
+    const car=driver?.car>=0&&(!p.rideVehicle||p.rideVehicle===driver.vehicle)?driver:lastDriver?.pid===p.ride?lastDriver:null;
+    if(opened==='rideLink'||opened==='directPeer')close();
+    const denied=reason&&!p.rideConfirmed&&p.rideOrigin;
     const lost=linkState(p.ride)==='lost';
     if(!reason&&car&&!lost){
       if(inFlight(car))return toast('Дождись приземления');
@@ -1871,11 +1893,12 @@
     // After sudden braking the rendered car may still be converging on
     // the final packet. Place a passenger at the confirmed door.
     const parked=car?.to&&!car.to.run&&!car.stale&&car.to.car===car.car;
-    const out=doorSpot(parked?car.to:car);
+    const out=denied||doorSpot(parked?car.to:car);
     if(!out&&!reason&&!lost)return toast('У двери тесно. Попроси водителя переставить машину.');
     const spot=out||p.rideOrigin||{x:spots[0][0],z:spots[0][1],a:spots[0][2]};
     p.car=-1;place(spot.x,spot.z,spot.a,spot.y??spot.surface,true);
-    const notice={away:'Машина уже уехала',moving:'Дождись остановки машины',full:'Свободных мест нет',unavailable:'Машина недоступна',left:'Водитель вышел'};
+    rideActors.clear();
+    const notice={changed:'Водитель сменил машину',away:'Машина уже уехала',moving:'Дождись остановки машины',full:'Свободных мест нет',unavailable:'Машина недоступна',left:'Водитель вышел'};
     if(reason)toast(notice[reason]||'Поездка завершена');
   }
   const nearYard=()=>!p.inside&&p.car<0&&!p.ride&&!run&&!law.rank()&&dist(KubachiPlot.x,KubachiPlot.z)<25;
@@ -2091,7 +2114,8 @@
     else if(down('w','Up')||down('s','Down'))stuckFor||=now;
     else if(now-stuckFor<1650)stuckFor=0;
     if(resetBtn)resetBtn.hidden=!testDrive&&(!stuckFor||now-stuckFor<1650);
-    const badge=$('wanted'),stars=convoy.remote?.level||law.rank();
+    const rideStars=p.ride&&!convoy.remote&&remotePeer(p.ride)?.wanted;
+    const badge=$('wanted'),stars=convoy.remote?.level||rideStars||law.rank();
     if(convoy.guest()){
       const button=play.querySelector('[data-go="convoyDecoy"]');
       if(button){
@@ -2108,7 +2132,7 @@
     }
     badge.hidden=!stars;
     if(stars){
-      const text=p.flatMask?'Прокол · '+(convoy.remote?convoy.label():law.label()):convoy.remote?convoy.label():law.label();
+      const text=rideStars?'Погоня за водителем':p.flatMask?'Прокол · '+(convoy.remote?convoy.label():law.label()):convoy.remote?convoy.label():law.label();
       if(+badge.dataset.rank!==stars){
         badge.dataset.rank=stars;badge.firstChild.innerHTML='★'.repeat(stars)+'<i style="font-style:normal;color:#ffffff55">'+'★'.repeat(5-stars)+'</i>';
         badge.setAttribute('aria-label','Розыск · '+stars+' из 5');
@@ -2136,8 +2160,13 @@
     if(seat){
       const state=linkState(p.ride);
       const text=state==='lost'?'Восстанавливаем связь…':state==='slow'||driver?.stale?'Данные с задержкой':
-        'Пассажир · '+(cars[driver?.car]||'в машине');
-      const name='За рулём · '+(driver?.name||'…');
+        driver?.viewDelay>.24?'Задержка · '+(Math.round(driver.viewDelay*10)/10).toFixed(1).replace('.',',')+' с':
+        'Пассажир · '+((compact&&({4:'Camry',5:'Cruiser',9:'W124',10:'Giulia',11:'Roadster'})[driver?.car])||cars[driver?.car]||'в машине');
+      const direct=directState(p.ride),slow=driver?.viewDelay>.24;
+      const suggest=(slow||p.rideInstant||direct==='offer')&&state!=='lost';
+      const name=suggest?(direct==='offer'?'Запрос связи ›':p.rideInstant?'Быстрый режим ›':'Улучшить связь ›'):'За рулём · '+(driver?.name||'…');
+      const action=suggest?'rideLink':'friends';
+      if(seat.parentElement.dataset.go!==action)seat.parentElement.dataset.go=action;
       if(seat.firstChild.textContent!==text)seat.firstChild.textContent=text;
       if(seat.lastChild.textContent!==name)seat.lastChild.textContent=name;
     }
@@ -2336,6 +2365,104 @@
     },
     face(a){p.a=cam.yaw=a;cam.pitch=.04;lastHUD=''}
   });
+  // The driver simulates the street once. Passengers draw the same nearby
+  // actors without running a second set of traffic collisions or missions.
+  const rideActors=new Map(),rideView=KubachiRideView();
+  let lastImpact=null,heardImpact=0,pendingImpact=false;
+  function cabinScene(){
+    const mm=x=>Math.round((x||0)*1000)/1000;
+    const nearby=street.filter(q=>q.pid&&!q.ride&&!q.inside&&!q.peer&&q!==p&&hypot(q.x-p.x,q.z-p.z)<78);
+    // Prioritise the patrol and pedestrians involved in a crash in crowds.
+    const weight=q=>hypot(q.x-p.x,q.z-p.z)*(q.car>=0?.55:1)-(q.police||q.hit?.fall?84:0);
+    const rows=nearby.sort((a,b)=>weight(a)-weight(b)).slice(0,20).map(q=>[
+      String(q.pid),mm(q.x),mm(q.z),mm(diff(q.a,0)),q.car,mm(q.speed),q.paint||0,q.look||0,q.hero||0,q.profile||0,
+      q.police==='uaz'?1:q.police==='officer'?2:0,q.hit?.fall?Math.max(.001,mm(q.hit.age)):0,mm(q.turn),mm(q.sway),
+      ...(q.localId!=null&&q.stage?[q.stage.job,q.activity,
+        (+!!q.portrait)|(+!!q.busy<<1)|(+!!q.visiting<<2)|(+!!q.chatting<<3)|(+!!q.greet<<4)]:[])
+    ]);
+    const base=world.ground(p.x,p.z);
+    const heave=p.chassis&&base!=null?clamp(p.chassis.y-base-(p.lift||0),-5,5):0;
+    return {heave,throttle:p.pedal,impact:lastImpact,street:rows};
+  }
+  function passengerScene(driver,dt){
+    const {cabin,street:rows}=driver;
+    if(!cabin||!rows)return village(dt);
+    if(cabin[15]>heardImpact&&cabin[16]){
+      heardImpact=cabin[15];
+      if(Math.abs(trip.now()-heardImpact)<1800)
+        window.EngineSound?.impact?.(['car','wall','landing','person'][cabin[17]]||'car',cabin[16]);
+    }
+    const motion=driver.cabinMotion;
+    if(!motion)return [];
+    if(driver.stale){
+      for(const q of rideActors.values())q.speed=0;
+      return [...rideActors.values()];
+    }
+    if(rows!==motion.rows){
+      motion.rows=rows;
+      motion.delay=driver.quick?clamp((trip.now()-(driver.streetAt??driver.at))*.001,0,.65):driver.sampleAge;
+    }else motion.delay+=dt;
+    const lead=clamp(driver.sceneAge??motion.delay,0,.68);
+    const next=driver.sceneNext,k2=clamp(driver.sceneStep||0,0,1);
+    const active=new Set(),result=[];
+    for(const [id,X,Z,a,car,v,paint,look,hero,profile,type,fall,turn,sway,job,activity,flags] of rows){
+      const pid=(car>=0?'laneSeat-':'seat-')+id;
+      const other=next?.find(row=>row[0]===id&&row[4]===car);
+      const speed=fall?0:other?v+(other[5]-v)*k2:v;
+      const dx=cos(a)*speed-sin(a)*sway,dz=sin(a)*speed+cos(a)*sway;
+      const x=other?X+(other[1]-X)*k2:X+lead*dx,z=other?Z+(other[2]-Z)*k2:Z+lead*dz;
+      const q=rideActors.get(pid)||{pid,x,z,a,inside:0};
+      const k=other?1:1-Math.exp(-dt*12),step=lead>=.68?0:dt*(1-k);
+      const ex=(x-q.x)*k+step*dx,ez=(z-q.z)*k+step*dz;
+      const w=Math.min(1,dt*(Math.abs(speed)+8)/(hypot(ex,ez)||1));
+      q.x+=w*ex;q.z+=w*ez;q.a+=diff(other?a+diff(other[3],a)*k2:a,q.a)*k;
+      Object.assign(q,{car,speed,paint,look,hero,profile,turn,sway,police:type===1?'uaz':type===2?'officer':'',
+        hit:fall?{fall:true,age:fall+lead,side:1,forward:true}:null});
+      if(flags!=null&&id.startsWith('local:')){
+        Object.assign(q,{localId:Number(id.slice(6)),job,activity,portrait:!!(flags&1),
+          busy:!!(flags&2),visiting:!!(flags&4),chatting:!!(flags&8),greet:flags&16?1:0});
+      }
+      active.add(pid);result.push(q);rideActors.set(pid,q);
+    }
+    for(const id of rideActors.keys())if(!active.has(id))rideActors.delete(id);
+    life.mirror(result,driver.viewDelay||0);
+    return result;
+  }
+  // Check only speculative travel against solid walls. A passenger must
+  // respect the driver's last actual position and never simulate a second crash.
+  function limitRidePrediction(car){
+    const m=car.cabinMotion;
+    if(!m||!car.to||car.hover||car.lift>.06||car.stale||car.viewDelay>.15||!world.ready(car.x,car.z))return;
+    const from=car.to;
+    const d=hypot(car.x-from.x,car.z-from.z);
+    if(d<.05||d>18)return;
+    if(!world.pass(from,from.x,from.z))return;
+    const da=diff(car.a,from.a),dx=car.x-from.x,dz=car.z-from.z;
+    const probe={...car,x:from.x,z:from.z};
+    // The extrapolated endpoint can already be on the far side of a
+    // thin wall. Sweep only speculative motion, never a recorded route.
+    const steps=Math.ceil(d/1.25);
+    let safe=0,blocked=1;
+    for(let j=1;j<=steps;j++){
+      const k=j/steps;
+      probe.a=from.a+da*k;
+      if(!world.pass(probe,from.x+dx*k,from.z+dz*k)){blocked=k;break}
+      if(j===steps)return;
+      safe=k;
+    }
+    for(let i=0;i<6;i++){
+      const k=(safe+blocked)*.5;
+      probe.a=from.a+da*k;
+      if(world.pass(probe,from.x+dx*k,from.z+dz*k))safe=k;
+      else blocked=k;
+    }
+    car.x=from.x+dx*safe;car.z=from.z+dz*safe;car.a=from.a+da*safe;
+    if(dx*m.vx+dz*m.vz>0){m.vx*=.1;m.vz*=.1}
+  }
+  function trackCar(car,dt){
+    const lead=car.drifting?.6*atan2(car.sway||0,car.speed):.071*(car.turn||0)*clamp(car.speed/9,0,1);
+    if(!drag)cam.yaw+=diff(car.a+lead,cam.yaw)*(1-Math.exp(-dt*5.9));
+  }
   function village(dt=0){
     if(p.inside||S.circle||dist(-6,-1)<7){life.clear();kin.travel.clear()}
     nearby=null;
@@ -2396,7 +2523,7 @@
     for(const peer of peers)if(peer.incident)p.incident.receive(peer,peer.incident);
     p.livery=p.car>=0&&!p.stolen?h.livery?.[p.car]||0:0;
     p.kit=p.car>=0&&!p.stolen?h.kits?.[p.car]||0:0;
-    if(p.car<0){p.stolen=p.patrolRide=false;p.flatMask=0}
+    if(p.car<0){p.stolen=p.patrolRide=false;p.flatMask=0;p.pedal=0;lastImpact=null}
     if(p.inside===22&&p.guestSeat){street=kin.inside();p.speed=0;return}
     if(p.inside===10&&p.sitting){street=coffee.visitors();return}
     if(p.climb){if(keep.move(p,dt))finishClimb();return}
@@ -2406,13 +2533,22 @@
       fleet.step(0);
       const driver=peers.find(u=>u.pid===p.ride&&u.car>=0);
       if(!driver){if(convoy.guest())return;return leavePassenger('left')}
+      if(p.rideVehicle&&driver.vehicle&&p.rideVehicle!==driver.vehicle)return leavePassenger('changed');
       lastDriver=driver;
-      motion.step(dt);
+      limitRidePrediction(driver);
+      const ground=world.ground(driver.x,driver.z);
+      if(ground!=null&&driver.heave!=null&&driver.cabinMotion){
+        const y=ground+(driver.lift||0)+driver.heave;
+        const c=driver.cabinMotion,prev=c.height;
+        c.height=prev==null||Math.abs(y-prev)>1.4?y:prev+(y-prev)*(1-Math.exp(-dt*24));
+        driver.chassis={car:driver.car,y:c.height,pitch:driver.roadPitch,roll:driver.roadRoll,
+          nod:driver.nod,lean:driver.lean};
+      }
       p.lift=driver.lift||0;
       p.x=driver.x;p.z=driver.z;p.a=driver.a;p.speed=driver.speed??driver.travelSpeed??(driver.run?hypot(driver.to.x-driver.x,driver.to.z-driver.z)/driver.dt:0);
-      street=village(dt);p.roadTrap=convoy.remote?.trap;
+      street=passengerScene(driver,dt);p.roadTrap=convoy.remote?.trap;
       p.incident.step(dt,peers);
-      if(!drag)cam.yaw+=diff(p.a,cam.yaw)*Math.min(1,dt*5);return;
+      trackCar(driver,dt);return;
     }
     const waiting=convoy.escort()&&(!convoy.active()||!convoy.started());
     const u=touchX+down('d','Right')-down('a','Left'),f=touchY+down('w','Up')-down('s','Down');
@@ -2436,6 +2572,8 @@
     fleet.step(meters);
 
     p.scars=fleet.scars();p.damage=fleet.damage();
+    if(pendingImpact){pendingImpact=false;trip.impact()}
+    else if(drive&&p.passengers?.length)trip.afterDrive();
     p.incident.step(dt,peers);
     if(hauling){
       h.boxMeters+=clamp(before-distance(h.cargo+3),0,abs(p.speed)*dt+.015);
@@ -2448,8 +2586,7 @@
     }
     if(drive){
       // Ease the view into a bend without snapping on a short steering tap.
-      const lead=p.drifting?.6*atan2(p.sway,p.speed):.071*(p.turn||0)*clamp(p.speed/9,0,1);
-      if(!drag)cam.yaw+=diff(p.a+lead,cam.yaw)*(1-Math.exp(-dt*5.9));
+      trackCar(p,dt);
     }else{
       const m=hypot(u,f);
       const walking=keys.has('ShiftLeft')||m<.62;
@@ -2481,6 +2618,7 @@
     if(drive){
       engine.onGround=p.airY==null||p.supported;
       engine.speed=p.speed;engine.vmax=p.car===11?35:p.car===10?30:19;engine.throttle=Math.abs(f);engine.braking=brake||f*p.speed<0;
+      p.pedal=engine.braking?0:clamp(engine.throttle,0,1);
       if(p.engineDead)EngineSound.stop();else EngineSound.update(engine,dt);
     }
     if(!!old!==!!p.speed&&performance.now()-lastMove>230){lastMove=performance.now();trip.send()}
@@ -2863,6 +3001,10 @@
         else toast('Для взлёта нужно открытое место');
         return;
       case 'exit':return inCar(false);
+      case 'rideLink':return rideLink();
+      case 'rideFast':case 'rideSmooth':
+        if(p.ride)p.rideInstant=id==='rideFast';
+        return close();
       case 'passenger':return boardPassenger();
       case 'sprint':
         sprint=!sprint;
@@ -2983,7 +3125,7 @@
   }
   let last=0,savedAt=0,loaded=false;
   function frame(t){
-    const dt=clamp((t-last)*.001,0,.077);last=t;peers=trip.frame(dt);hearFriends();
+    const dt=clamp((t-last)*.001,0,.077);last=t;peers=rideView(trip.frame(dt),p,dt);hearFriends();
     if(opened==='friends'&&t>=companyTick){companyTick=t+340;refreshCompany()}
     phone.tick(dt);court.tick();kin.tick(peers);
     p.gardener=trip.state?.me;garden.tick();
@@ -3056,6 +3198,7 @@
     }else cover.hidden=true;
     // One player's menu must not put everyone else's patrol on hold.
     const oldSweep=p.sweepFrom;
+    if(p.ride&&needsYard&&world.ready(p.x,p.z))update(0);
     if((!opened||opened==='chat'||p.ride||convoy.active())&&!loading){
       if(checkParking&&!p.inside&&p.car>=0){
         checkParking=false;
@@ -3068,7 +3211,7 @@
       if(t-savedAt>35000){savedAt=t;save()}
     }
     if(!p.ride)park.refresh();
-    p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:h.hour;hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
+    p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:(p.ride?remotePeer(p.ride)?.hour??h.hour:h.hour);hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
     const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
     radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&tray.hidden&&!duel.active(),
       p.ride,p.ride?trip.state?.peers.find(q=>q.pid===p.ride):null,

@@ -197,6 +197,29 @@ window.KubachiLife=function(ui){
     book.focus(focus);
     return list;
   }
+  // The driver already chose the active yards and character detail.
+  // Reuse the same batched figures, wardrobe, workbenches and gestures,
+  // without stepping a second pedestrian simulation on the passenger.
+  function mirror(actors,delay){
+    const scenes=[],c=clock();
+    for(const q of actors){
+      if(q.localId==null)continue;
+      const id=q.localId,i=floor(id/2),site=sites[i];
+      if(!site)continue;
+      const [x,z,a]=site;
+      if(near(x,z)>65)continue;
+      const who=person(id);
+      q.lane=i;q.clock=c.time-delay;q.laneArt=art;
+      q.knitter=q.look===0||q.hero===3?1+floor(who.seed/59)%4:0;
+      const low=q.activity===5||q.activity===7;
+      const cycle=.5+.5*sin((q.clock+id*3.67)*2.2);
+      q.drawing=q.busy&&!q.greet&&!who.role&&![6,11].includes(q.activity)?
+        {bend:low?.52+.168*cycle:.135+.04*cycle,crouch:low?.125+.038*cycle:0,reach:low?.95:.37}:null;
+      if(near(x,z)<43&&!scenes.some(r=>r.i===i))scenes.push({i,x,z,a,job:q.job});
+    }
+    desks=scenes.filter(r=>r.job!==6&&r.job!==11);
+    art?.update(scenes);
+  }
   function blocked(q,x,z,r,y){
     if(q.inside||q.car>=0&&q.hover)return false;
     for(const row of desks){
@@ -208,6 +231,6 @@ window.KubachiLife=function(ui){
     }
     return false;
   }
-  return {sites,person,activity,clock,step,clear,blocked,...book,get art(){return art},get actors(){return locals},
+  return {sites,person,activity,clock,step,clear,mirror,blocked,...book,get art(){return art},get actors(){return locals},
     hit(npc,force){book.offend(npc,force);h.rep-=force>=3.45?2:1;save();toast(npc.name+' · «Эй, куда же ты?»')}};
 };

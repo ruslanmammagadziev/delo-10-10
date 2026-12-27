@@ -47,10 +47,18 @@ export async function trip(sql,{id,name},q,check,nonce){
       players->owner->'duel'->>'phase' IN ('grid','live','pause'))`;
     // A delayed copy of the invitation request cannot silently put the
     // guest back in a seat after leaving. Departures are server-private.
-    await sql`UPDATE kb_trips SET players=CASE WHEN ${!!seq}::boolean THEN
-      jsonb_set(players-${id}::text,ARRAY[owner,'departures'],
+    await sql`UPDATE kb_trips SET players=(SELECT CASE WHEN ${!!seq}::boolean THEN
+      jsonb_set(remaining,ARRAY[owner,'departures'],
         COALESCE(players->owner->'departures','{}'::jsonb)||jsonb_build_object(${id}::text,${seq}::bigint))
-      ELSE players-${id}::text END
+      ELSE remaining END
+      FROM (SELECT (SELECT jsonb_object_agg(key,CASE WHEN u->>'ride'=d->>'pid' THEN
+          (u-ARRAY['rideCar','rideVehicle'])||jsonb_build_object('ride','','leftRide',d->'pid',
+            'x',last->'x','z',last->'z','a',last->'a','run',false)
+          ELSE u END)
+        FROM jsonb_each(players) rider(key,u),
+          (SELECT d,CASE WHEN (d->'pulse'->>'seq')::bigint>(d->>'seq')::bigint
+            AND d->'pulse'->'car'=d->'car' THEN d->'pulse' ELSE d END last
+           FROM (SELECT players->${id}::text d) seated) previous)-${id}::text remaining) released)
       WHERE room=${room} AND owner<>${id} AND players ? ${id}
         AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
         AND (${!seq}::boolean OR greatest(COALESCE((players->${id}::text->>'seq')::bigint,0),
@@ -163,15 +171,48 @@ export async function trip(sql,{id,name},q,check,nonce){
   }
   const actionSeq=q.actionSeq??0;
   check(actionSeq===0||serial(actionSeq)&&!!state.seq);
+  // Purely visual, bounded car and street samples. Only the server's
+  // confirmed rider may receive this data. It never feeds race/mission logic.
+  if(state.car>=0&&!state.ride&&!state.inside&&Array.isArray(p.cabin)){
+    const limits=[1,1,6,2,2,1,1,1,1,1,1,1,5,24,1,1e14,90,4];
+    if(p.cabin.length===limits.length&&p.cabin.every((v,i)=>Number.isFinite(v)&&Math.abs(v)<=limits[i])){
+      state.cabin=p.cabin;
+      const cue=p.driveCue;
+      if(Array.isArray(cue)&&cue.length===4&&cue.every(Number.isFinite)&&
+         (cue[0]===0||cue[0]===1)&&Math.abs(cue[1])<=18&&Math.abs(cue[2])<=2.4&&Math.abs(cue[3])<=1)state.driveCue=cue;
+      if(Array.isArray(p.ridePath)){
+        let previous=901;
+        state.ridePath=p.ridePath.slice(0,9).filter(row=>{
+          if(!Array.isArray(row)||row.length!==9||!row.every(Number.isFinite))return false;
+          const [age,x,z,a,v,side,turn,wheel,lift]=row;
+          if(!Number.isInteger(age)||age<18||age>=previous||Math.hypot(x-state.x,z-state.z)>2+age*.055||
+             Math.abs(a)>3.15||Math.abs(v)>46||Math.abs(side)>22||Math.abs(turn)>1||Math.abs(wheel)>1||lift<0||lift>150)return false;
+          previous=age;return true;
+        });
+      }
+      if(Array.isArray(p.street))state.street=p.street.slice(0,20).filter(row=>{
+        if(!Array.isArray(row)||(row.length!==14&&row.length!==17))return false;
+        const [id,x,z,a,car,v,paint,look,hero,profile,kind,fall,turn,sway]=row;
+        const code=(n,top)=>Number.isInteger(n)&&n>=0&&n<=top;
+        return typeof id==='string'&&/^[\w:-]{1,32}$/.test(id)&&row.slice(1).every(Number.isFinite)&&
+          Math.hypot(x-state.x,z-state.z)<85&&Math.abs(a)<=4&&code(car+1,12)&&Math.abs(v)<=50&&
+          (row.length===14||car===-1&&/^local:\d{1,6}$/.test(id)&&code(row[14],11)&&code(row[15],11)&&code(row[16],31))&&
+          code(paint,6)&&code(look,5)&&code(hero,5)&&code(profile,128)&&code(kind,2)&&
+          fall>=0&&fall<=4&&Math.abs(turn)<=1&&Math.abs(sway)<=24;
+      });
+    }
+  }
   const movement=v=>{
     const f=v.pulse;
     const pose=f&&v.seq&&f.seq>v.seq&&f.car===v.car&&
       !v.ride&&!v.inside&&!v.reaction&&!v.action&&!v.orchardSeat?f:v;
     const {x,z,a,at,seq,clock,velocity,rates,walk,flight,run}=pose;
     const result={pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at,seq,clock,velocity,rates,walk,flight,run};
+    if(pose.cabin){result.cabin=pose.cabin;result.driveCue=pose.driveCue;result.street=pose.street;result.ridePath=pose.ridePath}
     if(pose.reaction&&now-at<1150)result.reaction=pose.reaction;
     return result;
   };
+  const driveStart=state.car>=0&&!state.ride&&!state.inside&&serial(p.driveStart)?p.driveStart:0;
   if(op==='tripPulse'){
     check(state.seq&&token(room));
     // Reordered motion packets can only replace an older sample. Return
@@ -179,12 +220,20 @@ export async function trip(sql,{id,name},q,check,nonce){
     // A rider must not publish a position. Keep independent heartbeats
     // for riders and interiors, without overwriting the last motion sample.
     const moving=!!(!state.ride&&!state.inside&&p.inside!==22&&state.velocity);
+    const expected=state.car>=0&&p.vehicle!=null&&p.vehicle!==''?(token(p.vehicle)?p.vehicle:'invalid'):'';
     const lane=moving?'pulse':'ping';
     const sample=JSON.stringify(moving?movement(state):{seq:state.seq,at:now});
     const [current]=await sql`WITH written AS (
       UPDATE kb_trips SET players=jsonb_set(players,ARRAY[${id}::text,${lane}::text],${sample}::jsonb)
         WHERE ${moving||!!seat}::boolean AND room=${room} AND expires>now() AND players ? ${id}
           AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
+          AND (${!expected}::boolean OR players->${id}::text->>'vehicle'=${expected})
+          AND (${!driveStart}::boolean OR players->${id}::text->>'driveStart'=${String(driveStart)})
+          AND (${!moving||state.car<0}::boolean OR greatest((players->${id}::text->>'at')::bigint,
+            (players->${id}::text->'pulse'->>'at')::bigint)>${now-18000})
+          -- An expired rider needs a full capacity check before rejoining.
+          AND (players->${id}::text->>'ride'='' OR greatest((players->${id}::text->>'at')::bigint,
+            (players->${id}::text->'ping'->>'at')::bigint)>${now-18000})
           AND greatest(COALESCE((players->${id}::text->>'seq')::bigint,0),
             (players->${id}::text->'pulse'->>'seq')::bigint,(players->${id}::text->'ping'->>'seq')::bigint)<${state.seq}::bigint
           AND (${!moving}::boolean OR ((players->${id}::text->>'car')::int=${state.car}
@@ -198,13 +247,15 @@ export async function trip(sql,{id,name},q,check,nonce){
         AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
         AND NOT EXISTS (SELECT 1 FROM written)
     ) SELECT (SELECT jsonb_agg(jsonb_build_object(
-        'ping',v->'ping','ride',v->'ride','inside',v->'inside',
+        'cabin',v->'cabin','driveCue',v->'driveCue','street',v->'street','ridePath',v->'ridePath','ping',v->'ping','ride',v->'ride','inside',v->'inside',
         'still',COALESCE(v->>'action','')<>'' OR v ? 'orchardSeat','reaction',v->'reaction',
-        'pid',v->'pid','car',v->'car','at',v->'at','seq',v->'seq','clock',v->'clock','pulse',v->'pulse',
+        'pid',v->'pid','car',v->'car','vehicle',v->'vehicle','at',v->'at','seq',v->'seq','clock',v->'clock','pulse',v->'pulse',
         'x',v->'x','z',v->'z','a',v->'a','velocity',v->'velocity','rates',v->'rates','run',v->'run','flight',v->'flight','walk',v->'walk'))
       FROM jsonb_each(active.players) AS person(uid,v)
       WHERE uid<>${id}
-      ) AS poses FROM active`;
+      ) AS poses,CASE WHEN greatest((active.players->${id}::text->>'at')::bigint,
+        (active.players->${id}::text->'ping'->>'at')::bigint)>${now-18000}
+        THEN active.players->${id}::text->>'ride' END AS rider FROM active`;
     if(!current)closed();
     const poses=[],present=[];
     for(const v of current.poses||[]){
@@ -212,6 +263,8 @@ export async function trip(sql,{id,name},q,check,nonce){
       if(at<=now-4500)continue;
       if(!v.ride&&!v.inside&&!v.still){
         const pose=movement(v);
+        if(v.car>=0&&v.vehicle)pose.vehicle=v.vehicle;
+        if(current.rider!==v.pid){delete pose.cabin;delete pose.driveCue;delete pose.street;delete pose.ridePath}
         if(pose.at>now-4500&&(!v.reaction||pose.reaction)){poses.push(pose);continue}
       }
       present.push({pid:v.pid,at});
@@ -262,6 +315,11 @@ export async function trip(sql,{id,name},q,check,nonce){
   }
   if(!state.inside&&state.car<0&&!state.ride&&Math.hypot(p.x+386,p.z-59)<20&&Number.isInteger(p.court)&&p.court>=1&&p.court<=4)state.court=p.court;
   roadPose(p,state);
+  // A seat belongs to one period at the wheel, not to a person forever.
+  // Only the server can issue the vehicle token. It survives normal polls.
+  const atWheel=state.car>=0&&!state.ride&&!state.inside;
+  if(atWheel)state.vehicle=nonce();
+  if(driveStart)state.driveStart=driveStart;
   const raw=JSON.stringify(state);
   let row,stale=false,dedup=false;
   if(op==='tripOpen'){
@@ -270,23 +328,37 @@ export async function trip(sql,{id,name},q,check,nonce){
     [row]=await sql`INSERT INTO kb_trips(owner,room,invite,players) VALUES(${id},${nonce()},${nonce()},${roster}::jsonb)
       ON CONFLICT(owner) DO UPDATE SET room=excluded.room,invite=excluded.invite,players=excluded.players,
       started=now(),expires=excluded.expires,step=0,ending=NULL,cargo=0
-      WHERE (${!state.seq}::boolean OR COALESCE((kb_trips.players->kb_trips.owner->>'seq')::bigint,0)<${state.seq||0}::bigint)
+      WHERE (${!state.seq}::boolean OR greatest(COALESCE((kb_trips.players->kb_trips.owner->>'seq')::bigint,0),
+          (kb_trips.players->kb_trips.owner->'pulse'->>'seq')::bigint,
+          (kb_trips.players->kb_trips.owner->'ping'->>'seq')::bigint)<${state.seq||0}::bigint)
         AND NOT (COALESCE((kb_trips.players->kb_trips.owner->'duel'->>'stake')::int,0)>0
         AND kb_trips.players->kb_trips.owner->'duel'->>'phase' IN ('grid','live','pause')) RETURNING *`;
     if(!row){
       [row]=await sql`SELECT * FROM kb_trips WHERE owner=${id} AND expires>now()`;
-      stale=!!state.seq&&state.seq<=row?.players[id].seq;
+      const last=row?.players[id];
+      stale=!!state.seq&&state.seq<=Math.max(last?.seq||0,last?.ping?.seq||0,last?.pulse?.seq||0);
     }
   }else if(op==='tripJoin'){
     check(token(invite));
     // Re-opening a link refreshes the same seat. Count under the row lock.
     [row]=await sql`WITH admitted AS (
-      UPDATE kb_trips t SET players=jsonb_set(players,ARRAY[${id}::text],${raw}::jsonb||
+      UPDATE kb_trips t SET players=jsonb_set(CASE WHEN players ? ${id} THEN
+        (SELECT jsonb_object_agg(key,CASE WHEN u->>'ride'=d->>'pid' THEN
+          (u-ARRAY['rideCar','rideVehicle'])||jsonb_build_object('ride','','leftRide',d->'pid',
+            'x',last->'x','z',last->'z','a',last->'a','run',false)
+          ELSE u END)
+        FROM jsonb_each(players) rider(key,u),
+          (SELECT d,CASE WHEN (d->'pulse'->>'seq')::bigint>(d->>'seq')::bigint
+            AND d->'pulse'->'car'=d->'car' THEN d->'pulse' ELSE d END last
+           FROM (SELECT players->${id}::text d) seated) previous)
+        ELSE players END,ARRAY[${id}::text],${raw}::jsonb||
           jsonb_strip_nulls(jsonb_build_object('actionSeq',players->${id}::text->'actionSeq'))||
           jsonb_build_object('pid',coalesce(players->${id}::text->>'pid',${nonce()})))
         WHERE invite=${invite} AND expires>now() AND owner<>${id}
         AND (${!state.seq}::boolean OR COALESCE((players->owner->'departures'->>${id}::text)::bigint,0)<${state.seq||0}::bigint)
-        AND (${!state.seq}::boolean OR COALESCE((players->${id}::text->>'seq')::bigint,0)<${state.seq||0}::bigint)
+        AND (${!state.seq}::boolean OR greatest(COALESCE((players->${id}::text->>'seq')::bigint,0),
+          (players->${id}::text->'pulse'->>'seq')::bigint,
+          (players->${id}::text->'ping'->>'seq')::bigint)<${state.seq||0}::bigint)
         AND (players ? ${id} OR (SELECT count(*) FROM jsonb_object_keys(t.players))<4)
         RETURNING *), bond AS (
           INSERT INTO kb_bonds(a,b) SELECT least(owner,${id}),greatest(owner,${id}) FROM admitted ON CONFLICT DO NOTHING
@@ -310,21 +382,42 @@ export async function trip(sql,{id,name},q,check,nonce){
     // Under the room row lock the first reply for a given visit wins.
     // Only look up a matching reply for a submitted decision (not every tick).
     const decision=state.errand?.[3]>=0?JSON.stringify(state.errand.slice(0,3)):null;
-    const passenger=!!(seat&&state.ride);
+    const passenger=!!state.ride;
+    const requested=p.rideVehicle==null||p.rideVehicle===''?'':token(p.rideVehicle)?p.rideVehicle:'invalid';
     const simple=!!(actionSeq&&(q.stage||q.cargo)&&!q.team&&!q.duel&&!q.chase);
     // Sequence numbers are scoped to one public seat. The UPDATE predicate
     // is rechecked under the row lock, including after a concurrent poll.
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - ARRAY[
+      players=jsonb_set(jsonb_set(CASE WHEN (players->${id}::text->>'car')::int>=0 AND
+        ((players->${id}::text->>'car')::int<>${atWheel?state.car:-1} OR
+          (players->${id}::text->>'driveStart') IS DISTINCT FROM ${driveStart?String(driveStart):null}::text OR
+          greatest((players->${id}::text->>'at')::bigint,(players->${id}::text->'pulse'->>'at')::bigint)<=${now-18000})
+        THEN (SELECT jsonb_object_agg(key,CASE WHEN u->>'ride'=d->>'pid' THEN
+          (u-ARRAY['rideCar','rideVehicle'])||jsonb_build_object('ride','','leftRide',d->'pid',
+            'x',last->'x','z',last->'z','a',last->'a','run',false)
+          ELSE u END)
+        FROM jsonb_each(players) rider(key,u),
+          (SELECT d,CASE WHEN (d->'pulse'->>'seq')::bigint>(d->>'seq')::bigint
+            AND d->'pulse'->'car'=d->'car' THEN d->'pulse' ELSE d END last
+           FROM (SELECT players->${id}::text d) seated) previous)
+        ELSE players END,ARRAY[${id}::text],((players->${id}::text) - ARRAY[
+        'vehicle','driveStart','rideVehicle','leftRide','cabin','driveCue','street','ridePath',
         'velocity','rates','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
         'stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
         'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','errand','visit',
         'guestSeat','guestTray','guestSip','kinDrivers','links','rideError','rideCar','clock']) || ${raw}::jsonb ||
+        CASE WHEN ${atWheel}::boolean AND (players->${id}::text->>'car')::int=${state.car} AND players->${id}::text ? 'vehicle'
+          AND (players->${id}::text->>'driveStart') IS NOT DISTINCT FROM ${driveStart?String(driveStart):null}::text
+          AND greatest((players->${id}::text->>'at')::bigint,(players->${id}::text->'pulse'->>'at')::bigint)>${now-18000}
+          THEN jsonb_build_object('vehicle',players->${id}::text->'vehicle') ELSE '{}'::jsonb END ||
         CASE WHEN ${simple}::boolean THEN jsonb_build_object('actionSeq',${actionSeq}::bigint) ELSE '{}'::jsonb END ||
         CASE WHEN ${passenger}::boolean THEN (
-          SELECT CASE WHEN reason IS NULL THEN jsonb_build_object('rideCar',dv->'car') ELSE
-            jsonb_build_object('ride','','rideError',reason,'x',prev->'x','z',prev->'z') END
+          SELECT CASE WHEN reason IS NULL THEN jsonb_build_object('rideCar',dv->'car','rideVehicle',dv->'vehicle',
+              'x',dv->'x','z',dv->'z','a',dv->'a') ELSE
+            jsonb_build_object('ride','','rideError',reason,'x',prev->'x','z',prev->'z')||
+            CASE WHEN reason='changed' OR prev->>'leftRide'=${state.ride}
+              THEN jsonb_build_object('leftRide',${state.ride}::text) ELSE '{}'::jsonb END END
           FROM (
             SELECT prev,dv,CASE
               WHEN dv IS NULL OR dv->>'pid'=prev->>'pid' OR ${state.inside!==0||state.car>=0}::boolean
@@ -337,6 +430,10 @@ export async function trip(sql,{id,name},q,check,nonce){
               WHEN (dv->>'car')::int<0 OR (dv->>'inside')::int<>0 OR dv->>'ride'<>'' OR
                 (dv->>'at')::bigint<=${now-18000} OR (duel->>'phase' IN ('grid','live','pause') AND duel->'members' ? (dv->>'pid')) OR
                 (chase->>'phase'='live' AND chase->'members' ? (dv->>'pid')) THEN 'unavailable'
+              WHEN (${!!requested}::boolean AND dv->>'vehicle' IS DISTINCT FROM ${requested})
+                OR (${!requested}::boolean AND prev->>'leftRide'=dv->>'pid')
+                OR (prev->>'ride'=dv->>'pid' AND prev->>'rideVehicle' IS NOT NULL
+                  AND prev->>'rideVehicle' IS DISTINCT FROM dv->>'vehicle') THEN 'changed'
               WHEN prev->>'ride'=dv->>'pid' AND prev->'rideCar'=dv->'car' AND
                 greatest((prev->>'at')::bigint,(prev->'ping'->>'at')::bigint)>${now-18000} THEN NULL
               WHEN (dv->>'at')::bigint<=${now-6500} THEN 'unavailable'
@@ -349,6 +446,10 @@ export async function trip(sql,{id,name},q,check,nonce){
                 AND f.value->>'ride'=dv->>'pid' AND greatest((f.value->>'at')::bigint,
                   (f.value->'ping'->>'at')::bigint)>${now-18000})
                 >=CASE (dv->>'car')::int WHEN 8 THEN 2 WHEN 11 THEN 1 ELSE 3 END THEN 'full'
+              -- The first full response after expiry must end the old ride,
+              -- even if its former driver has since stopped elsewhere.
+              WHEN prev->>'ride'=dv->>'pid' AND greatest((prev->>'at')::bigint,
+                (prev->'ping'->>'at')::bigint)<=${now-18000} THEN 'unavailable'
             END reason
             FROM (SELECT players->${id}::text prev,players->owner->'duel' duel,players->owner->'chase' chase,
               -- A heartbeat can extend presence, never the age of a car's coordinates.
@@ -385,6 +486,11 @@ export async function trip(sql,{id,name},q,check,nonce){
       WHERE room=${room} AND expires>now() AND players ? ${id}
         AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
         AND (${!state.seq}::boolean OR COALESCE((players->${id}::text->>'seq')::bigint,0)<${state.seq||0}::bigint)
+        -- A newer motion pulse in the same car supersedes an old exit,
+        -- but must not starve ordinary room updates within a running drive.
+        AND (${!state.seq}::boolean OR (players->${id}::text->>'car')::int<0
+          OR (players->${id}::text->>'car')::int=${atWheel?state.car:-1}
+          OR COALESCE((players->${id}::text->'pulse'->>'seq')::bigint,0)<${state.seq||0}::bigint)
         AND (${!simple}::boolean OR COALESCE((players->${id}::text->>'actionSeq')::bigint,0)<${actionSeq}::bigint)
       RETURNING *`;
     if(!row){
@@ -404,14 +510,16 @@ export async function trip(sql,{id,name},q,check,nonce){
   }
   if(!row||seat&&row.players[id].pid!==seat)closed();
   const mine=row.owner===id,self=row.players[id],me=self.pid;
+  const riding=seen(self)>now-18000?self.ride:'';
   stale||=!!state.seq&&state.seq<self.seq;
   const active=new Set(Object.values(row.players).filter(v=>seen(v)>now-18000&&v.pid!==me).map(v=>v.pid));
   const ack=stale?undefined:state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
   return {room:row.room,sent:Date.now(),mine,invite:mine?row.invite:undefined,me,ack,errand:self.errand,
-    seq:self.seq,stale:stale||undefined,dedup:dedup||undefined,ride:self.ride,rideError:stale?undefined:self.rideError,
+    seq:self.seq,stale:stale||undefined,dedup:dedup||undefined,vehicle:self.vehicle,ride:riding,
+    rideVehicle:riding?self.rideVehicle:undefined,rideError:stale?undefined:self.rideError,
     yardRev:row.players[row.owner]?.yardRev||0,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&active.has(v.pid))
-      .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,ping,actionSeq,rideError,rideCar,links,departures,...v}])=>{
+      .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,ping,actionSeq,rideError,rideCar,leftRide,driveStart,links,departures,...v}])=>{
         if(token(links?.[me]))v.direct=links[me];
         // Filter before serialization, including the preview. A recipient is
         // a room-specific random seat, never a client-supplied account ID.
@@ -419,7 +527,16 @@ export async function trip(sql,{id,name},q,check,nonce){
           const recent=(bubble.recent||[{id:bubble.at,text:bubble.text}]).filter(m=>!m.to||m.to.includes(me));
           if(recent.length)v.bubble={at:bubble.at,text:recent.at(-1).text,recent};
         }
-        if(fm&&self.ride===v.pid&&self.car<0&&!self.inside&&v.car>=0&&!v.ride&&!v.inside)v.fm=fm;
+        if(fm&&riding===v.pid&&self.car<0&&!self.inside&&v.car>=0&&!v.ride&&!v.inside)v.fm=fm;
+        // Follow the same accepted motion on every observer's screen,
+        // without extending the lifetime of a disconnected passenger.
+        if(v.ride&&v.rideVehicle){
+          const driver=Object.values(row.players).find(u=>u.pid===v.ride);
+          const pose=driver&&movement(driver);
+          if(!pose||pose.at<=now-18000||driver.car<0||driver.ride||driver.inside||driver.vehicle!==v.rideVehicle){
+            v.ride='';delete v.rideVehicle;
+          }else{v.x=pose.x;v.z=pose.z;v.a=pose.a}
+        }
         // Never roll a peer back to its last slow room poll.
         // A fresh position must not refresh an old shoulder animation.
         if(v.shoulder&&now-v.at>=700)delete v.shoulder;
@@ -430,6 +547,7 @@ export async function trip(sql,{id,name},q,check,nonce){
             if(v.car>=0)v.travelSpeed=Math.abs(f.velocity?.[0]||0);
           }
         }
+        if(riding!==v.pid){delete v.cabin;delete v.driveCue;delete v.street;delete v.ridePath}
         const at=seen(row.players[uid]);
         if(at>v.at)v.seenAt=at;
         return {...v,host:row.owner===uid};

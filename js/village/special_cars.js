@@ -330,7 +330,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
   const black=mat(0x0c1015),rubber=mat(0x16171a),trim=mat(0x31333a,89),silver=mat(0xbfc1c6,89);
   const glass=mat(0x182331,155),pearl=mat(0xcbdfee,73,0x6b87a6),led=mat(0xffedcf,90,0xe7f1ff);
   const lens=mat(0x9a050b,101,0x420000),stop=mat(0xd50b12,84,0xdd0509),gold=mat(0xc6933f,55);
-  glass.transparent=true;glass.opacity=.465;glass.specular.setHex(0x505866);glass.depthWrite=false;
+  glass.transparent=true;glass.opacity=.465;glass.specular.setHex(0x080b10);glass.depthWrite=false;
   const livery={value:0},inSeat={value:0};
   // Clearcoat sky band and a softer reflection of the mountain horizon.
   for(const [m,k] of [[body,.23],[glass,.144],[trim,.13],[silver,.41]]){
@@ -685,21 +685,51 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     for(let i=0;i<p.count;i++)p.setXYZ(i,...coach.front(-.521-p.getX(i),.498+p.getY(i),.037));
     frontTag.rotation.y=0;frontTag.position.set(0,0,0);shell.add(frontTag)}
   const fit=fitDriver?.casting?.(n,shell,column,column.position.x-.413,column.position.y+.236,.163,.02);
+  // Seat height leaves room under the curved headliner, including the papakha.
+  const seatDrop=hero=>hero===4?.066:hero===2?.018:0;
   let steerHands,instruments,speedBefore=0,step=.016;const hidden=[];
   if(driver){
     const {body,limbs}=driver;
-    body.position.set(0,0,0);body.rotation.set(0,0,.075);
     driver.root.position.set(-.132,ev?.501:.621,-.35);
     driver.root.scale.multiplyScalar(ev?.88:.948);shell.add(driver.root);
-    for(const o of body.children)if(o.isMesh){
-      o.geometry.computeBoundingBox();if(o.geometry.boundingBox.min.y<-.22)o.visible=false;
+    if(fitDriver?.seated)fitDriver.seated(driver,-1,.075,true);
+    else {
+      body.position.set(0,0,0);body.rotation.set(0,0,.075);
+      for(const o of body.children)if(o.isMesh){
+        o.geometry.computeBoundingBox();if(o.geometry.boundingBox.min.y<-.22)o.visible=false;
+      }
     }
     for(const {arm,hand,thigh,shin,foot,d} of limbs){
       thigh.visible=shin.visible=foot.visible=false;
       arm.rotation.set(-d*.04,0,.995);hand.rotation.set(0,0,.977);
     }
     hidden.push(...body.children.filter(o=>o.visible&&!limbs.some(l=>l.arm===o)));
-    steerHands=fitDriver?.(driver,column,.163,.02);
+  }
+  // The compact Roadster only exposes the front passenger seat. Giulia
+  // also uses the two rear head restraints, in the room's stable seat order.
+  const guests=Array(ev?1:3).fill(null);
+  function seatGuests(roster,turn,t){
+    if(!driver||!fitDriver?.passenger)return;
+    for(let i=0;i<guests.length;i++){
+      const u=roster?.[i],key=u&&[u.look,u.hero].join(':');
+      let item=guests[i];
+      if(item&&item.key!==key){
+        item.root.removeFromParent();item.dispose?.();guests[i]=item=null;
+      }
+      if(!u)continue;
+      if(!item){
+        const side=i===1?-1:1;
+        item=fitDriver.passenger(u,side,i?.118:.075,i===0);
+        if(!item)continue;
+        item.key=key;guests[i]=item;
+        item.root.name='occupant-'+(i+1);
+        item.root.position.set(i?-.898:-.132,(i?.562:ev?.501:.621)-seatDrop(u.hero),side*(i?.368:.35));
+        item.root.scale.multiplyScalar(ev?.88:i?.92:.948);
+        shell.add(item.root);
+      }
+      const head=item.head?.root||item.head;
+      if(head?.rotation)head.rotation.set(.018*sin(t*1.73+i),.093*sin(t*.86+i)-turn*.15,-.04);
+    }
   }
   const mods=window.KubachiTrim?.setup(T,n,shell,root,wheels,L,W,H,B,F,R,O,D,ev?.285:.245);
   const originalColor=body.color.getHex();
@@ -710,10 +740,17 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
       body.shininess=mods.tuning.value.w===1?12:136;
     }
     for(const lens of sideLenses)lens.visible=false;
-    seatPad.visible=true;bracket.position.z=0;rearGlass.visible=false;inSeat.value=0;instruments?.hide();speedBefore=speed;step=dt;for(const item of hidden)item.visible=true;glass.opacity=ev?.72:.615;
+    seatPad.visible=true;bracket.position.z=0;rearGlass.visible=false;inSeat.value=0;instruments?.hide();speedBefore=speed;step=dt;for(const item of hidden)item.visible=true;glass.opacity=ev?.56:.515;
     shutLines.visible=!p.hood;
     crash.update(p);hood?.update(p,dt);bumpers?.update(p,dt);
-    if(driver)driver.root.visible=!p.parked;
+    if(driver){
+      driver.root.visible=!p.parked;
+      if(!steerHands){
+        driver.root.position.y=(ev?.501:.621)-seatDrop(p.hero);
+        steerHands=fitDriver?.(driver,column,.163,.02);
+      }
+    }
+    seatGuests(p.parked?null:p.passengers,p.turn||0,t);
     panels.update(p.scars);
     livery.value=p.livery||0;
     fit?.update((p.turn||0)*.91,min(1,max(0,1.6*sin(((p.hour??12)-6)*PI/13))),true);
@@ -773,6 +810,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     rearGlass.material.map=null;
     for(const lens of sideLenses)lens.material.map=null;
     mods?.dispose();fit?.dispose();instruments?.dispose();hood?.dispose();bumpers?.dispose();
+    seatGuests(null,0,0);
     if(driver){driver.root.removeFromParent();driver.dispose?.()}
     const mats=new Set();root.traverse(o=>{if(o.isMesh){o.geometry.dispose();mats.add(o.material)}});
     for(const m of mats){m.map?.dispose();m.dispose()}

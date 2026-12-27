@@ -403,7 +403,7 @@ window.EngineSound=(()=>{
       if(!own)own=voice(car,motor,true);
       const f=input||{};
       const speed=driver.speed??driver.travelSpeed??p.speed??0;
-      const throttle=driver===p?(f.braking?0:f.throttle||0):clamp(Math.abs(speed)*.044);
+      const throttle=driver===p?(f.braking?0:f.throttle||0):driver.throttle??clamp(Math.abs(speed)*.044);
       rev(own,speed,clamp(throttle),dt,1,driver,cabin);
       set(own.bus.gain,cars[car][9]*(cabin?.78:.94),.12);
       set(own.filter.frequency,cabin?1330:5200,.16);

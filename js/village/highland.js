@@ -913,11 +913,12 @@ window.KubachiHighland=async function(canvas){
       remove('me');actors.set('me',actors.get('parked'));actors.delete('parked');
     }
     const interior=p.inside,stage=weddingNear(p.x,p.z),parked=!!p.ride,car=p.car>=0||parked;
+    const subject=parked?peers.find(q=>q.pid===p.ride&&q.car>=0)||p:p;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
     if(!interior&&(performance.now()-lastCheck>320||!tiles.has(keyAt(x,z)))){lastCheck=performance.now();stream(x,z)}
     if(interior===22)peers=peers.filter(q=>q.inside===22&&q.visit===p.visit);
-    scenery.update(p,dt,clock,atlas.garage[p.car]);insideScene(p);home(p,dt,peers);
+    scenery.update(p,dt,clock,atlas.garage[subject.car]);insideScene(p);home(p,dt,peers);
     if(estate&&p.shared&&estate.root.visible)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
     household?.update(p,peers,clock);
     indoorGlow.visible=!!p.inside;
@@ -939,7 +940,7 @@ window.KubachiHighland=async function(canvas){
     performanceFrame=closeYard&&p.floor?p.floor.frame(beat,p,peers,dt):null;
     const f=performanceFrame;
     if(f)p.incident?.direct(f);
-    const y=interior?-500:car?(p.chassis?.y??p.airY??((p.roadY??floorY(x,z))+(p.lift||0))):p.footY??floorY(x,z);
+    const y=interior?-500:car?(subject.chassis?.y??subject.airY??((subject.roadY??floorY(x,z))+(subject.lift||0))):p.footY??floorY(x,z);
     if(!car&&!interior){
       const aim=y-Math.min(.43,(p.lift||0)*.55);
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
@@ -954,7 +955,7 @@ window.KubachiHighland=async function(canvas){
       if(cam.shot.stunt)actor(cam.shot.stunt,dt,clock,interior);
     }else renderActor(p);
     for(const u of peers)renderActor(u);
-    patrolArt.update(p,dt,ground);driftTrail(p,dt);
+    patrolArt.update(p,dt,ground);driftTrail(subject,dt);
     if(f){
       for(const guest of f.cast)renderActor(guest);
       if(f.change)for(const q of f.cast)if(q.tap)shoulderTap(q.pid,q.tap.to,q.tap);
@@ -996,8 +997,8 @@ window.KubachiHighland=async function(canvas){
     const cafe=approach(...KubachiCafe.approach);
     const scenic=tower+plaza+cafe,portrait=clamp(1.32-camera.aspect,0,1);
     // Raise the boom before a following van can obscure the player's car.
-    const chase=car&&p.wanted&&!cam.driver&&!p.hover;
-    const closeTail=car&&peers.some(c=>c.car>=0&&!c.ride&&
+    const chase=car&&(subject.wanted??p.wanted)&&!cam.driver&&!subject.hover;
+    const closeTail=car&&peers.some(c=>c!==subject&&c.car>=0&&!c.ride&&
       hypot(c.x-x,c.z-z)<10&&(c.x-x)*dx+(c.z-z)*dz<0&&abs((c.z-z)*dx-(c.x-x)*dz)<2.4);
     cam.liftTail=(cam.liftTail||0)+((closeTail?1:0)-(cam.liftTail||0))*(1-Math.exp(-dt*8));
     const van=chase&&peers.some(c=>c.police&&c.car>=0&&hypot(c.x-x,c.z-z)<10.3&&
@@ -1053,6 +1054,7 @@ window.KubachiHighland=async function(canvas){
       cam.carArm=arm;
     }else cam.carArm=null;
     if(actors.get('me'))actors.get('me').o.visible=arm>.82;
+    if(parked&&actors.get(p.ride))actors.get(p.ride).o.visible=arm>.82;
     const backX=x-dx*arm,backZ=z-dz*arm;
     const follow=cam.walkY??y,behind=interior||stage?follow:ground(backX,backZ)??follow;
     // The ground under the end of the boom can be a completely different
@@ -1067,12 +1069,23 @@ window.KubachiHighland=async function(canvas){
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
     if(car&&p.duelling&&!cam.driver)camera.position.y+=(p.patrolRide?2.85:1.19)*Math.min(1,arm/5);
     if(car)camera.position.y+=(chase?.65:0)+cam.liftTail*3.2+cam.tailVan*3.1;
+    // A wall behind the bumper can collapse the boom into the back seat.
+    // Look over the roof while there is clear headroom above the car.
+    if(car&&!cam.driver&&!interior&&arm<3.2){
+      const raise=clamp((3.2-arm)*.63,0,1)*2.22;
+      const roof=walkCeiling(backX,backZ,follow+1.53);
+      camera.position.y+=clamp(roof-camera.position.y-.23,0,raise);
+    }
     if(car&&wedding&&!interior&&follow<2.4){
       // The chase boom must pass below the garlands, even with a UAZ behind it.
       const proximity=clamp((17-hypot(x+6,z+1))/5,0,1);
       camera.position.y-=proximity*Math.max(0,camera.position.y-3.68);
     }
     if(Number.isFinite(roofSlope))camera.position.y=Math.min(camera.position.y,y+1.51+roofSlope*arm);
+    if(car&&!cam.driver&&arm<=.82&&camera.position.y>follow+3.2){
+      const vehicle=actors.get(parked?p.ride:'me');
+      if(vehicle)vehicle.o.visible=true;
+    }
     // Keep the sign in frame on the angled approach from the bazaar road.
     const cafePan=sin(KubachiCafe.approach[2]-yaw);
     const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02);
@@ -1199,7 +1212,7 @@ window.KubachiHighland=async function(canvas){
       camera.fov=follow('fov',aim,aim>cam.fov?5:2.85);camera.updateProjectionMatrix();
       if(actors.get('me'))actors.get('me').o.visible=true;
     }else cam.fov=cam.elevation=cam.eye=cam.depth=cam.pan=cam.orbit=null;
-    if(car&&p.car===11&&p.hover&&!cam.driver){
+    if(car&&subject.car===11&&subject.hover&&!cam.driver){
       const k=clamp(p.lift/9,0,1);
       camera.position.set(x-dx*(6.2+1.4*k),y+2.45+2.05*k+cam.pitch*5,z-dz*(6.2+1.4*k));
       camera.lookAt(x+dx*2,y+.55-.64*k-cam.pitch*2,z+dz*2);

@@ -31,7 +31,7 @@ export function network(mode,race=false,direct=false){
   }
   const outage={game:false,direct:false};
   const wire=direct?fakeRTC(post,records,mode,outage):null;
-  function add(initial){
+  function add(initial,cabinScene){
     const index=clients.length,pid='abcd'[index].repeat(24),skew=[-121345,1489,700,2143][index];
     const window={addEventListener(){}},p={x:0,z:0,a:0,look:index,hero:index+1,car:-1,speed:0,inside:0,ride:'',action:'',...initial};
     const local=Array.isArray(mode)?mode[index]:mode;
@@ -73,7 +73,7 @@ export function network(mode,race=false,direct=false){
         },up);
       });
     }
-    const trip=window.KubachiTrip({ready:true,profile:pid,api},p,()=>{},()=>{});
+    const trip=window.KubachiTrip({ready:true,profile:pid,api},p,()=>{},()=>{},null,cabinScene);
     const c={p,pid,trip};clients.push(c);return c;
   }
   async function join(){

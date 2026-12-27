@@ -32,13 +32,13 @@
 #play.village-hud #hudbot{left:var(--edge);right:var(--edge)}
 .ride-strip{display:flex;align-items:center;gap:8px;width:100%;max-width:436px;justify-content:space-between;margin:auto}
 #play.village-hud .ride-strip button{background:var(--panel);border:var(--rim);box-shadow:0 3px 14px #0510182a;min-height:50px;padding:7px 14px;border-radius:22px;font-size:14px}
-#play .ride-strip [data-go=friends]{min-width:0;gap:9px;text-align:left}
+#play .ride-strip :is([data-go=friends],[data-go=rideLink]){min-width:0;gap:9px;text-align:left}
 #play .ride-strip [data-go=exit]{flex:none}
 #ride-driver{min-width:0;line-height:1.25}
 #ride-driver :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ride-driver small{color:var(--sun);font-size:11px}
 #play [data-go=passenger]{overflow-wrap:anywhere}
-@media(max-width:359px){#play.village-hud .ride-strip button{padding:6px 10px;font-size:13px}#play .ride-strip [data-go=friends]{gap:6px}}
+@media(max-width:359px){#play.village-hud .ride-strip button{padding:6px 10px;font-size:13px}#play .ride-strip :is([data-go=friends],[data-go=rideLink]){gap:6px}}
 .village-hud #pad .rack{gap:7px}
 #play.village-hud #pad .rack :is(button.round,.party-key){min-height:49px;height:clamp(49px,13vw,54px);width:clamp(49px,13vw,54px);padding:0}
 #play.village-hud #pad .rack .party-key{border-radius:28px;background:var(--panel);min-width:91px;gap:5px;font-size:13px}

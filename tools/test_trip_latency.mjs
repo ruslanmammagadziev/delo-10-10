@@ -119,7 +119,7 @@ async function seating(){
   await pulse('b',b,old-100);
   assert(!locate((await sync('c',b)).peers,'b'),'replay cannot resurrect a rider');
   const left=await sync('a',{x:288});
-  assert.equal(locate(left.peers,'c').ride,seats.a);
+  assert.equal(locate(left.peers,'c').ride,'','release all seats when the driver exits');
   assert.equal((await sync('c',b)).rideError,'unavailable');
   console.log('PASS reservation during long lag, expiry without heartbeat, replay and driver exit');
 }

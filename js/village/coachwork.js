@@ -204,7 +204,10 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       transparent:windowPane,depthWrite:!windowPane
     });
     m.forceSinglePass=true;
-    m.customProgramCacheKey=()=>(windowPane?'glass-':'paint-')+params.crash.id;
+    // The model, cabin, paint and damage fields are per-material uniforms.
+    // Compiling identical Phong programs again for each passing model can
+    // block WebGL for hundreds of ms during an otherwise healthy ride.
+    m.customProgramCacheKey=()=>windowPane?'coach-glass-v2':'coach-paint-v2';
     m.onBeforeCompile=s=>{
       const {panels,crash,...uniforms}=params;Object.assign(s.uniforms,uniforms);
       s.vertexShader='attribute float coach; varying float part; varying vec3 hardpoint; uniform vec3 remount, pivot; uniform float inside,model;\n'+s.vertexShader.replace('#include <begin_vertex>',
@@ -1525,11 +1528,14 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
   }
   // Common three-point belt in pelvis coordinates. The strap curves out
   // over the collarbone and chest, then back in to the centre buckle.
-  let shoulderStrap;
-  function seatBelt(){
+  const straps=new Map();
+  function seatBelt(sport=false){
+    let shoulderStrap=straps.get(sport);
     if(!shoulderStrap){
+      // Sport bucket seats carry the strap through the outer shoulder wing.
       const route=new T.CatmullRomCurve3([
-        V(-.116,.54,-.269),V(.012,.476,-.172),V(.095,.423,-.128),
+        ...(sport?[V(-.294,.493,-.19),V(-.104,.515,-.201)]:[V(-.116,.54,-.269)]),
+        V(.012,.476,-.172),V(.095,.423,-.128),
         V(.145,.365,-.074),V(.158,.288,-.002),V(.161,.182,.091),
         V(.14,.072,.176),V(.07,-.036,.228)]);
       const xyz=[],indices=[],tones=[];
@@ -1548,6 +1554,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       geo.setAttribute('color',new T.Float32BufferAttribute(tones,3));
       geo.setIndex(indices);geo.computeVertexNormals();
       shoulderStrap=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+      straps.set(sport,shoulderStrap);
     }
     return shoulderStrap.clone();
   }
@@ -1650,6 +1657,35 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       }
     };
   }
+  // The sport bodies have a different seat layout but share the portrait,
+  // lap pose and shoulder belt with the rest of the fleet.
+  fitDriver.seated=(item,side,tilt=.025,sport=false)=>{
+    const {body,head,limbs}=item;
+    body.position.set(0,0,0);body.rotation.set(0,0,tilt);
+    for(const o of [...body.children])if(o.isMesh){
+      // A walking shawl is simulated in body space from the head's origin.
+      // In a closed cabin follow head turns directly. Its local hem extends
+      // below -.5, although the fabric itself is above the lap.
+      if(o.userData.wind&&head){
+        head.add(o);o.position.set(0,0,0);o.scale.divide(head.scale);
+        continue;
+      }
+      if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+      if(o.geometry.boundingBox.min.y<-.23&&!limbs.some(l=>l.arm===o))o.visible=false;
+    }
+    const belt=seatBelt(sport);belt.scale.z=-side;body.add(belt);
+  };
+  fitDriver.passenger=(u,side,tilt=.025,sport=false)=>{
+    const item=person?.(u.look||0,0,u.hero||0);
+    if(!item?.body||!item.limbs){item?.dispose?.();return null}
+    fitDriver.seated(item,side,tilt,sport);
+    for(const {d,arm,hand,wrist,thigh,shin,foot,tailor} of item.limbs){
+      if(thigh&&shin&&foot)thigh.visible=shin.visible=foot.visible=false;
+      arm.rotation.set(-.105*d,0,.22);
+      hand.rotation.set(0,.21*d,1.19);wrist.rotation.set(0,.22*d,-.27);tailor?.();
+    }
+    return item;
+  };
   const vehicle=(n,paint,patrol=false)=>{
     const g=cars.get(n),spec=atlas.garage[n];
     const [L,W,H,B,F,R,O,r,width]=spec.slice(1,10).map(i=>i/1000);
@@ -1741,22 +1777,11 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         }
         if(!u)continue;
         if(!item&&near){
-          item=person(u.look||0,0,u.hero||0);
-          if(!item?.body||!item.limbs){item?.dispose?.();continue}
-          item.key=key;occupants[i]=item;
           const side=i===1?-1:1;
+          item=fitDriver.passenger(u,side);
+          if(!item)continue;
+          item.key=key;occupants[i]=item;
           item.root.position.set(seat-(i?.81:.013),eye-(i?.693:n===5?.566:.638),i===3?0:side*(i?.343:.39));
-          item.body.position.set(0,0,0);item.body.rotation.set(0,0,.025);
-          for(const o of item.body.children)if(o.isMesh){
-            if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
-            if(o.geometry.boundingBox.min.y<-.23&&!item.limbs.some(l=>l.arm===o))o.visible=false;
-          }
-          const belt=seatBelt();belt.scale.z=-side;item.body.add(belt);
-          for(const {d,arm,hand,wrist,thigh,shin,foot,tailor} of item.limbs){
-            if(thigh&&shin&&foot)thigh.visible=shin.visible=foot.visible=false;
-            arm.rotation.set(-.105*d,0,.22);
-            hand.rotation.set(0,.21*d,1.19);wrist.rotation.set(0,.22*d,-.27);tailor?.();
-          }
           shell.add(item.root);
         }
         if(item){
@@ -1774,15 +1799,8 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       const {root:character,body,limbs}=rider;
       shell.add(character);
       head=rider.head?.root||rider.head;
-      body.position.set(0,0,0);body.rotation.set(0,0,.025);
       character.position.set(seat-.013,eye-(n===5?.566:.638),-.39);
-      for(const o of body.children){
-        if(o.isMesh){
-          if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
-          if(o.geometry.boundingBox.min.y<-.23&&!limbs.some(l=>l.arm===o))o.visible=false;
-        }
-      }
-      body.add(seatBelt());
+      fitDriver.seated(rider,-1);
       for(const {thigh,shin,foot} of limbs){
         if(!thigh||!shin||!foot)continue;
         // The lower body is fully occluded by the seat, door card and

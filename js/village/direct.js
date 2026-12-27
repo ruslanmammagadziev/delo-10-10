@@ -113,10 +113,10 @@ window.KubachiDirect=function(cloud,toast,receive){
           if(rtt>=0&&rtt<1200)u.delay=Math.min(.32,rtt*.0005);
           return;
         }
-        if(now-u.last<14)return;
+        if(now-u.last<4)return;
         u.last=now;
         let a;try{a=JSON.parse(e.data)}catch{return}
-        if(!Array.isArray(a)||(a.length!==14&&a.length!==15)||!a.every(Number.isFinite))return;
+        if(!Array.isArray(a)||(a.length!==14&&a.length!==15&&a.length!==18&&a.length!==22)||!a.every(Number.isFinite))return;
         u.heard=now;receive(u.pid,a,u.delay);
       };
       if(offer)local().then(signal).catch(fail);else signal();
@@ -125,12 +125,12 @@ window.KubachiDirect=function(cloud,toast,receive){
       else{u.retry=Date.now()+60000;u.other=null}
     }
   }
-  function frame(p,next){
+  function frame(p,next,urgent=false){
     if(!peers.size||document.hidden)return;
     const now=performance.now();
-    if(now-sent<46)return;
+    if(!urgent&&now-sent<46)return;
     if(p.speed||p.lift||p.action||p.run)lastActive=now;
-    if(now-lastActive>550&&now-sent<220)return;
+    if(!urgent&&now-lastActive>550&&now-sent<220)return;
     sent=now;
     const msg=JSON.stringify([next(),p.x,p.z,p.a,p.car,p.speed||0,p.sway||0,p.lift||0,
       p.flightPitch||0,p.flightRoll||0,p.footY||0,p.inside||0,p.ix||0,p.iz||0]);
@@ -141,7 +141,11 @@ window.KubachiDirect=function(cloud,toast,receive){
       if(c.bufferedAmount>1024)continue;
       try{
         if(now-u.pingAt>1600){u.pingAt=now;c.send('?')}
-        c.send(p.peerTouch?.pid===u.pid?msg.slice(0,-1)+',1]':msg);
+        if(p.car>=0&&roster.some(v=>v.pid===u.pid&&v.ride===me)){
+          const extra=[p.turn||0,p.wheelAngle||0,p.pedal||0].map(v=>Math.round(v*1000)/1000);
+          if(p.driveCue)extra.push(...p.driveCue);
+          c.send(msg.slice(0,-1)+',0,'+extra.join(',')+']');
+        }else c.send(p.peerTouch?.pid===u.pid?msg.slice(0,-1)+',1]':msg);
       }catch{/* the next signed poll remains authoritative */}
     }
   }

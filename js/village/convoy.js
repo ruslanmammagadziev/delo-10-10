@@ -110,7 +110,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
   }
   function reset(stay=false){
     firstContact=false;
-    if(!stay&&driverId&&p.ride===driverId){p.ride='';p.speed=p.lift=0;p.chopper=null;p.wanted=0}
+    if(!stay&&driverId&&p.ride===driverId){p.ride='';p.rideConfirmed=false;p.rideVehicle=null;p.speed=p.lift=0;p.chopper=null;p.wanted=0}
     if(current){removeBait();p.wanted=0;p.chopper=null}
     driverId=remote=null;current='';running=false;tracks.clear();
   }
@@ -166,7 +166,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
         if(p.car<0){send('leave');return}
         law.clear();trip.send();toast('Ждём водителя у машины');
       }else{
-        removeBait();law.clear();p.car=-1;p.stolen=false;p.ride=g.driver;p.action='';p.speed=0;
+        removeBait();law.clear();p.car=-1;p.stolen=false;p.ride=g.driver;p.rideVehicle=null;p.rideConfirmed=false;p.action='';p.speed=0;
         trip.send();toast('Ждём водителя');
       }
     }
