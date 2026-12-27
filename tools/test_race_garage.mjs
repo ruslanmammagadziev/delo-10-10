@@ -84,7 +84,7 @@ const prices=[[0,2,4,6],[0,2,2,3],[0,2,2,3],[0,2,3,5]];
 const builds=[[3,1,0,1],[1,0,3,3],[0,2,3,3],[3,0,2,1],[1,3,0,3]];
 const config=(n=1,shift=0)=>Array.from({length:n},(_,i)=>builds[(i+shift)%builds.length].slice());
 const cost=b=>b.reduce((sum,level,i)=>sum+prices[i][level],0);
-const raceSize=()=>d.series?.length||(d.mode==='Grand'?5:1);
+const raceSize=()=>d.series?.length||(d.mode==='Grand'?4:1);
 const checkBudget=(pid,n=raceSize())=>{
   const tune=d.builds[pid];
   assert.equal(tune.length,n);
@@ -115,7 +115,7 @@ async function launch(mode='Custom',n=1,count=3,level=1,shift=0){
 }
 
 test('Host control, real seats, no rating and one ten-point budget per driver per stage',async()=>{
-  await lobby('Grand',2);await choose(5);
+  await lobby('Grand',2);await choose(4);
   for(const input of [[-1,0],[1.5,1],['1',0],[1,-1],[1,3],[1,0.4],[2,'1']]){
     await setBots(...input);assert.equal(d.bots.length,0);
   }
@@ -131,34 +131,34 @@ test('Host control, real seats, no rating and one ten-point budget per driver pe
   users.c=incoming.me;await sync('c','join');
   assert.ok(d.members.includes(users.c));assert.ok(d.bots.length<=1);
   await setBots(1,2);assert.equal(d.bots.length,1);
-  for(const u of 'bc')await sync(u,'sign',{...opts(),builds:config(5,1)});
+  for(const u of 'bc')await sync(u,'sign',{...opts(),builds:config(4,1)});
   await sync('a','go',opts());
   assert.equal(d.members.length,4);assert.ok(d.unranked);
-  for(const pid of d.members)checkBudget(pid,5);
+  for(const pid of d.members)checkBudget(pid,4);
   await ready();
   await noPrizes();
 });
 
 test('Malformed and oversized sets rejected from tune/sign/go; server keeps own builds',async()=>{
-  await lobby('Grand',2);await choose(5);await choose(5,1,'b');
+  await lobby('Grand',2);await choose(4);await choose(4,1,'b');
   const a=users.a,b=users.b;
   const invalid=[
-    [],config(1),config(6),{},'10',[...config(4),null],
-    ...[[3,3,3,3],[1,1,1,3],[0,0,-1,3],[1.5,1,1,1],[0,2,'1',1],[0,0,4,0],[0,1,1],[0,0,0,0,0]].map(row=>[...config(4),row])
+    [],config(1),config(6),{},'10',[...config(3),null],
+    ...[[3,3,3,3],[1,1,1,3],[0,0,-1,3],[1.5,1,1,1],[0,2,'1',1],[0,0,4,0],[0,1,1],[0,0,0,0,0]].map(row=>[...config(3),row])
   ];
   for(const bad of invalid){
     await sync('a','tune',{...opts(),builds:bad});
-    assert.deepEqual(d.builds[a],config(5));
+    assert.deepEqual(d.builds[a],config(4));
     await sync('b','sign',{...opts(),builds:bad});
-    assert.ok(!d.signed.includes(b));assert.deepEqual(d.builds[b],config(5,1));
+    assert.ok(!d.signed.includes(b));assert.deepEqual(d.builds[b],config(4,1));
   }
   await sync('b','sign',opts());
   assert.ok(d.signed.includes(b));
-  await sync('a','go',{...opts(),builds:[...config(4),[3,1,3,1]]});
+  await sync('a','go',{...opts(),builds:[...config(3),[3,1,3,1]]});
   assert.equal(d.phase,'invite');
   await sync('a','go',opts());await ready();
-  assert.deepEqual(d.builds[a],config(5));assert.deepEqual(d.builds[b],config(5,1));
-  await choose(5,3);assert.deepEqual(d.builds[a],config(5));
+  assert.deepEqual(d.builds[a],config(4));assert.deepEqual(d.builds[b],config(4,1));
+  await choose(4,3);assert.deepEqual(d.builds[a],config(4));
   await setBots(2,0);assert.equal(d.bots.length,0);
   await noPrizes();
 });
@@ -241,10 +241,17 @@ test('Accepting a fee prevents AI admission and late reconfiguration, refund onc
   assert.equal(d.stake,25);assert.equal(d.bots.length,0);
   const own=structuredClone(d.builds[users.a]);
   await choose(1,2,'a',25);assert.deepEqual(d.builds[users.a],own);
-  await pay('b',1);
+  // B can lock a different chassis without changing A's payment or build.
+  await sync('b','tune',{...opts(25),car:11,kit:2**46});
+  assert.equal(d.cars[users.b],11);
+  await assert.rejects(pay('b',1));
+  await call('b','cupPay',{rev:1,stake:25,room,cup:id,car:11,route:0});
+  await sync('b','tune',{...opts(25),car:7});
+  assert.equal(d.cars[users.b],11);
   await sync('a','go',{...opts(25),builds:config(1,2)});assert.deepEqual(d.builds[users.a],own);
   if(phase()==='invite')await sync('a','go',opts(25));
   await ready();
+  assert.equal(seat('a').car,1);assert.equal(seat('b').car,11);
   now=d.start-1;
   await sync('a','quit');assert.equal(phase(),'done');assert.equal(d.winner,null);
   for(const u of 'ab'){

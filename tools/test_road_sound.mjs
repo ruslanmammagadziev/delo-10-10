@@ -24,6 +24,7 @@ class Context{
 }
 const dom={addEventListener(k,fn){events[k]=fn}};
 const window={...dom,AudioContext:Context},document={...dom,hidden:false};
+runInNewContext(read('js/village/atelier.js','utf8'),{window});
 runInNewContext(read('js/village/road_sound.js','utf8'),{window,document,localStorage,setTimeout,clearTimeout,
   fetch:async url=>{urls.add(url);return {ok:true,arrayBuffer:async()=>[]}}});
 const audio=window.EngineSound;
@@ -88,6 +89,19 @@ assert.equal(tick(0,[patrol],0,1).radio,0);
 const open=tick();audio.duck(.24,4);const spoken=tick(0,[],0,0,3.2);
 assert.ok(spoken.radio<open.radio*.3);assert.equal(tick(0,[],0,0,1).duck,1);
 p.car=0;tick();assert.equal(audio.gear,1);
+p.duelling=true;p.raceSetup={ratio:1,gear:1};p.speed=13;
+for(let i=0;i<12;i++){
+  p.car=i;
+  for(let j=0;j<4;j++){
+    p.kit=window.KubachiTrim.put(0,'pipe',j);
+    const q={car:(i+1)%12,pid:'challenger',speed:12,peer:true,x:4,z:1,kit:window.KubachiTrim.put(0,'pipe',3-j)};
+    const state=tick(1,[q]);
+    assert.equal(state.profile,j);assert.equal(state.race,true);
+    assert.equal(state.traffic[0].profile,3-j);assert.equal(state.traffic[0].race,true);
+    assert.ok(state.traffic[0].gain>0);
+  }
+}
+delete p.duelling;delete p.raceSetup;delete p.kit;p.car=0;p.speed=0;tick();
 audio.setMuted(true);assert.equal(audio.output().gain.value,0);assert.equal(audio.gear,'');
 audio.setMuted(false);assert.equal(audio.output().gain.value,1);
 document.hidden=true;events.visibilitychange();assert.equal(ac.state,'suspended');

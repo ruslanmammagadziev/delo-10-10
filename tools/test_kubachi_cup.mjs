@@ -80,7 +80,7 @@ try{
   await sync('a','go',opts(100));assert.equal(d.phase,'grid');
   assert.equal(d.bank,undefined);
   // Full championship through real room sync and server time, no client-supplied scores.
-  for(stage=0;stage<5;stage++){
+  for(stage=0;stage<tracks.length;stage++){
     assert.equal(d.stage,stage);
     if(stage>0){
       await sync('b','ready',{stage:stage-1},pos(d.grid[users.b]));
@@ -91,12 +91,12 @@ try{
     now=d.start;
     for(let k=1;k<=Math.ceil(tracks[stage].length/9)+2&&d.phase==='live';k++){
       now+=610;
-      for(const name of 'ab')await sync(name,null,{},pos(tracks[stage].at(k*9-(name===(stage%2?'b':'a')?0:7))));
+      for(const name of 'ab')await sync(name,null,{},pos(tracks[stage].at(k*9-(name===(stage===1?'b':'a')?0:7))));
     }
     assert.equal(d.rounds.length,stage+1);
     assert.equal(d.rounds[stage].order.length,2);
-    assert.equal(d.rounds[stage].order[0],users[stage%2?'b':'a']);
-    if(stage!==4){
+    assert.equal(d.rounds[stage].order[0],users[stage===1?'b':'a']);
+    if(stage!==tracks.length-1){
       assert.equal(d.phase,'pause');
       assert.ok(!await receipt('b'));
       const rejoined=await call('b','tripJoin',{invite,pose:initial});
@@ -107,12 +107,12 @@ try{
     }
   }
   assert.equal(d.phase,'done');assert.equal(d.winner,users.a);
-  assert.equal(d.scores[users.a],44);assert.equal(d.scores[users.b],41);
+  assert.equal(d.scores[users.a],37);assert.equal(d.scores[users.b],31);
   assert.equal((await receipt('a')).amount,200);
   assert.equal(Number((await sql`SELECT sum(wins) n FROM kb_cup WHERE mode='Grand'`)[0].n),1);
   await sync('a','go',opts(100));
   await checkFunds();
-  console.log('Cup and Match: five routes, return, stale packets, bank, balance, idempotency OK');
+  console.log('Cup and Match: four routes, return, stale packets, bank, balance, idempotency OK');
 }finally{Date.now=clock;await db.close()}
 
 // Small race modes use the same authoritative projection as the championship.

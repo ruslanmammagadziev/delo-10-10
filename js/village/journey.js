@@ -67,6 +67,7 @@
     chat:'M4 18a9 8.5 0 1 1 5 2L3 22zM8 12h.24M12 12h.24M16 12h.24',
     sprint:'M17 4a1.8 1.8 0 1 1-3.6 0A1.8 1.8 0 0 1 17 4ZM4.8 10l3.3-3 4.6.8 3.5 4.2 4.2-.9M12.7 7.8l-3.3 5.1 5 2.5.9 5.8M8.1 15.4l-1.7 2.9-4.5-.5',
     garage:'M2 20V7l10-5 10 5v13M5.5 18v-4l1.4-1.2 1.4-3.6h7.4l1.4 3.6 1.4 1.2v4zM7 12.8h10M8.3 15.5H9m6 0h.7M7 18v2m10-2v2',
+    hero:'M16.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2z',
     people:'M9 12a4 4 0 1 0-.01 0M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6',
     house:'M2 11L12 3l10 8M5 9v12h5v-7h4v7h5V9',
     map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',
@@ -2043,7 +2044,7 @@
       else if(!p.inside&&!drive&&!p.ride&&distance(0)<16)out.push(['bazaar','На площади','map']);
       else if(keep.near(p)&&!drive&&!p.inside)out.push(['towerMenu','У башни','map']);
       else if(p.inside===10)out.push(['cafeTale','Истории Мархарая','book']);
-      out.push(['settings','Настройки','tune']);
+      out.push(['heroes','Сменить героя','hero'],['settings','Настройки','tune']);
       return out;
     }});
   const dismiss=()=>ring.hide();
@@ -3061,6 +3062,7 @@
           row(b('close','Продолжить','main')),'tesla','Без сохранений');
         return;
       case 'flight':
+        if(p.duelling)return toast('В гонке Tesla остаётся на дороге');
         if(convoy.escort()&& !p.hover)return toast('Прикрытие работает на земле');
         if(fleet.broken()&&!p.hover)return openHood();
         if(motion.toggleFlight()){cam.driver=false;trip.send()}

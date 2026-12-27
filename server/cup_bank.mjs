@@ -10,14 +10,14 @@ export async function raceBankSchema(sql){
 export async function racePay(sql,id,q,check,nonce){
   const {room,cup,rev,stake,car,route}=q;
   check([room,cup].every(v=>typeof v==='string'&&/^[A-Za-z0-9_-]{24}$/.test(v)));
-  check([25,100,250].includes(stake)&&[0,1,2,3].includes(car)&&[0,1,2,3,4].includes(route)&&Number.isSafeInteger(rev)&&rev>=0);
+  check([25,100,250].includes(stake)&&Number.isInteger(car)&&car>=0&&car<12&&[0,1,2,3].includes(route)&&Number.isSafeInteger(rev)&&rev>=0);
   const [paid]=await sql`WITH seat AS (
     SELECT owner,players->owner->'duel' d,players->${id}::text->>'pid' pid
     FROM kb_trips WHERE room=${room} AND expires>now() AND players ? ${id} FOR UPDATE
   ), eligible AS (
     SELECT * FROM seat WHERE d->>'id'=${cup} AND d->>'mode' IN ('Grand','Match','Custom') AND jsonb_array_length(d->'members') BETWEEN 2 AND 4
     AND d->>'phase'='invite' AND coalesce(jsonb_array_length(d->'bots'),0)=0 AND d->'members' ? pid AND NOT (d->'paid' ? pid)
-    AND d->>'stake'=${String(stake)} AND d->>'model'=${String(car)} AND d->>'route'=${String(route)}
+    AND d->>'stake'=${String(stake)} AND coalesce(d->'cars'->>pid,d->>'model')=${String(car)} AND d->>'route'=${String(route)}
     AND (d->>'at')::bigint>${Date.now()-300000}
     AND NOT EXISTS (SELECT 1 FROM kb_race_holds WHERE contest=${cup} AND uid=${id})
   ), debit AS (

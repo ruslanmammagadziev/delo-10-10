@@ -4,8 +4,10 @@ const {min,max,abs,hypot}=Math;
 const gridSlot=(index,car,track)=>[...track.at(-6.2*Math.floor(index/2),index%2?1.44:-1.44),car];
 const valid=(n,top)=>Number.isInteger(n)&&n>=0&&n<=top;
 
+export const validTrim=req=>valid(req.kit??0,2**48-1)&&valid(req.paint,6)&&valid(req.stripe,3)&&road.models.includes(req.car);
+
 export function newSprint(prev,me){
-  return {bots:[],level:1,builds:{},model:prev?.model??2,trim:{[me]:prev?.trim?.[me]||[1,1]},signed:[]};
+  return {bots:[],level:prev?.level??1,builds:{},cars:{},model:prev?.cars?.[me]??prev?.model??2,trim:{[me]:prev?.trim?.[me]||[1,1]},signed:[]};
 }
 export function sprintLobby(d,me,cmd,req){
   if(cmd==='join'){
@@ -14,18 +16,33 @@ export function sprintLobby(d,me,cmd,req){
     return d;
   }
   if(!d.members.includes(me)||!['tune','sign'].includes(cmd))return;
-  if(!valid(req.kit??0,16777215)||!valid(req.paint,6)||!valid(req.stripe,3)||!road.models.includes(req.car))return;
+  if(!validTrim(req))return;
   const builds=req.builds===undefined?(d.builds?.[me]||R.plan(d)):req.builds;
   if(!R.valid(d,builds)||d.paid?.[me]&&JSON.stringify(builds)!==JSON.stringify(d.builds?.[me]||R.plan(d)))return;
-  if(req.car!==d.model){
-    if(me!==d.host)return;
-    d.model=req.car;d.signed=[];
+  if(d.paid?.[me]&&req.car!==(d.cars?.[me]??d.model))return;
+  d.cars??={};
+  if(me===d.host){
+    // A driver without a selection inherits the host's car until ready.
+    for(const id of Object.keys(d.paid||{}))d.cars[id]??=d.model;
+    d.model=req.car;
   }
+  d.cars[me]=req.car;
+  assignRivals(d);
   (d.builds??={})[me]=builds;
   d.trim[me]=req.kit?[req.paint,req.stripe,req.kit]:[req.paint,req.stripe];
   d.signed=d.signed.filter(pid=>pid!==me);
   if(cmd==='sign')d.signed.push(me);
   return d;
+}
+export function assignRivals(d){
+  if(!d.bots?.length)return;
+  d.cars??={};
+  const used=new Set(d.members.filter(id=>!d.bots.includes(id)).map(id=>d.cars[id]??d.model));
+  for(const [i,id] of d.bots.entries()){
+    let n=(d.model+[8,3,9][i]+(d.round||1)-1)%road.models.length;
+    while(used.has(n))n=(n+1)%road.models.length;
+    used.add(n);d.cars[id]=n;
+  }
 }
 export function sprintGrid(d,track=road,seats=d.members){
   d.tick=0;d.ai={};d.fuel={};d.builds??={};
@@ -33,7 +50,7 @@ export function sprintGrid(d,track=road,seats=d.members){
   return Object.fromEntries(seats.map((pid,i)=>{
     d.builds[pid]??=R.plan(d);
     if(d.bots?.includes(pid))d.ai[pid]=[0,i%2?1.44:-1.44];
-    const slot=gridSlot(i,d.model,track);
+    const slot=gridSlot(i,d.cars?.[pid]??d.model,track);
     d.meters[pid]=i<2?0:-6.2;
     d.samples[pid]=[slot[0],slot[1],0];
     return [pid,slot];
@@ -95,7 +112,7 @@ export function sprintStep(d,player,cmd,now,done,track=road){
   const me=player.pid;
   const result=()=>done(d.first?'finish':'timeout',d.first||null);
   if(now>=d.until||d.members.every(pid=>d.finish[pid]))return result();
-  if(!d.members.includes(me)||d.finish[me]||player.car!==d.model||player.ride||player.inside||player.flight)return;
+  if(!d.members.includes(me)||d.finish[me]||player.car!==(d.grid[me]?.[3]??d.model)||player.ride||player.inside||player.flight)return;
   const prev=d.meters[me],lastReset=d.recovery[me]||0;
   if(now<(d.samples[me]?.[2]||0))return;
   const remaining=lastReset+track.freeze-now;

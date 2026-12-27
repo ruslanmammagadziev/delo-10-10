@@ -6,14 +6,20 @@ window.KubachiTrim=(()=>{
   const names=['Заводской','Вишня','Байкал','Олива','Шампань','Графит','Слива','Слоновая кость','Малахит','Мандарин','Ультрамарин','Гранат','Лайм','Аметист','Лазурь','Обсидиан'];
   const ink=[0xffedce,0x10151d,0xd28954,0x34e2c9,0xf43438,0xffca21,0x3d73ff,0xf272ce];
   const glow=[0,0x79e7ff,0x41ffc9,0xff3636,0x455eff,0xffa239,0xd158ff,0xffedcf];
-  const fields={coat:[0,3],wrap:[2,7],ink:[5,7],rim:[8,3],alloy:[10,3],wing:[12,3],sill:[14,3],glow:[16,7],roof:[19,1],tone:[20,15]};
-  const get=(code,part)=>code>>fields[part][0]&fields[part][1];
-  const put=(code,part,v)=>{const [bit,mask]=fields[part];return (code&~(mask<<bit))|((v&mask)<<bit)};
+  const fabrics=[0,0x241e22,0x773b27,0xb12231,0xe6cda1,0x124d49,0x1f3b62,0xd5d9dd];
+  const decor=[0,0x181920,0x744427,0xba823c,0xba2736,0x19786d,0xa9afb9,0xf6ede2];
+  // Keep the original low 24 bits. JSON and int8 can carry all 48 bits,
+  // JS bitwise operators only work on a single field at a time.
+  const fields={coat:[0,3],wrap:[2,7],ink:[5,7],rim:[8,3],alloy:[10,3],wing:[12,3],sill:[14,3],glow:[16,7],roof:[19,1],tone:[20,15],
+    seat:[24,7],fascia:[27,7],wheel:[30,7],seam:[33,7],light:[36,7],quilt:[39,3],vinyl:[41,1],edge:[42,3],panel:[44,3],pipe:[46,3]};
+  const get=(code,part)=>Math.floor((code||0)/2**fields[part][0])&fields[part][1];
+  const put=(code,part,v)=>(code||0)+((v&fields[part][1])-get(code,part))*2**fields[part][0];
   const paint=(base,code)=>get(code,'tone')>=7?get(code,'tone'):base;
   const hex=(base,code)=>parseInt(paints[paint(base,code)]||'ffffff',16);
   const glsl=`
     uniform vec4 tuning;
     uniform vec3 accent;
+    uniform vec4 seatTone;
     float inlay(float q,float w){return 1.-smoothstep(w-.004,w+.004,abs(q));}
     vec3 raceArt(vec3 c,vec3 q,float strength){
       if(tuning.y>0. && q.y>tuning.y)c=mix(c,vec3(.012,.015,.019),strength);
@@ -40,14 +46,32 @@ window.KubachiTrim=(()=>{
       }else if(tuning.x<6.5){
         float v=abs(fract(x*3.)-.5)*.35;
         mask=max(inlay(abs(h)-v,.016),max(inlay(h,.033),inlay(abs(h)-.205,.011)))*sides;
-      }else{
+      }else if(tuning.x<7.5){
         mask=max(inlay(abs(q.z)-.49,.05),inlay(abs(q.z)-.59,.011))*step(.45,y);
         mask=max(mask,step(.38,y)*sides*smoothstep(-.76,-.71,x+y*.83)*smoothstep(-.24,-.19,-x-y*.83));
+      }else if(tuning.x<8.5){
+        mask=inlay(h+.13-.17*abs(x+.28),.083)*sides;
+      }else if(tuning.x<9.5){
+        float k=abs(fract(x*1.36+.16)-.5);
+        mask=inlay(h+.26-.74*k,.052)*sides;
+      }else if(tuning.x<10.5){
+        mask=max(inlay(abs(q.z)-.29,.017),inlay(q.z,.203))*step(.38,y);
+      }else if(tuning.x<11.5){
+        mask=inlay(h,.218)*sides*step(.56,fract(x*4.-h*3.3));
+      }else if(tuning.x<12.5){
+        mask=(1.-smoothstep(.245,.252,length(vec2(x-.24,h))))*sides;
+      }else if(tuning.x<13.5){
+        mask=inlay(abs(h-.07*cos(x*5.))-.096,.038)*sides;
+      }else if(tuning.x<14.5){
+        mask=inlay(h,.26)*sides*step(.38,fract(x*2.2-abs(h)*2.6));
+      }else{
+        float f=abs(fract(4.*(x+h))-.5)+abs(fract(4.*(x-h))-.5);
+        mask=inlay(f-.54,.12)*sides*inlay(h,.24);
       }
       return mix(c,accent,mask*strength);
     }`;
   function setup(T,n,shell,root,wheels,L,W,H,B,F,R,O,r,width){
-    const tuning={value:new T.Vector4()},accent={value:new T.Color()},parts=[];
+    const tuning={value:new T.Vector4()},accent={value:new T.Color()},seatTone={value:new T.Vector4(0,0,0,-1)},parts=[];
     let code=-1;
     function clear(){
       for(const m of parts){m.removeFromParent();m.geometry.dispose();m.material.dispose()}
@@ -81,7 +105,9 @@ window.KubachiTrim=(()=>{
       if(code===value)return;
       code=value;clear();
       const cfg=Object.fromEntries(Object.keys(fields).map(k=>[k,get(code,k)]));
-      tuning.value.set(cfg.wrap,cfg.roof?H*.877:0,W/2,cfg.coat);
+      const seat=new T.Color(fabrics[cfg.seat]);
+      seatTone.value.set(seat.r,seat.g,seat.b,cfg.quilt+(cfg.seat?4:0));
+      tuning.value.set(cfg.wrap+8*cfg.vinyl,cfg.roof?H*.877:0,W/2,cfg.coat);
       const trim=ink[cfg.ink],dark=0x181d22;
       accent.value.setHex(trim);
       for(const w of wheels)if(w.originalRim)w.originalRim.visible=!cfg.rim;
@@ -133,7 +159,7 @@ window.KubachiTrim=(()=>{
         const mesh=assembly(new T.Group()),ring=(color,R,t,z)=>mesh.add(new T.TorusGeometry(R,t,5,36),color,0,0,z);
         const face=(color,R,z)=>mesh.add(new T.CylinderGeometry(R,R,.012,32),color,0,0,z,Math.PI/2);
         face(0x101318,rad,.006);
-        ring(tint,rad,.013,.017);ring(0x686a6d,rad*.77,.006,.014);
+        ring([tint,trim,0xf7f3df,0x111318][cfg.edge],rad,.013,.017);ring(0x686a6d,rad*.77,.006,.014);
         const spokes=[0,5,10,8][cfg.rim];
         for(let i=0;i<spokes;i++){
           const a=2*Math.PI*i/spokes,dx=Math.cos(a),dy=Math.sin(a);
@@ -160,7 +186,7 @@ window.KubachiTrim=(()=>{
         o.rotation.x=-Math.PI/2;o.position.y=.054;root.add(o);parts.push(o);
       }
     }
-    return {tuning,accent,update,dispose:clear};
+    return {tuning,accent,seatTone,update,dispose:clear};
   }
-  return {setup,glsl,paint,hex,get,put,ink,glow,names,colors};
+  return {setup,glsl,fabrics,decor,paint,hex,get,put,ink,glow,names,colors};
 })();

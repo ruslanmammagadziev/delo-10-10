@@ -129,7 +129,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   // Roadster concept. Follow the local relief with bounded thrust. All
   // horizontal body sweeps still use displace() and the normal impact solver.
   function toggleFlight(){
-    if(p.ride||p.inside||p.car!==11)return false;
+    if(p.duelling||p.ride||p.inside||p.car!==11)return false;
     if(p.hover){p.descend=!p.descend;return true}
     const r=surface(p);if(!r)return false;
     setRoad(p,r);
@@ -969,7 +969,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const kit=p.duelling&&p.raceSetup;
     const boost=kit&&kit.nitro>0&&p.nitro&&gas>0&&p.speed>2&&!brake&&!p.hover;
     const top=(kit?RaceGarage.top(kit,motor,boost):(p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
-    const model=models[p.car];
+    const model=kit?chassis(p):models[p.car];
     // A peer owns its next packet. Resolve both chassis on local copies,
     // retaining the swept path even when the other client brakes mid-frame.
     const contacts=[],limits=[];
@@ -1043,7 +1043,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           const force=braking?model.brakes:p.handbrake?min(traction*.21,1.65):
             traction+v*.12+motor*.74;
           const thrust=gas/(1+.31*count)*force;
-          const slope=p.hover?0:sin(p.roadPitch||0)*3.2;
+          const slope=p.hover?0:sin(p.roadPitch||0)*(kit&&p.car===7&&p.roadPitch>0?1.55:3.2);
           const before=p.speed;
           let acceleration=thrust-(braking?0:p.speed*.12)-slope;
           // Scrub speed gradually in a sustained hard bend. Lane changes,

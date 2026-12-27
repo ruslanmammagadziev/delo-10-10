@@ -12,10 +12,12 @@ require('../js/village/special_cars.js');
 const garage=JSON.parse(gunzipSync(readFileSync(new URL('../site/highland/atlas.kz',import.meta.url)))).garage;
 garage.push(...KubachiSport.specs);
 const {setup,get,put,paint}=KubachiTrim;
-const limits={coat:3,wrap:7,ink:7,rim:3,alloy:3,wing:3,sill:3,glow:7,roof:1,tone:15};
+const limits={coat:3,wrap:7,ink:7,rim:3,alloy:3,wing:3,sill:3,glow:7,roof:1,tone:15,seat:7,fascia:7,wheel:7,seam:7,light:7,quilt:3,vinyl:1,edge:3,panel:3,pipe:3};
 let value=0;
 for(const [field,n] of Object.entries(limits))value=put(value,field,n);
-assert.equal(value,0xffffff);
+assert.equal(value,2**48-1);
+assert.equal(get(0xffffff,'seat'),0);
+assert.equal(get(JSON.parse(JSON.stringify(value)),'pipe'),3);
 for(const [field,n] of Object.entries(limits)){
   assert.equal(get(value,field),n);
   for(const [other,m] of Object.entries(limits))assert.equal(get(put(value,field,0),other),field===other?0:m);

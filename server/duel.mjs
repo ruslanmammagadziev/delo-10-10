@@ -1,7 +1,7 @@
 import {ai,admit,seed,roster,driveBots,nitro} from './race_ai.mjs';
 import {forRace} from './my_tracks.mjs';
 import {championship,openCup,cupStep,cupView} from './cup.mjs';
-import {newSprint,sprintLobby,sprintGrid,sprintStep,sprintView} from './mayak.mjs';
+import {validTrim,newSprint,sprintLobby,sprintGrid,sprintStep,sprintView} from './mayak.mjs';
 import {MayakTrack as course} from './mayak_track.mjs';
 import {special,duration,pair,setup,playRound} from './rounds.mjs';
 // The room owns one contest. Clients supply driving poses, never elapsed
@@ -47,6 +47,11 @@ function step(row,id,req,now,nonce,snapshot){
   }
   if(d.phase==='invite'){
     if(now-d.at>300000||!lookup(d.host)||cmd==='quit'&&host)return done('cancel');
+    if(cmd==='chassis'&&mine&&['race','Night','Slide'].includes(d.mode)&&validTrim(req)){
+      (d.cars??={})[me]=req.car;
+      (d.trim??={})[me]=[req.paint,req.stripe,req.kit||0];
+      return d;
+    }
     if(cmd==='bots'&&d.mode==='Mayak')return roster(d,me,req);
     if(cmd==='join'&&!mine&&(d.bots?.length||d.members.length<(d.cop||pair(d.mode)?2:4))&&drive(player)&&!player.patrol){
       admit(d,me,name(player));
@@ -69,6 +74,7 @@ function step(row,id,req,now,nonce,snapshot){
     d.practice=members.length===1&&['Night','Slide','Mayak'].includes(d.mode);
     if(!d.practice&&members.length<2||!members.every(pid=>ai(d,pid)||fresh(lookup(pid))&&drive(lookup(pid))&&!lookup(pid).patrol))return;
     const positions=d.mode==='Mayak'?sprintGrid(d):setup(d,grid(d),gates);
+    if(['race','Night','Slide'].includes(d.mode))for(const pid of members)positions[pid][3]=d.cars?.[pid]??positions[pid][3];
     return {...d,phase:'grid',at:now,grid:positions,ready:d.bots?.slice()||[],points:{},recovery:{},boost:{},lock:0};
   }
   const gone=d.members.filter(pid=>!ai(d,pid)&&(!fresh(lookup(pid))||cmd==='quit'&&pid===me));
@@ -120,7 +126,7 @@ function step(row,id,req,now,nonce,snapshot){
   };
   if(!d.cop){
     const n=d.points[me]||0;
-    if(cmd==='reset'&&player.car===2&&now-(d.recovery[me]||0)>=6000){
+    if(cmd==='reset'&&valid(me)&&now-(d.recovery[me]||0)>=6000){
       d.recovery[me]=now;return d;
     }
     if(!valid(me)||dist(player,gates[n])>7.7||elapsed<1000*(n+1)||now-(d.passed?.[me]||0)<920||now-(d.recovery[me]||0)<2500)return;

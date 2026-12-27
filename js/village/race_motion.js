@@ -70,7 +70,7 @@ window.KubachiRaceMotion=function(){
       const direction=heading+(smooth?atan2(side-last.side,max(.01,max(v,2)*dt))*.45:0);
       const a=smooth?last.a+atan2(sin(direction-last.a),cos(direction-last.a))*(1-exp(-dt*17)):direction;
       const [paint,livery,kit=0]=d.trim[pid],i=d.bots.indexOf(pid);
-      const car={x,z,roadX,roadZ,a,car:d.model,paint,livery,kit,hero:[1,0,1][i],look:[2,0,3][i],profile:0,
+      const car={x,z,roadX,roadZ,a,car:d.grid?.[pid]?.[3]??d.cars?.[pid]??d.model,paint,livery,kit,hero:[1,0,1][i],look:[2,0,3][i],profile:0,
         pid,peer:true,inside:0,speed:v,travelSpeed:v,run:v>0,s,side,name:d.names[pid],reset:d.recovery[pid],
         sweepFrom:smooth?{x:last.x,z:last.z,a:last.a}:undefined};
       vehicles.set(pid,car);field.push(car);

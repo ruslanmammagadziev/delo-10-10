@@ -81,9 +81,9 @@ function configure(d,player,cmd,req,now,lookup,drive){
   }
   if(!mine||!['tune','sign','go'].includes(cmd))return;
   if(req.stake&&d.bots?.length||!rules.stakes.includes(req.stake)||!Number.isInteger(req.route)||!tracks[req.route])return;
-  if(d.mode==='Knock'&&![0,2,4].includes(req.route))return;
+  if(d.mode==='Knock'&&![0,1,2,3].includes(req.route))return;
   if((d.mode==='Grand'||d.mode==='Custom')&&req.route!==0||req.stake&&!['Grand','Match','Custom'].includes(d.mode))return;
-  const change=req.stake!==d.stake||req.route!==d.route||req.car!==d.model;
+  const change=req.stake!==d.stake||req.route!==d.route;
   if(change&&(!host||cmd!=='tune'||locked))return;
   if(cmd==='sign'&&req.stake)return;
   if(cmd==='go'&&(!host||d.members.length<2&&(d.mode!=='Custom'||multi(d)||req.stake>0)))return;
@@ -215,7 +215,7 @@ function advance(d,player,cmd,req,now,lookup,drive){
   const track=racePath(d);
   if(d.phase==='grid'){
     if(lateGrid&&d.ready.length!==d.members.length)return finish(d,'timeout',null,now);
-    if(mine&&cmd==='ready'&&!d.ready.includes(me)&&drive(player)&&player.car===d.model&&
+    if(mine&&cmd==='ready'&&!d.ready.includes(me)&&drive(player)&&player.car===d.grid[me][3]&&
       Math.hypot(player.x-d.grid[me][0],player.z-d.grid[me][1])<2.6)d.ready.push(me);
     else if(d.ready.length!==d.members.length)return;
     if(d.ready.length===d.members.length){

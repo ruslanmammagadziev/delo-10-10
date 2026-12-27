@@ -12,10 +12,25 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
   const bots=d=>d.bots?.length||0;
   const space=d=>d.members.length-bots(d)<4;
   const guests=d=>bots(d)?'<div class="rd-detail">'+levels[d.level]+' · без ставок и наград</div>':'';
+  function garage(draft,prefix,canChange){
+    const car=draft.car;
+    const title='<strong>'+cars[car]+(canChange?'　⌄':'')+'</strong><small>'+R.profiles[car][0]+'</small>';
+    return canChange?b(prefix+'Cars',title,'rd-choice'):title;
+  }
+  function picker(draft,prefix){
+    if(!draft.pick)return '';
+    return '<div class="rd-models">'+R.profiles.map(([benefit],i)=>b(prefix+'Car'+i,
+      '<strong>'+cars[i]+'</strong><small>'+benefit+'</small>',i===draft.car?'rd-on':'')).join('')+'</div>';
+  }
+  function setCar(draft,next){
+    (draft.looks??={})[draft.car]=[draft.paint,draft.stripe,draft.kit];
+    draft.car=next;draft.pick=false;
+    if(draft.looks[next])[draft.paint,draft.stripe,draft.kit]=draft.looks[next];
+  }
   function controls(d,me,pre,draft,off=false){
     const host=d.host===me,n=bots(d),level=d.level??1,leg=draft.leg||0;
     const used=R.cost(draft.builds[leg]);
-    const col='<div class="rd-tune">'+b(pre+'Look','Внешность　›','',off)+
+    const col='<div class="rd-tune">'+b(pre+'Look','Кузов и салон ›','',off)+
       b(pre+'Build','Сборка <strong>'+used+'/10</strong> ›','rd-wrench',off)+'</div>';
     const paid=draft.stake||Object.keys(d.paid||{}).length;
     if(paid)return col+'<div class="rd-detail">На ставках играют только друзья</div>';
@@ -39,7 +54,7 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
     tg.back(()=>act('dynExit'));draw();
   }
   function draw(){
-    const {track,name,svg}=tracks[page],tune=plan[page],used=R.cost(tune),stats=R.setup(tune);
+    const {track,name,svg}=tracks[page],tune=plan[page],used=R.cost(tune),stats=R.setup(tune,model);
     const turns=track.turns.length,distance=Math.round(track.length);
     const bend=track.turns.reduce((n,t)=>n+Math.abs(t.delta),0)*1000/Math.max(1,distance);
     const pick=distance<800?3:bend>4.45?0:1;
@@ -77,5 +92,5 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
     return names.map((label,i)=>[label,parts[i][tune[i]]]);
   }
   const botTitle=(d,id,i)=>styles[R.presets.findIndex(row=>row.every((v,k)=>v===d.builds[id][i][k]))]||'Готов';
-  return {guests,specs,botTitle,controls,adjust,space,open,act,plan:(d,me)=>d.builds?.[me]||R.plan(d)};
+  return {garage,picker,setCar,guests,specs,botTitle,controls,adjust,space,open,act,plan:(d,me)=>d.builds?.[me]||R.plan(d)};
 };

@@ -18,6 +18,9 @@ function step(d,player,ms,cmd=null){
 assert.ok(track.length>3100&&track.length<3120);
 const {KubachiDriveMotion}=(()=>{const w={};compileFunction(readFileSync('js/village/drive_motion.js','utf8'),['window'])(w);return w})();
 const atlas=JSON.parse(gunzipSync(readFileSync('site/highland/atlas.kz')));
+const sports={};compileFunction(readFileSync('js/village/special_cars.js','utf8'),['window'])(sports);
+atlas.garage.push(...sports.KubachiSport.specs);
+assert.equal(track.models.length,12);
 assert.ok(Math.hypot(...track.points[0].map((v,j)=>v-atlas.spots[5][j]))<16);
 assert.ok(Math.hypot(...track.points.at(-1).map((v,j)=>v-atlas.spots[7][j]))<4);
 for(const car of track.models){
@@ -85,14 +88,16 @@ try{
   for(const name of users.slice(1))await send(name,'join');
   assert.equal((await send('a','go',init,config())).phase,'invite');
   assert.equal((await send('b','tune',init,config(0))).model,2);
-  assert.equal((await send('a','tune',init,config(11))).model,2);
+  assert.equal((await send('a','tune',init,config(12))).model,2);
+  assert.equal((await send('a','tune',init,config(11))).model,11);
   await send('b','sign',init,config());
   d=await send('a','tune',init,config(1));
-  assert.equal(d.signed.length,0);
-  await send('b','sign',init,config(1,4,3));
-  await send('c','sign',init,config(1,1,0));
-  await send('d','sign',init,config(1,2,2));
+  assert.deepEqual(d.signed,[pid.b]);assert.equal(d.cars[pid.b],2);
+  await send('b','sign',init,config(11,4,3));
+  await send('c','sign',init,config(7,1,0));
+  await send('d','sign',init,config(0,2,2));
   d=await send('a','go',init,config(1));assert.equal(d.phase,'grid');
+  assert.deepEqual(users.map(u=>d.grid[pid[u]][3]),[1,11,7,0]);
   assert.deepEqual(d.trim[pid.b],[4,3]);assert.deepEqual(d.trim[me],[6,1]);
   for(const user of users)d=await send(user,'ready',pose(d.grid[pid[user]]));
   assert.equal(d.phase,'live');assert.equal(d.samples,undefined);
@@ -107,8 +112,8 @@ try{
   assert.ok(d.recovery[me]);assert.ok(d.meters[me]<18);assert.equal(d.first,undefined);
   assert.ok(d.restarts[me]);assert.equal(d.rescues[me],1);
   now+=500;d=await send('a',null,at(22,1));assert.ok(d.meters[me]<18);
-  d=await send('b','quit',at(1,1));assert.equal(d.members.length,3);
-  await send('c','quit',at(1,1));await send('d','quit',at(1,1));
+  d=await send('b','quit',at(1,11));assert.equal(d.members.length,3);
+  await send('c','quit',at(1,7));await send('d','quit',at(1,0));
   d=await send('a','again');id=d.id;
   assert.equal(d.model,1);assert.deepEqual(d.trim[me],[6,1]);
   d=await send('a','go',init,config(1));assert.equal(d.practice,true);
@@ -141,5 +146,5 @@ try{
   assert.equal(d.reason,'finish');assert.equal(d.winner,pid.b);
   assert.equal(d.places[me],2);assert.ok(d.finish[me]-d.finish[pid.b]>300);
   assert.equal(Number((await db.query("SELECT sum(wins) AS n FROM kb_cup WHERE mode='Mayak'")).rows[0].n),1);
-  console.log('Mayak: 4 models, contact, drafting, 4 players, tuning, guard, recovery, solo & ranked rematch OK');
+  console.log('Mayak: 12 models, mixed grid, contact, drafting, 4 players, tuning, guard, recovery, solo & ranked rematch OK');
 }finally{Date.now=clock;await db.close()}

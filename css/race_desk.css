@@ -55,3 +55,14 @@
  .rd-road b{font-size:14px}
  .rd-count{gap:2px}
 }
+.mk-lobby .mk-car .rd-choice{display:grid;justify-items:center;align-content:center;gap:3px;width:100%;height:auto;min-height:44px;margin:0;border:0;border-radius:12px;box-shadow:none;background:transparent;font:inherit;color:#ffe8be}
+.mk-car small,.mk-grid em,.rd-models small{display:block;font:500 12px/1.24 system-ui;color:#c1d4d6}
+.mk-grid em{font-size:11px;margin-top:1px}
+.mk-grid>div>span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk-lobby .rd-models{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0}
+.mk-lobby .rd-models button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;height:auto;min-height:63px;min-width:0;line-height:1.2;white-space:normal;overflow-wrap:anywhere;padding:7px;border-radius:12px;text-align:left;font-size:13px;background:#20323ad1;color:#fff}
+.rd-models button.rd-on{background:#674928;border:1px solid #f1bc69}
+.rd-models small{margin-top:3px}
+.mk-lobby .rd-models button strong{line-height:1.15}
+.mk-lobby .mk-car .rd-choice strong{white-space:normal}
+@media(max-width:355px){.mk-lobby .rd-models small{font-size:11px}.mk-lobby .rd-models button{font-size:12px}}

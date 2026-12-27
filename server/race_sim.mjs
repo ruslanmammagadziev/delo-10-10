@@ -11,29 +11,30 @@ export const RaceSim=(()=>{
   // The room clock is the sole time source. Each tenth of a second is consumed
   // once even if every phone posts a fresh pose in the same frame.
   const {min,max,abs,cos,sin,sqrt}=Math;
-  const curves=[[3.28,2.75,1.72],[3.65,3.12,2.06],[3.75,3.68,2.52],[3.61,2.43,1.48]];
   function driveBots(d,track,now,special,blocks=[]){
     if(!d.bots?.length)return;
     const target=Math.floor((min(now,d.until)-d.start)/100);
     if(d.tick>=target)return;
-    const group=d.bots.map((id,i)=>({id,i,q:R.setup(d.builds[id][d.stage||0])}));
-    const [launch,mid,high]=curves[d.model],skill=d.level;
+    const model=id=>d.grid?.[id]?.[3]??d.cars?.[id]??d.model;
+    const group=d.bots.map((id,i)=>({id,i,q:R.setup(d.builds[id][d.stage||0],model(id))}));
+    const skill=d.level;
     while(d.tick<target){
       const stamp=d.start+(++d.tick)*100;
       if(stamp>d.until)break;
       for(const {id,i,q} of group){
         if(d.finish[id]||d.out?.[id]||d.tick<([8,5,2][skill]+i)||stamp-(d.recovery[id]||0)<track.freeze)continue;
+        const {launch,mid,high}=q;
         const m=d.meters[id],[speed,side,targetLane=side]=d.ai[id];
         let lane=targetLane,road=[];
-        let cap=[.64,.795,.965][skill]*(1-.018*i),straight=track.length-m;
+        let cap=[.67,.875,.998][skill]*(1-.009*i),straight=track.length-m;
         let limit=Infinity;
         for(const turn of track.turns){
           const dist=turn.s-m;
           if(dist< -6)continue;
           straight=min(straight,dist);
           if(dist>60)break;
-          const bend=(6.9+3.7/abs(turn.delta))*q.grip*(.78+skill*.095);
-          limit=min(limit,sqrt(bend*bend+max(0,dist-6)*12));
+          const bend=(6.9+3.7/abs(turn.delta))*q.grip*(.78+skill*.118);
+          limit=min(limit,sqrt(bend*bend+max(0,dist-6)*q.brakes*1.43));
         }
         let wake=0;
         for(const other of d.members){
@@ -54,11 +55,14 @@ export const RaceSim=(()=>{
           const across=d.ai[other]?.[1]??((Z-z)*cos(a)-(X-x)*sin(a));
           if(gap>5&&abs(side-across)<1.6)wake=.7;
           const otherV=speedAhead*min(1,(1.2-age)/.6);
-          road.push({gap,across,otherV,aim:d.ai[other]?.[2]??across});
+          const [width,length]=R.size[q.model],[otherWidth,otherLength]=R.size[model(other)];
+          const buffer=max(4.85,(length+otherLength)/2000+.51);
+          const span=max(2.055,(width+otherWidth)/2000+.15);
+          road.push({gap,across,otherV,buffer,span,aim:d.ai[other]?.[2]??across});
         }
         // Reserve both lanes until the rear bumper has cleared. A following
         // driver cannot slip into a slot that is about to close from behind.
-        const blocksLane=(car,x,y=x)=>max(x,y)>=min(car.across,car.aim)-2.055&&min(x,y)<=max(car.across,car.aim)+2.055;
+        const blocksLane=(car,x,y=x)=>max(x,y)>=min(car.across,car.aim)-car.span&&min(x,y)<=max(car.across,car.aim)+car.span;
         const trap=blocks.find(([s])=>m<s&&m>s-36);
         if(abs(side-lane)<.02){
           const sign=lane>0?1:-1,edge=min(3.78,track.edge-1.2);
@@ -66,10 +70,10 @@ export const RaceSim=(()=>{
           const leader=road.find(c=>c.gap>0&&c.gap<15&&blocksLane(c,side));
           const clear=x=>!road.some(c=>{
             // Reserve the entire crossing, not just the destination lane.
-            if(abs(c.gap)<4.85&&blocksLane(c,x,side)){
+            if(abs(c.gap)<c.buffer&&blocksLane(c,x,side)){
               // Already bumper-to-bumper: allow pulling OUT of this queue.
               // A car beside us or a slot closing from behind still vetoes it.
-              const away=(x-c.across)*(side-c.across)>=0||c.gap>=4.35;
+              const away=(x-c.across)*(side-c.across)>=0||c.gap>=c.buffer-.5;
               return !(c.gap>0&&away&&blocksLane(c,side)&&!blocksLane(c,x));
             }
             return blocksLane(c,x)&&c.gap> -6-max(0,c.otherV-speed)*1.5&&c.gap<15+max(0,speed-c.otherV)*.45;
@@ -86,7 +90,7 @@ export const RaceSim=(()=>{
           if(c.gap<=0||!blocksLane(c,side,lane))continue;
           // Allow matching the leader's speed at bumper distance. Keep the
           // stationary hard stop, with the extra buffer used for braking.
-          const space=max(0,c.gap-4.85+min(.46,c.otherV*.1));
+          const space=max(0,c.gap-c.buffer+min(.46,c.otherV*.1));
           clearance=min(clearance,space);
           limit=min(limit,sqrt(c.otherV*c.otherV+space*11),space*2+c.otherV*.96);
         }
@@ -94,7 +98,7 @@ export const RaceSim=(()=>{
         const boost=!!d.fuel[id]&&stamp-d.fuel[id].at<R.duration;
         const pull=speed<8?launch+(mid-launch)*speed/8:mid+(high-mid)*min(1,(speed-8)/11);
         const maxV=min(limit,R.top(q,wake,boost)*cap);
-        const v=max(speed-.79,min(maxV,speed+.1*cap*(pull*R.pull(q,speed,boost)+.74*wake)));
+        const v=max(speed-q.brakes*.1,min(maxV,speed+.1*cap*(pull*R.pull(q,speed,boost)+.74*wake)));
         const shift=min(.215,.119+.018*v);
         const lateral=side+max(-shift,min(shift,lane-side));
         const delta=min(clearance,(v+speed)*.05);

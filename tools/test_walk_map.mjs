@@ -1,6 +1,8 @@
 // Run from game/ with node tools/test_walk_map.mjs. This reuses the shipped
 // triangle index and collision functions. No renderer, network or test data.
 import assert from 'node:assert/strict';
+import {CupRoutes} from '../server/cup_routes.mjs';
+import {MayakTrack} from '../server/mayak_track.mjs';
 import {readFileSync as read} from 'node:fs';
 import {gunzipSync,deflateRawSync,inflateRawSync} from 'node:zlib';
 import {compileFunction,runInNewContext} from 'node:vm';
@@ -12,7 +14,7 @@ const document={createElement(){
   const ctx=new Proxy({measureText:()=>({width:1})},{get:(o,k)=>o[k]??(()=>ctx)});
   return {getContext:()=>ctx};
 }};
-for(const id of ['circle_scene','fruit','family_estate','estate_site','markharai_sign','markharai','landscape','solids','footing']){
+for(const id of ['wedding_incident','circle_scene','fruit','family_estate','estate_site','markharai_sign','markharai','landscape','solids','footing']){
   const env={window:hooks,document,KUBACHI_SQUARE_META:meta,KUBACHI_SQUARE_INLINE:null,...hooks};
   compileFunction(source(id),Object.keys(env),{filename:id+'.js'})(...Object.values(env));
 }
@@ -232,6 +234,16 @@ for(const {key,i,j} of bounds){
 }
 let active=[];
 tiles.values=()=>active.values();
+// A centre-line waypoint may still put one of the grid lanes inside
+// a building. Sweep the widest, longest van down both race lanes.
+for(const {name,points} of CupRoutes){
+  const track=points?MayakTrack.make(points):MayakTrack;
+  for(let m=-7;m<track.length+1;m+=.5)for(const side of [-1.55,0,1.55]){
+    const [x,z,a]=track.at(m,side);
+    active=groups.get(helpers.keyAt(x,z));
+    assert(pass({x,z,a,car:8},x,z),name+' blocked at '+[m,side,x,z]);
+  }
+}
 let checks=0;
 const {hypot,ceil,cos,sin}=Math;
 const person=(x,z)=>({x,z,a:0,car:-1,inside:0,lift:0});

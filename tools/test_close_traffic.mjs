@@ -12,10 +12,11 @@ import {MayakTrack as road} from '../server/mayak_track.mjs';
 import {roster} from '../server/race_ai.mjs';
 
 const game={RaceSim};
-for(const file of ['drive_motion','race_motion','footing','pedestrian_impact']){
+for(const file of ['special_cars','drive_motion','race_motion','footing','pedestrian_impact']){
   vm.compileFunction(readFileSync('js/village/'+file+'.js','utf8'),['window','RaceGarage'])(game,RaceGarage);
 }
 const {garage}=JSON.parse(gunzipSync(readFileSync('site/highland/atlas.kz')));
+garage.push(...game.KubachiSport.specs);
 const world={walkFloor:()=>0,walkCeiling:()=>Infinity,footPass:()=>true,pass:()=>true,ground:()=>0,ready:()=>true,atlas:{garage,routes:[]}};
 const path={at:(x,z=0)=>[x,z,0],edge:5,length:500,turns:[],gates:[],freeze:1800};
 const {hypot,abs,max,min}=Math;

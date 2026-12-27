@@ -1,3 +1,4 @@
+import {assignRivals} from './mayak.mjs';
 import {RaceSim} from './race_sim.mjs';
 export const {driveBots}=RaceSim;
 import {RaceGarage as R} from './race_garage.mjs';
@@ -9,6 +10,7 @@ export function seed(d,prev){
   for(const id of prev?.members||[]){
     if(id===d.host||ai(prev,id))continue;
     if(R.valid(d,prev.builds?.[id]))d.builds[id]=prev.builds[id];
+    if(prev.cars?.[id]!=null)d.cars[id]=prev.cars[id];
     if(prev.trim?.[id])d.trim[id]=prev.trim[id];
   }
   if(prev?.bots?.length)roster(d,d.host,{count:prev.bots.length,level:prev.level});
@@ -16,6 +18,7 @@ export function seed(d,prev){
 }
 function remove(d){
   const id=d.bots.pop();
+  if(d.cars)delete d.cars[id];
   d.members=d.members.filter(k=>k!==id);
   for(const table of [d.trim,d.names,d.builds])delete table[id];
   d.unranked=d.bots.length>0;
@@ -27,6 +30,7 @@ function nicknames(d){
       .find(n=>!used.has(n.toLowerCase()));
     d.names[id]=name+' · ИИ';used.add(name.toLowerCase());
   }
+  assignRivals(d);
 }
 export function admit(d,id,name){
   if(d.members.length>=4)remove(d);
@@ -55,7 +59,7 @@ export function roster(d,me,{count,level}){
 export function nitro(d,p,cmd,req,now,track){
   const id=p.pid;
   if(cmd!=='nitro'||req.stage!==(d.stage||0)||!d.members.includes(id)||d.phase!=='live'||now<d.start||now>=d.until||
-    !d.fuel||d.finish[id]||d.out?.[id]||d.off[id]||p.car!==d.model||p.flight||p.inside||p.ride||
+    !d.fuel||d.finish[id]||d.out?.[id]||d.off[id]||p.car!==(d.grid[id]?.[3]??d.model)||p.flight||p.inside||p.ride||
     !(p.velocity?.[0]>2)||now-(d.recovery[id]||0)<track.freeze)return;
   return RaceSim.use(d,id,now,req.shot);
 }

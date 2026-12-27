@@ -1340,13 +1340,13 @@ window.KubachiHighland=async function(canvas){
   function freePreview(){
     if(showroom){showroom.model.dispose();showroom.rt.dispose();showroom=null}
   }
-  function previewTrim(target,car,paint,livery,kit=0,angle=.76){
+  function previewTrim(target,car,paint,livery,kit=0,angle=.76,inside=0){
     if(!orderCar(car))return false;
     const [,L,W,H]=atlas.garage[car],width=target.width,height=target.height;
-    const key=car+'-'+paint+'-'+width+'-'+height;
+    const key=car+'-'+paint+'-'+width+'-'+height+'-'+inside;
     if(showroom?.key!==key){
       freePreview();
-      const studioScene=new T.Scene(),view=new T.PerspectiveCamera(23,width/height,.1,50);
+      const studioScene=new T.Scene(),view=new T.PerspectiveCamera(23,width/height,.018,50);
       const sun=new T.DirectionalLight(0xffefd8,.83),rim=new T.DirectionalLight(0xb2d7ff,.96);
       sun.position.set(3,6,4);rim.position.set(-4,3,-4);
       studioScene.add(new T.HemisphereLight(0xfffaf0,0x978675,.99),sun,rim);
@@ -1368,14 +1368,25 @@ window.KubachiHighland=async function(canvas){
     const {studioScene,view,model,rt,pixels}=showroom;
     const shot=livery+'-'+kit+'-'+angle.toFixed(3);
     if(showroom.shot!==shot){
-      model.animate(.016,0,'',0,{pid:'display',car,x:camera.position.x,z:camera.position.z,paint,livery,kit,parked:true,hour:13});
+      const pose={pid:'display',preview:true,car,x:camera.position.x,z:camera.position.z,paint,livery,kit,parked:true,hour:13};
+      model.animate(.016,0,'',0,pose);
+      if(inside===2){studioScene.children[0].intensity=.56;studioScene.children[1].intensity=.52}
       const a=Math.cos(angle),b=Math.sin(angle),y=.414*H/1000+(KubachiTrim.get(kit,'wing')&&[1,3,5,6,7,8].includes(car)?(KubachiTrim.get(kit,'wing')===3?.16:.087):0);
       const d=Math.max(2.71*H+1.01*(L*Math.abs(a)+W*Math.abs(b)),1.32*L+.4*W,
         (L*Math.abs(b)+W*Math.abs(a))*2.84/view.aspect)/1000;
       view.position.set(d*a,y+d*.345,d*b);view.lookAt(0,y,0);
+      if(inside===1){
+        model.cockpit(view,pose);
+        view.rotateX(-.205);view.rotateY(Math.min(.55,Math.max(-.75,angle)));
+      }else if(inside===2){
+        // Look back from the centre of the windscreen at the upholstery.
+        view.position.set(car===8?.34:.21,H*.000728,.025);
+        view.lookAt(-.55,H*.000526,Math.min(.5,Math.max(-.5,angle)));
+        view.fov=68;view.updateProjectionMatrix();
+      }
       const old=renderer.getRenderTarget(),bg=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
       try{
-        renderer.setRenderTarget(rt);renderer.setClearColor(0,0);
+        renderer.setRenderTarget(rt);renderer.setClearColor(inside?0x849eaa:0,inside?1:0);
         renderer.clear();renderer.render(studioScene,view);
         renderer.readRenderTargetPixels(rt,0,0,width,height,pixels);
       }finally{

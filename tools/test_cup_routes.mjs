@@ -22,8 +22,8 @@ function onRoad([x,z]){
     return Math.hypot(a+t*u-x,b+t*v-z)<2.6;
   });
 }
-assert.equal(CupRoutes.length,5);
-assert.equal(new Set(CupRoutes.map(v=>v.name)).size,5);
+assert.equal(CupRoutes.length,4);
+assert.equal(new Set(CupRoutes.map(v=>v.name)).size,4);
 assert.equal(CupRoutes[0].points,null);
 const traces=[];
 for(const [index,{name,note,points}] of CupRoutes.entries()){
@@ -32,7 +32,7 @@ for(const [index,{name,note,points}] of CupRoutes.entries()){
   assert.ok(track.length>600&&track.length<3400,name);
   assert.ok(track.turns.length>=4,name);
   for(let j=1;j<track.points.length;j++)assert.ok(dist(track.points[j-1],track.points[j])>.05,name);
-  const finish=[7,13,6,null,1][index];
+  const finish=[7,null,6,null][index];
   if(finish!=null)assert.ok(dist(track.points.at(-1),spots[finish])<28,name+' finish');
   const trace=[];
   for(let s=0;s<track.length;s+=4){
@@ -48,7 +48,7 @@ for(const [index,{name,note,points}] of CupRoutes.entries()){
   // A repeated section into the bazaar is fine. A reversed or renamed
   // duplicate of an earlier race is not a separate stage.
   const shared=trace.filter(p=>traces.some(other=>other.some(q=>dist(p,q)<8))).length;
-  assert.ok(shared<trace.length*.25,name+' duplicates an earlier course');
+  assert.ok(shared<trace.length*.10,name+' duplicates an earlier course');
   traces.push(trace);
   for(const model of track.models){
     const d={model,members:['a','b','c','d'],points:{},recovery:{},start:1e5,until:1e5+track.limit};

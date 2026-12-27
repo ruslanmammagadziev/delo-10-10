@@ -463,7 +463,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
       if(r.stale||r.dedup||serial!==run)return;
       if(sent.duel){
         const {action,id}=sent.duel,d=r.duel;
-        if(action==='go'&&d?.phase==='invite')toast(window.RaceSpec?.modes[d.mode]?'Проверь готовность и взносы участников':d.mode==='Mayak'?'Сверьте модель и подтвердите готовность':'Проверь, что все на связи, на улице и без розыска');
+        if(action==='go'&&d?.phase==='invite')toast(window.RaceSpec?.modes[d.mode]?'Проверь готовность и взносы участников':d.mode==='Mayak'?'Подтвердите готовность к старту':'Проверь, что все на связи, на улице и без розыска');
         if(action==='join'&&!d?.members.includes(r.me))toast('Войти не получилось. Проверь свободные места и статус матча');
         if(action==='open'&&sent.duel.mode==='Custom'&&(d?.mode!=='Custom'||id===d.id||d.phase==='done')){
           toast('Не удалось открыть гонку. Проверь версию трассы и статус комнаты');
@@ -825,7 +825,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
       // Discard the pre-reset sweep even if an older pulse arrives afterwards.
       const race=track&&player.duelling&&state?.duel;
       const stamp=race?.recovery?.[u.pid],slot=race?.restarts?.[u.pid];
-      if(stamp&&slot&&u.car===race.model&&race.phase==='live'){
+      if(stamp&&slot&&u.car===race.grid[u.pid]?.[3]&&race.phase==='live'){
         u.reset=stamp;
         const age=Date.now()+offset-stamp;
         if(age<track.freeze||age<track.freeze+1200&&u.to.at<stamp+track.freeze){
@@ -1020,7 +1020,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
   function link(yard=false){return state?.invite?'https://t.me/delo1010_bot/delo?startapp='+(yard?'yard_':'trip_')+state.invite:''}
   function share(yard=false){
     if(!link())return;
-    const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:player.inside===22?'Мы у соседей за чаем в Кубачи. Заходи к нам!':player.inside===21?'Заходи в дом в Кубачи! Давай обустроим его вместе.':yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(state.duel.mode==='Custom'?(state.duel.series?'Кубок «'+state.duel.cupName+'» · этапов '+state.duel.series.length:'Гонка по моей трассе «'+state.duel.custom.name+'»')+(state.duel.stake?' · взнос '+state.duel.stake+' ✦':'')+'. Встречаемся в Кубачи!':state.duel.mode==='Grand'?'Кубок Кубачи! Пять трасс, одна машина для всех. Жду на старте.':!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
+    const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:player.inside===22?'Мы у соседей за чаем в Кубачи. Заходи к нам!':player.inside===21?'Заходи в дом в Кубачи! Давай обустроим его вместе.':yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(state.duel.mode==='Custom'?(state.duel.series?'Кубок «'+state.duel.cupName+'» · этапов '+state.duel.series.length:'Гонка по моей трассе «'+state.duel.custom.name+'»')+(state.duel.stake?' · взнос '+state.duel.stake+' ✦':'')+'. Встречаемся в Кубачи!':state.duel.mode==='Grand'?'Кубок Кубачи! Четыре трассы, на старт можно выйти на разных машинах. Жду на старте.':!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }

@@ -62,6 +62,7 @@ window.EngineSound=(()=>{
     return ac;
   }
   function visibility(off){
+    if(off)stopPreview();
     hidden=off;master();
     if(!ac)return;
     if(off)ac.suspend?.().catch(()=>{});
@@ -188,7 +189,13 @@ window.EngineSound=(()=>{
     for(const n of v.nodes)n.stop(now()+.21);
     v.nodes[0].onended=()=>v.pos.disconnect();
   }
-  function rev(v,speed,throttle,dt,doppler,actor,cabin){
+  // Intake, exhaust resonance, low end, induction and EV transducer.
+  // Timbre changes do not change RPM, gearing or performance.
+  const voices=[[1,1,1,1,1],[.81,.74,1.32,.86,.82],[1.19,1.23,1.09,1.16,1.12],[1.33,1.49,1,1.36,1.27]];
+  function rev(v,speed,throttle,dt,doppler,actor,cabin,race=!!actor.raceSetup&&actor.duelling){
+    const profile=window.KubachiTrim?.get(actor.kit,'pipe')||0;
+    const [colouring,pipe,body,induction,ev]=voices[profile];
+    v.profile=profile;v.race=!!race;
     const i=v.i,[n,idle,limit,box,drop,rate,intake,cut,gearWhine]=cars[i];
     const build=actor.duelling&&actor.raceSetup,ratios=build?box.map(n=>n*build.ratio):box;
     const free=actor.hover||actor.airY!=null&&!actor.supported||actor.onGround===false;
@@ -222,7 +229,7 @@ window.EngineSound=(()=>{
       let g=v.gear;
       if(reverse||s<1)g=0;
       else if(!free&&!v.hold){
-        const point=.639+.361*accel-.107*v.cruise;
+        const point=.639+.361*accel-.107*v.cruise+(race?.102:profile>=2?.045:0)*(1-accel);
         if(g<ratios.length&&s>ratios[g]*point&&throttle>.09&&s>=v.speed-.05)g++;
         else if(g>0&&s<ratios[g-1]*point*.675)g--;
       }
@@ -245,6 +252,10 @@ window.EngineSound=(()=>{
     const cycleDrift=1+rough*(v.grain*.9+v.flutter*.57+v.timbre*.33);
     const power=clamp(v.rpm/limit),pull=accel*(1-.85*Math.min(1,v.shift*7));
     const push=.47*power+.53*pull;
+    const sport=(race?.17:0)+(profile===3?.125:profile===2?.08:0);
+    // Carry some engine braking through the throttle lift, then let it decay.
+    const lift=v.lift=Math.max((v.lift||0)*Math.exp(-dt/.185),clamp((accel-throttle)*2)*power);
+    const bark=sport*(pull*.73+power*.42+lift);
     // A second recording comes in progressively as the throttle plate opens.
     // Neither wind nor tire sound is pitched with this track.
     if(!v.hot&&(v.wind||s>6)){
@@ -259,8 +270,8 @@ window.EngineSound=(()=>{
       const [nominal,cutoff,trim]=underLoad[i];
       const factor=clamp(v.rpm/nominal,.5,1.58);
       set(v.hot.playbackRate,factor*doppler*(1+(cycleDrift-1)*.66),.047);
-      set(v.tone.frequency,cutoff*(.54+.61*pull)*colour*(cabin?.73:1),.119);
-      const open=trim*high*(.172+.252*pull)*(1+.088*v.flutter+.06*v.grain);
+      set(v.tone.frequency,cutoff*colouring*(.54+.61*pull+bark)*colour*(cabin?.73:1),.119);
+      const open=trim*high*(.172+.252*pull+.15*bark)*(n?1:ev)*(1+.088*v.flutter+.06*v.grain);
       set(v.open.gain,open,open>v.open.gain._aim?.128:.094);
     }
     if(!v.loop){
@@ -268,22 +279,22 @@ window.EngineSound=(()=>{
       if(b){v.loop=source(b,v.sample,true,v.wind?0:b.duration*Math.random());v.nodes.push(v.loop)}
     }
     if(v.loop){
-      const pitch=n?rate*clamp((v.rpm/1850)**(i===1?.45:.61),.61,2.12)*cycleDrift:.43+s*.034+(actor.hover?.32:0);
+      const pitch=n?rate*clamp((v.rpm/1850)**(i===1?.45:.61),.61,2.12)*cycleDrift:(.43+s*.034+(actor.hover?.32:0))*ev;
       set(v.loop.playbackRate,pitch*doppler,.046);
       const texture=[.87,.43,1,.85,.93,.63,.85,.57,.78,.86,.83,1][i];
       set(v.sample.gain,n?texture*(.223+.23*push)*(1-high*(i===0?.79:.65)):clamp(s/5+(actor.hover?1:0))*(.123+.19*pull)*(1-high*.55),.067);
     }
     if(n){
       set(v.fire.frequency,v.rpm/120*doppler*cycleDrift,.018);
-      set(v.pipe.frequency,cut*(.68+power*.82+pull*.62)*colour);
+      set(v.pipe.frequency,cut*pipe*(.68+power*.82+pull*.62+bark)*colour);
       const muscle=[.85,1.17,.96,.88,1.13,.727,1,.91,.89,1,.89][i];
       const throat=[438,515,690,379,575,314,517,287,366,370,580][i];
       const rasp=[.77,.65,.6,.85,.51,.775,.49,1,.84,.65,.71][i];
-      set(v.port.frequency,throat*(.73+.58*power+.29*pull)*cycleDrift*colour);
+      set(v.port.frequency,throat*colouring*(.73+.58*power+.29*pull+.56*bark)*cycleDrift*colour);
       const fill=i===10?1:.63+.37*clamp((power-.12)*2.3);
-      set(v.breath.gain,(.058+.192*push+.082*pull)*rasp*(v.wind?1:.92)*fill*(1-.29*high)*(1+.08*v.grain),.054);
+      set(v.breath.gain,(.058+.192*push+.082*pull+.11*bark)*induction*rasp*(v.wind?1:.92)*fill*(1-.29*high)*(1+.08*v.grain),.054);
       if(v.chain)set(v.chain.gain,.008+.017*power,.091);
-      set(v.body.gain,(.05+.131*push)*muscle*intake*(v.loop?1:1.45)*(v.wind?1:1.36)*(1-(cabin?.66:.53)*high),.048);
+      set(v.body.gain,(.05+.131*push+.061*bark)*body*muscle*intake*(v.loop?1:1.45)*(v.wind?1:1.36)*(1-(cabin?.66:.53)*high),.048);
       if(v.turbo){
         // The bypass valve releases only as much pressure as has built up.
         const charge=clamp((power-.23)*1.72)*pull;
@@ -304,6 +315,29 @@ window.EngineSound=(()=>{
       set(v.flow.frequency,330+Math.min(26,s)*15);
       set(v.wind.gain,clamp(s/27)**1.4*(cabin?.075:.17)*(n?1:1.46)+(actor.hover?.12:0),.19);
     }
+  }
+  // An audition uses a separate voice. Never replace the actual driver or
+  // leak its speed, gear or model into the trip while comparing profiles.
+  let tester;
+  function stopPreview(){
+    if(!tester)return;
+    clearInterval(tester.timer);retire(tester.sound);tester=null;
+  }
+  function preview(car,kit,race=false){
+    stopPreview();
+    if(!cars[car]||muted||hidden||!context())return false;
+    const sound=voice(car,motor,true),pose={kit},start=now();
+    let last=start;
+    const pump=()=>{
+      const t=now(),u=t-start;
+      if(hidden||muted||u>3.4){stopPreview();return}
+      const speed=Math.max(0,u<2.6?u*7.7:20-(u-2.6)*9);
+      rev(sound,speed,u<2.6?1:0,clamp(t-last,.01,.09),1,pose,false,race);
+      set(sound.filter.frequency,4900);
+      set(sound.bus.gain,.84*cars[car][9]*clamp((3.4-u)*3),.05);
+      last=t;
+    };
+    tester={sound,timer:setInterval(pump,33)};pump();return true;
   }
   function stop(){
     input=null;retire(own);own=null;
@@ -342,12 +376,13 @@ window.EngineSound=(()=>{
       const relative=clamp((v.d-d)/Math.max(dt,.01),-39,39);
       v.radial=follow(v.radial||0,relative,dt,.125);v.d=d;
       const shift=343/(343-v.radial);
-      rev(v,speed,clamp(Math.abs(speed)*.026+(Math.abs(speed)-v.speed)/Math.max(.1,dt*12),0,.86),dt,shift,q,false);
+      const rival=!!p.raceSetup&&p.duelling&&q.peer;
+      rev(v,speed,clamp(Math.abs(speed)*(rival?.037:.026)+(Math.abs(speed)-v.speed)/Math.max(.1,dt*12),0,.86),dt,shift,q,false,rival);
       const level=(.34+.52*clamp(v.speed/8))*cars[q.car][9]*clamp((64-d)/37)/(1+(d/8)**1.42)
-        *(cabin?.52:drive?.76:1);
+        *(rival?(cabin?.83:1.03):cabin?.52:drive?.76:1);
       set(v.pos.pan,lr,.044);set(v.filter.frequency,(cabin?1250:5900)/(1+d*.054));
       set(v.bus.gain,level,.062);
-      traffic.push({id,car:q.car,pan:lr,gain:level,shift,distance:d});
+      traffic.push({id,car:q.car,profile:v.profile,race:v.race,pan:lr,gain:level,shift,distance:d});
     }
     const daylight=p.hour==null||p.hour>=6&&p.hour<20;
     const village=(daylight?.015:.006)*(drive?.56:1)*(cabin?.55:1);
@@ -412,7 +447,7 @@ window.EngineSound=(()=>{
     const k=now()<voiceUntil?depth:1;
     mix(k,party,!live);
     report={...streetMix(p,live?actors:[],dt,yaw,party,cabin,use),
-      car,rpm:Math.round(own?.rpm||0),gear:!own?'':car===11&&p.hover?'↑':p.speed<-.25?'R':car===11?'D':1+own.gear,
+      car,profile:own?.profile,race:own?.race,rpm:Math.round(own?.rpm||0),gear:!own?'':car===11&&p.hover?'↑':p.speed<-.25?'R':car===11?'D':1+own.gear,
       load:own?.torque||0,duck:k,party,inside:!live,birds:report.birds||0,radio:radio.gain._aim};
   }
   function impact(kind,severity){
@@ -426,6 +461,7 @@ window.EngineSound=(()=>{
   }
   return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,horn,
     update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i);buffer(hornKey(i))}},
-    setMuted(v){const wake=muted&&!v;muted=!!v;master();if(wake)context()},
+    preview,stopPreview,
+    setMuted(v){if(v)stopPreview();const wake=muted&&!v;muted=!!v;master();if(wake)context()},
     get gear(){return muted||hidden?'':report.gear||''},debug:()=>({...report,muted})};
 })();
