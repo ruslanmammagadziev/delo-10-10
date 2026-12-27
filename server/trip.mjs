@@ -24,8 +24,12 @@ export async function trip(sql,{id,name},q,check,nonce){
   if(op!=='tripOpen'&&op!=='tripJoin')check(token(room));
   if(op==='tripCup')return standings(sql,room,id);
   if(op==='tripLeave'){
-    await sql`DELETE FROM kb_trips WHERE room=${room} AND owner=${id}`;
-    await sql`UPDATE kb_trips SET players=players-${id}::text WHERE room=${room} AND players ? ${id}`;
+    // A host cannot erase a live entry by closing the group. Keep the
+    // contest for the remaining drivers to adjudicate a disconnect.
+    await sql`DELETE FROM kb_trips WHERE room=${room} AND owner=${id} AND NOT (
+      COALESCE((players->owner->'duel'->>'stake')::int,0)>0 AND
+      players->owner->'duel'->>'phase' IN ('grid','live','pause'))`;
+    await sql`UPDATE kb_trips SET players=players-${id}::text WHERE room=${room} AND owner<>${id} AND players ? ${id}`;
     return {};
   }
   check([p?.x,p?.z,p?.a].every(Number.isFinite)&&p.x>=-2200&&p.x<=1400&&p.z>=-2200&&p.z<=1200);
@@ -188,7 +192,10 @@ export async function trip(sql,{id,name},q,check,nonce){
     await sql`DELETE FROM kb_trips WHERE expires<now()`;
     [row]=await sql`INSERT INTO kb_trips(owner,room,invite,players) VALUES(${id},${nonce()},${nonce()},${roster}::jsonb)
       ON CONFLICT(owner) DO UPDATE SET room=excluded.room,invite=excluded.invite,players=excluded.players,
-      started=now(),expires=excluded.expires,step=0,ending=NULL,cargo=0 RETURNING *`;
+      started=now(),expires=excluded.expires,step=0,ending=NULL,cargo=0
+      WHERE NOT (COALESCE((kb_trips.players->kb_trips.owner->'duel'->>'stake')::int,0)>0
+        AND kb_trips.players->kb_trips.owner->'duel'->>'phase' IN ('grid','live','pause')) RETURNING *`;
+    if(!row)[row]=await sql`SELECT * FROM kb_trips WHERE owner=${id} AND expires>now()`;
   }else if(op==='tripJoin'){
     check(token(invite));
     // Re-opening a link refreshes the same seat. Count under the row lock.

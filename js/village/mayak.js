@@ -2,7 +2,7 @@
 window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   const {b,row,list,para,sheet,html,place,play,hold,round,cars,carPhoto}=ui;
   const {max,min,abs,sin,cos,atan2,ceil,floor,round:nearest}=Math;
-  const path=window.MayakTrack;
+  let path=window.MayakTrack;
   const colors=['#adb6bb','#aa3937','#50799e','#687f51','#cdab71','#32363d','#7a405e'];
   const names=['Заводская','Вишня','Байкал','Олива','Шампань','Графит','Слива'];
   const stripe=['Без полос','Крем','Графит','Медь'];
@@ -84,7 +84,8 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   }
   // Two short lines of light along the edges and chevrons on the turn-in.
   // Refresh on distance travelled, not on every render frame.
-  const gatePoints=path.gates.map(s=>path.at(s));
+  let gatePoints=path.gates.map(s=>path.at(s));
+  function course(track){path=track;gatePoints=path.gates.map(s=>path.at(s))}
   function signs(m,mark,d){
     const next=path.gates.findIndex(s=>s>m+1);
     const i=next<0?path.gates.length-1:next;
@@ -134,12 +135,12 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     warning=q.gap>path.edge||q.m< -12||!!d.off[me];
     progress=warning?d.meters[me]:q.m;
     signs(progress,mark,d);
-    if(d.phase==='grid'||elapsed<0||now>=d.until||d.finish[me]||now<reset+path.freeze){
+    if(d.phase==='grid'||elapsed<0||now>=d.until||d.finish[me]||d.out?.[me]||now<reset+path.freeze){
       wake=0;p.speed=0;EngineSound.stop();return [];
     }
     // Rubbing doors and spinning an opponent are allowed. A short grace
     // period after a recovery prevents ramming someone who cannot move yet.
-    const rivals=now-reset<path.freeze+1300?[]:peers.filter(q=>d.members.includes(q.pid)&&!d.finish[q.pid]&&
+    const rivals=now-reset<path.freeze+1300?[]:peers.filter(q=>d.members.includes(q.pid)&&!d.finish[q.pid]&&!d.out?.[q.pid]&&
       now-(d.recovery[q.pid]||0)>path.freeze+1300&&q.car===d.model);
     wake=warning||brake||f<=0?0:path.slipstream(p,rivals,d.meters,progress,dt,wake);
     motion.step(dt,f,u,wake,0,brake,rivals);
@@ -164,26 +165,28 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     const fraction=max(0,min(1,progress/path.length));
     const clock=()=>floor(max(0,t)/60)+':'+String(max(0,t)%60).padStart(2,'0');
     const position=d.practice?'Тренировка':(d.places[me]||1)+' / '+d.members.length;
-    text($('vs-clock'),finished?'Финиш · '+price(finished):position+'　'+nearest(abs(p.speed||0)*3.6)+' км/ч');
+    text($('vs-clock'),!live?'На старте':finished?'Финиш · '+price(finished):position+'　'+nearest(abs(p.speed||0)*3.6)+' км/ч');
     text($('vs-goal'),trip.waiting?'Связь…':finished?'Ждём остальных · '+clock():dist(rest)+'　·　'+clock());
     $('vs-line').firstChild.style.width=100*fraction+'%';
     const controls=$('wheel');
-    controls.hidden=$('hudbot').hidden=!!finished;
+    controls.hidden=$('hudbot').hidden=!!finished||!!d.out?.[me];
     controls.firstChild.disabled=!live||reset>0||now-(d.recovery[me]||0)<3000;
     text($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
-    const notice=grid?'Собираемся у отеля':!live?String(ceil((d.start-now)/1000)):
+    const notice=grid?(d.mode==='Mayak'?'Собираемся у отеля':'На старт…'):!live?String(ceil((d.start-now)/1000)):
       finished?'Финиш!':reset>0?'Возврат на дорогу':warning?'Вернись на трассу':now<d.start+800?'Поехали!':'';
     text($('vs-count'),notice);$('vs-count').classList.toggle('digit',notice.length===1);
     const next=path.turns.find(q=>q.s>progress+2);
     const way=$('vs-way'),[X,Z]=path.at(min(path.length,progress+14));
-    way.hidden=!!finished;
+    way.hidden=!!finished||!!d.out?.[me];
     const rad=atan2(Z-p.z,X-p.x)-cam.yaw;
-    way.firstChild.style.transform='rotate('+rad+'rad)';
+
     const wrong=cos(rad)<-.48&&abs(p.speed)>1;
     const bend=next&&next.s-progress<110;
-    const other=d.members.filter(pid=>pid!==me&&!d.finish[pid]).sort((a,b)=>abs(d.meters[a]-d.meters[me])-abs(d.meters[b]-d.meters[me]))[0];
+    const arrow=bend&&!wrong?(next.delta>0?1:-1)*(abs(next.delta)>2?2.3:1.38):rad;
+    way.firstChild.style.transform='rotate('+arrow+'rad)';
+    const other=d.members.filter(pid=>pid!==me&&!d.finish[pid]&&!d.out?.[pid]).sort((a,b)=>abs(d.meters[a]-d.meters[me])-abs(d.meters[b]-d.meters[me]))[0];
     const gap=other?d.meters[me]-d.meters[other]:0;
-    const duel=live&&other&&abs(gap)>2?(gap>0?'Отрыв ':'До соперника ')+dist(abs(gap)):'К маяку';
+    const duel=live&&other&&abs(gap)>2?(gap>0?'Отрыв ':'До соперника ')+dist(abs(gap)):d.route?'По трассе':'К маяку';
     text($('mk-bend'),wrong?'Развернись':bend?(abs(next.delta)>2?'Шпилька ':next.delta>0?'Направо ':'Налево ')+dist(next.s-progress):
       rest<120?'Финиш · '+dist(rest):wake>.35?'В потоке · разгон':duel);
     way.classList.toggle('mk-hot',!!bend||wrong||warning);
@@ -195,5 +198,5 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     }
     lastStrip=-1;progress=freeze=wake=0;warning=false;
   }
-  return {step,hud,panel,banner,clear,edit};
+  return {step,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};
 };

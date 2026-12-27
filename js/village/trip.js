@@ -171,7 +171,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       }
       view.set(p.pid,u);
       if(!player.duelling&&p.ride===me&&old?.ride!==me)toast(p.name+' теперь пассажир');
-      if(!player.duelling&&!old&&previous)toast(p.name+' теперь с нами');
+      if(!player.duelling&&!old&&previous&&previous.duel?.phase!=='invite')toast(p.name+' теперь с нами');
     }
   }
   function accept(r,t){
@@ -211,7 +211,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       accept(r,t);
       if(sent.duel){
         const {action,id}=sent.duel,d=r.duel;
-        if(action==='go'&&d?.phase==='invite')toast(d.mode==='Mayak'?'Сверьте модель и подтвердите готовность':'Проверь, что все на связи, на улице и без розыска');
+        if(action==='go'&&d?.phase==='invite')toast(window.RaceSpec?.modes[d.mode]?'Проверь готовность и взносы участников':d.mode==='Mayak'?'Сверьте модель и подтвердите готовность':'Проверь, что все на связи, на улице и без розыска');
         if(action==='join'&&!d?.members.includes(r.me))toast('Войти не получилось. Проверь свободные места и статус матча');
         if(['open','again'].includes(action)&&id===d?.id)toast('Не удалось открыть матч. Заверши текущее дело и попробуй ещё раз');
       }
@@ -357,7 +357,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   function link(yard=false){return state?.invite?'https://t.me/delo1010_bot/delo?startapp='+(yard?'yard_':'trip_')+state.invite:''}
   function share(yard=false){
     if(!link())return;
-    const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:player.inside===22?'Мы у соседей за чаем в Кубачи. Заходи к нам!':player.inside===21?'Заходи в дом в Кубачи! Давай обустроим его вместе.':yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
+    const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:player.inside===22?'Мы у соседей за чаем в Кубачи. Заходи к нам!':player.inside===21?'Заходи в дом в Кубачи! Давай обустроим его вместе.':yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(state.duel.mode==='Grand'?'Кубок Кубачи! Пять трасс, одна машина для всех. Жду на старте.':!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }

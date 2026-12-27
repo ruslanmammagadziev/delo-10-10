@@ -24,7 +24,9 @@ export function identity(raw,key=telegramKey){
   check(Number.isSafeInteger(user?.id)&&user.id>0,401,'telegram');
   return {id:String(user.id),name:String(user.first_name||'Гость').replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim().slice(0,22)||'Гость'};
 }
+import {raceBankSchema,racePay,raceRefunds} from './cup_bank.mjs';
 export async function schema(sql){
+  await raceBankSchema(sql);
   await createTrips(sql);
   await yardSchema(sql);
   await sql`CREATE TABLE IF NOT EXISTS kb_silver (
@@ -60,6 +62,8 @@ export async function play(sql,{id,name},q){
   const {op,room,invite}=q;
   if(['tripOpen','tripJoin','tripSync','tripPulse','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='yard')return yard(sql,id,q,check);
+  if(op==='cupPay')return racePay(sql,id,q,check,nonce);
+  if(op==='load'||op==='bank')await raceRefunds(sql,id);
   if(op==='load'){
     const [p]=await sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})
       ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING rev,state`;

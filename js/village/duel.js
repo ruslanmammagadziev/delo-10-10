@@ -5,12 +5,14 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   const $=id=>document.getElementById(id);
   const games=KubachiRounds(T,world,p,cam,trip,motion,ui);
   const sprint=window.KubachiMayak?.(T,world,p,cam,trip,motion,ui);
+  const cup=window.KubachiSeries?.(T,world,p,cam,trip,ui,sprint);
+  const racing=d=>d.mode==='Mayak'||cup?.has(d.mode);
   const state=()=>trip.state?.duel;
   const my=()=>trip.state?.me;
   const role=(d,id)=>games.has(d.mode)?games.role(d,id):!d.cop?'Гонщик':id===d.cop?'Патруль':'Угонщик';
-  const title=d=>d.mode==='Mayak'?'Отель → Маяк':games.has(d.mode)?games.games[d.mode][0]:d.cop?'Перехват':'Гонка по Кубачи';
+  const title=d=>cup?.has(d.mode)?cup.title(d):d.mode==='Mayak'?'Отель → Маяк':games.has(d.mode)?games.games[d.mode][0]:d.cop?'Перехват':'Гонка по Кубачи';
   const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
-  const request=(action,mode)=>trip.send({duel:{id:state()?.id,action,mode}});
+  const request=(action,mode)=>trip.send({duel:{id:state()?.id,action,mode,stage:state()?.stage}});
   let original,roundId,taking=false,taken=false,retry=0,recovered=0,confirm=0;
   const active=()=>!!original;
   const night=k=>k==='Night'||k==='Slide';
@@ -20,7 +22,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(d&&d.phase!=='done')return list(b('duelLobby',title(d)+' · '+(d.phase==='invite'?'Лобби':'Идёт матч'),'main'));
     const tile=(id,text,detail)=>b('duel'+id,'<span>'+text+'</span><small>'+detail+'</small>');
     const group=(title,keys)=>'<h4>'+title+'</h4><div class="mode-grid">'+keys.map(k=>k==='Race'?tile('Race','Гонка по селу','2–4 игрока'):tile(k,games.games[k][0],night(k)?'1–4 игрока':games.pair(k)?'Вдвоём':'2–4 игрока')).join('')+'</div>';
-    return (sprint?.banner()||'')+'<h4>Перехват · выбери сторону</h4><div class="mode-grid">'+tile('Cop','Патруль','УАЗ-469')+tile('Run','Угонщик','ВАЗ-2107')+'</div>'+
+    return (cup?.banner()||'')+(sprint?.banner()||'')+'<h4>Перехват · выбери сторону</h4><div class="mode-grid">'+tile('Cop','Патруль','УАЗ-469')+tile('Run','Угонщик','ВАЗ-2107')+'</div>'+
       group('Ночные заезды',['Night','Slide'])+
       group('За рулём',['Race','Tag','Derby','Nav','Guest'])+
       group('По селу',['Trail','Crown','Spy','Shadow','Mask','Kin']);
@@ -28,6 +30,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   function panel(){
     const d=state(),me=my();
     if(!d)return ui.friends();
+    if(cup?.has(d.mode))return cup.panel(d,me);
     if(d.mode==='Mayak')return sprint.panel(d,me);
     const mine=d.members.includes(me),host=d.host===me,extra=games.has(d.mode),full=d.members.length===(d.cop||games.pair(d.mode)?2:4);
     const result=d.phase==='done';
@@ -55,8 +58,9 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
         mine?b('duelQuit',host?'Отменить матч':'Покинуть состав'):b('duelBack','В село')),'duel',over);
   }
   function act(id){
-    const mode=games.has(id.slice(4))?id.slice(4):{duelMayak:'Mayak',duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
+    const mode=cup?.has(id.slice(4))||games.has(id.slice(4))?id.slice(4):{duelMayak:'Mayak',duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
     if(id==='duelLobby')return panel();
+    if(id==='duelCupBank')return ui.bank();
     if(id==='duelBack')return close();
     if(id==='duelQuit'){
       if(active()&&confirm<performance.now()){confirm=performance.now()+2500;return}
@@ -84,6 +88,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       sheet('Собираем игроков…',para('Подключаемся к старту'),'duel');
       return request(mode?'open':'again',mode);
     }
+    if(cup?.has(state()?.mode)&&(id==='duelGo'||id.startsWith('duelCk')))return cup.edit(id,state(),my());
     if(state()?.mode==='Mayak'&&(id==='duelGo'||id.startsWith('duelMk')))return sprint.edit(id,state(),my());
     if(id==='duelJoin')request('join');
     if(id==='duelGo')request('go');
@@ -91,19 +96,29 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   function seat(d){
     const [x,z,a,car]=d.grid[my()];
     Object.assign(p,{x,z,a,car,stolen:!!d.cop,patrolRide:car===7,paint:d.cop?(car===7?0:1):[1,2,3,0][d.members.indexOf(my())]});
-    if(d.mode==='Mayak')[p.paint,p.livery]=d.trim[my()];
+    if(racing(d))[p.paint,p.livery]=d.trim[my()];
     cam.yaw=a;cam.driver=false;motion.reset();trip.send();
   }
   function start(d){
     const [x,z,a,car]=d.grid[my()];
     original=Object.fromEntries('x z a hero look car paint park stolen patrolRide livery scars damage disabled engineDead flatMask loanDamage footY'.split(' ').map(k=>[k,p[k]]));
-    roundId=d.id;retry=recovered=confirm=0;
+    roundId=d.id+':'+(d.stage||0);retry=recovered=confirm=0;
     taken=!d.cop||car!==0||d.phase==='live'||d.ready.includes(my());
     ui.clear();close();$('tags').replaceChildren();
     for(const c of motion.traffic().slice())motion.remove(c);
     Object.assign(p,{duelling:true,car:-1,patrolRide:false,stolen:false,damage:null,scars:[],flatMask:0,disabled:false,engineDead:false,loanDamage:null,livery:0,patrol:null,wanted:0,roadTrap:null});
     if(car>=0)world.orderCar(car);
-    if(taken){place(x,z,a);seat(d)}
+    if(taken){
+      place(x,z,a);seat(d);
+      if(racing(d)){
+        sprint.course(cup?.path(d)||window.MayakTrack);
+        if(d.mode==='Breakout')world.orderCar(7);
+        if(d.phase==='live'&&d.meters[my()]>5){
+          const [X,Z,A]=(cup?.path(d)||window.MayakTrack).at(d.meters[my()]);
+          p.car=-1;place(X,Z,A);p.car=car;motion.reset();trip.send();
+        }
+      }
+    }
     else place(x-1.84*Math.sin(a),z+1.84*Math.cos(a),a-Math.PI/2);
     if(games.has(d.mode))games.init(d);
     play.className='';play.innerHTML='';
@@ -112,7 +127,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(!original)return;
     const o=original;original=null;roundId=null;
     if(gate)gate.visible=false;
-    sprint?.clear();games.exit();
+    sprint?.clear();sprint?.course(window.MayakTrack);games.exit();
     p.duelling=false;p.car=-1;play.className='';
     place(o.x,o.z,o.a,o.footY);
     Object.assign(p,o);motion.reset();cam.yaw=p.a;
@@ -120,8 +135,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   }
   function receive(r,prev){
     const d=r?.duel,old=prev?.duel,mine=d?.members.includes(r.me);
-    if(mine&&['grid','live'].includes(d.phase)){
-      if(roundId!==d.id){restore();start(d)}
+    if(mine&&['grid','live','pause'].includes(d.phase)){
+      if(roundId!==d.id+':'+(d.stage||0)){restore();start(d)}
       return true;
     }
     const had=active();
@@ -189,11 +204,18 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   function step(dt,f,u,brake,peers){
     const d=state(),me=my(),now=trip.now(),[x,z,a]=d.grid[me],n=d.points[me]||0;
     const extra=games.has(d.mode);
-    const allLoaded=(d.mode!=='Mayak'||world.ready(x,z))&&(!extra||games.ready())&&d.members.every(id=>d.grid[id][3]<0||world.orderCar(d.grid[id][3]));
+    const allLoaded=(!racing(d)||world.ready(x,z))&&(!extra||games.ready())&&d.members.every(id=>d.grid[id][3]<0||world.orderCar(d.grid[id][3]));
     if(d.phase==='grid'&&taken&&allLoaded&&!d.ready.includes(me)&&performance.now()>retry){
       retry=performance.now()+1200;request('ready');
     }
-    if(d.mode==='Mayak')return sprint.step(d,dt,f,u,brake,peers,mark);
+    if(d.phase==='pause'){
+      if(gate)gate.visible=false;
+      sprint.clear();p.speed=0;EngineSound.stop();return [];
+    }
+    if(racing(d)){
+      const traffic=sprint.step(d,dt,f,u,brake,peers,mark);
+      return d.mode==='Breakout'?cup.pursuit(d):traffic;
+    }
     if(extra)return games.move(d,dt,f,u,brake,peers,mark);
     mark(d,n);
     if(!taken)return [{pid:'laneDuel',car:0,x,z,a,inside:0,look:2,profile:0,paint:1,speed:0}];
@@ -214,6 +236,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   }
   function hud(peers){
     const d=state(),me=my(),now=trip.now(),cop=me===d.cop,n=d.points[me]||0;
+    if(cup?.has(d.mode))return cup.hud(d,me,confirm);
     if(d.mode==='Mayak')return sprint.hud(d,confirm);
     if(games.has(d.mode))return games.hud(d,peers,confirm);
     const other=peers.find(u=>d.members.includes(u.pid)),q=d.cop?other&&[other.x,other.z]:d.gates[n];

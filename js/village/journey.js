@@ -357,7 +357,7 @@
       place(59.596-(7+6.7*index)*cos(a),-17.549-(7+6.7*index)*sin(a),a);
     },
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||crew.open()||custody.active});
-  const duel=KubachiDuel(T,world,p,cam,trip,motion,{cars,carPhoto:i=>carPhoto(i),b,list,row,para,sheet,html,close,toast,place,play,enter,friends,walk,space,keep,
+  const duel=KubachiDuel(T,world,p,cam,trip,motion,{cars,cloud,data,save,bank:()=>phone.act('phBank'),carPhoto:i=>carPhoto(i),b,list,row,para,sheet,html,close,toast,place,play,enter,friends,walk,space,keep,
     hold:(...args)=>hold(...args),round:(...args)=>round(...args),
     get opened(){return opened},get drag(){return drag},
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active,
@@ -2908,7 +2908,7 @@
   if(chaseDemo)return scenario();
   if(testDrive)return startTesla();
   if(invite)sheet(yardInvite?'Вас зовут в общий двор':'Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram и имена героев, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
-  else if(tg.param==='mayak')friends(1);
+  else if(tg.param==='cup'||tg.param==='mayak')friends(1);
   else if(tg.param==='neighbours'){
     // Start on the school lawn beside the first conversation, outside
     // the entrance's action radius. Use the player's usual save and clock.

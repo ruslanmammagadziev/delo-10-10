@@ -112,7 +112,18 @@ window.KubachiCloud=(()=>{
     if(writing||conflict||pending)throw Error('wait');
     writing=true;
     try{
-      const result=await api(op,{...args,rev});
+      const before=state.silver;
+      let result;
+      try{
+        result=await api(op,{...args,rev});
+      }catch(err){
+        // A reply may be lost after the server committed the transfer.
+        // Only reconcile the next revision with the expected exact debit.
+        if(op!=='cupPay'||err.message==='declined')throw err;
+        const latest=await api('load');
+        if(latest.rev!==rev+1||latest.state?.silver!==before-args.stake)throw err;
+        result={rev:latest.rev,delta:-args.stake};
+      }
       rev=result.rev;state.silver+=result.delta;
       queue(state);
     }finally{writing=false;if(pending)flush()}

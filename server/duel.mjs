@@ -1,3 +1,4 @@
+import {championship,openCup,cupStep,cupView} from './cup.mjs';
 import {newSprint,sprintLobby,sprintGrid,sprintStep,sprintView} from './mayak.mjs';
 import {MayakTrack as course} from './mayak_track.mjs';
 import {special,duration,pair,setup,playRound} from './rounds.mjs';
@@ -5,7 +6,7 @@ import {special,duration,pair,setup,playRound} from './rounds.mjs';
 // time, the next gate, the winner, or the arrest percentage.
 const origin=[59.596,-17.549,-2.574];
 const gates=[[28.44,-37.05],[-12.03,-62.38],[-44.35,-83.46],[-82.49,-111.45],[-114,-133.15],[-150.8,-152.21],[-187.9,-171.61],[-221.4,-189.72],[-262.7,-212.48],[-294.88,-232.44],[-320.85,-259.47],[-344.04,-290.18]];
-export const busy=d=>!!d&&['invite','grid','live'].includes(d.phase);
+export const busy=d=>!!d&&['invite','grid','live','pause'].includes(d.phase);
 const get=r=>r.players[r.owner].duel;
 const dist=(p,q)=>Math.hypot(p.x-q[0],p.z-q[1]);
 const name=p=>p.heroName||p.name;
@@ -25,14 +26,15 @@ function step(row,id,req,now,nonce){
   const cmd=(old?.id??null)===(req?.id??null)?req?.action:null;
   if(!busy(old)){
     const again=cmd==='again'&&old?.members.includes(me);
-    if(!again&&!(cmd==='open'&&(['cop','run','race','Mayak'].includes(req.mode)||special(req.mode))))return;
+    if(!again&&!(cmd==='open'&&(['cop','run','race','Mayak'].includes(req.mode)||championship(req.mode)||special(req.mode))))return;
     const host=row.players[row.owner];
     if(!drive(player)||player.patrol||['live','invite'].includes(host.chase?.phase)||['live','invite'].includes(host.team?.status))return;
     const cop=again?old.cop?(old.cop===me?'guest':me):null:req.mode==='cop'?me:req.mode==='run'?'guest':null;
     const mode=again?(old.mode||(old.cop?'cop':'race')):req.mode;
-    return {id:nonce(),mode,...(mode==='Mayak'?newSprint(again?old:null,me):{}),prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
+    return {id:nonce(),mode,...(championship(mode)?openCup(mode,again?old:null,me):mode==='Mayak'?newSprint(again?old:null,me):{}),prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
   }
   const d=structuredClone(old),mine=d.members.includes(me),host=d.host===me;
+  if(championship(d.mode))return cupStep(d,player,cmd,req,now,lookup,drive);
   function done(reason,winner=null){
     return {...d,phase:'done',reason,winner,end:Math.min(now,d.until??now)};
   }
@@ -136,6 +138,7 @@ function step(row,id,req,now,nonce){
 }
 export function visibleDuel(row){
   const d=get(row);
+  if(d&&championship(d.mode))return cupView(d);
   if(d?.mode==='Mayak')return sprintView(d);
   if(!d||d.cop||special(d.mode))return d;
   // Compare samples on one clock. Don't claim a lead inside the margin
@@ -181,6 +184,8 @@ export async function contest(sql,row,id,req,now,nonce){
     result.rev=(prev?.rev||0)+1;
     const winners=result.phase==='done'&&!result.practice&&!['quit','offline','cancel'].includes(result.reason)
       ?result.victors||(result.winner?[result.winner]:[]):[];
+    const settle=result.phase==='done'&&result.stake>0;
+    const recipient=settle&&result.winner||'';
     const [saved]=await sql`WITH saved AS (UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'duel'],${JSON.stringify(result)}::jsonb)
       WHERE room=${row.room} AND expires>now() AND players ? ${id}
       AND coalesce((players->owner->'duel'->>'rev')::int,0)=${prev?.rev||0}
@@ -192,6 +197,15 @@ export async function contest(sql,row,id,req,now,nonce){
         FROM saved,jsonb_each(saved.players) p
         WHERE ${JSON.stringify(winners)}::jsonb ? (p.value->>'pid')
         ON CONFLICT (uid,season,mode) DO UPDATE SET wins=kb_cup.wins+1
+      ), closed AS (
+        DELETE FROM kb_race_holds h USING saved WHERE ${!!settle}::boolean AND h.room=saved.room
+          AND h.contest=${result.id} RETURNING h.*
+      ), receipts AS (
+        INSERT INTO kb_silver(ref,uid,target,amount,sender,recipient)
+        SELECT slip,'kubachi-race',uid,
+          CASE WHEN ${recipient}::text='' THEN amount ELSE (SELECT sum(amount) FROM closed)::int END,
+          CASE WHEN ${recipient}::text='' THEN 'Гонки · возврат взноса' ELSE 'Гонки · победа' END,''
+        FROM closed WHERE ${recipient}::text='' OR seat=${recipient}
       ) SELECT * FROM saved`;
     if(saved)return saved;
     [row]=await sql`SELECT * FROM kb_trips WHERE room=${row.room} AND players ? ${id} AND expires>now()`;
