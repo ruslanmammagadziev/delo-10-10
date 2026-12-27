@@ -1037,8 +1037,6 @@ body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
 .mk-lobby>button{width:100%}
 .mk-lobby>.row button{flex:1}
 .sheet .mk-lobby p{font-size:13px;text-align:left;margin:10px 0}
-#play #vs-way.mk-hot{background:#582d17ed;color:#ffe4b1;border-color:#ffb069aa}
-#play #vs-way.mk-wake{background:#133d46ed;color:#dcfffc;border-color:#84efdcaa}
 #play.circuit #wheel[hidden]{display:none}
 @media(max-width:355px){.mk-lobby .mk-options button{font-size:11px}.mk-tone:before{width:24px;height:24px}
 .mk-car strong{font-size:14px}}
@@ -1343,7 +1341,7 @@ body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
 
 /* Races */
 #race-call{position:absolute;left:max(12px,max(env(safe-area-inset-left),var(--kubachi-left,0px)));right:max(12px,max(env(safe-area-inset-right),var(--kubachi-right,0px)));top:var(--top);max-width:440px;margin:auto;height:112px;border-radius:22px;border:1.5px solid #0000;background:linear-gradient(#121517,#121517) padding-box,var(--rimmed) border-box;box-shadow:0 5px 18px #0007;overflow:hidden}
-#play[hidden]~#race-call,body:has(#ring.open) #race-call,#play:has(#duets,#jest,#road-talk)~#race-call{display:none}
+#play[hidden]~#race-call,#play:not(.ringed)~#race-call,body:has(#ring.open) #race-call,#play:has(#duets,#jest,#road-talk)~#race-call{display:none}
 #race-call .rc-open{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:20px;padding:12px 14px;display:grid;grid-template:auto auto 1fr/1fr;justify-items:start;align-content:start;gap:0;text-align:left;color:#fff;background:linear-gradient(90deg,#101314f2 22%,#101314a6 40%,#10131400 62%),url(highland/race-call.webp) right 62%/cover;box-shadow:none}
 .rc-open small{font-size:13px;color:#ffcf6b}
 .rc-open strong{font:800 38px/.95 'Sofia XC','Arial Narrow',Nunito,sans-serif}
@@ -1389,8 +1387,7 @@ body:has(#race-call:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var
 .ph-shell:has(.ph-finder) .ph-album button{flex:none;width:64px;height:64px}.ph-shell:has(.ph-finder) .ph-album img{height:100%;object-fit:cover}
 
 /* Race screens keep their layout and take the same metal. */
-#play :is(.vs-card,#vs-way,#match-note),#cc-hud,#cc-watch{background:#15181ae6;border-color:#ffffff40}
-#play.circuit #wheel button:not(.held),#play.circuit #ride button:not(.main,.held){background:#15181ab8}
+#play :is(#vs-way,#match-note),#cc-hud,#cc-watch{background:#15181ae6;border-color:#ffffff40}
 .cup-main,.company .cup-main,.company .mayak-invite,.cc-route{background:linear-gradient(110deg,#4a3b1c,#292c2b 70%);border-color:#ffcf6b66}
 .cc-break section{border-color:#dfe4e5;background:linear-gradient(#191d1f,#121517)}
 @media(max-width:359px){.sheet h2{font-size:30px}.rc-open strong{font-size:33px}#race-call{height:104px}}
@@ -1405,6 +1402,41 @@ body:has(#race-call:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var
 .cup-main strong,.cc-break h2,.kt-driver,#arrival h2,.try-head h2,.cast-title h1,.cast-foot h2,.hero-editor label,.slate h2,.ring-mid b,.yd-head strong,#farmHud .tea-party strong,#boot h1,#boot h2,#boot strong{font-family:'Sofia XC','Arial Narrow',Nunito,sans-serif;font-weight:800;letter-spacing:.005em}
 .sheet:not(:has(.company)) .row:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}
 .sheet:has([data-go=quality]) .row{display:grid;grid-template-columns:1fr 1fr}
+
+/* Driving, the same everywhere: narrow tall pedals, a taller gas, the speed
+   large above the arrows and small tools in one row. */
+#play{--ped:86px;--gas:112px;--pw:clamp(48px,14.6vw,60px);--row:calc(var(--bottom) + var(--gas) + 10px);--dark:#15181ab3}
+#play #ride{align-items:flex-end}
+#play:has(#ride) #hudbot{left:max(12px,max(env(safe-area-inset-left),var(--kubachi-left,0px)));right:max(12px,max(env(safe-area-inset-right),var(--kubachi-right,0px)))}
+#play #ride .rack{align-items:flex-end;gap:7px}
+#play #ride .rack [data-hold][data-hold]{width:var(--pw);height:var(--ped);min-height:0;border-radius:18px;border:1px solid #ffffff30;background:var(--dark);color:#fff;font-size:15px;font-weight:800;box-shadow:none}
+#play #ride .rack [data-hold=s][data-hold]{height:calc(var(--ped)*.82)}
+#play #ride .rack [data-hold=w][data-hold]{height:var(--gas);background:#ffcf6b;border-color:#ffe5ad;color:#241900}
+#play #ride .rack [data-hold].held.held{background:#eef1f1;color:#15181a;border-color:#fff}
+#play #ride .rack [data-hold=w].held.held{background:#ffe3a3}
+#play #ride [data-go=horn][data-go]{width:62px;height:62px;margin:0 auto 12px;border:3px solid #0000;color:#eef1f1;background:linear-gradient(#121517,#121517) padding-box,var(--rimmed) border-box;box-shadow:0 3px 6px #0008}
+#pace{position:absolute;left:max(16px,max(env(safe-area-inset-left),var(--kubachi-left,0px)));bottom:calc(var(--bottom) + var(--ped) + 12px);color:#fff;text-shadow:0 2px 10px #000c,0 0 2px #000a;pointer-events:none;white-space:nowrap;line-height:.8}
+#pace b{font:800 clamp(46px,14vw,58px)/.8 'Sofia XC','Arial Narrow',Nunito,sans-serif;font-variant-numeric:tabular-nums}
+#pace small{font-size:13px;font-weight:800;margin-left:5px}
+#play:has(#ride) #wheel#wheel{left:auto;right:var(--edge,12px);bottom:var(--row);gap:7px;align-items:center;justify-content:flex-end;flex-wrap:wrap-reverse;max-width:calc(100% - 24px)}
+#play:has(#ride) #wheel#wheel button{height:46px;min-height:46px;margin:0;padding:0 14px;border-radius:23px;border:1px solid #ffffff30;background:var(--dark);color:#fff;font-size:14px;box-shadow:none}
+#play:has(#ride) #wheel#wheel button.round{width:46px;padding:0;flex:none}
+#play:has(#ride) #wheel#wheel button.main{background:#ffcf6b;color:#241900}
+#play:has(#ride) #wheel#wheel button.held,#play.skid:has(#ride) #wheel#wheel [data-hold=h]{background:#ffcf6b;color:#241900}
+#play:has(#ride) #wheel#wheel .rd-nitro{min-width:80px;color:#c3f3ff;border-color:#7ce2fc99}
+#play:has(#ride) #wheel#wheel .rd-nitro.rd-on{background:#98e6f9;color:#0f2c36}
+#play:has(#ride) #wheel#wheel button[hidden]{display:none}
+#play:has(#pace) #route.pace{visibility:hidden}
+#play:has(#ride) #match-note:not(:has(img)){bottom:calc(var(--row) + 60px)}
+#play:has(#ride)~#ring .ring-tip{bottom:calc(var(--bottom) + 186px)}
+/* Race readout without a box: the place large, distance and time below. */
+#vs-top .vs-card.vs-card{background:none;border:0;box-shadow:none;padding:2px 4px;max-width:219px;text-shadow:0 1px 8px #000c,0 0 2px #000a}
+#vs-top #vs-clock{font:800 34px/1 'Sofia XC','Arial Narrow',Nunito,sans-serif;font-variant-numeric:tabular-nums}
+#vs-top #vs-goal{color:#fff;margin-top:3px}
+#vs-top button{background:var(--dark);border:1px solid #ffffff30;box-shadow:none}
+#play #vs-way#vs-way{background:var(--dark);border-color:#ffffff30;color:#fff}
+@media(max-height:510px){#play{--ped:62px;--gas:78px;--pw:60px}#pace b{font-size:42px}#play #ride [data-go=horn][data-go]{margin:0 auto 0 12px}}
+@media(max-width:359px){#play:has(#ride) #wheel#wheel{gap:5px}#play:has(#ride) #wheel#wheel button{padding:0 11px;font-size:13px}#play:has(#ride) #wheel#wheel button.round{width:44px;padding:0}#play:has(#ride) #wheel#wheel .rd-nitro{min-width:70px}#pace b{font-size:40px}#pace small{margin-left:3px;font-size:12px}}
 </style></head><body><div id="game" inert><canvas id="land"></canvas>
 <section id="arrival" hidden><div><span class="over">Кубачи</span><h2></h2><progress max="100"></progress><p></p><button hidden>На площадь</button></div></section>
 <div id="tags"></div><main id="play" hidden></main><div id="day" hidden></div><div id="notify" hidden role="status"></div>
@@ -3695,6 +3727,16 @@ window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
 
 </script>
 <script>
+// One speed readout for the village, the races and the rounds.
+window.KubachiPace={
+  html:'<div id="pace" aria-hidden="true"><b>0</b><small>км/ч</small></div>',
+  set(p){
+    const el=document.getElementById('pace');if(!el)return;
+    const v=String(Math.round(Math.abs(p.speed||0)*3.6)),unit='км/ч'+(p.hover?' · ↑ '+Math.round(p.lift)+' м':'');
+    if(el.firstChild.textContent!==v)el.firstChild.textContent=v;
+    if(el.lastChild.textContent!==unit)el.lastChild.textContent=unit;
+  }
+};
 // Racing is the front door of the game: one page with everything on wheels and
 // a banner over the square that a player can put away for a week.
 window.KubachiRaces=({play,b,html,sheet,trip,cloud,data,go,photo})=>{
@@ -32929,7 +32971,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
       play.classList.toggle('circuit',!!p.nightRound);
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
         round('openChat','Чат с друзьями','chat')+(!foot&&!nav?round('face','Камера','look'):'')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
-        '<div id="match-note"></div><div id="wheel"></div><div id="hudbot">'+
+        (foot||nav?'':KubachiPace.html)+'<div id="match-note"></div><div id="wheel"></div><div id="hudbot">'+
         (foot?'<div id="stick"><i></i></div><div id="pad">'+round('duelJump','Прыжок','jump')+'</div>':nav?
           '<div class="nav-signs">'+b('duelLeft','←')+b('duelForward','Прямо','main')+b('duelRight','→')+b('duelBrake','Стоп')+'</div>':
           '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>')+
@@ -33044,11 +33086,11 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     $('vs-blind').hidden=!blind;
     $('hudbot').hidden=!!blind;
     bind($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
-    bind($('vs-clock'),(grid?'Старт':Math.ceil(Math.max(0,d.until-Math.max(now,d.start))/1000)+' с')+(foot?'':'　'+Math.round(Math.abs(p.speed)*3.6)+' км/ч'));
+    bind($('vs-clock'),(grid?'Старт':Math.ceil(Math.max(0,d.until-Math.max(now,d.start))/1000)+' с'));KubachiPace.set(p);
     bind($('vs-goal'),trip.waiting||other?.stale?'Ждём связь…':goal);
     $('vs-line').firstChild.style.width=Math.max(0,Math.min(100,ratio*100))+'%';
     bind($('vs-count'),msg);
-    way.hidden=!pin||grid||blind;
+    way.hidden=k==='Night'||!pin||grid||blind;
     if(pin){
       const x=pin[0]-p.x,z=pin[1]-p.z;
       way.firstChild.style.transform='rotate('+(Math.atan2(z,x)-cam.yaw)+'rad)';
@@ -33335,12 +33377,12 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   }
   function hud(d,confirm){
     const now=trip.now(),me=trip.state.me,grid=d.phase==='grid',live=!grid&&now>=d.start;
-    if(!$('mk-bend')){
+    if(!$('vs-top')){
       play.className='circuit';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
         round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div>'+
-        '<div id="vs-way"><span>↑</span><b id="mk-bend"></b></div><div id="vs-count"></div>'+
-        '<div id="wheel">'+b('duelReset','На трассу')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+'<button data-hold="h">Дрифт</button></div>'+
+        '<div id="vs-count"></div>'+KubachiPace.html+
+        '<div id="wheel">'+round('duelReset','На трассу','rescue')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
         round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
     }
@@ -33350,7 +33392,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     const fraction=max(0,min(1,progress/path.length));
     const clock=()=>floor(max(0,t)/60)+':'+String(max(0,t)%60).padStart(2,'0');
     const position=d.practice?'Тренировка':(d.places[me]||1)+' / '+d.members.length;
-    text($('vs-clock'),!live?'На старте':finished?'Финиш · '+price(finished):position+'　'+nearest(abs(p.speed||0)*3.6)+' км/ч');
+    text($('vs-clock'),!live?'На старте':finished?'Финиш · '+price(finished):position);KubachiPace.set(p);
     text($('vs-goal'),trip.waiting?'Связь…':finished?'Ждём остальных · '+clock():dist(rest)+'　·　'+clock());
     $('vs-line').firstChild.style.width=100*fraction+'%';
     const controls=$('wheel');
@@ -33366,25 +33408,13 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
       text(boost,p.nitro?'Нитро ⚡':!left?'Пусто':delay>0?'Ещё '+ceil(delay/1000)+' с':'Нитро ×'+left);
     }
     text($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
+    // The road, its posts and arrows already show every bend. Words appear
+    // only when something is wrong.
+    const [X,Z]=path.at(min(path.length,progress+14));
+    const wrong=cos(atan2(Z-p.z,X-p.x)-p.a)<-.48&&p.speed>3&&rest>30;
     const notice=grid?(d.mode==='Mayak'?'Собираемся у отеля':'На старт…'):!live?String(ceil((d.start-now)/1000)):
-      finished?'Финиш!':reset>0?'Возврат на дорогу':warning?'Вернись на трассу':now<d.start+800?'Поехали!':'';
+      finished?'Финиш!':reset>0?'Возврат на дорогу':warning?'Вернись на трассу':now<d.start+800?'Поехали!':wrong?'Развернись':'';
     text($('vs-count'),notice);$('vs-count').classList.toggle('digit',notice.length===1);
-    const next=path.turns.find(q=>q.s>progress+2);
-    const way=$('vs-way'),[X,Z]=path.at(min(path.length,progress+14));
-    way.hidden=!!finished||!!d.out?.[me];
-    const rad=atan2(Z-p.z,X-p.x)-cam.yaw;
-
-    const wrong=cos(rad)<-.48&&abs(p.speed)>1;
-    const bend=next&&next.s-progress<110;
-    const arrow=bend&&!wrong?(next.delta>0?1:-1)*(abs(next.delta)>2?2.3:1.38):rad;
-    way.firstChild.style.transform='rotate('+arrow+'rad)';
-    const other=d.members.filter(pid=>pid!==me&&!d.finish[pid]&&!d.out?.[pid]).sort((a,b)=>abs(d.meters[a]-d.meters[me])-abs(d.meters[b]-d.meters[me]))[0];
-    const gap=other?d.meters[me]-d.meters[other]:0;
-    const duel=live&&other&&abs(gap)>2?(gap>0?'Отрыв ':'До соперника ')+dist(abs(gap)):d.route||d.mode==='Custom'?'По трассе':'К маяку';
-    text($('mk-bend'),wrong?'Развернись':bend?(abs(next.delta)>2?'Шпилька ':next.delta>0?'Направо ':'Налево ')+dist(next.s-progress):
-      rest<120?'Финиш · '+dist(rest):wake>.35?'В потоке · разгон':duel);
-    way.classList.toggle('mk-hot',!!bend||wrong||warning);
-    way.classList.toggle('mk-wake',!bend&&!wrong&&wake>.35&&rest>=120);
   }
   function clear(){
     if(lights){
@@ -34402,9 +34432,9 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     const other=peers.find(u=>d.members.includes(u.pid)),q=d.cop?other&&[other.x,other.z]:d.gates[n];
     if(!$('vs-top')){
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
-        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
+        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+KubachiPace.html+
         '<div id="wheel">'+b('duelTake','Угнать семёрку','main')+
-        b(d.cop?'duelBoost':'duelReset',d.cop?'Форсаж':'На трассу','main')+'<button data-hold="h">Дрифт</button></div>'+
+        b(d.cop?'duelBoost':'duelReset',d.cop?'Форсаж':'На трассу',d.cop?'main':'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
     }
     const grid=d.phase==='grid',run=!grid&&now>=d.start,freeze=(d.recovery[me]||0)+2500-now;
@@ -34416,7 +34446,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     boost.disabled=!run||wait>0;
     bind(boost,(d.cop?wait>15?'Форсаж ⚡':'Форсаж':'На трассу')+(wait>0?' · '+wait:''));
     bind($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
-    bind($('vs-clock'),(grid?'Старт':clock(Math.max(0,Math.ceil((d.until-Math.max(now,d.start))/1000))))+'　'+Math.round(Math.abs(p.speed||0)*3.6)+' км/ч');
+    bind($('vs-clock'),(grid?'Старт':clock(Math.max(0,Math.ceil((d.until-Math.max(now,d.start))/1000)))));KubachiPace.set(p);
     let info;
     if(d.cop){
       info=d.lock?'Задержание · '+Math.floor(d.lock/24)+'%':cop?'Прижми семёрку':'Уходи от УАЗа';
@@ -34430,7 +34460,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       !run?String(Math.ceil((d.start-now)/1000)):freeze>0?'Возврат · '+Math.ceil(freeze/1000):now<d.start+850?'Поехали!':now>d.until?'Финиш':'';
     bind($('vs-count'),message);
     $('vs-count').classList.toggle('digit',message.length===1);
-    const way=$('vs-way');way.hidden=!q||grid;
+    // The gate itself is the sign. The pointer helps only when it is out of view.
+    const way=$('vs-way');way.hidden=!q||grid||!d.cop&&Math.cos(Math.atan2(q[1]-p.z,q[0]-p.x)-cam.yaw)>.8;
     if(q){
       const dx=q[0]-p.x,dz=q[1]-p.z;
       way.firstChild.style.transform='rotate('+(Math.atan2(dz,dx)-cam.yaw)+'rad)';
@@ -40983,7 +41014,7 @@ window.KubachiKin=function(ui){
 
   const invite=/^(?:trip|yard)_[a-zA-Z0-9_-]{24}$/.test(tg.param)?tg.param.slice(5):'';
   const yardInvite=!!invite&&tg.param.startsWith('yard_');
-  const hold=(id,text,ico)=>'<button aria-label="'+text+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+icon(ico,31)+('ws'.includes(id)?text:'')+'</button>';
+  const hold=(id,text,ico)=>'<button aria-label="'+text+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+(id==='w'?text:id==='s'?'Стоп':icon(ico,31))+'</button>';
   const round=(id,label,ico)=>'<button aria-label="'+label+'" data-go="'+id+'" class="round">'+icon(ico,24)+'</button>';
   const sprintButton=()=>'<button data-go="sprint" class="round" aria-label="Ускоренный бег ×2" aria-pressed="'+sprint+'">'+icon('sprint',26)+'<span aria-hidden="true">×2</span></button>';
   const seatFree=u=>trip.state.peers.filter(q=>q.ride===u.pid).length<(u.car===11?1:u.car===8?2:3);
@@ -41245,8 +41276,8 @@ window.KubachiKin=function(ui){
         (benchLine?'<div class="bench-strip glass"><strong>'+html(benchLine)+'</strong>'+b('nextTale','Ещё история　›')+'</div>':'')+
         (roadside.choosing?'<div id="road-talk" class="glass" role="group" aria-label="Что ответить водителям"><strong>Что ответить?</strong>'+KubachiRoadLines.choices.map(([label,line],i)=>b('replyDriver'+i,'<b>'+label+'</b><span>'+line+'</span>')).join('')+b('mediate','Не вмешиваться')+'</div>':'')+
         '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button>'+
-        (drive&&!p.ride&&!convoy.guest()?'<div id="wheel">'+
-          (p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):b('exit',icon('quit',18)+'Выйти'))+
+        (drive&&!p.ride&&!convoy.guest()?KubachiPace.html+'<div id="wheel">'+
+          (p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):round('exit','Выйти','quit'))+
           (p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+
           (convoy.guest()?'':round('horn','Сигнал · H','horn'))+(convoy.mixed()?b('cover','На меня','main'):p.ride||p.hover?'':'<button data-go="rescue" hidden>На дорогу</button>')+
           (fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+'</div>':'')+
@@ -41328,7 +41359,8 @@ window.KubachiKin=function(ui){
       if(seat.firstChild.textContent!==text)seat.firstChild.textContent=text;
       if(seat.lastChild.textContent!==name)seat.lastChild.textContent=name;
     }
-    const info=p.ride&&!peerReady(driver)?'Ждём связь…':drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
+    KubachiPace.set(p);
+    const info=p.ride&&!peerReady(driver)?'Ждём связь…':p.ride?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
     const prefix=run?(run.tasks.length>1?(run.leg+1)+'/2 · ':'')+stamp(run.elapsed)+(drive?' · '+info:''):info;
     const freight=!run&&marker==null&&g?.page==='cargo'&&mileage()!=null?' · '+boxAmount(cargoId())+'%':'';
     const remain=compact&&meters>=1000?(meters/1000).toFixed(1).replace('.',',')+' км':meters+' м';

@@ -53,7 +53,7 @@
 
 /* Races */
 #race-call{position:absolute;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:var(--top);max-width:440px;margin:auto;height:112px;border-radius:22px;border:1.5px solid #0000;background:linear-gradient(#121517,#121517) padding-box,var(--rimmed) border-box;box-shadow:0 5px 18px #0007;overflow:hidden}
-#play[hidden]~#race-call,body:has(#ring.open) #race-call,#play:has(#duets,#jest,#road-talk)~#race-call{display:none}
+#play[hidden]~#race-call,#play:not(.ringed)~#race-call,body:has(#ring.open) #race-call,#play:has(#duets,#jest,#road-talk)~#race-call{display:none}
 #race-call .rc-open{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:20px;padding:12px 14px;display:grid;grid-template:auto auto 1fr/1fr;justify-items:start;align-content:start;gap:0;text-align:left;color:#fff;background:linear-gradient(90deg,#101314f2 22%,#101314a6 40%,#10131400 62%),url(highland/race-call.webp) right 62%/cover;box-shadow:none}
 .rc-open small{font-size:13px;color:#ffcf6b}
 .rc-open strong{font:800 38px/.95 'Sofia XC','Arial Narrow',Nunito,sans-serif}
@@ -99,8 +99,7 @@ body:has(#race-call:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var
 .ph-shell:has(.ph-finder) .ph-album button{flex:none;width:64px;height:64px}.ph-shell:has(.ph-finder) .ph-album img{height:100%;object-fit:cover}
 
 /* Race screens keep their layout and take the same metal. */
-#play :is(.vs-card,#vs-way,#match-note),#cc-hud,#cc-watch{background:#15181ae6;border-color:#ffffff40}
-#play.circuit #wheel button:not(.held),#play.circuit #ride button:not(.main,.held){background:#15181ab8}
+#play :is(#vs-way,#match-note),#cc-hud,#cc-watch{background:#15181ae6;border-color:#ffffff40}
 .cup-main,.company .cup-main,.company .mayak-invite,.cc-route{background:linear-gradient(110deg,#4a3b1c,#292c2b 70%);border-color:#ffcf6b66}
 .cc-break section{border-color:#dfe4e5;background:linear-gradient(#191d1f,#121517)}
 @media(max-width:359px){.sheet h2{font-size:30px}.rc-open strong{font-size:33px}#race-call{height:104px}}
@@ -115,3 +114,38 @@ body:has(#race-call:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var
 .cup-main strong,.cc-break h2,.kt-driver,#arrival h2,.try-head h2,.cast-title h1,.cast-foot h2,.hero-editor label,.slate h2,.ring-mid b,.yd-head strong,#farmHud .tea-party strong,#boot h1,#boot h2,#boot strong{font-family:'Sofia XC','Arial Narrow',Nunito,sans-serif;font-weight:800;letter-spacing:.005em}
 .sheet:not(:has(.company)) .row:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}
 .sheet:has([data-go=quality]) .row{display:grid;grid-template-columns:1fr 1fr}
+
+/* Driving, the same everywhere: narrow tall pedals, a taller gas, the speed
+   large above the arrows and small tools in one row. */
+#play{--ped:86px;--gas:112px;--pw:clamp(48px,14.6vw,60px);--row:calc(var(--bottom) + var(--gas) + 10px);--dark:#15181ab3}
+#play #ride{align-items:flex-end}
+#play:has(#ride) #hudbot{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right))}
+#play #ride .rack{align-items:flex-end;gap:7px}
+#play #ride .rack [data-hold][data-hold]{width:var(--pw);height:var(--ped);min-height:0;border-radius:18px;border:1px solid #ffffff30;background:var(--dark);color:#fff;font-size:15px;font-weight:800;box-shadow:none}
+#play #ride .rack [data-hold=s][data-hold]{height:calc(var(--ped)*.82)}
+#play #ride .rack [data-hold=w][data-hold]{height:var(--gas);background:#ffcf6b;border-color:#ffe5ad;color:#241900}
+#play #ride .rack [data-hold].held.held{background:#eef1f1;color:#15181a;border-color:#fff}
+#play #ride .rack [data-hold=w].held.held{background:#ffe3a3}
+#play #ride [data-go=horn][data-go]{width:62px;height:62px;margin:0 auto 12px;border:3px solid #0000;color:#eef1f1;background:linear-gradient(#121517,#121517) padding-box,var(--rimmed) border-box;box-shadow:0 3px 6px #0008}
+#pace{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:calc(var(--bottom) + var(--ped) + 12px);color:#fff;text-shadow:0 2px 10px #000c,0 0 2px #000a;pointer-events:none;white-space:nowrap;line-height:.8}
+#pace b{font:800 clamp(46px,14vw,58px)/.8 'Sofia XC','Arial Narrow',Nunito,sans-serif;font-variant-numeric:tabular-nums}
+#pace small{font-size:13px;font-weight:800;margin-left:5px}
+#play:has(#ride) #wheel#wheel{left:auto;right:var(--edge,12px);bottom:var(--row);gap:7px;align-items:center;justify-content:flex-end;flex-wrap:wrap-reverse;max-width:calc(100% - 24px)}
+#play:has(#ride) #wheel#wheel button{height:46px;min-height:46px;margin:0;padding:0 14px;border-radius:23px;border:1px solid #ffffff30;background:var(--dark);color:#fff;font-size:14px;box-shadow:none}
+#play:has(#ride) #wheel#wheel button.round{width:46px;padding:0;flex:none}
+#play:has(#ride) #wheel#wheel button.main{background:#ffcf6b;color:#241900}
+#play:has(#ride) #wheel#wheel button.held,#play.skid:has(#ride) #wheel#wheel [data-hold=h]{background:#ffcf6b;color:#241900}
+#play:has(#ride) #wheel#wheel .rd-nitro{min-width:80px;color:#c3f3ff;border-color:#7ce2fc99}
+#play:has(#ride) #wheel#wheel .rd-nitro.rd-on{background:#98e6f9;color:#0f2c36}
+#play:has(#ride) #wheel#wheel button[hidden]{display:none}
+#play:has(#pace) #route.pace{visibility:hidden}
+#play:has(#ride) #match-note:not(:has(img)){bottom:calc(var(--row) + 60px)}
+#play:has(#ride)~#ring .ring-tip{bottom:calc(var(--bottom) + 186px)}
+/* Race readout without a box: the place large, distance and time below. */
+#vs-top .vs-card.vs-card{background:none;border:0;box-shadow:none;padding:2px 4px;max-width:219px;text-shadow:0 1px 8px #000c,0 0 2px #000a}
+#vs-top #vs-clock{font:800 34px/1 'Sofia XC','Arial Narrow',Nunito,sans-serif;font-variant-numeric:tabular-nums}
+#vs-top #vs-goal{color:#fff;margin-top:3px}
+#vs-top button{background:var(--dark);border:1px solid #ffffff30;box-shadow:none}
+#play #vs-way#vs-way{background:var(--dark);border-color:#ffffff30;color:#fff}
+@media(max-height:510px){#play{--ped:62px;--gas:78px;--pw:60px}#pace b{font-size:42px}#play #ride [data-go=horn][data-go]{margin:0 auto 0 12px}}
+@media(max-width:359px){#play:has(#ride) #wheel#wheel{gap:5px}#play:has(#ride) #wheel#wheel button{padding:0 11px;font-size:13px}#play:has(#ride) #wheel#wheel button.round{width:44px;padding:0}#play:has(#ride) #wheel#wheel .rd-nitro{min-width:70px}#pace b{font-size:40px}#pace small{margin-left:3px;font-size:12px}}

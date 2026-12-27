@@ -27,8 +27,6 @@
 .mk-lobby>button{width:100%}
 .mk-lobby>.row button{flex:1}
 .sheet .mk-lobby p{font-size:13px;text-align:left;margin:10px 0}
-#play #vs-way.mk-hot{background:#582d17ed;color:#ffe4b1;border-color:#ffb069aa}
-#play #vs-way.mk-wake{background:#133d46ed;color:#dcfffc;border-color:#84efdcaa}
 #play.circuit #wheel[hidden]{display:none}
 @media(max-width:355px){.mk-lobby .mk-options button{font-size:11px}.mk-tone:before{width:24px;height:24px}
 .mk-car strong{font-size:14px}}

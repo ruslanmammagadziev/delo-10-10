@@ -1,3 +1,13 @@
+// One speed readout for the village, the races and the rounds.
+window.KubachiPace={
+  html:'<div id="pace" aria-hidden="true"><b>0</b><small>км/ч</small></div>',
+  set(p){
+    const el=document.getElementById('pace');if(!el)return;
+    const v=String(Math.round(Math.abs(p.speed||0)*3.6)),unit='км/ч'+(p.hover?' · ↑ '+Math.round(p.lift)+' м':'');
+    if(el.firstChild.textContent!==v)el.firstChild.textContent=v;
+    if(el.lastChild.textContent!==unit)el.lastChild.textContent=unit;
+  }
+};
 // Racing is the front door of the game: one page with everything on wheels and
 // a banner over the square that a player can put away for a week.
 window.KubachiRaces=({play,b,html,sheet,trip,cloud,data,go,photo})=>{

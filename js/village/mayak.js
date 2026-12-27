@@ -189,12 +189,12 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   }
   function hud(d,confirm){
     const now=trip.now(),me=trip.state.me,grid=d.phase==='grid',live=!grid&&now>=d.start;
-    if(!$('mk-bend')){
+    if(!$('vs-top')){
       play.className='circuit';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
         round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div>'+
-        '<div id="vs-way"><span>↑</span><b id="mk-bend"></b></div><div id="vs-count"></div>'+
-        '<div id="wheel">'+b('duelReset','На трассу')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+'<button data-hold="h">Дрифт</button></div>'+
+        '<div id="vs-count"></div>'+KubachiPace.html+
+        '<div id="wheel">'+round('duelReset','На трассу','rescue')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
         round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
     }
@@ -204,7 +204,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     const fraction=max(0,min(1,progress/path.length));
     const clock=()=>floor(max(0,t)/60)+':'+String(max(0,t)%60).padStart(2,'0');
     const position=d.practice?'Тренировка':(d.places[me]||1)+' / '+d.members.length;
-    text($('vs-clock'),!live?'На старте':finished?'Финиш · '+price(finished):position+'　'+nearest(abs(p.speed||0)*3.6)+' км/ч');
+    text($('vs-clock'),!live?'На старте':finished?'Финиш · '+price(finished):position);KubachiPace.set(p);
     text($('vs-goal'),trip.waiting?'Связь…':finished?'Ждём остальных · '+clock():dist(rest)+'　·　'+clock());
     $('vs-line').firstChild.style.width=100*fraction+'%';
     const controls=$('wheel');
@@ -220,25 +220,13 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
       text(boost,p.nitro?'Нитро ⚡':!left?'Пусто':delay>0?'Ещё '+ceil(delay/1000)+' с':'Нитро ×'+left);
     }
     text($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
+    // The road, its posts and arrows already show every bend. Words appear
+    // only when something is wrong.
+    const [X,Z]=path.at(min(path.length,progress+14));
+    const wrong=cos(atan2(Z-p.z,X-p.x)-p.a)<-.48&&p.speed>3&&rest>30;
     const notice=grid?(d.mode==='Mayak'?'Собираемся у отеля':'На старт…'):!live?String(ceil((d.start-now)/1000)):
-      finished?'Финиш!':reset>0?'Возврат на дорогу':warning?'Вернись на трассу':now<d.start+800?'Поехали!':'';
+      finished?'Финиш!':reset>0?'Возврат на дорогу':warning?'Вернись на трассу':now<d.start+800?'Поехали!':wrong?'Развернись':'';
     text($('vs-count'),notice);$('vs-count').classList.toggle('digit',notice.length===1);
-    const next=path.turns.find(q=>q.s>progress+2);
-    const way=$('vs-way'),[X,Z]=path.at(min(path.length,progress+14));
-    way.hidden=!!finished||!!d.out?.[me];
-    const rad=atan2(Z-p.z,X-p.x)-cam.yaw;
-
-    const wrong=cos(rad)<-.48&&abs(p.speed)>1;
-    const bend=next&&next.s-progress<110;
-    const arrow=bend&&!wrong?(next.delta>0?1:-1)*(abs(next.delta)>2?2.3:1.38):rad;
-    way.firstChild.style.transform='rotate('+arrow+'rad)';
-    const other=d.members.filter(pid=>pid!==me&&!d.finish[pid]&&!d.out?.[pid]).sort((a,b)=>abs(d.meters[a]-d.meters[me])-abs(d.meters[b]-d.meters[me]))[0];
-    const gap=other?d.meters[me]-d.meters[other]:0;
-    const duel=live&&other&&abs(gap)>2?(gap>0?'Отрыв ':'До соперника ')+dist(abs(gap)):d.route||d.mode==='Custom'?'По трассе':'К маяку';
-    text($('mk-bend'),wrong?'Развернись':bend?(abs(next.delta)>2?'Шпилька ':next.delta>0?'Направо ':'Налево ')+dist(next.s-progress):
-      rest<120?'Финиш · '+dist(rest):wake>.35?'В потоке · разгон':duel);
-    way.classList.toggle('mk-hot',!!bend||wrong||warning);
-    way.classList.toggle('mk-wake',!bend&&!wrong&&wake>.35&&rest>=120);
   }
   function clear(){
     if(lights){
