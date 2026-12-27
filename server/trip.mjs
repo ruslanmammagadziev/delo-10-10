@@ -6,6 +6,13 @@ import {coordinate} from './crew.mjs';
 const songs=new Map([['glaza',338901],['ridge',71769],['vkus',178784],
   ['valley',77727],['night',80952],['dargin2',169019]]);
 bulletins.forEach(([,ms],i)=>songs.set('fm'+(i+1),ms));
+// Public presence is independent of the timestamp used to adjudicate
+// missions. Receiving pulses cannot extend a wager or advance a checkpoint.
+function seen(v){
+  const f=v.pulse;
+  const moving=f&&f.seq>v.seq&&f.car===v.car&&!v.ride&&!v.inside;
+  return Math.max(v.at,v.ping?.at||0,moving?f.at:0);
+}
 // The invitation is a bearer capability. Live snapshots never disclose Telegram IDs,
 // private saves, or the invitation itself. A trip lives at most two hours.
 export async function createTrips(sql){
@@ -34,6 +41,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     await sql`DELETE FROM kb_trips WHERE room=${room} AND owner=${id}
       AND (${!seat}::boolean OR players->owner->>'pid'=${seat})
       AND (${!seq}::boolean OR greatest(COALESCE((players->owner->>'seq')::bigint,0),
+          (players->owner->'ping'->>'seq')::bigint,
           (players->owner->'pulse'->>'seq')::bigint)<${seq}::bigint) AND NOT (
       COALESCE((players->owner->'duel'->>'stake')::int,0)>0 AND
       players->owner->'duel'->>'phase' IN ('grid','live','pause'))`;
@@ -46,6 +54,7 @@ export async function trip(sql,{id,name},q,check,nonce){
       WHERE room=${room} AND owner<>${id} AND players ? ${id}
         AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
         AND (${!seq}::boolean OR greatest(COALESCE((players->${id}::text->>'seq')::bigint,0),
+          (players->${id}::text->'ping'->>'seq')::bigint,
           (players->${id}::text->'pulse'->>'seq')::bigint)<${seq}::bigint)`;
     return {};
   }
@@ -98,6 +107,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const [age,side,force]=p.shoulder;
     if([age,force].every(Number.isFinite)&&age>=0&&age<.6&&Math.abs(side)===1&&Number.isInteger(side)&&force>=0&&force<=1)
       state.shoulder=[round(age),side,round(force)];
+    if(state.shoulder&&token(p.shoulder[3]))state.shoulder.push(p.shoulder[3]);
   }
   if(state.hero&&typeof p.heroName==='string'&&p.heroName.length<=24&&
      /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’‑-]*$/u.test(p.heroName)){
@@ -136,6 +146,12 @@ export async function trip(sql,{id,name},q,check,nonce){
   // state so reordering cannot roll back a seat, mission or chat message.
   if(p.seq!=null){check(serial(p.seq));state.seq=p.seq}
   if(seat)check(!!state.seq);
+  // Optional client clock correction helps render the age of a car pose.
+  // Server receipt time remains authoritative for game and race decisions.
+  if(state.car>=0&&!state.inside&&!state.ride&&state.seq&&Number.isSafeInteger(p.clock)){
+    const captured=state.seq+p.clock;
+    if(captured>=now-4000&&captured<=now+350)state.clock=p.clock;
+  }
   if(Array.isArray(p.links)){
     const links=new Map();
     for(const entry of p.links){
@@ -151,20 +167,30 @@ export async function trip(sql,{id,name},q,check,nonce){
     const f=v.pulse;
     const pose=f&&v.seq&&f.seq>v.seq&&f.car===v.car&&
       !v.ride&&!v.inside&&!v.reaction&&!v.action&&!v.orchardSeat?f:v;
-    const {x,z,a,at,seq,velocity,rates,walk,flight,run}=pose;
-    return {pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at,seq,velocity,rates,walk,flight,run};
+    const {x,z,a,at,seq,clock,velocity,rates,walk,flight,run}=pose;
+    const result={pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at,seq,clock,velocity,rates,walk,flight,run};
+    if(pose.reaction&&now-at<1150)result.reaction=pose.reaction;
+    return result;
   };
   if(op==='tripPulse'){
     check(state.seq&&token(room));
     // Reordered motion packets can only replace an older sample. Return
     // only the few fields needed for movement, even in a big championship.
-    const sample=!state.ride&&!state.inside&&state.velocity?JSON.stringify(movement(state)):null;
+    // A rider must not publish a position. Keep independent heartbeats
+    // for riders and interiors, without overwriting the last motion sample.
+    const moving=!!(!state.ride&&!state.inside&&p.inside!==22&&state.velocity);
+    const lane=moving?'pulse':'ping';
+    const sample=JSON.stringify(moving?movement(state):{seq:state.seq,at:now});
     const [current]=await sql`WITH written AS (
-      UPDATE kb_trips SET players=jsonb_set(players,ARRAY[${id}::text,'pulse'],${sample}::jsonb)
-        WHERE ${sample!==null}::boolean AND room=${room} AND expires>now() AND players ? ${id}
+      UPDATE kb_trips SET players=jsonb_set(players,ARRAY[${id}::text,${lane}::text],${sample}::jsonb)
+        WHERE ${moving||!!seat}::boolean AND room=${room} AND expires>now() AND players ? ${id}
           AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
-          AND COALESCE((players->${id}::text->>'seq')::bigint,0)<${state.seq}::bigint
-          AND COALESCE((players->${id}::text->'pulse'->>'seq')::bigint,0)<${state.seq}::bigint
+          AND greatest(COALESCE((players->${id}::text->>'seq')::bigint,0),
+            (players->${id}::text->'pulse'->>'seq')::bigint,(players->${id}::text->'ping'->>'seq')::bigint)<${state.seq}::bigint
+          AND (${!moving}::boolean OR ((players->${id}::text->>'car')::int=${state.car}
+            AND (players->${id}::text->>'inside')::int=0 AND players->${id}::text->>'ride'=''))
+          AND (${moving}::boolean OR greatest((players->${id}::text->>'at')::bigint,
+            (players->${id}::text->'ping'->>'at')::bigint)<=${now-750})
         RETURNING players
     ), active AS (
       SELECT players FROM written UNION ALL
@@ -172,14 +198,25 @@ export async function trip(sql,{id,name},q,check,nonce){
         AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
         AND NOT EXISTS (SELECT 1 FROM written)
     ) SELECT (SELECT jsonb_agg(jsonb_build_object(
-        'pid',v->'pid','car',v->'car','at',v->'at','seq',v->'seq','pulse',v->'pulse',
+        'ping',v->'ping','ride',v->'ride','inside',v->'inside',
+        'still',COALESCE(v->>'action','')<>'' OR v ? 'orchardSeat','reaction',v->'reaction',
+        'pid',v->'pid','car',v->'car','at',v->'at','seq',v->'seq','clock',v->'clock','pulse',v->'pulse',
         'x',v->'x','z',v->'z','a',v->'a','velocity',v->'velocity','rates',v->'rates','run',v->'run','flight',v->'flight','walk',v->'walk'))
       FROM jsonb_each(active.players) AS person(uid,v)
-      WHERE uid<>${id} AND (v->>'at')::bigint>${now-4500} AND COALESCE(v->>'ride','')=''
-        AND (v->>'inside')::int=0 AND COALESCE(v->>'action','')='' AND NOT(v ? 'reaction' OR v ? 'orchardSeat')
+      WHERE uid<>${id}
       ) AS poses FROM active`;
     if(!current)closed();
-    return {now,sent:Date.now(),poses:(current.poses||[]).map(movement)};
+    const poses=[],present=[];
+    for(const v of current.poses||[]){
+      const at=seen(v);
+      if(at<=now-4500)continue;
+      if(!v.ride&&!v.inside&&!v.still){
+        const pose=movement(v);
+        if(pose.at>now-4500&&(!v.reaction||pose.reaction)){poses.push(pose);continue}
+      }
+      present.push({pid:v.pid,at});
+    }
+    return {now,sent:Date.now(),poses,present};
   }
   // Invitations are transient poses, scoped to the outdoor wedding.
   // A client can only set its own half of a duet, never another player's.
@@ -283,7 +320,7 @@ export async function trip(sql,{id,name},q,check,nonce){
         'velocity','rates','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
         'stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
         'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','errand','visit',
-        'guestSeat','guestTray','guestSip','kinDrivers','links','rideError','rideCar']) || ${raw}::jsonb ||
+        'guestSeat','guestTray','guestSip','kinDrivers','links','rideError','rideCar','clock']) || ${raw}::jsonb ||
         CASE WHEN ${simple}::boolean THEN jsonb_build_object('actionSeq',${actionSeq}::bigint) ELSE '{}'::jsonb END ||
         CASE WHEN ${passenger}::boolean THEN (
           SELECT CASE WHEN reason IS NULL THEN jsonb_build_object('rideCar',dv->'car') ELSE
@@ -300,7 +337,8 @@ export async function trip(sql,{id,name},q,check,nonce){
               WHEN (dv->>'car')::int<0 OR (dv->>'inside')::int<>0 OR dv->>'ride'<>'' OR
                 (dv->>'at')::bigint<=${now-18000} OR (duel->>'phase' IN ('grid','live','pause') AND duel->'members' ? (dv->>'pid')) OR
                 (chase->>'phase'='live' AND chase->'members' ? (dv->>'pid')) THEN 'unavailable'
-              WHEN prev->>'ride'=dv->>'pid' AND prev->'rideCar'=dv->'car' AND (prev->>'at')::bigint>${now-18000} THEN NULL
+              WHEN prev->>'ride'=dv->>'pid' AND prev->'rideCar'=dv->'car' AND
+                greatest((prev->>'at')::bigint,(prev->'ping'->>'at')::bigint)>${now-18000} THEN NULL
               WHEN (dv->>'at')::bigint<=${now-6500} THEN 'unavailable'
               WHEN dv ? 'flight' OR abs(coalesce((dv->'velocity'->>0)::float,(dv->>'travelSpeed')::float,0))>4.5 THEN 'moving'
               WHEN point((dv->>'x')::float,(dv->>'z')::float) <-> point(${state.x},${state.z}) > 7 OR
@@ -308,13 +346,15 @@ export async function trip(sql,{id,name},q,check,nonce){
                  <-> point((prev->>'x')::float,(prev->>'z')::float) > 8+least(10,greatest(0,${now}::bigint-(prev->>'at')::bigint)*.013))
                 THEN 'away'
               WHEN (SELECT count(*) FROM jsonb_each(t.players) f WHERE f.key<>${id}
-                AND f.value->>'ride'=dv->>'pid' AND (f.value->>'at')::bigint>${now-18000})
+                AND f.value->>'ride'=dv->>'pid' AND greatest((f.value->>'at')::bigint,
+                  (f.value->'ping'->>'at')::bigint)>${now-18000})
                 >=CASE (dv->>'car')::int WHEN 8 THEN 2 WHEN 11 THEN 1 ELSE 3 END THEN 'full'
             END reason
             FROM (SELECT players->${id}::text prev,players->owner->'duel' duel,players->owner->'chase' chase,
+              -- A heartbeat can extend presence, never the age of a car's coordinates.
               (SELECT CASE WHEN (v->'pulse'->>'seq')::bigint>(v->>'seq')::bigint AND v->'pulse'->'car'=v->'car'
                   AND v->>'ride'='' AND (v->>'inside')::int=0 AND v->>'action'='' AND NOT(v ? 'reaction' OR v ? 'orchardSeat')
-                THEN (v-'flight')||((v->'pulse')-'at') ELSE v END
+                THEN (v-'flight')||(v->'pulse') ELSE v END
                FROM jsonb_each(t.players) f(uid,v) WHERE v->>'pid'=${state.ride}) dv OFFSET 0) occupants
             OFFSET 0) seats
         ) ELSE '{}'::jsonb END ||
@@ -365,13 +405,13 @@ export async function trip(sql,{id,name},q,check,nonce){
   if(!row||seat&&row.players[id].pid!==seat)closed();
   const mine=row.owner===id,self=row.players[id],me=self.pid;
   stale||=!!state.seq&&state.seq<self.seq;
-  const active=new Set(Object.values(row.players).filter(v=>v.at>now-18000&&v.pid!==me).map(v=>v.pid));
+  const active=new Set(Object.values(row.players).filter(v=>seen(v)>now-18000&&v.pid!==me).map(v=>v.pid));
   const ack=stale?undefined:state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
   return {room:row.room,sent:Date.now(),mine,invite:mine?row.invite:undefined,me,ack,errand:self.errand,
     seq:self.seq,stale:stale||undefined,dedup:dedup||undefined,ride:self.ride,rideError:stale?undefined:self.rideError,
     yardRev:row.players[row.owner]?.yardRev||0,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
-    peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
-      .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,actionSeq,rideError,rideCar,links,departures,...v}])=>{
+    peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&active.has(v.pid))
+      .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,ping,actionSeq,rideError,rideCar,links,departures,...v}])=>{
         if(token(links?.[me]))v.direct=links[me];
         // Filter before serialization, including the preview. A recipient is
         // a room-specific random seat, never a client-supplied account ID.
@@ -381,6 +421,8 @@ export async function trip(sql,{id,name},q,check,nonce){
         }
         if(fm&&self.ride===v.pid&&self.car<0&&!self.inside&&v.car>=0&&!v.ride&&!v.inside)v.fm=fm;
         // Never roll a peer back to its last slow room poll.
+        // A fresh position must not refresh an old shoulder animation.
+        if(v.shoulder&&now-v.at>=700)delete v.shoulder;
         if(pulse&&v.seq){
           const f=movement({...v,pulse});
           if(f.seq>v.seq){
@@ -388,6 +430,8 @@ export async function trip(sql,{id,name},q,check,nonce){
             if(v.car>=0)v.travelSpeed=Math.abs(f.velocity?.[0]||0);
           }
         }
+        const at=seen(row.players[uid]);
+        if(at>v.at)v.seenAt=at;
         return {...v,host:row.owner===uid};
       })};
 }

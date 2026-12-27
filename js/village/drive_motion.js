@@ -402,7 +402,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(hit>3.8)strike(c,hit,'wall',vx-tx*along,vz-tz*along);
     return true;
   }
-  function move(c,h,steer,gas=0){
+  function move(c,h,steer,gas=0,limits){
     if(c.roadY==null){const r=surface(c);if(r){setRoad(c,r);c.vy=c.speed*Math.tan(r.pitch)}}
     suspension(c,h);
     const flying=c.airY!=null&&!c.supported;
@@ -475,6 +475,14 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       if(rotate(c,c.a+c.spin*h))setVelocity(c,vx,vz);
       else c.spin=0;
       c.spin*=exp(-h*(flying?.06:2.8+assist*1.5));
+    }
+    // Only constrain forward travel towards an unconfirmed head-on
+    // contact. Keep steering, separation, lateral movement and the actual
+    // impact velocity available to the chassis and collision solver.
+    if(limits)for(const {nx,nz,edge,far} of limits){
+      const left=edge-c.x*nx-c.z*nz;
+      const excess=vx*nx+vz*nz-max(0,far?left/h:min(left/h,max(2.5,left*4)));
+      if(excess>0){vx-=nx*excess;vz-=nz*excess}
     }
     const x=c.x+vx*h,z=c.z+vz*h;
     if((vx||vz)&&!displace(c,x,z)&&!(roadDriver&&graze(c,h,vx,vz))){
@@ -926,9 +934,36 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const model=models[p.car];
     // A peer owns its next packet. Resolve both chassis on local copies,
     // retaining the swept path even when the other client brakes mid-frame.
-    const contacts=[];
+    const contacts=[],limits=[];
     if(driver)for(const u of peers){
-      if(!u.peer||u.stale||u.car<0||u.ride||u.inside||hypot(u.x-p.x,u.z-p.z)>12)continue;
+      if(!u.peer||u.stale||u.car<0||u.ride||u.inside)continue;
+      const range=hypot(u.x-p.x,u.z-p.z);
+      // A delayed perpendicular approach can still show a car far down
+      // the other road. Test its reserved crossing before culling the body.
+      if(range>(u.here&&cos(p.a-u.to.a)<-.85?18:12)&&!u.crossing)continue;
+      if((u.here||u.crossing)&&!p.hover&&!p.hitDelay&&p.speed>2.5&&u.v>=0&&
+         !p.lift&&!u.lift&&(u.crossing||cos(p.a-u.to.a)<-.93)){
+        const nx=cos(p.a),nz=sin(p.a),dx=u.to.x-p.x,dz=u.to.z-p.z;
+        const gap=dx*nx+dz*nz,side=dz*nx-dx*nz;
+        const length=hull(p).length+hull(u).length;
+        if(u.crossing&&abs(world.ground(u.x,u.z)-world.ground(p.x,p.z))<2.3){
+          const {at,tangent,x,z,gx,gz}=u.crossing;
+          // A late coasting sample can project the entire car past the
+          // junction before the other chassis arrives. Keep it within the
+          // sweep until a measured pose actually clears the crossing.
+          if(abs(cos(p.a-u.to.a))<.4){
+            const offset=(u.x-x)*gx+(u.z-z)*gz;
+            const end=max(-hull(u).length*.5,(u.to.x-x)*gx+(u.to.z-z)*gz);
+            if(offset>end){u.x-=gx*(offset-end);u.z-=gz*(offset-end)}
+          }
+          limits.push({nx,nz,edge:at-hull(p).length-hull(u).width*tangent+.1,far:range>12});
+        }else if(u.here&&gap>0&&abs(side)<(hull(p).width+hull(u).width)*.90&&
+           abs((world.ground(u.x,u.z)??0)-(world.ground(p.x,p.z)??0))<2.3){
+          const edge=((u.here.x+u.to.x)*nx+(u.here.z+u.to.z)*nz-length+.24)*.5;
+          limits.push({nx,nz,edge});
+        }
+      }
+      if(range>12&&u.crossing)continue;
       const start=u.sweepFrom||u;
       const body={...u,x:start.x,z:start.z,a:start.a,spin:0,speed:u.speed??u.travelSpeed??0,
         airY:u.lift>0?(world.ground(u.x,u.z)??0)+u.lift:undefined};
@@ -987,7 +1022,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         }
         const ox=p.x,oz=p.z,contact=!p.hover&&(p.airY==null||p.supported);
         if(p.engineDead&&contact){p.speed-=clamp(p.speed,-h*8,h*8);p.sway*=exp(-h*8)}
-        move(p,h,steering,gas);
+        move(p,h,steering,gas,limits);
         for(const c of contacts){
           const b=c.body;
           b.x+=c.dx/n;b.z+=c.dz/n;b.a+=c.da/n;

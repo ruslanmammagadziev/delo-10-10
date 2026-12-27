@@ -24,12 +24,24 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   function linkState(pid){
     const now=Date.now(),peer=pid&&view.get(pid);
     if(!state||pid&&!peer)return 'lost';
-    const age=peer?performance.now()-peer.time+1000*peer.silence:0;
+    const age=peer?absence(peer):0;
     const silence=Math.max(age,now-lastAck);
-    if(silence>5000||now-lastAuth>12000)return 'lost';
+    if(silence>5000)return 'lost';
     return silence>2000||now-lastAuth>3400||errors>=2?'slow':'ok';
   }
-  const view=new Map(),anchors=new Map();
+  const view=new Map(),anchors=new Map(),presence=new Map();
+  // A passenger, a player in a shop and a dancing guest have no independent
+  // driving pose. Their signed heartbeat keeps the seat, never an old speed.
+  function heard(who,at,snapshot,sentAt){
+    if(!Number.isFinite(at))return;
+    const sent=snapshot.sent??snapshot.now;
+    const half=Math.max(0,Date.now()-sentAt-(sent-snapshot.now))*.5;
+    const t=performance.now()-Math.max(0,sent-at+half);
+    presence.set(who,Math.max(presence.get(who)??-Infinity,t));
+  }
+  function absence(u){
+    return performance.now()-Math.max(presence.get(u.pid)??-Infinity,u.time-(u.quick?0:u.delay*1000));
+  }
   // Room snapshots are timestamped on arrival. Prefer the lowest RTT samples
   // so a slow SQL transaction doesn't shift a passenger's music mid-phrase.
   let radioOffset=0;
@@ -39,7 +51,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   // The joint animation loops every 30 seconds. Keep the full room time
   // for music, including when a friend joins a performance in progress.
   const songTime=()=>state?.started?Math.max(0,(Date.now()+offset-state.started)/1000):null;
-  let sequence=0,probes=0,probeTimer,lastSend=0,lastProbe=0,lastAlign=0,network=0,track,movingUntil=0;
+  let sequence=0,probes=0,probeTimer,lastSend=0,lastProbe=0,lastAlign=0,meanClock=0,network=0,track,movingUntil=0;
   const nextSample=()=>sequence=Math.max(sequence+1,Date.now());
   // Strip server work out of RTT. In particular a slow SQL commit is not
   // clock skew. Slew the game clock instead of rewinding the race at each ACK.
@@ -51,6 +63,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     const best=delays.slice().sort((a,b)=>a.rtt-b.rtt).slice(0,4);
     radioOffset=best.reduce((s,d)=>s+d.offset,0)/best.length;
     network=best.reduce((s,d)=>s+d.rtt,0)/best.length;
+    meanClock=delays.reduce((a,d)=>a+d.offset,0)/delays.length;
     const limit=Math.max(0,wall-lastAlign)*.06;
     offset=delays.length===1?radioOffset:offset+Math.max(-limit,Math.min(limit,radioOffset-offset));
     lastAlign=wall;
@@ -64,15 +77,19 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     const tick=()=>{
       if(run!==serial||!room||!state?.peers.length||document.hidden)return;
       const now=Date.now(),racing=player.duelling||player.ride;
-      if(racing||player.speed||state.peers.some(u=>u.run))movingUntil=now+640;
+      if(racing||player.speed||player.hit||state.peers.some(u=>u.run))movingUntil=now+640;
       const moving=now<movingUntil;
-      const period=moving?110:220;
+      const convoy=network>340&&(player.car>=0||player.ride||state.peers.some(u=>u.car>=0));
+      const period=!moving?220:convoy?Math.max(110,Math.min(245,Math.round(network*.17))):110;
       const elapsed=now-Math.max(lastProbe,lastSend);
       const backup=!fast?.complete()||now-lastAuth>480&&now-lastProbe>410;
-      if(moving&&elapsed>=period-3&&probes<2&&!player.inside&&errors<4&&backup){
+      const retry=now-lastAck>3300&&errors>=2;
+      const heartbeat=now-lastAuth>1050&&now-lastProbe>(retry?1550:850);
+      const urgent=moving&&!player.inside&&backup&&!retry;
+      if((urgent||heartbeat)&&elapsed>=period-3&&probes<(convoy?5:2)){
         lastProbe=now;sample(run);
       }
-      probeTimer=setTimeout(tick,elapsed>=period-3?period:Math.max(16,period-elapsed));
+      probeTimer=setTimeout(tick,elapsed>=period-3?(moving&&convoy&&backup&&lastProbe!==now?38:period):Math.max(16,period-elapsed));
     };
     probeTimer=setTimeout(tick,110);
   }
@@ -82,7 +99,13 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     try{
       const {x,z,a,car,ride,inside,speed}=player;
       const packet={x,z,a,car,ride,inside,run:Math.abs(speed)>.15,seq:nextSample()};
-      if(!ride){
+      if(!ride&&!inside&&!player.action&&!player.orchardSeat&&(!player.hit||player.hit.age<.8)){
+        // Let the driver's preview see a confirmed fall without waiting
+        // for a whole room update. It carries no damage or score.
+        if(car<0&&player.hit){
+          const {age,side,fall,forward}=player.hit;
+          packet.reaction=[age,side,!!fall,!!forward];
+        }
         packet.velocity=[speed||0,car>=0?player.sway||0:0];
         if(car<0&&player.footY!=null)packet.walk=[player.footY,player.lift||0];
         if(car>=0&&player.lift>.015)packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];
@@ -92,12 +115,14 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       if(run!==serial||!state||!r.poses)return;
       align(r,t);
       const poses=[];
+      for(const p of r.present||[])if(view.has(p.pid))heard(p.pid,p.at,r,t);
       for(const f of r.poses){
+        if(view.has(f.pid))heard(f.pid,f.at,r,t);
         const base=view.get(f.pid)?.to;
         if(base&&f.car===base.car&&f.seq>(anchors.get(f.pid)?.seq||0))anchors.set(f.pid,f);
         if(!base||base.ride||base.inside||base.action||base.reaction||base.orchardSeat||
            f.car!==base.car||!f.seq||f.seq<=(base.seq||0))continue;
-        poses.push({...base,...f,walk:f.walk,flight:f.flight,rates:f.rates,travelSpeed:Math.abs(f.velocity?.[0]||0)});
+        poses.push({...base,...f,walk:f.walk,flight:f.flight,rates:f.rates,clock:f.clock,travelSpeed:Math.abs(f.velocity?.[0]||0)});
       }
       updateView(poses,r.now,t,state.me,false,r.sent);
     }catch{/* Main sync handles retries and reports connection status. */}
@@ -145,7 +170,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
         if(player.guestSip)packet.guestSip=player.guestSip;
       }
       if(inside&&inside!==10)packet.roomPos=[player.ix||0,player.iz||0];
-      if(player.bump?.age<.55)packet.shoulder=[player.bump.age,player.bump.side,player.bump.force];
+      if(player.bump?.age<.55&&!player.bump.ack){
+        packet.shoulder=[player.bump.age,player.bump.side,player.bump.force];
+        if(player.bump.peer)packet.shoulder.push(player.bump.peer);
+      }
       if(car>=0){packet.stolen=!!player.stolen;packet.livery=player.livery||0;if(player.kit)packet.kit=player.kit;packet.disabled=!!player.disabled}
     }
     if(car>=0&&!inside&&!ride&&player.hornAt>radioNow()-1400)packet.hornAt=player.hornAt;
@@ -196,7 +224,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     sendRates(packet);
     return packet;
   }
-  const motionFields=['at','seq','x','z','a','velocity','run','travelSpeed','walk','flight','rates'];
+  const motionFields=['at','seq','x','z','a','velocity','run','travelSpeed','walk','flight','rates','clock'];
   function metadata(u,full){
     // A position-only packet can overtake an action. Keep the newer wheels
     // on the road but don't discard the horn, damage, chat or driver outfit.
@@ -212,6 +240,15 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     const now=performance.now();
     for(const p of poses){
       const old=view.get(p.pid);
+      // The other phone may be the only one to sample a passing brush.
+      // Acknowledge a recent contact visually, never echo it or apply force.
+      if(previous&&old&&p.shoulder?.[3]===me&&old.to.shoulder?.[3]!==me&&
+         !player.bump&&!player.hit&&!player.action&&!player.ride&&!player.climb&&
+         player.car<0&&!player.inside&&p.car<0&&!p.inside&&!p.ride&&
+         serverTime-p.at<700&&Date.now()-t<1150&&
+         Math.hypot(player.x-p.x,player.z-p.z)<1.9&&Math.abs((player.footY||0)-(p.walk?.[0]||0))<1.4){
+        player.bump={age:0,side:-p.shoulder[1],force:p.shoulder[2],runner:true,ack:true};
+      }
       // Sample order comes from the sender, not from the order in which
       // the full snapshot and fast lanes happened to reach different workers.
       const seqDelta=p.seq&&old?.to.seq?p.seq-old.to.seq:null;
@@ -237,6 +274,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       const u={...p,peer:true,remote:true,time:now,dt,delay,silence,cadence,arrival,v:speed,slide:sway,speed,sway,x:from.x,z:from.z,a:from.a,to:p,
         ix:jump?p.roomPos?.[0]??1.1:old.ix,iz:jump?p.roomPos?.[1]??0:old.iz};
       u.quick=oneWay!=null;
+      if(!jump&&!u.quick){u.junction=old.junction;u.closePair=old.closePair}
+      u.lastMoving=p.run?now:jump?-Infinity:old.lastMoving;
       if(!u.quick&&p.seq&&p.at){
         // Only compare timestamps from the same sender. A friend's phone
         // can be minutes ahead of ours; variation still measures upload jitter.
@@ -267,7 +306,9 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       if(!u.quick&&p.car>=0&&p.rates){
         [u.turnRate,u.accel]=p.rates;
       }
-      const measured=oneWay??delay+Math.min(.51,network*.00045)+(u.extra||0);
+      const rough=delay+Math.min(.51,network*.00045)+(u.extra||0);
+      const wallAge=p.clock==null||!p.seq?rough:Math.max(0,(Date.now()+meanClock-p.seq-p.clock)*.001);
+      const measured=oneWay??wallAge;
       const expected=!jump&&u.quick===old.quick&&seqDelta>0&&old.captureAge!=null?old.captureAge+(now-old.time-seqDelta)*.001:measured;
       u.captureAge=Math.max(0,Math.min(1.8,expected+Math.max(-.04,Math.min(.04,(measured-expected)*.2))));
       // The first acceleration frame can arrive several metres late.
@@ -325,10 +366,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     if(!!previous?.peers.length!==!!r.peers.length)pump();
     updateView(r.peers,r.now,t,r.me,previous,r.sent);
     for(const p of r.peers){
+      heard(p.pid,p.seenAt??p.at,r,t);
       const ref=anchors.get(p.pid);
       if(!ref||p.seq>=ref.seq||ref.car!==p.car||p.ride||p.inside)anchors.set(p.pid,p);
     }
-    for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid)){view.delete(pid);anchors.delete(pid)}
+    for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid)){view.delete(pid);anchors.delete(pid);presence.delete(pid)}
     fast?.sync(r);
     // A spectator's menu must stay mounted while other drivers bank points.
     const spectator=r.duel?.phase==='live'&&previous?.duel?.phase==='live'&&r.duel.id===previous.duel.id&&
@@ -340,7 +382,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   function cancel(){
     const old=room,previous=state;
     serial++;clearTimeout(timer);clearTimeout(probeTimer);probes=0;track=null;
-    fast?.clear();pending.length=0;anchors.clear();
+    fast?.clear();pending.length=0;anchors.clear();presence.clear();trail.length=0;
     state=room=savedSeat=null;view.clear();busy=kick=false;movingUntil=0;errors=0;
     remember();if(old)onChange(null,previous);
     player.ride='';player.passengers=null;
@@ -442,7 +484,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   function observe(dt){
     if(!room||player.car<0||player.inside||player.ride||player.lift>.07||document.hidden){prevDrive=liveRates=null;return}
     const {a,speed,car}=player,last=prevDrive,at=performance.now(),span=(at-last?.at)*.001;
-    prevDrive={a,speed,car,at};liveRates=null;
+    prevDrive={a,speed,car,at,dt};liveRates=null;
     if(!last||car!==last.car||!(span>=.006&&span<.12&&dt>0&&Math.abs(span-dt)<.04))return;
     const omega=Math.atan2(Math.sin(a-last.a),Math.cos(a-last.a))/span,thrust=(speed-last.speed)/span;
     if(!(Math.abs(omega)<=2.4&&Math.abs(thrust)<=12.5))return;
@@ -452,12 +494,71 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     liveRates=[Math.round(r*1000)/1000,Math.round(acc*100)/100];
   }
   function sendRates(p){
-    if(liveRates&&p.car===prevDrive.car&&performance.now()-prevDrive.at<120&&!p.ride&&!p.inside)p.rates=liveRates;
+    if(delays.length&&p.car>=0&&!p.ride&&!p.inside)p.clock=Math.round(meanClock);
+    if(liveRates&&p.car===prevDrive.car&&performance.now()-prevDrive.at<120&&!p.ride&&!p.inside){
+      p.rates=liveRates;
+      // The driver moved after trip.frame(). Keep the signed pose and
+      // angular velocity from the same physics step even on a 15 FPS phone.
+      const yaw=player.yawRate;
+      if(Number.isFinite(yaw)&&Math.abs(yaw)<2.4&&!player.handbrake&&Math.abs(player.spin||0)<.05&&!player.hover&&!(player.lift>.07)){
+        const g=(player.speed-prevDrive.speed)/prevDrive.dt;
+        p.rates=[Math.round(yaw*1000)/1000,Math.abs(g)<12.5?Math.round(g*100)/100:liveRates[1]];
+      }
+    }
+  }
+  // Pair each remote measurement with our position at the same instant.
+  // Comparing it to where we are *now* lets two clients spend the same
+  // stretch of road during one round trip.
+  const trail=[];
+  function recordPosition(now){
+    const {x,z,car,inside,ride}=player,last=trail.at(-1);
+    if(last&&(last.car!==car||inside||ride||now-last.t>400||
+      Math.hypot(x-last.x,z-last.z)>2.5+.06*(now-last.t)))trail.length=0;
+    if(!trail.length||now-last.t>=10){
+      const since=trail.length&&Math.hypot(x-last.x,z-last.z)>.0004*(now-last.t)?last.since:now;
+      trail.push({x,z,car,t:now,since});
+    }
+    while(now-trail[0].t>2250)trail.shift();
+  }
+  function pastPosition(t){
+    let i=trail.length-1;
+    while(i>0&&trail[i-1].t>t)i--;
+    const b=trail[i];
+    if(!i||t>=b.t)return b;
+    const a=trail[i-1],k=(t-a.t)/(b.t-a.t);
+    return {x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k,t,since:a.since};
+  }
+  // For crossing paths the place where the two rays meet is independent
+  // of upload delay. Reserve space just before it only for converging
+  // arrivals. A turn away or a different crossing time releases it.
+  function crossing(u){
+    const a=player.a,b=u.to.a,car=u.car>=0;
+    const dot=Math.cos(b-a),cross=Math.sin(b-a);
+    if(dot>.67||Math.abs(cross)<.19||u.v<0)return;
+    const zone=u.junction,now=performance.now();
+    const contact=zone&&!car&&Math.hypot(player.x-u.to.x,player.z-u.to.z)<.7;
+    if(zone&&(contact||now<zone.until&&(u.to.run||u.here))&&Math.cos(a-zone.a)>.988&&Math.cos(b-zone.b)>.988&&
+       Math.abs((player.x-zone.x)*zone.nz-(player.z-zone.z)*zone.nx)<.5&&
+       (u.to.x-zone.x)*zone.gx+(u.to.z-zone.z)*zone.gz<0)return zone;
+    const nx=Math.cos(a),nz=Math.sin(a),gx=Math.cos(b),gz=Math.sin(b);
+    const dx=u.to.x-player.x,dz=u.to.z-player.z;
+    const ahead=(dx*gz-dz*gx)/cross,other=(dx*nz-dz*nx)/cross;
+    if(ahead<0||other<0||ahead>(car?12:6)||other>(car?32:18))return;
+    const here=u.here||pastPosition(u.time-u.captureAge*1000);
+    const past=ahead+(player.x-here.x)*nx+(player.z-here.z)*nz;
+    const speed=Math.max(0,player.speed||0);
+    if(speed<.25||!u.here&&!u.to.run||Math.abs(past/speed-other/u.v)>(car?.49:.41)&&
+       Math.abs(past-other)>(car?2:.98))return;
+    const tangent=Math.sqrt((1+dot)/(1-dot));
+    const x=player.x+ahead*nx,z=player.z+ahead*nz;
+    return u.junction={a,b,x,z,nx,nz,gx,gz,tangent,at:x*nx+z*nz,
+      until:now+Math.min(2200,(car?250:680)+u.captureAge*1100+ahead/speed*1000)};
   }
   function frame(dt){
     observe(dt);
     if(fast?.size)fast.frame(player,nextSample);
     const list=[...view.values()];
+    if(list.length)recordPosition(performance.now());else trail.length=0;
     for(const u of list){
       if(u.bump&&(u.bump.age+=dt)>1)delete u.bump;
       u.sweepFrom={x:u.x,z:u.z,a:u.a,ix:u.ix,iz:u.iz};
@@ -466,8 +567,20 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       // round trip is common on mobile. A late *new* pose must still move.
       const elapsed=Math.max(0,(performance.now()-u.time)*.001);
       const gap=u.cadence;
+      if(!u.quick&&!u.ride&&!player.ride&&!u.inside&&!player.inside&&
+         (player.car>=0)===(u.car>=0)&&u.captureAge+elapsed>.12){
+        u.here??=pastPosition(u.time-u.captureAge*1000);
+        // Once the other screen confirms a parked friend after we moved,
+        // use their actual footprint. No invisible wall at the halfway point.
+        if(!u.to.run&&u.here.t-u.here.since>145&&
+           performance.now()-u.lastMoving>Math.min(2250,500+u.captureAge*2100))u.here=null;
+      }else u.here=null;
+      u.crossing=!u.quick&&!u.ride&&!player.ride&&!u.inside&&!player.inside&&
+        (player.car>=0)===(u.car>=0)?crossing(u):null;
       // A passenger is attached to a driver, with no independent pulse.
-      u.stale=elapsed+u.silence>Math.max(u.ride?5:2.1,2.65*gap);
+      // Coast briefly, then keep a stopped body solid through short drops.
+      // Long disconnects are hidden from the world while the roster recovers.
+      u.stale=absence(u)>(u.ride?5000:4500);
       const steady=u.steady||0;
       const horizon=Math.min(1.85,Math.max(.48+.44*steady,gap*1.7+.12,u.arrival*1.18));
       const coast=Math.min(1,Math.max(0,(elapsed-horizon)/.29));
@@ -475,7 +588,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       u.speed=u.v*moving;u.sway=u.slide*moving;
       u.travelSpeed=(u.to.travelSpeed||0)*moving;
       u.run=!!u.to.run&&moving>.1;
-      const follow=u.car>=0?10:17;
+      const follow=u.car>=0?(!u.quick&&u.v*(u.accel||0)<0&&Math.abs(u.accel)>2.5?24:10):17;
       const k=1-Math.exp(-dt*follow);
       if(u.roomPos){u.ix+=(u.roomPos[0]-u.ix)*k;u.iz+=(u.roomPos[1]-u.iz)*k}
       if(u.cafe&&!u.cafe.table){
@@ -505,20 +618,47 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
         x+=(cx-Math.sin(heading)*u.road.side-x)*mix;
         z+=(cz+Math.cos(heading)*u.road.side-z)*mix;
       }
+      // Predicted metres are speculative. Stop the forecast at the first
+      // shoulder contact rather than continuing the remote sprint through
+      // the local body while we wait for their braking packet.
+      const zone=u.crossing;
+      let braking=false;
+      if(zone&&u.car<0&&lead&&Math.abs((player.footY||0)-(u.footY||0))<1.45){
+        const extra=(x-zone.x)*zone.gx+(z-zone.z)*zone.gz+.23*Math.hypot(1,zone.tangent);
+        if(extra>0){x-=extra*zone.gx;z-=extra*zone.gz;braking=true}
+      }
+      let contact=false;
+      if(lead&&u.car<0&&player.car<0&&!player.ride&&!player.inside&&
+         !player.hit&&!player.climb&&player.action!=='dance'&&
+         Math.abs((player.footY||0)-(u.footY||0))<1.45){
+        const vx=x-u.to.x,vz=z-u.to.z,ox=player.x-u.to.x,oz=player.z-u.to.z;
+        const len=Math.hypot(vx,vz);
+        if(len>.001){
+          const along=(ox*vx+oz*vz)/len,side=(ox*vz-oz*vx)/len;
+          if(along>0&&Math.abs(side)<.49){
+            const stop=Math.max(0,along-Math.sqrt(.49*.49-side*side));
+            if(stop<len){
+              x=u.to.x+vx*(stop/len);z=u.to.z+vz*(stop/len);
+              contact=true;
+            }
+          }
+        }
+      }
+      u.shoulderStop=contact||braking;
       const ex=x-u.x,ez=z-u.z;
       const distance=Math.hypot(ex,ez);
       const cap=(u.car>=0?Math.max(12,1.55*Math.abs(u.v)+5):Math.max(7,Math.abs(u.v)*1.7))+
         (u.catchup>performance.now()?Math.min(36,2.8*distance):0);
-      const predict=lead&&elapsed<horizon?Math.max(steady,u.car<0?.5:1)*dt*(1-k):0;
+      const predict=lead&&!contact&&!braking&&elapsed<horizon?Math.max(steady,u.car<0?.5:1)*dt*(1-k):0;
       const vp=u.speed+acc*h*moving;
       let dx=ex*k+predict*vp*Math.cos(a),dz=ez*k+predict*vp*Math.sin(a);
       const along=dx*Math.cos(a)+dz*Math.sin(a);
-      if((steady||u.road||!u.quick&&u.to.rates&&vp*u.v>0&&u.v*acc<0)&&along*u.speed<0&&distance<Math.abs(u.v)*.65){
+      if(!contact&&!braking&&(steady||u.road||!u.quick&&u.to.rates&&vp*u.v>0&&u.v*acc<0)&&along*u.speed<0&&distance<Math.abs(u.v)*.65){
         const blocked=along-vp*dt*0.08;dx-=blocked*Math.cos(a);dz-=blocked*Math.sin(a);
       }
       const blend=u.stale?0:Math.min(1,dt*cap/(Math.hypot(dx,dz)||1));
       u.x+=dx*blend;u.z+=dz*blend;
-      u.a+=Math.atan2(Math.sin(a-u.a),Math.cos(a-u.a))*k+(u.car<0||u.road?0:predict*(u.turnRate||0));
+      u.a+=Math.atan2(Math.sin(a-u.a),Math.cos(a-u.a))*(u.road?1-Math.exp(-dt*28):k)+(u.car<0||u.road?0:predict*(u.turnRate||0));
       if(u.to.walk){
         const [height,lift]=u.to.walk;
         const falling=height<u.footY;

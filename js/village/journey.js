@@ -1815,6 +1815,7 @@
     for(const u of peers){
       if(pid&&u.pid!==pid||u.car<0||u.ride||u.inside||inFlight(u)||movingCar(u)||!peerReady(u))continue;
       const d=dist(u.x,u.z);
+      if(u.to&&!u.to.run&&dist(u.to.x,u.to.z)>=best)continue;
       if(d>=best||!seatFree(u)||abs((p.footY??world.ground(p.x,p.z))-world.ground(u.x,u.z))>1.7)continue;
       if(trip.state.chase?.phase==='live'&&trip.state.chase.members.includes(u.pid))continue;
       if(['live','grid'].includes(trip.state.duel?.phase)&&trip.state.duel.members.includes(u.pid))continue;
@@ -1865,9 +1866,12 @@
     const lost=linkState(p.ride)==='lost';
     if(!reason&&car&&!lost){
       if(inFlight(car))return toast('Дождись приземления');
-      if(movingCar(car))return toast('Для выхода попроси водителя остановиться');
+      if(movingCar(car)||car.to?.run||abs(car.speed||0)>.15)return toast('Для выхода попроси водителя остановиться');
     }
-    const out=doorSpot(car);
+    // After sudden braking the rendered car may still be converging on
+    // the final packet. Place a passenger at the confirmed door.
+    const parked=car?.to&&!car.to.run&&!car.stale&&car.to.car===car.car;
+    const out=doorSpot(parked?car.to:car);
     if(!out&&!reason&&!lost)return toast('У двери тесно. Попроси водителя переставить машину.');
     const spot=out||p.rideOrigin||{x:spots[0][0],z:spots[0][1],a:spots[0][2]};
     p.car=-1;place(spot.x,spot.z,spot.a,spot.y??spot.surface,true);
@@ -2023,7 +2027,7 @@
         (r?'<small>'+(r.peers.length+1)+'</small>':'')+'</button>')+'</header>'+
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
-  function hud(g){
+  function hud(g,visiblePeers=peers){
     if(p.drawStep||p.drawAt){
       if(lastHUD!=='drawing'){lastHUD='drawing';play.innerHTML='';reset()}
       return;
@@ -2163,8 +2167,8 @@
     if(!pin.hidden)pin.style.transform='translate('+Math.round(xy[0])+'px,'+Math.round(xy[1])+'px) rotate(45deg)';
     const guide=street.find(u=>u.pid==='missionGuide');
     if(!guide)$('tag-missionGuide')?.remove();
-    for(const node of [...$('tags').children])if(node.id!=='tag-missionGuide'&&!peers.some(u=>u.pid===node.id.slice(4)))node.remove();
-    (guide?[...peers,guide]:peers).forEach(u=>{
+    for(const node of [...$('tags').children])if(node.id!=='tag-missionGuide'&&!visiblePeers.some(u=>u.pid===node.id.slice(4)))node.remove();
+    (guide?[...visiblePeers,guide]:visiblePeers).forEach(u=>{
       const id='tag-'+u.pid;
       let tag=$(id);
       if(!tag){tag=document.createElement('span');tag.id=id;$('tags').append(tag)}
@@ -3051,6 +3055,7 @@
       cover.querySelector('button').hidden=t-Number(cover.dataset.since)<5000;
     }else cover.hidden=true;
     // One player's menu must not put everyone else's patrol on hold.
+    const oldSweep=p.sweepFrom;
     if((!opened||opened==='chat'||p.ride||convoy.active())&&!loading){
       if(checkParking&&!p.inside&&p.car>=0){
         checkParking=false;
@@ -3077,11 +3082,13 @@
       p.navigationGoal=duel.active()?null:spots[targetOf(g)];
       const clock=trip.clock(),pulse=music.beat();
       if(opened==='film')film.frame(t,dt);
-      const actors=duel.active()?peers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):peers.concat(street,benches.people());
+      const presentPeers=peers.filter(u=>!u.stale||u.pid===p.ride);
+      const visiblePeers=pedestrians.friends(p,presentPeers,oldSweep===p.sweepFrom?0:dt);
+      const actors=duel.active()?presentPeers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):visiblePeers.concat(street,benches.people());
       if(loaded)EngineSound.scene(p,actors,dt,cam.yaw,weddingLevel,cam.driver);
       world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
       phone.capture();
-      if(!opened){if(duel.active())duel.hud(peers);else hud(g)}
+      if(!opened){if(duel.active())duel.hud(peers);else hud(g,visiblePeers)}
     }
     // Keep streaming the starting district until the first playable frame.
     // Then suspend the simulation and GPU while the viewer finishes the intro.

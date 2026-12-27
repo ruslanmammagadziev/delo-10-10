@@ -16,7 +16,6 @@ export const links={
 export function network(mode,race=false,direct=false){
   const clients=[],records=new Map(),jobs=new Map(),room='r'.repeat(24);
   let now=0,start=0,serial=0;
-  const trace=mode==='wifi'?[44,60,45,70,35,56]:links[mode];
   const wall=()=>Math.floor(1750600000000+now);
   const post=(fn,ms=0)=>{jobs.set(++serial,{fn,at:now+ms});return serial};
   async function advance(ms){
@@ -35,6 +34,8 @@ export function network(mode,race=false,direct=false){
   function add(initial){
     const index=clients.length,pid='abcd'[index].repeat(24),skew=[-121345,1489,700,2143][index];
     const window={addEventListener(){}},p={x:0,z:0,a:0,look:index,hero:index+1,car:-1,speed:0,inside:0,ride:'',action:'',...initial};
+    const local=Array.isArray(mode)?mode[index]:mode;
+    const trace=local==='wifi'?[44,60,45,70,35,56]:links[local];
     let n=index*4,pulses=0,syncs=0;
     const context={window,crypto:webcrypto,document:{hidden:false,addEventListener(){}},localStorage:{setItem(){},removeItem(){}},
       performance:{now:()=>now},Date:{now:()=>wall()+skew},setTimeout:post,clearTimeout:id=>jobs.delete(id)};
@@ -49,10 +50,10 @@ export function network(mode,race=false,direct=false){
       const {pose}=args;
       const pulse=op==='tripPulse',sync=op==='tripSync',rtt=trace[n++%trace.length];
       const t=(now-start)/1000,up=round(rtt*[.45,.34,.63,.5][n%4]);
-      const work=mode==='commit'&&sync&&t>4.1&&t<11.4?1875:7;
+      const work=local==='commit'&&sync&&t>4.1&&t<11.4?1875:7;
       if(pulse)pulses++;else syncs++;
       return new Promise((resolve,reject)=>{
-        if(mode==='loss'&&t>1.4&&(pulse?pulses%8===0:sync&&syncs%13===0))return post(()=>reject(Error('offline')),rtt);
+        if(local==='loss'&&t>1.4&&(pulse?pulses%8===0:sync&&syncs%13===0))return post(()=>reject(Error('offline')),rtt);
         post(()=>{
           const at=wall(),old=records.get(pid),u={...pose,pid,at};
           for(const k of ['x','z','a'])u[k]=round((k==='a'?u[k]%(2*PI):u[k])*100)/100;
