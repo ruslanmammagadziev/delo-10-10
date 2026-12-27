@@ -64,7 +64,7 @@ export async function play(sql,{id,name},q){
   const {op,room,invite}=q;
   if(['tripOpen','tripJoin','tripSync','tripPulse','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='yard')return yard(sql,id,q,check);
-  if(['trackList','trackSave','trackDelete'].includes(op))return personalTracks(sql,id,q,check);
+  if(['trackList','trackSave','trackDelete','seriesSave','seriesDelete'].includes(op))return personalTracks(sql,id,q,check);
   if(op==='cupPay')return racePay(sql,id,q,check,nonce);
   if(op==='load'||op==='bank')await raceRefunds(sql,id);
   if(op==='load'){

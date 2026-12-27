@@ -60,8 +60,10 @@ try{
   assert.equal(path.via.length,1);assert.ok(path.gates.includes(path.via[0]));
   const config={car:2,route:0,stake:0,paint:2,stripe:1};
   assert.equal((await sync('host','tune',{...config,route:3})).route,0);
-  assert.equal((await sync('host','tune',{...config,stake:100})).stake,0);
+  assert.equal((await sync('host','tune',{...config,stake:100})).stake,100);
   await assert.rejects(call('host','cupPay',{room,cup:d.id,stake:100,route:0,car:2,rev:0}));
+  assert.equal((await sync('host','go',{...config,stake:100})).phase,'invite');
+  assert.equal((await sync('host','tune',config)).stake,0);
   const {track:t3}=await save('host',{...t2,name:'Изменена',anchors:t1.anchors});
   await call('host','trackDelete',{key,rev:t3.rev});
   assert.equal((await get('host')).length,0);

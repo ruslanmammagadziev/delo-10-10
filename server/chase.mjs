@@ -7,6 +7,7 @@ const round=x=>Math.round(x*100)/100;
 function finish(p,state){
   if(p.stolen===true)state.stolen=true;
   if(p.disabled===true)state.disabled=true;
+  if(Number.isInteger(p.kit)&&p.kit>0&&p.kit<=16777215)state.kit=p.kit;
   if(Number.isInteger(p.livery)&&p.livery>0&&p.livery<=3)state.livery=p.livery;
   if(Number.isInteger(p.flatMask)&&p.flatMask>0&&p.flatMask<=15)state.flatMask=p.flatMask;
   if(state.car===7&&p.patrolRide===true){state.patrolRide=true;state.stolen=true}
@@ -34,7 +35,7 @@ export function roadPose(p,state){
   if(c&&state.car<0&&!state.ride&&!state.inside&&xy(c.x,c.z)&&finite(c.a)&&Math.hypot(c.x-state.x,c.z-state.z)<66&&Number.isInteger(c.car)&&c.car>=0&&c.car<12){
     const limit=(v,n)=>Number.isInteger(v)&&v>=0&&v<=n?v:0;
     const slope=v=>finite(v)&&Math.abs(v)<.85?v:0;
-    state.park={car:c.car,x:round(c.x),z:round(c.z),a:c.a%6.283185,hood:c.hood===true,paint:limit(c.paint,6),livery:limit(c.livery,3),roadPitch:slope(c.roadPitch),roadRoll:slope(c.roadRoll)};
+    state.park={car:c.car,x:round(c.x),z:round(c.z),a:c.a%6.283185,hood:c.hood===true,paint:limit(c.paint,6),livery:limit(c.livery,3),...(Number.isInteger(c.kit)&&c.kit>0&&c.kit<=16777215?{kit:c.kit}:{}),roadPitch:slope(c.roadPitch),roadRoll:slope(c.roadRoll)};
     finish(c,state.park);
   }
   const s=p.patrol;

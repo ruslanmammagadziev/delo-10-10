@@ -66,3 +66,21 @@
  .rt-map{grid-row:1/6;grid-column:1}
  .rt-head,#rt-hint,.rt-spots,.rt-row,.rt-actions{grid-column:2;min-width:0}
 }
+
+.rt-library .rt-line button,.rt-info .rt-line button{padding-inline:6px;font-size:14px}
+.sheet .rt-gold{background:linear-gradient(115deg,#66502b,#2c3135);border-color:#f8d78973;color:#ffe6b2}
+.rt-gold i{font:23px Georgia;padding:8px}
+.rt-sub{color:#a4c9c7;font-weight:900;letter-spacing:1px;text-transform:uppercase;font-size:11px}
+.rt-pick{display:grid;gap:6px;overflow-y:auto;max-height:clamp(172px,39svh,410px);touch-action:pan-y;overscroll-behavior:contain}
+.rt-pick .rt-sub{padding:5px 0}
+.rt-leg,.sheet .rt-add{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:13px;min-height:48px;font-size:14px;background:#142a30}
+.rt-leg{background:linear-gradient(110deg,#2c4a49,#203338);border:1px solid #9ae8bf45}
+.rt-leg span,.rt-add span{flex:1;text-align:left;overflow-wrap:anywhere;font-weight:800}
+.rt-leg b,.rt-add b{color:#ffdc9d;padding:0 5px}
+.rt-leg small{display:block;font-size:12px}
+.rt-leg button{width:44px;min-height:44px;padding:0;font-size:18px;border-radius:11px}
+.rt-leg button:disabled{opacity:.24}
+#rt-builder{min-width:0}
+#rt-cupstatus{line-height:1.3}
+.sheet:has(#rt-builder) h2{margin:7px 0 10px}
+@media(max-width:355px){.rt-leg{gap:2px;padding:4px 2px}.rt-leg span{font-size:13px}.rt-leg button{width:41px}.rt-library .rt-line button{font-size:13px}}

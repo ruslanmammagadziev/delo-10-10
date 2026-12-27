@@ -13,13 +13,13 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
   const dist=n=>n>=1000?km(n):nearest(max(0,n))+' м';
   const banner=()=>b('duelMayak','<span><strong>'+route+'</strong><small>Контактная гонка · 1–4 игрока</small></span><b>'+km(path.length)+'　›</b>','mayak-invite');
   let draft,lights,wake=0,lastStrip=-1,progress=0,warning=false,freeze=0;
-  function preview(car,paint,livery){
+  function preview(car,paint,livery,kit){
     const canvas=$('mk-car');
     if(!canvas||!world.previewTrim)return;
     const poll=()=>{
       if(!canvas.isConnected)return;
       try{
-        if(!world.previewTrim(canvas,car,paint,livery))return setTimeout(poll,180);
+        if(!world.previewTrim(canvas,car,paint,livery,kit))return setTimeout(poll,180);
       }catch{return} // Keep the garage image on devices without offscreen rendering.
       canvas.hidden=false;canvas.previousElementSibling.hidden=true;
     };
@@ -40,8 +40,8 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     }
     if(d.phase!=='invite')return sheet(route,para('Заезд уже идёт. После финиша можно присоединиться к реваншу.'),'duel');
     if(draft?.id!==d.id||!draft.member&&mine){
-      const [paint,stripe]=d.trim[me]||[1,0];
-      draft={id:d.id,member:mine,car:d.model,paint,stripe};
+      const [paint,stripe,kit=0]=d.trim[me]||[1,0];
+      draft={id:d.id,member:mine,car:d.model,paint,stripe,kit};
     }
     if(!host)draft.car=d.model;
     const {car,paint}=draft,solo=d.members.length===1;
@@ -49,12 +49,9 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     const participants=d.members.map(pid=>{
       const [tone,band]=pid===me?[paint,draft.stripe]:d.trim[pid];
       const state=pid===d.host?'Ведущий':car===d.model&&d.signed.includes(pid)?'Готов':'Настраивает';
-      return '<div><i class="mk-paint" style="--paint:'+colors[tone]+';--line:'+['transparent','#ffebc3','#14171c','#dc8348'][band]+'"></i><span>'+html(d.names[pid])+(pid===me?' · ты':'')+'</span><small>'+state+'</small></div>';
+      return '<div><i class="mk-paint" style="--paint:'+KubachiTrim.colors[KubachiTrim.paint(tone,pid===me?draft.kit:d.trim[pid][2])]+';--line:'+['transparent','#ffebc3','#14171c','#dc8348'][band]+'"></i><span>'+html(d.names[pid])+(pid===me?' · ты':'')+'</span><small>'+state+'</small></div>';
     }).join('');
-    const choose=(id,caption,cls,selected,color='')=>'<button data-go="duelMk'+id+'" aria-label="'+caption+'" aria-pressed="'+selected+'" class="'+cls+'" style="--paint:'+color+'">'+(color?'':caption)+'</button>';
-    const tuning=mine?'<div class="mk-header">Кузов · '+names[paint]+'</div><div class="mk-options">'+
-      colors.map((col,i)=>choose('P'+i,names[i],'mk-tone',i===paint,col)).join('')+'</div>'+
-      '<div class="mk-options">'+stripe.map((word,i)=>choose('S'+i,word,'mk-band',i===draft.stripe)).join('')+'</div>':'';
+    const tuning=mine?b('duelMkLook','Тюнинг · '+KubachiTrim.names[KubachiTrim.paint(paint,draft.kit)]+'　›'):'';
     const arrows=host?[b('duelMkPrev','‹'),b('duelMkNext','›')]:['',''];
     const action=!mine?(d.members.length<4?b('duelJoin','Войти в гонку','main'):para('Все места заняты')):
       host?b('duelGo',solo?'Пробный заезд':ok?'Дать старт':'Ждём готовности','main',!ok):
@@ -66,10 +63,21 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
       para('Через базар и родник к Верхней мечети. Толкайся или пристройся сзади для разгона. За срезку по склону вернём на трассу.')+
       (solo?para('Одному доступна тренировка без награды.'):'')+
       (mine?b('duelQuit',host?'Отменить':'Покинуть гонку'):'')+'</div>','duel','Спринт · '+km(path.length)+' · '+d.members.length+'/4');
-    preview(car,paint,draft.stripe);
+    preview(car,paint,draft.stripe,draft.kit);
   }
   function edit(id,d,me){
     if(!draft||draft.id!==d.id||!d.members.includes(me))return;
+    if(id==='duelMkLook'){
+      const car=draft.car;
+      if(d.signed.includes(me))edit('duelMkTune',d,me);
+      return ui.styling.open(car,[draft.paint,draft.stripe,draft.kit],true,recipe=>{
+        const latest=trip.state?.duel;
+        if(!latest||latest.id!==d.id||latest.phase!=='invite')return ui.close();
+        if(!recipe||latest.model!==car)return panel(latest,me);
+        [draft.paint,draft.stripe,draft.kit]=recipe;
+        edit('duelMkTune',latest,me);
+      });
+    }
     let action='tune';
     if(id==='duelGo')action='go';
     else if(id==='duelMkSign')action='sign';
@@ -78,9 +86,9 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui){
     else if(id==='duelMkPrev'||id==='duelMkNext'){
       const list=path.models;
       draft.car=list[(list.indexOf(draft.car)+(id==='duelMkNext'?1:-1)+list.length)%list.length];
-    }else return;
+    }else if(id!=='duelMkTune')return;
     if(action==='tune')panel({...d,signed:d.signed.filter(pid=>pid!==me)},me);
-    trip.send({duel:{id:d.id,action,car:draft.car,paint:draft.paint,stripe:draft.stripe}});
+    trip.send({duel:{id:d.id,action,car:draft.car,paint:draft.paint,stripe:draft.stripe,kit:draft.kit}});
   }
   // Two short lines of light along the edges and chevrons on the turn-in.
   // Refresh on distance travelled, not on every render frame.

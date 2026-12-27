@@ -16,8 +16,10 @@ window.KubachiMyTracks=function({world,p,spots,names,cloud,trip,b,html,sheet,pan
   const count=n=>n+(n<=4?' точки':' точек');
   const kind=(i,n)=>!i?'Старт':i===n-1?'Финиш':'Точка '+i;
   const blank=()=>({name:'',anchors:[],key:key(),rev:0});
-  let collection=[],current=null,selected=-1,anchors=[],plan,history=[],map,pending=false;
-  const selection=()=>current?.rev?{key:current.key,rev:current.rev}:null;
+  let cups=[],series=null,collection=[],current=null,selected=-1,anchors=[],plan,history=[],map,pending=false;
+  const reference=t=>({key:t.key,rev:t.rev});
+  const byKey=k=>collection.find(t=>t.key===k);
+  const selection=()=>series?{name:series.name,legs:series.legs.map(k=>reference(byKey(k)))}:current?.rev?{key:current.key,rev:current.rev}:null;
   function details(t,track){
     return '<div class="rt-legs">'+t.anchors.map((a,i)=>'<div><b>'+kind(i,t.anchors.length)+'</b><span>'+html(nearest(a))+'</span><small>'+len(i?i===t.anchors.length-1?track.length:track.via[i-1]:0)+'</small></div>').join('')+'</div>';
   }
@@ -53,28 +55,87 @@ window.KubachiMyTracks=function({world,p,spots,names,cloud,trip,b,html,sheet,pan
     sheet('Мои трассы','<p id="rt-wait">Загружаем маршруты…</p>','routes');
     const wait=$('rt-wait');
     try{
-      const {tracks}=await api('trackList');
+      const {tracks,cups:templates=[]}=await api('trackList');
       if(!wait.isConnected)return;
-      collection=tracks;
-      if(!tracks.length)return edit(blank());
+      collection=tracks;cups=templates;series=null;
+      if(!tracks.length&&!cups.length)return edit(blank());
       listing();
     }catch{if(wait.isConnected)sheet('Мои трассы','<p>Не удалось загрузить маршруты.</p>'+b('rtList','Попробовать ещё раз','main'),'routes')}
   }
+  function stages(n){return n+(n===5?' этапов':' этапа')}
+  const distance=keys=>keys.reduce((x,k)=>x+(byKey(k)?.length||0),0);
+  const cupSummary=c=>c.legs.every(byKey)?stages(c.legs.length)+' · '+len(distance(c.legs)):'Замени удалённую трассу';
   function listing(){
+    series=null;
+    const action=cloud.ready?b('rtBuild','Собрать Кубок','rt-gold',cups.length>=12):'';
+    const templates=cups.length?'<small class="rt-sub">Мои кубки · '+cups.length+' / 12</small>'+cups.map((c,i)=>b('rtSeries'+i,'<i>★</i><span><strong>'+html(c.name)+'</strong><small>'+cupSummary(c)+'</small></span><b>›</b>','rt-card rt-gold')).join('')+'<small class="rt-sub">Трассы</small>':'';
     const cards=collection.map((t,i)=>{
       const path=graph.build(t.anchors);
       return b('rtShow'+i,(path.error?mark:shape(path,82,56))+'<span><strong>'+html(t.name)+'</strong><small>'+len(t.length)+' · '+count(t.anchors.length)+'</small></span><b>›</b>','rt-card');
     }).join('');
-    sheet('Мои трассы','<div class="rt-library">'+b('rtNew','＋　Создать трассу','main',collection.length>=rules.maxTracks)+
+    sheet('Мои трассы','<div class="rt-library">'+'<div class="rt-line">'+b('rtNew','＋ Трасса','main',collection.length>=rules.maxTracks)+action+'</div>'+templates+
       (cards||'<p>Здесь будут твои маршруты по Кубачи.</p>')+b('rtBack','К играм')+'</div>','routes',heading('Сохранено · '+collection.length+' / '+rules.maxTracks));
     tg.back(back);
   }
+  function compose(c){
+    series=c?{...c,legs:c.legs.slice()}:{key:key(),rev:0,name:'Кубок друзей',legs:[]};
+    builder();
+  }
+  function builder(){
+    const {legs,rev}=series,available=collection.map((t,i)=>legs.includes(t.key)?'':b('rtAdd'+i,
+      '<span>'+html(t.name)+'</span><small>'+len(t.length)+'</small><b>＋</b>','rt-add',legs.length===5)).join('');
+    const rows=legs.map((k,i)=>{
+      const t=byKey(k);
+      const arrow=(cmd,text,aria,off=false)=>'<button data-go="rt'+cmd+i+'" aria-label="'+aria+' · '+(i+1)+'" '+(off?'disabled':'')+'>'+text+'</button>';
+      return '<div class="rt-leg"><b>'+(i+1)+'</b><span>'+(t?html(t.name)+'<small>'+len(t.length)+'</small>':'Трасса удалена')+'</span>'+
+        arrow('Up','↑','Выше',!i)+arrow('Down','↓','Ниже',i===legs.length-1)+arrow('Cut','×','Убрать')+'</div>';
+    }).join('');
+    const need=!legs.every(byKey)?'Замени удалённую трассу':legs.length<2?'Добавь ещё '+(2-legs.length)+(legs.length?' трассу':' трассы'):'';
+    const info=legs.length+' / 5　·　'+len(distance(legs));
+    sheet(rev?'Мой Кубок':'Собрать Кубок','<div id="rt-builder" class="rt-info">'+
+      '<input id="rt-cupname" aria-label="Название Кубка" maxlength="32" autocomplete="off">'+
+      '<div class="rt-pick">'+rows+(available&&legs.length<5?'<small class="rt-sub">Добавить этап</small>'+available:'')+
+      (collection.length<2?b('rtNew','＋ Создать ещё трассу'):'')+'</div>'+
+      '<small id="rt-cupstatus" role="status">'+(need||'Порядок этапов меняется стрелками. Взнос выбирается в лобби один раз за весь Кубок.')+'</small>'+
+      b('rtHost',rev?'Открыть лобби':'Сохранить и открыть лобби','main',!!need)+
+      '<div class="rt-line">'+b('rtIndex','К списку')+b('rtKeep','Сохранить','',!!need)+(rev?b('rtErase','Удалить'):'')+'</div></div>','routes',info);
+    const input=$('rt-cupname');input.value=series.name;
+    input.onfocus=()=>input.select();
+    input.oninput=()=>{
+      series.name=input.value;
+      const valid=rules.trackName(series.name);
+      for(const btn of el.querySelectorAll('[data-go="rtKeep"],[data-go="rtHost"]'))btn.disabled=!!need||!valid;
+      if(!valid)$('rt-cupstatus').textContent='Дай Кубку название';
+      else $('rt-cupstatus').textContent=need||'Взнос выбирается в лобби один раз за весь Кубок.';
+    };
+    if(!rules.trackName(series.name))input.oninput();
+    el.querySelector('[data-go="close"]').dataset.go='rtIndex';tg.back(listing);
+  }
+  async function keepSeries(id){
+    const note=$('rt-cupstatus');
+    if(!series||pending||!note)return;
+    pending=true;note.textContent='Сохраняем…';
+    const c=series;
+    try{
+      const remove=id==='rtEraseYes',saved=cups.find(t=>t.key===c.key);
+      const same=saved&&saved.name===c.name&&String(saved.legs)===String(c.legs);
+      const {cup}=remove?await api('seriesDelete',{key:c.key,rev:c.rev}):same?{cup:saved}:
+        await api('seriesSave',{key:c.key,rev:c.rev,...selection()});
+      cups=cups.filter(t=>t.key!==c.key);
+      if(cup)cups.unshift(cup);
+      if(!note.isConnected)return;
+      if(id==='rtHost'){series=cup;play()}else listing();
+    }catch(e){
+      if(note.isConnected)note.textContent=({series_invalid:'Нужны разные маршруты. Проверь точки и обнови список.',series_limit:'Сохранено 12 кубков. Удали ненужный.',track_changed:'Кубок изменён на другом устройстве. Обнови список.'})[e.message]||'Не удалось сохранить. Проверь связь и повтори.';
+    }finally{pending=false}
+  }
   function show(t){
+    series=null;
     current=t;
     const track=graph.build(t.anchors);
     const route=track.error?'<p>'+html(track.error)+'</p>':shape(track)+details(t,{...track,via:track.via.slice(1,-1)});
     sheet(html(t.name),'<div class="rt-info">'+route+
-      (cloud.ready?b('rtGo','Открыть гонку','main',!!track.error)+'<p>Пригласи друзей в лобби или начни пробный заезд. Без взноса и очков Кубка.</p>':
+      (cloud.ready?b('rtGo','Открыть гонку','main',!!track.error)+'<p>Пригласи друзей, выбери ставку или начни бесплатный пробный заезд.</p>':
         '<p>Гонки с друзьями доступны в Telegram. Эта трасса сохранена в браузере.</p>')+
       '<div class="rt-line">'+b('rtEdit','Изменить')+b('rtConfirm','Удалить')+'</div>'+b('rtList','Все трассы')+'</div>','routes',heading('Моя трасса · '+len(t.length)));
     tg.back(listing);
@@ -191,7 +252,24 @@ window.KubachiMyTracks=function({world,p,spots,names,cloud,trip,b,html,sheet,pan
   }
   function act(id){
     if(id==='rtList')return library();
-    if(id==='rtNew')return edit(blank());
+    if(id==='rtIndex')return listing();
+    if(id==='rtBuild')return compose();
+    if(id.startsWith('rtSeries'))return compose(cups[+id.slice(8)]);
+    if(id==='rtKeep'||id==='rtHost'||id==='rtEraseYes')return keepSeries(id);
+    if(id==='rtErase'){
+      sheet('Удалить Кубок?','<div class="rt-info"><p id="rt-cupstatus">Трассы останутся в твоём списке. Начатый Кубок продолжится.</p>'+b('rtReopen','Отмена','main')+b('rtEraseYes','Удалить Кубок')+'</div>','routes');
+      tg.back(builder);return;
+    }
+    if(id==='rtReopen')return builder();
+    const step=/^rt(Add|Cut|Up|Down)(\d+)$/.exec(id);
+    if(step&&series&&!pending){
+      const i=+step[2],a=series.legs,m=step[1],j=i+(m==='Up'?-1:1);
+      if(m==='Add'&&a.length<5&&!a.includes(collection[i].key))a.push(collection[i].key);
+      else if(m==='Cut')a.splice(i,1);
+      else if((m==='Up'||m==='Down')&&a[j])[a[i],a[j]]=[a[j],a[i]];
+      return builder();
+    }
+    if(id==='rtNew'){series=null;return edit(blank())}
     if(id==='rtBack')return back();
     if(id.startsWith('rtShow'))return show(collection[+id.slice(6)]);
     if(id==='rtGo')return play();
@@ -222,6 +300,6 @@ window.KubachiMyTracks=function({world,p,spots,names,cloud,trip,b,html,sheet,pan
     if(id.startsWith('rtSpot'))choose(markers[+id.slice(6)].pt,selected,true);
   }
   return {button,details,library,act,selection,escape(){
-    if(map)exit();else if(el.querySelector('[data-go="rtResume"]'))editor();else if($('rt-delete'))show(current);else if(el.querySelector('.rt-info'))listing();else back();
+    if($('rt-builder'))listing();else if($('rt-cupstatus'))builder();else if(map)exit();else if(el.querySelector('[data-go="rtResume"]'))editor();else if($('rt-delete'))show(current);else if(el.querySelector('.rt-info'))listing();else back();
   }};
 };

@@ -224,7 +224,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const decision=state.errand?.[3]>=0?JSON.stringify(state.errand.slice(0,3)):null;
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'seq' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'hornAt' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply' - 'errand' - 'visit' - 'guestSeat' - 'guestTray' - 'guestSip' - 'kinDrivers') || ${raw}::jsonb ||
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'seq' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'kit' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'hornAt' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply' - 'errand' - 'visit' - 'guestSeat' - 'guestTray' - 'guestSip' - 'kinDrivers') || ${raw}::jsonb ||
         CASE WHEN ${decision!==null}::boolean THEN COALESCE((
           SELECT jsonb_build_object('errand',f.value->'errand') FROM jsonb_each(t.players) f
           WHERE f.value ? 'errand' AND ((f.value->'errand') - 3)=${decision}::jsonb

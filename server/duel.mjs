@@ -32,9 +32,9 @@ function step(row,id,req,now,nonce,snapshot){
     if(!drive(player)||player.patrol||['live','invite'].includes(host.chase?.phase)||['live','invite'].includes(host.team?.status))return;
     const cop=again?old.cop?(old.cop===me?'guest':me):null:req.mode==='cop'?me:req.mode==='run'?'guest':null;
     const mode=again?(old.mode||(old.cop?'cop':'race')):req.mode;
-    const custom=mode==='Custom'?(again?old.custom:snapshot):null;
+    const custom=mode==='Custom'?(again?old.series?{series:old.series,name:old.cupName}:old.custom:snapshot):null;
     if(mode==='Custom'&&!custom)return;
-    return {id:nonce(),mode,...(custom?{custom}:{}),...(championship(mode)?openCup(mode,again?old:null,me):mode==='Mayak'?newSprint(again?old:null,me):{}),prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
+    return {id:nonce(),mode,...(custom?.series?{series:custom.series,cupName:custom.name}:custom?{custom}:{}),...(championship(mode)?openCup(mode,again?old:null,me):mode==='Mayak'?newSprint(again?old:null,me):{}),prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
   }
   const d=structuredClone(old),mine=d.members.includes(me),host=d.host===me;
   if(championship(d.mode))return cupStep(d,player,cmd,req,now,lookup,drive);
@@ -190,7 +190,9 @@ export async function contest(sql,row,id,req,now,nonce){
       ?result.victors||(result.winner?[result.winner]:[]):[];
     const settle=result.phase==='done'&&result.stake>0;
     const recipient=settle&&result.winner||'';
-    const [saved]=await sql`WITH saved AS (UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'duel'],${JSON.stringify(result)}::jsonb)
+    const [saved]=await sql`WITH saved AS (UPDATE kb_trips SET
+      expires=CASE WHEN ${!!result.series&&result.phase==='invite'&&!result.stage}::boolean THEN greatest(expires,now()+interval '100 minutes') ELSE expires END,
+      players=jsonb_set(players,ARRAY[owner,'duel'],${JSON.stringify(result)}::jsonb)
       WHERE room=${row.room} AND expires>now() AND players ? ${id}
       AND coalesce((players->owner->'duel'->>'rev')::int,0)=${prev?.rev||0}
       AND coalesce(players->owner->'team'->>'status','') NOT IN ('live','invite')
@@ -204,12 +206,14 @@ export async function contest(sql,row,id,req,now,nonce){
       ), closed AS (
         DELETE FROM kb_race_holds h USING saved WHERE ${!!settle}::boolean AND h.room=saved.room
           AND h.contest=${result.id} RETURNING h.*
+      ), award AS (
+        SELECT EXISTS (SELECT 1 FROM closed WHERE seat=${recipient}) AS won
       ), receipts AS (
         INSERT INTO kb_silver(ref,uid,target,amount,sender,recipient)
         SELECT slip,'kubachi-race',uid,
-          CASE WHEN ${recipient}::text='' THEN amount ELSE (SELECT sum(amount) FROM closed)::int END,
-          CASE WHEN ${recipient}::text='' THEN 'Гонки · возврат взноса' ELSE 'Гонки · победа' END,''
-        FROM closed WHERE ${recipient}::text='' OR seat=${recipient}
+          CASE WHEN NOT award.won THEN amount ELSE (SELECT sum(amount) FROM closed)::int END,
+          CASE WHEN NOT award.won THEN 'Гонки · возврат взноса' ELSE 'Гонки · победа' END,''
+        FROM closed,award WHERE NOT award.won OR seat=${recipient}
       ) SELECT * FROM saved`;
     if(saved)return saved;
     [row]=await sql`SELECT * FROM kb_trips WHERE room=${row.room} AND players ? ${id} AND expires>now()`;

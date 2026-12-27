@@ -15,7 +15,7 @@ export async function racePay(sql,id,q,check,nonce){
     SELECT owner,players->owner->'duel' d,players->${id}::text->>'pid' pid
     FROM kb_trips WHERE room=${room} AND expires>now() AND players ? ${id} FOR UPDATE
   ), eligible AS (
-    SELECT * FROM seat WHERE d->>'id'=${cup} AND d->>'mode' IN ('Grand','Match')
+    SELECT * FROM seat WHERE d->>'id'=${cup} AND d->>'mode' IN ('Grand','Match','Custom') AND jsonb_array_length(d->'members') BETWEEN 2 AND 4
     AND d->>'phase'='invite' AND d->'members' ? pid AND NOT (d->'paid' ? pid)
     AND d->>'stake'=${String(stake)} AND d->>'model'=${String(car)} AND d->>'route'=${String(route)}
     AND (d->>'at')::bigint>${Date.now()-300000}
@@ -28,7 +28,7 @@ export async function racePay(sql,id,q,check,nonce){
     INSERT INTO kb_race_holds(contest,uid,seat,room,slip,amount)
     SELECT ${cup},${id},pid,${room},${nonce()},${stake} FROM debit RETURNING amount
   )
-  UPDATE kb_trips SET expires=greatest(expires,now()+interval '50 minutes'),players=jsonb_set(players,ARRAY[owner,'duel'],
+  UPDATE kb_trips SET expires=greatest(expires,now()+interval '100 minutes'),players=jsonb_set(players,ARRAY[owner,'duel'],
     d||jsonb_build_object('paid',(d->'paid')||jsonb_build_object(pid,true),'rev',(d->>'rev')::int+1))
   FROM debit,held WHERE room=${room} RETURNING -held.amount AS delta`;
   check(paid,409,'declined');
@@ -38,13 +38,22 @@ export async function racePay(sql,id,q,check,nonce){
 // Closing a Telegram group, replacing it, and expiry must all release funds,
 // even if no member of that room ever polls the contest again.
 export async function raceRefunds(sql,id){
+  // Race a late start under the same trip row/revision as contest(). Merely
+  // refunding an old invitation leaves a paid grid able to start after refund.
+  const now=Date.now();
+  await sql`UPDATE kb_trips t SET players=jsonb_set(t.players,ARRAY[t.owner,'duel'],
+    t.players->t.owner->'duel'||jsonb_build_object('phase','done','reason','cancel',
+      'winner',null,'end',${now}::bigint,'rev',(t.players->t.owner->'duel'->>'rev')::int+1))
+    WHERE t.players->t.owner->'duel'->>'phase'='invite'
+    AND (t.players->t.owner->'duel'->>'at')::bigint<=${now-300000}
+    AND EXISTS (SELECT 1 FROM kb_race_holds h WHERE h.room=t.room AND h.uid=${id}
+      AND h.contest=t.players->t.owner->'duel'->>'id')`;
   await sql`WITH leftovers AS (
     DELETE FROM kb_race_holds h WHERE h.uid=${id} AND NOT EXISTS (
       SELECT 1 FROM kb_trips t WHERE t.room=h.room AND t.expires>now()
       AND t.players->t.owner->'duel'->>'id'=h.contest
       AND t.players->t.owner->'duel'->>'phase'<>'done'
-      AND (t.players->t.owner->'duel'->>'phase'<>'invite' OR
-        (t.players->t.owner->'duel'->>'at')::bigint>${Date.now()-300000})
+
     ) RETURNING *
   ) INSERT INTO kb_silver(ref,uid,target,amount,sender,recipient)
     SELECT slip,'kubachi-race',uid,amount,'Гонки · возврат взноса','' FROM leftovers`;

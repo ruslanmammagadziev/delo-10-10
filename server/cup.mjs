@@ -6,10 +6,11 @@ import {RaceSpec as rules} from './race_spec.mjs';
 
 const tracks=rules.tracks(CupRoutes,MayakTrack);
 const {abs,min,max,round}=Math;
+const multi=d=>d.mode==='Grand'||!!d.series;
 const racePath=d=>d.mode==='Custom'?pinnedTrack(d):tracks[d.route];
 export const championship=mode=>Object.hasOwn(rules.modes,mode);
 export const openCup=(mode,last,me)=>({...newSprint(last,me),mode,
-  stake:0,route:last?.mode===mode&&mode!=='Grand'?last.route:mode==='Khinkal'?1:0,
+  stake:0,route:last?.mode===mode&&!['Grand','Custom'].includes(mode)?last.route:mode==='Khinkal'?1:0,
   stage:0,paid:{},scores:{},wins:{},elapsed:{},rounds:[],out:{},quality:{},tips:{}});
 const onRoad=(d,id)=>!d.out[id]&&!d.finish[id];
 const ranked=(d)=>d.members.slice().sort((a,b)=>d.scores[b]-d.scores[a]||
@@ -46,7 +47,7 @@ function complete(d,now){
     d.order.sort((a,b)=>d.tips[b]-d.tips[a]||d.finish[a]-d.finish[b]);
     d.first=d.order[0];
   }
-  if(d.mode!=='Grand')return finish(d,d.first?'finish':'timeout',d.first||null,now);
+  if(!multi(d))return finish(d,d.first?'finish':'timeout',d.first||null,now);
   const award={};
   for(const id of d.members){
     const place=d.order.indexOf(id);
@@ -57,7 +58,7 @@ function complete(d,now){
   }
   d.rounds.push({route:d.route,order:d.order.slice(),times:{...d.finish},award});
   d.standings=ranked(d);
-  if(d.stage===tracks.length-1){
+  if(d.stage===(d.series||tracks).length-1){
     const top=d.standings[0];
     return finish(d,d.scores[top]?'finish':'timeout',d.scores[top]?top:null,now);
   }
@@ -79,11 +80,11 @@ function configure(d,player,cmd,req,now,lookup,drive){
   if(!mine||!['tune','sign','go'].includes(cmd))return;
   if(!rules.stakes.includes(req.stake)||!Number.isInteger(req.route)||!tracks[req.route])return;
   if(d.mode==='Knock'&&![0,2,4].includes(req.route))return;
-  if((d.mode==='Grand'||d.mode==='Custom')&&req.route!==0||req.stake&&!['Grand','Match'].includes(d.mode))return;
+  if((d.mode==='Grand'||d.mode==='Custom')&&req.route!==0||req.stake&&!['Grand','Match','Custom'].includes(d.mode))return;
   const change=req.stake!==d.stake||req.route!==d.route||req.car!==d.model;
   if(change&&(!host||cmd!=='tune'||locked))return;
   if(cmd==='sign'&&req.stake)return;
-  if(cmd==='go'&&(!host||d.members.length<2&&d.mode!=='Custom'))return;
+  if(cmd==='go'&&(!host||d.members.length<2&&(d.mode!=='Custom'||multi(d)||req.stake>0)))return;
   if(!sprintLobby(d,me,cmd==='go'?'tune':cmd,req))return;
   if(change){d.signed=[];d.stake=req.stake;d.route=req.route}
   if(cmd!=='go')return d;
@@ -150,7 +151,22 @@ function playSpecial(d,player,now,prev,oldResets){
     return d;
   }
 }
+// Only active drivers can keep the stake live. A spectator, or the first
+// client back after a complete outage, cannot win an abandoned pot.
 export function cupStep(d,player,cmd,req,now,lookup,drive){
+  const active=d.stake>0&&d.phase!=='invite',member=d.members.includes(player.pid);
+  if(active&&now-(d.contact??now)>30000){
+    if(d.phase==='live'&&d.first&&(!multi(d)||d.stage===(d.series||tracks).length-1))return complete(d,now);
+    return finish(d,'offline',null,now);
+  }
+  const next=advance(d,player,cmd,req,now,lookup,drive);
+  if(d.stake&&member&&d.phase!=='invite'&&d.phase!=='done'&&(next||now-(d.contact||0)>=4000)){
+    d.contact=now;
+    return d;
+  }
+  return next;
+}
+function advance(d,player,cmd,req,now,lookup,drive){
   const me=player.pid,mine=d.members.includes(me);
   if(d.mode==='Custom'&&!racePath(d))return finish(d,'cancel',null,now);
   if(d.phase==='invite')return configure(d,player,cmd,req,now,lookup,drive);
@@ -158,7 +174,7 @@ export function cupStep(d,player,cmd,req,now,lookup,drive){
   const lateGrid=d.phase==='grid'&&now-d.at>65000;
   if(lateGrid&&(!d.stage||!d.ready.length))return finish(d,'timeout',null,now);
   const gone=d.members.filter(id=>{
-    if(d.mode!=='Grand'&&d.finish[id])return false;
+    if(!multi(d)&&d.finish[id])return false;
     if(lateGrid&&!d.ready.includes(id))return true;
     const u=lookup(id);
     return !u||now-u.at>30000||cmd==='quit'&&id===me;
@@ -175,7 +191,7 @@ export function cupStep(d,player,cmd,req,now,lookup,drive){
     }
     if(left.length<2){
       if(!left.length)return finish(d,'offline',null,now);
-      if(d.first&&d.mode!=='Grand')return complete(d,now);
+      if(d.first&&!multi(d))return complete(d,now);
       if(d.out[left[0]])return finish(d,'offline',null,now);
       return finish(d,'concede',left[0],now);
     }

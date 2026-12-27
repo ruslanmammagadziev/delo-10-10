@@ -12,12 +12,12 @@ export function sprintLobby(d,me,cmd,req){
     return d;
   }
   if(!d.members.includes(me)||!['tune','sign'].includes(cmd))return;
-  if(!valid(req.paint,6)||!valid(req.stripe,3)||!road.models.includes(req.car))return;
+  if(!valid(req.kit??0,16777215)||!valid(req.paint,6)||!valid(req.stripe,3)||!road.models.includes(req.car))return;
   if(req.car!==d.model){
     if(me!==d.host)return;
     d.model=req.car;d.signed=[];
   }
-  d.trim[me]=[req.paint,req.stripe];
+  d.trim[me]=req.kit?[req.paint,req.stripe,req.kit]:[req.paint,req.stripe];
   d.signed=d.signed.filter(pid=>pid!==me);
   if(cmd==='sign')d.signed.push(me);
   return d;

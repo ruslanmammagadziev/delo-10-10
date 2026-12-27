@@ -326,7 +326,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
   const f=L/2-O,r=f-B,half=L*.5;
   const mat=(color,shine=12,light=0)=>new T.MeshPhongMaterial({color,side:T.DoubleSide,
     specular:shine>100?0x9299aa:shine>30?0x464950:0x171717,shininess:shine,emissive:light});
-  const body=mat([ev?0xd1d2d4:0xa61121,0x181d24,0xeeeae1,0x315773,0x9d1829,0x717e70,0x93816b][paint],136);
+  const body=mat([ev?0xd1d2d4:0xa61121,0x9b3130,0x415f7b,0x566747,0xbb9b61,0x303338,0x673451][paint],136);
   const black=mat(0x0c1015),rubber=mat(0x16171a),trim=mat(0x31333a,89),silver=mat(0xbfc1c6,89);
   const glass=mat(0x182331,155),pearl=mat(0xcbdfee,73,0x6b87a6),led=mat(0xffedcf,90,0xe7f1ff);
   const lens=mat(0x9a050b,101,0x420000),stop=mat(0xd50b12,84,0xdd0509),gold=mat(0xc6933f,55);
@@ -338,15 +338,17 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     m.onBeforeCompile=s=>{
       if(m===body){
         s.uniforms.livery=livery;s.uniforms.inSeat=inSeat;
+        if(mods)Object.assign(s.uniforms,{tuning:mods.tuning,accent:mods.accent});
         s.vertexShader='varying vec3 coachPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncoachPoint=position;');
-        s.fragmentShader='varying vec3 coachPoint;uniform float livery,inSeat;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+        s.fragmentShader=(window.KubachiTrim?.glsl||'')+'varying vec3 coachPoint;uniform float livery,inSeat;\n'+s.fragmentShader.replace('#include <color_fragment>',`
           #include <color_fragment>
           if(inSeat>.5&&coachPoint.x<1.06&&abs(coachPoint.z)<.935)discard;
           if(livery>.5&&coachPoint.y>.42){
             float w=abs(abs(coachPoint.z)-.125);
             float mask=1.-min(smoothstep(.079,.086,w),smoothstep(.004,.009,abs(w-.101)));
             diffuseColor.rgb=mix(diffuseColor.rgb,livery<1.5?vec3(.93,.86,.69):livery<2.5?vec3(.023,.027,.035):vec3(.72,.265,.068),mask);
-          }`);
+          }
+          ${mods?'diffuseColor.rgb=raceArt(diffuseColor.rgb,coachPoint,1.);':''}`);
       }
       if(m===body)panels.apply(s,'true');
       s.fragmentShader=s.fragmentShader.replace('#include <output_fragment>',`
@@ -354,7 +356,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
       float ridge=.09*sin(ray.x*13.)+.055*cos(ray.z*21.)+.035*sin(ray.x*36.);
       float sky=smoothstep(ridge-.134,ridge+.091,ray.y);
       vec3 gloss=mix(vec3(.044,.051,.041),mix(vec3(.92,.95,1.),vec3(.12,.26,.45),smoothstep(0.,.78,ray.y)),sky);
-      outgoingLight=mix(outgoingLight,gloss,${k}*(.30+.70*pow(1.-abs(dot(normalize(vViewPosition),normal)),1.9)));
+      outgoingLight=mix(outgoingLight,gloss,${m===body&&mods?'(tuning.w==1.?.045:tuning.w==3.?.44:.23)':k}*(.30+.70*pow(1.-abs(dot(normalize(vViewPosition),normal)),1.9)));
       #include <output_fragment>`);};
   }
   const batches=new Map(),shutLines=new T.Group();shell.add(shutLines);
@@ -621,25 +623,26 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     torus(rubber,0,0,0,D-.052,.053,spin);
     disc(rubber,0,0,0,D-.012,2*t,spin);
     torus(black,0,0,d*(t-.027),D-.053,.036,spin);
+    const originalRim=new T.Group();spin.add(originalRim);wheels.at(-1).originalRim=originalRim;
     const radius=ev?.282:.249;
-    disc(trim,0,0,d*t,radius,.009,spin);
-    disc(silver,0,0,d*(t+.004),radius*.769,.004,spin);
+    disc(trim,0,0,d*t,radius,.009,originalRim);
+    disc(silver,0,0,d*(t+.004),radius*.769,.004,originalRim);
     box(lens,-.141,0,d*(t+.011),.077,.201,.021,0,hub);
-    torus(trim,0,0,d*(t+.023),radius-.006,.012,spin);
-    disc(black,0,0,d*(t+.027),.048,.034,spin);
-    disc(ev?silver:gold,0,0,d*(t+.044),.022,.008,spin);
+    torus(trim,0,0,d*(t+.023),radius-.006,.012,originalRim);
+    disc(black,0,0,d*(t+.027),.048,.034,originalRim);
+    disc(ev?silver:gold,0,0,d*(t+.044),.022,.008,originalRim);
     for(let j=0;j<5;j++){
       const a=PI*2*j/5,z=d*(t+.023);
       if(!ev){
         const X=.141*cos(a),Y=.141*sin(a);
-        part(new T.TorusGeometry(.083,.021,8,28).translate(X,Y,z),trim,spin);
-        box(trim,.17*cos(a+.628),.17*sin(a+.628),z,.159,.031,.032,a+.628,spin);
+        part(new T.TorusGeometry(.083,.021,8,28).translate(X,Y,z),trim,originalRim);
+        box(trim,.17*cos(a+.628),.17*sin(a+.628),z,.159,.031,.032,a+.628,originalRim);
       }else for(const k of [-1,1]){
         const q=a+.197*k;
-        box(trim,.151*cos(q),.151*sin(q),z,.255,.031,.036,q+.086*k,spin);
-        box(silver,.151*cos(q),.151*sin(q),z+d*.018,.254,.006,.003,q+.086*k,spin);
+        box(trim,.151*cos(q),.151*sin(q),z,.255,.031,.036,q+.086*k,originalRim);
+        box(silver,.151*cos(q),.151*sin(q),z+d*.018,.254,.006,.003,q+.086*k,originalRim);
       }
-      disc(black,.037*cos(a),.037*sin(a),d*(t+.044),.007,.008,spin);
+      disc(black,.037*cos(a),.037*sin(a),d*(t+.044),.007,.008,originalRim);
     }
     if(ev){
       const geo=new T.CylinderGeometry(.106,.179,.141,24).translate(x,.099,d*.647);
@@ -698,7 +701,14 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     hidden.push(...body.children.filter(o=>o.visible&&!limbs.some(l=>l.arm===o)));
     steerHands=fitDriver?.(driver,column,.163,.02);
   }
+  const mods=window.KubachiTrim?.setup(T,n,shell,root,wheels,L,W,H,B,F,R,O,D,ev?.285:.245);
+  const originalColor=body.color.getHex();
   function animate(dt,speed,act,t,p){
+    if(mods){
+      mods.update(p.kit);
+      body.color.setHex(window.KubachiTrim.paint(paint,p.kit)?window.KubachiTrim.hex(paint,p.kit):originalColor);
+      body.shininess=mods.tuning.value.w===1?12:136;
+    }
     for(const lens of sideLenses)lens.visible=false;
     seatPad.visible=true;bracket.position.z=0;rearGlass.visible=false;inSeat.value=0;instruments?.hide();speedBefore=speed;step=dt;for(const item of hidden)item.visible=true;glass.opacity=ev?.72:.615;
     shutLines.visible=!p.hood;
@@ -762,7 +772,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
   return {root,animate,cockpit,dispose(){
     rearGlass.material.map=null;
     for(const lens of sideLenses)lens.material.map=null;
-    fit?.dispose();instruments?.dispose();hood?.dispose();bumpers?.dispose();
+    mods?.dispose();fit?.dispose();instruments?.dispose();hood?.dispose();bumpers?.dispose();
     if(driver){driver.root.removeFromParent();driver.dispose?.()}
     const mats=new Set();root.traverse(o=>{if(o.isMesh){o.geometry.dispose();mats.add(o.material)}});
     for(const m of mats){m.map?.dispose();m.dispose()}

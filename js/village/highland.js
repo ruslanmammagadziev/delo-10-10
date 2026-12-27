@@ -1299,35 +1299,54 @@ window.KubachiHighland=async function(canvas){
   const coach=window.KubachiCoachwork(T,atlas,cars,{ground,renderer,scene,camera,person:studio.person});
   // One small, on-demand studio shot of the actual chassis, sharing the game
   // renderer and streamed meshes. Dispose the temporary trim after each shot.
-  let showroom;
-  function previewTrim(target,car,paint,livery){
+  let showroom,releasePreview;
+  function freePreview(){
+    if(showroom){showroom.model.dispose();showroom.rt.dispose();showroom=null}
+  }
+  function previewTrim(target,car,paint,livery,kit=0,angle=.76){
     if(!orderCar(car))return false;
-    const key=car+'-'+paint+'-'+livery;
+    const [,L,W,H]=atlas.garage[car],width=target.width,height=target.height;
+    const key=car+'-'+paint+'-'+width+'-'+height;
     if(showroom?.key!==key){
-      const studioScene=new T.Scene(),view=new T.PerspectiveCamera(23,2.28,.1,50);
-      const sun=new T.DirectionalLight(0xfff1d7,1.15),rim=new T.DirectionalLight(0xc1e1ff,1.2);
+      freePreview();
+      const studioScene=new T.Scene(),view=new T.PerspectiveCamera(23,width/height,.1,50);
+      const sun=new T.DirectionalLight(0xffefd8,.83),rim=new T.DirectionalLight(0xb2d7ff,.96);
       sun.position.set(3,6,4);rim.position.set(-4,3,-4);
       studioScene.add(new T.HemisphereLight(0xfffaf0,0x978675,.99),sun,rim);
-      const model=coach(car,paint,false);
-      model.animate(.016,0,'',0,{pid:'display',car,x:camera.position.x,z:camera.position.z,paint,livery,parked:true,hour:13});
+      const model=car>=10?KubachiSport(T,car,paint,null,coach.fitDriver,scene,ground):coach(car,paint,false);
       studioScene.add(model.root);
-      const scale=atlas.garage[car][1]/4210;
-      view.position.set(4.48*scale,3.64*scale,4.92*scale);
-      view.lookAt(0,.72,0);
-      const width=456,height=200,rt=new T.WebGLRenderTarget(width,height,{samples:2});
+      const shadow=new T.Mesh(plane,blob);
+      shadow.scale.set(L*.00138,1,W*.00185);studioScene.add(shadow);
+      const spec=atlas.garage[car],front=L*.5-spec[7];
+      for(const side of [-1,1])for(let j=0;j<2;j++){
+        const footprint=new T.Mesh(plane,blob);
+        footprint.position.set((front-j*spec[4])/1000,.005,side*spec[5+j]*.0005);
+        footprint.scale.set(.95,1,.56);studioScene.add(footprint);
+      }
+      const rt=new T.WebGLRenderTarget(width,height,{samples:2});
       if(T.SRGBColorSpace)rt.texture.colorSpace=T.SRGBColorSpace;
+      showroom={key,studioScene,view,model,rt,pixels:new Uint8Array(width*height*4)};
+    }
+    clearTimeout(releasePreview);releasePreview=setTimeout(freePreview,16000);
+    const {studioScene,view,model,rt,pixels}=showroom;
+    const shot=livery+'-'+kit+'-'+angle.toFixed(3);
+    if(showroom.shot!==shot){
+      model.animate(.016,0,'',0,{pid:'display',car,x:camera.position.x,z:camera.position.z,paint,livery,kit,parked:true,hour:13});
+      const a=Math.cos(angle),b=Math.sin(angle),y=.414*H/1000+(KubachiTrim.get(kit,'wing')&&[1,3,5,6,7,8].includes(car)?(KubachiTrim.get(kit,'wing')===3?.16:.087):0);
+      const d=Math.max(2.71*H+1.01*(L*Math.abs(a)+W*Math.abs(b)),1.32*L+.4*W,
+        (L*Math.abs(b)+W*Math.abs(a))*2.84/view.aspect)/1000;
+      view.position.set(d*a,y+d*.345,d*b);view.lookAt(0,y,0);
       const old=renderer.getRenderTarget(),bg=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
-      const pixels=new Uint8Array(width*height*4);
       try{
         renderer.setRenderTarget(rt);renderer.setClearColor(0,0);
         renderer.clear();renderer.render(studioScene,view);
         renderer.readRenderTargetPixels(rt,0,0,width,height,pixels);
       }finally{
-        renderer.setRenderTarget(old);renderer.setClearColor(bg,alpha);rt.dispose();model.dispose();
+        renderer.setRenderTarget(old);renderer.setClearColor(bg,alpha);
       }
       const data=new ImageData(width,height);
       for(let i=0;i<height;i++)data.data.set(pixels.subarray(i*width*4,(i+1)*width*4),(height-i-1)*width*4);
-      showroom={key,data};
+      showroom.shot=shot;showroom.data=data;
     }
     target.getContext('2d').putImageData(showroom.data,0,0);
     return true;

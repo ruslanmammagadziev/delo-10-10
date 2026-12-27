@@ -98,17 +98,17 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   function seat(d){
     const [x,z,a,car]=d.grid[my()];
     Object.assign(p,{x,z,a,car,stolen:!!d.cop,patrolRide:car===7,paint:d.cop?(car===7?0:1):[1,2,3,0][d.members.indexOf(my())]});
-    if(racing(d))[p.paint,p.livery]=d.trim[my()];
+    if(racing(d))[p.paint,p.livery,p.kit=0]=d.trim[my()];
     cam.yaw=a;cam.driver=false;motion.reset();trip.send();
   }
   function start(d){
     const [x,z,a,car]=d.grid[my()];
-    original=Object.fromEntries('x z a hero look car paint park stolen patrolRide livery scars damage disabled engineDead flatMask loanDamage footY'.split(' ').map(k=>[k,p[k]]));
+    original=Object.fromEntries('x z a hero look car paint park stolen patrolRide livery kit scars damage disabled engineDead flatMask loanDamage footY'.split(' ').map(k=>[k,p[k]]));
     roundId=d.id+':'+(d.stage||0);retry=recovered=confirm=0;
     taken=!d.cop||car!==0||d.phase==='live'||d.ready.includes(my());
     ui.clear();close();$('tags').replaceChildren();
     for(const c of motion.traffic().slice())motion.remove(c);
-    Object.assign(p,{duelling:true,car:-1,patrolRide:false,stolen:false,damage:null,scars:[],flatMask:0,disabled:false,engineDead:false,loanDamage:null,livery:0,patrol:null,wanted:0,roadTrap:null});
+    Object.assign(p,{duelling:true,car:-1,patrolRide:false,stolen:false,damage:null,scars:[],flatMask:0,disabled:false,engineDead:false,loanDamage:null,livery:0,kit:0,patrol:null,wanted:0,roadTrap:null});
     if(car>=0)world.orderCar(car);
     if(taken){
       place(x,z,a);seat(d);

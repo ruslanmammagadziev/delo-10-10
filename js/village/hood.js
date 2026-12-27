@@ -17,7 +17,7 @@ window.KubachiEngineLayout=function(n,paint=0){
     ['Электро · концепт',45,1.15,[234,175,.43],[494,182,.48],null,[608,480,.40]]
   ][n];
   const skin=[0xa03134,0x376674,0xc2b9a7,0x67704f,0xe6e3d9,0x24292e,0x363942,0x767451,0xd9d0b7,0x424952,0xaf1c24,0xd8d9dc][n];
-  const body=(n>=10?[0,0x181d24,0xeeeae1,0x315773,0x9d1829,0x717e70,0x93816b]:[0,0x9b3130,0x415f7b,0x566747,0xbb9b61,0x303338,0x673451])[paint]||skin;
+  const body=[0,0x9b3130,0x415f7b,0x566747,0xbb9b61,0x303338,0x673451][paint]||skin;
   return {name,amp,angle,body,front:n===0||n===3,points:{fuse,battery,belt,coolant}};
 };
 
