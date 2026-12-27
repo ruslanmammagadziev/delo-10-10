@@ -2,19 +2,48 @@
 // decisions on a private copy, then interpolate on the road at display rate.
 window.KubachiRaceMotion=function(){
   const {sin,cos,abs,min,max,atan2,exp}=Math;
-  const vehicles=new Map();
-  let source,sim,blocks,stamp;
-  function clear(){source=sim=blocks=stamp=null;vehicles.clear()}
+  const vehicles=new Map(),observations=new Map();
+  let source,sim,blocks,stamp,renderAt;
+  function clear(){source=sim=blocks=stamp=renderAt=null;vehicles.clear();observations.clear()}
   function copy(d,path){
     const samples={};
     for(const id of d.members){
       const [x,z,v,age=0]=d.drivers?.[id]||path.at(d.meters[id],d.ai[id]?.[1]||0);
       samples[id]=[x,z,d.start+d.tick*100-age,d.drivers?.[id]?v:0];
     }
-    return {...d,samples,battle:Object.fromEntries(Object.entries(d.battle||{}).map(([pid,box])=>[pid,{...box}])),meters:{...d.meters},ai:Object.fromEntries(d.bots.map(id=>[id,d.ai[id].slice()])),
+    return {...d,samples,ambushes:{...d.ambushes},battle:Object.fromEntries(Object.entries(d.battle||{}).map(([pid,box])=>[pid,{...box}])),meters:{...d.meters},ai:Object.fromEntries(d.bots.map(id=>[id,d.ai[id].slice()])),
       fuel:{...d.fuel},points:{...d.points},finish:{...d.finish},order:d.order.slice()};
   }
-  function frame(d,path,now,dt){
+  // Peers arrive on the fast channel between full race packets. Remember
+  // their actual lanes at each 100 ms decision, not just their last lane.
+  // Replaying from the next snapshot then gives a following bot a consistent
+  // view of a human braking or steering across it. This is display-only.
+  function predict(d,path,time,me,player,peers){
+    const target=Math.floor((time-d.start)/100);
+    if(target>sim.tick&&!observations.has(target)){
+      const rows=[];
+      for(const id of d.members){
+        if(d.ai[id]||d.finish[id]||d.out[id]||d.off[id])continue;
+        const u=id===me?player:peers.find(c=>c.pid===id);
+        if(!u||u.stale||u.ride||u.car!==d.grid[id][3]||u.sampleAge>.65)continue;
+        const q=path.project(u.x,u.z,d.meters[id]);
+        if(q.gap>path.edge||abs(q.m-d.meters[id])>(target-d.tick)*2.6+7)continue;
+        const v=(u.speed??u.travelSpeed??0)*cos(u.a-path.at(q.m)[2]);
+        rows.push([id,q.m,u.x,u.z,max(0,min(25,v)),d.recovery[id]]);
+      }
+      observations.set(target,rows);
+      for(const k of observations.keys())if(k<target-52)observations.delete(k);
+    }
+    for(let i=sim.tick+1;i<=target;i++){
+      const at=d.start+i*100;
+      for(const [id,m,x,z,v,reset] of observations.get(i)||[]){
+        if(sim.recovery[id]!==reset||sim.samples[id][2]>at)continue;
+        sim.meters[id]=m;sim.samples[id]=[x,z,at,v];
+      }
+      window.RaceSim.driveBots(sim,path,at,null,blocks);
+    }
+  }
+  function frame(d,path,now,dt,me,player,peers){
     if(!d.bots?.length)return [];
     const key=d.id+':'+(d.stage||0);
     if(stamp!==key){clear();stamp=key}
@@ -26,7 +55,16 @@ window.KubachiRaceMotion=function(){
     // race events, and never sweep a teleport through the local vehicle.
     const end=min(d.until,d.start+100*d.tick+5000);
     const time=d.phase==='live'?min(now,end):0;
-    if(time>d.start&&window.RaceSim)window.RaceSim.driveBots(sim,path,time,null,blocks);
+    // Physics caps its local input step at 77 ms. Keep a separate race
+    // clock for opponents so a missed render does not cost them road metres.
+    const gap=renderAt==null?0:(time-renderAt)*.001;
+    renderAt=time;
+    const resume=d.mode==='Outlaw'&&gap>Math.max(.095,dt+.035)&&gap<1.2;
+    if(resume)dt=gap;
+    if(time>d.start&&window.RaceSim){
+      if(d.mode==='Outlaw'&&me&&player&&peers&&d.members.length-d.bots.length>1)predict(d,path,time,me,player,peers);
+      else window.RaceSim.driveBots(sim,path,time,null,blocks);
+    }
     const fraction=time>d.start?min(.1,max(0,(time-d.start)*.001-sim.tick*.1)):0;
     const field=[];
     for(const pid of d.bots){
@@ -37,7 +75,11 @@ window.KubachiRaceMotion=function(){
       const last=vehicles.get(pid);
       const smooth=last&&last.reset===d.recovery[pid]&&abs(last.s-target)<24;
       let s=target;
-      if(smooth){
+      if(smooth&&resume){
+        // Rejoin the current sample within one physically possible sweep.
+        // Don't extrapolate today's velocity back across a missed brake.
+        s=last.s+max(0,min(target-last.s,24.45*dt));
+      }else if(smooth){
         const error=target-last.s-v*dt;
         // Ease in a small correction instead of replaying old road metres.
         const speed=max(v*.24,min(v+9,error*4.8+v));

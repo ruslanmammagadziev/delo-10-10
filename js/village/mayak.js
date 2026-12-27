@@ -3,6 +3,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
   const {raceDesk:desk,b,row,list,para,sheet,html,place,play,hold,round,cars,carPhoto}=ui;
   const {max,min,abs,sin,cos,atan2,ceil,floor,round:nearest}=Math;
   let path=window.MayakTrack;
+  const night=KubachiNightRun(T,world,p,trip);
   const colors=['#adb6bb','#aa3937','#50799e','#687f51','#cdab71','#32363d','#7a405e'];
   const names=['Заводская','Вишня','Байкал','Олива','Шампань','Графит','Слива'];
   const stripe=['Без полос','Крем','Графит','Медь'];
@@ -127,6 +128,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     const next=path.gates.findIndex(s=>s>m+1);
     const i=next<0?path.gates.length-1:next;
     mark({...d,gates:gatePoints},i,gatePoints[i][2]);
+    if(d.mode==='Outlaw')return;
     const station=max(0,floor(m/5));
     if(station===lastStrip)return;
     if(!lights){
@@ -168,7 +170,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
   }
   function step(d,dt,f,u,brake,peers,mark){
     const me=trip.state.me,now=trip.now(),elapsed=now-d.start;
-    const bots=opponents?.frame(d,path,now,dt)||[];
+    const bots=opponents?.frame(d,path,now,dt,me,p,peers)||[];
     p.nitro=!!d.fuel?.[me]&&now-d.fuel[me].at<RaceGarage.duration;
     const reset=d.recovery[me]||0;
     if(reset>freeze){
@@ -181,8 +183,11 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     warning=q.gap>path.edge||q.m< -12||!!d.off[me];
     progress=warning?d.meters[me]:q.m;
     signs(progress,mark,d);
+    const light=d.mode==='Outlaw'?night.frame(d,path,now,progress,peers.concat(bots)):null;
+    const hazards=light?.actors||[];
+    const field=hazards.length?bots.concat(hazards):bots;
     if(d.phase==='grid'||elapsed<0||now>=d.until||d.finish[me]||d.out?.[me]||now<reset+path.freeze){
-      wake=0;pack.reset();p.speed=0;EngineSound.stop();return bots;
+      wake=0;pack.reset();p.speed=0;EngineSound.stop();light?.draw();return field;
     }
     // Rubbing doors and spinning an opponent are allowed. A short grace
     // period after a recovery prevents ramming someone who cannot move yet.
@@ -191,11 +196,11 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     wake=warning||brake||f<=0?0:path.slipstream(p,rivals,d.meters,progress,dt,wake);
     const racing=!warning&&!brake&&f>0&&(p.airY==null||p.supported);
     pack.step(dt,rivals,progress,d.meters,path.length-progress,racing);
-    motion.step(dt,f,u,wake,0,brake,rivals);
-    pack.after(dt);
+    motion.step(dt,f,u,wake,0,brake,hazards.length?rivals.concat(hazards):rivals);
+    pack.after(dt);light?.draw();
     EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:p.raceSetup?RaceGarage.top(p.raceSetup,wake,p.nitro,p.passRush):19+2*wake,throttle:abs(f),braking:brake||f*p.speed<0},dt);
     if(!ui.drag)cam.yaw+=atan2(sin(p.a-cam.yaw),cos(p.a-cam.yaw))*min(1,dt*5);
-    return bots;
+    return field;
   }
   function hud(d,confirm){
     const now=trip.now(),me=trip.state.me,grid=d.phase==='grid',live=!grid&&now>=d.start;
@@ -243,8 +248,8 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     if(lights){
       world.scene.remove(lights);lights.geometry.dispose();lights.material.dispose();lights.dispose?.();lights=null;
     }
-    pack.clear();opponents?.clear();trip.course?.(null);play.classList.remove('rd-burst');
+    night.clear();pack.clear();opponents?.clear();trip.course?.(null);play.classList.remove('rd-burst');
     lastStrip=-1;progress=freeze=wake=0;warning=false;
   }
-  return {tip:pack.tip,closeFinish,step,fire,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};
+  return {night,tip:pack.tip,closeFinish,step,fire,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};
 };

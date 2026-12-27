@@ -27,7 +27,9 @@ export function identity(raw,key=telegramKey){
 }
 import {createDirect,rendezvous} from './direct.mjs';
 import {raceBankSchema,racePay,raceRefunds} from './cup_bank.mjs';
+import {nightSchema,nightList} from './night_prize.mjs';
 export async function schema(sql){
+  await nightSchema(sql);
   await raceBankSchema(sql);
   await trackSchema(sql);
   await createTrips(sql);
@@ -70,11 +72,15 @@ export async function play(sql,{id,name},q){
   if(op==='yard')return yard(sql,id,q,check);
   if(['trackList','trackSave','trackDelete','seriesSave','seriesDelete'].includes(op))return personalTracks(sql,id,q,check);
   if(op==='cupPay')return racePay(sql,id,q,check,nonce);
+  if(op==='nightList')return nightList(sql,id);
   if(op==='load'||op==='bank')await raceRefunds(sql,id);
   if(op==='load'){
-    const [p]=await sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})
-      ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING rev,state`;
-    return {...p,name,profile:id};
+    const [[p],prizes]=await Promise.all([
+      sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})
+        ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING rev,state`,
+      nightList(sql,id)
+    ]);
+    return {...p,name,profile:id,...prizes};
   }
   if(op==='save'){
     const s=q.state;

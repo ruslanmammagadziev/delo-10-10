@@ -129,6 +129,15 @@ window.KubachiCloud=(()=>{
     }finally{writing=false;if(pending)flush()}
   }
   return {api,invite,invitation,transfer,boot:load(),queue,flush,resolve,
+    get trophies(){return account?.trophies||[]},
+    async refreshTrophies(){
+      const owner=account;
+      const {trophies=[]}=await api('nightList');
+      // A late podium refresh must not overwrite the next race's receipt.
+      if(!owner||owner!==account)return [];
+      if(trophies.length>=(owner.trophies?.length||0))owner.trophies=trophies;
+      return owner.trophies;
+    },
     get profile(){return account?.profile},get active(){return !!launch()},get ready(){return ready},get label(){return label},
     get conflict(){return conflict},get saved(){return ready&&!conflict&&!pending&&!writing}};
 })();

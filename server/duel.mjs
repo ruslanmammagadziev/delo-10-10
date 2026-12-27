@@ -1,3 +1,4 @@
+import {nightPrize,nightSchema} from './night_prize.mjs';
 import {ai,admit,seed,roster,driveBots,nitro} from './race_ai.mjs';
 import {forRace} from './my_tracks.mjs';
 import {championship,openCup,cupStep,cupView} from './cup.mjs';
@@ -206,10 +207,17 @@ export async function contest(sql,row,id,req,now,nonce,actionSeq=0){
     // Existing rooms from before the weekly cup only carried the cop flag.
     result.mode||=result.cop?'cop':'race';
     result.rev=(prev?.rev||0)+1;
+    if(result.mode==='Outlaw'&&result.phase==='done'){
+      const prize=nightPrize(result);
+      if(prize)result.prize=prize;
+    }
     const winners=result.phase==='done'&&result.mode!=='Custom'&&!result.practice&&!result.unranked&&!['quit','offline','cancel'].includes(result.reason)
       ?result.victors||(result.winner?[result.winner]:[]):[];
     const settle=result.phase==='done'&&result.stake>0;
     const recipient=settle&&result.winner||'';
+    // A live room can hit a new worker without a load request. Bootstrap
+    // on a contest write only, never before a pose's capture timestamp.
+    await nightSchema(sql);
     const [saved]=await sql`WITH saved AS (UPDATE kb_trips SET
       expires=CASE WHEN ${!!result.series&&result.phase==='invite'&&!result.stage}::boolean THEN greatest(expires,now()+interval '100 minutes') ELSE expires END,
       players=jsonb_set(CASE WHEN ${!!actionSeq}::boolean THEN
@@ -229,6 +237,13 @@ export async function contest(sql,row,id,req,now,nonce,actionSeq=0){
         FROM saved,jsonb_each(saved.players) p
         WHERE ${JSON.stringify(winners)}::jsonb ? (p.value->>'pid')
         ON CONFLICT (uid,season,mode) DO UPDATE SET wins=kb_cup.wins+1
+      ), trophy AS (
+        INSERT INTO kb_night_prizes(contest,uid,model,prize)
+          SELECT t.item->>'contest',p.key,(t.item->>'car')::int,t.item
+          FROM saved s CROSS JOIN LATERAL jsonb_each(s.players) p
+          CROSS JOIN LATERAL (SELECT s.players->s.owner->'duel'->'prize' AS item) t
+          WHERE t.item IS NOT NULL AND p.value->>'pid'=s.players->s.owner->'duel'->>'winner'
+          ON CONFLICT DO NOTHING
       ), closed AS (
         DELETE FROM kb_race_holds h USING saved WHERE ${!!settle}::boolean AND h.room=saved.room
           AND h.contest=${result.id} RETURNING h.*

@@ -11,7 +11,7 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
   const levels=['Новички','Знатоки','Мастера'];
   const bots=d=>d.bots?.length||0;
   const space=d=>d.members.length-bots(d)<4;
-  const guests=d=>bots(d)?'<div class="rd-detail">'+levels[d.level]+' · без ставок и наград</div>':'';
+  const guests=d=>bots(d)?'<div class="rd-detail">'+levels[d.level]+(d.mode==='Outlaw'?(d.level?' · гонка за ключи':' · тренировка'):' · без ставок и наград')+'</div>':'';
   function garage(draft,prefix,canChange){
     const car=draft.car;
     const title='<strong>'+cars[car]+(canChange?'　⌄':'')+'</strong><small>'+R.profiles[car][0]+'</small>';
@@ -36,10 +36,13 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
     if(paid)return col+'<div class="rd-detail">На ставках играют только друзья</div>';
     if(!host||!space(d))return col+guests(d);
     const btn=(id,txt,disabled)=>b(pre+'Bot'+id,txt,'',disabled);
+    const full=d.members.length===4;
+    const message=d.mode==='Outlaw'?(full?'Друг займёт место бота':'Можно звать друзей'):
+      'Без ставок и наград · '+(full?'друг займёт место ИИ':'можно звать друзей');
     return col+'<div class="rd-bots">'+(!n?b(pre+'BotAdd','<span>Добавить ботов</span><b>+</b>','rd-add'):
       '<div class="rd-count">'+btn('Sub','−',false)+'<b>Боты · '+n+'</b>'+btn('Add','+',d.members.length>=4)+'</div>'+
       b(pre+'BotNext',levels[level]+'　›','rd-level'))+'</div>'+
-      (n?'<div class="rd-detail">Без ставок и наград · '+(d.members.length===4?'друг займёт место ИИ':'можно звать друзей')+'</div>':'');
+      (n?'<div class="rd-detail">'+message+'</div>':'');
   }
   function adjust(id,d){
     const count=bots(d)+(id.endsWith('Add')?1:id.endsWith('Sub')?-1:0);

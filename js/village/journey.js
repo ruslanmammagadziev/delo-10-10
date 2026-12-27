@@ -1492,6 +1492,54 @@
       onClose:end,onFixed(){fleet.service(i,false,r);end();trip.send();toast('Двигатель снова работает');ping()}});
     cleanup=()=>scene?.close();tg.back(()=>scene.close());
   }
+  // Only signed receipts can select the replica. Keep the player's
+  // custom paint, cabin and livery separate so they can switch back.
+  function trophy(car){
+    return h.nightPick&&cloud.trophies?.find(t=>t.car===car&&t.contest===h.nightPick);
+  }
+  function trophyLook(c){
+    if(!c||c.stolen||c.car<0)return;
+    const t=trophy(c.car);
+    if(t){c.paint=t.paint;c.livery=t.stripe;c.kit=t.kit}
+  }
+  const prizeImage=k=>carImage(k)+'<canvas data-night-thumb="'+k+'" width="228" height="100" hidden></canvas>';
+  function nightKeys(model,refresh=false,exact=false){
+    const items=cloud.trophies||[];
+    const t=items.find(v=>v.car===model)||(exact?null:items[0]),selected=t&&h.nightPick===t.contest;
+    const fmt=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+','+String(Math.floor(ms%1000/10)).padStart(2,'0');
+    const strip=items.map(v=>b('nightShow'+v.car,prizeImage(v.car),t===v?'on':'').replace('<button','<button aria-label="'+html(cars[v.car])+'"')).join('');
+    sheet('Ночные трофеи',(t?
+      '<div class="nr-key-card"><img class="nr-preview" src="'+carPhoto(t.car)+'" alt=""><canvas id="nr-car" width="684" height="300" class="nr-preview" hidden></canvas>'+
+      '<h3>'+html(cars[t.car])+'</h3><p>Соперник · '+html(t.rival)+'<br>Твоё время · '+fmt(t.time)+'</p></div>'+
+      (items.length>1?'<div class="gr-strip">'+strip+'</div>':'')+
+      row(b('nightTake'+t.car,'За руль','main'),selected?b('nightOwn','Вернуть свой дизайн'):b('garage','Гараж')):
+      para(refresh?'Проверяем ключи…':'Победи в ночном заезде с другом или с ботами на уровне «Знатоки» или «Мастера».'))+
+      '<p>На каждую модель сохраняется первый трофей. Свой дизайн можно вернуть в любой момент.</p>'+
+      row(b('races','На гонку'),selected||!t?b('garage','В гараж'):''),'nightKeys','Кубачи · коллекция '+items.length+' / 12');
+    if(t){
+      KubachiNightPreview(world,$('nr-car'),t);
+      el.querySelector('.gr-strip .on')?.scrollIntoView({inline:'center',block:'nearest'});
+      if(items.length>1&&window.IntersectionObserver){
+        const observer=new IntersectionObserver(entries=>{
+          for(const {target,isIntersecting} of entries)if(isIntersecting){
+            observer.unobserve(target);
+            const canvas=target.querySelector('canvas');
+            const item=items.find(v=>v.car===Number(canvas.dataset.nightThumb));
+            if(item&&item!==t)KubachiNightPreview(world,canvas,item);
+          }
+        });
+        for(const btn of el.querySelectorAll('.gr-strip button'))observer.observe(btn);
+        cleanup=()=>observer.disconnect();
+      }
+    }
+    if(exact&&!t&&!refresh)return sheet('Трофей',para('Не удалось проверить ключи.')+row(b('nightPrize'+model,'Повторить'),b('garage','В гараж')),'nightKeys');
+    if(refresh&&cloud.ready){
+      const panel=el.firstElementChild;
+      cloud.refreshTrophies().then(updated=>{
+        if(panel?.isConnected&&(!t||updated.length!==items.length))nightKeys(model,false,exact);
+      }).catch(()=>{if(panel?.isConnected&&!t)sheet('Ночные трофеи',para('Не удалось проверить ключи.')+row(b(exact?'nightPrize'+model:'nightKeys','Повторить'),b('garage','Назад')),'nightKeys')});
+    }
+  }
   // One car at a time, large. The strip below holds the whole street.
   let shown;
   function garage(look=h.auto){
@@ -1499,16 +1547,18 @@
     const i=h.auto,k=shown=cars[look]?look:i,own=h.own.includes(k),here=k===i;
     const wear=h.wear[k]||0,level=h.tune[k]||0,book=fleet.data(k),lack=price[k]-data.silver;
     const left=opened==='garage'?el.querySelector('.gr-strip')?.scrollLeft:null,n=cars.length;
-    const strip=cars.map((name,j)=>b('garageSee'+j,carImage(j)+(h.own.includes(j)?'':'<small>'+price[j]+' ✦</small>'),(j===k?'on':'')+(h.own.includes(j)?'':' shop')).replace('<button','<button aria-label="'+name+'"')).join('');
+    const strip=cars.map((name,j)=>b('garageSee'+j,(trophy(j)?prizeImage(j):carImage(j))+(h.own.includes(j)?'':'<small>'+price[j]+' ✦</small>'),(j===k?'on':'')+(h.own.includes(j)?'':' shop')).replace('<button','<button aria-label="'+name+'"')).join('');
     const main=!own?b('select'+k,lack>0?'Не хватает '+lack+' ✦':'Купить за '+price[k]+' ✦','main'):
       !here?b('select'+k,'Выбрать эту машину','main'):book.fault?b('garageBonnet','Открыть капот','main'):b('rideNow','За руль','main');
     const tile=(id,ico,name,detail,off)=>b(id,icon(ico,24)+'<span>'+name+'<small>'+detail+'</small></span>','',off);
-    sheet('','<div class="gr-stage"><img src="'+carPhoto(k)+'" alt="'+cars[k]+'">'+b('garageSee'+(k+n-1)%n,'‹').replace('<button','<button aria-label="Предыдущая"')+b('garageSee'+(k+1)%n,'›').replace('<button','<button aria-label="Следующая"')+
+    sheet('','<div class="gr-stage"><img src="'+carPhoto(k)+'" alt="'+cars[k]+'">'+(trophy(k)?'<canvas id="nr-garage" width="684" height="300" hidden></canvas>':'')+b('garageSee'+(k+n-1)%n,'‹').replace('<button','<button aria-label="Предыдущая"')+b('garageSee'+(k+1)%n,'›').replace('<button','<button aria-label="Следующая"')+
       '<div><h2>'+cars[k]+'</h2><p>'+(own?(here?'Твоя машина':'В гараже')+' · '+fleet.fmt(book.m)+' · Износ '+wear+'%':'В автосалоне · '+price[k]+' ✦')+'</p></div></div>'+
       '<div class="gr-strip">'+strip+'</div>'+row(main,b('races','На гонку'))+
+      (cloud.ready?b('nightKeys',trophy(k)?'Трофей · '+html(trophy(k).rival):'Ночные трофеи · '+cloud.trophies.length,'nr-key'):'')+
       (here?'<div class="gr-tiles">'+tile('workshop','tune','Тюнинг','Цвет и обвес')+tile('boost','up','Мотор',level===3?'Максимум':level+'/3 · '+(level+1)*430+' ✦',level===3)+
         tile('fix','rescue','Сервис',wear?wear*12+' ✦':'Всё в порядке',!wear||!!book.fault)+tile('logbook','book','История','Поездки и аварии')+'</div>'+
         '<h3 class="quiet">Прокатиться</h3><div class="grid">'+b(trip.state?'convoy':'keysStory',trip.state?'Угон вместе':'Погоня')+b('towerDrive','К башне')+b('yardDrive','К свадьбе')+(trip.state?'':b('witness','Свидетель ДТП'))+'</div>':''),'garage');
+    if(trophy(k))KubachiNightPreview(world,$('nr-garage'),trophy(k));
     const line=el.querySelector('.gr-strip'),pick=line.querySelector('.on');
     line.scrollLeft=left??0;
     if(pick)line.scrollLeft=clamp(line.scrollLeft,pick.offsetLeft+pick.offsetWidth-line.clientWidth+20,pick.offsetLeft-20);
@@ -1523,10 +1573,13 @@
       (lack>0?para('Не хватает '+lack+' ✦. Можно заработать на заездах.')+(i>=10?row(b('business','Дело и серебро'),b('home','Хозяйство')):''):'')+
       row(lack>0?b('saveCar'+i,'Копить на эту машину','main'):b('purchase'+i,'Купить за '+price[i]+' ✦','main'),b('garage','В гараж')));
   }
-  function choose(i){
+  function unlockCar(i){
     if(h.saving===i)delete h.saving;
     if(!h.own.includes(i))h.own.push(i);
     h.auto=i;world.orderCar(i);
+  }
+  function choose(i){
+    delete h.nightPick;unlockCar(i);
     if(p.car>=0&&!p.stolen)inCar(true);
     garage();
   }
@@ -1693,6 +1746,27 @@
         h.heroNames=draftNames;
         return chooseLook(KubachiHeroes[selectedHero].look,selectedHero);
       case 'garage':return garage();
+      case 'nightKeys':return nightKeys(shown??i,true);
+      case 'nightPrize':return nightKeys(n,true,true);
+      case 'nightShow':return nightKeys(n);
+      case 'nightTake':case 'nightOwn':{
+        const own=id==='nightOwn',item=own?trophy(i):cloud.trophies?.find(t=>t.car===n);
+        if(!cloud.ready||!item)return nightKeys(i,true);
+        if(p.stolen)return toast('Сначала выйди из чужой машины');
+        if(p.park?.hood)return toast('Сначала закрой капот');
+        if(p.hover)return toast('Сначала посади машину на дорогу');
+        if(law.rank())return toast('Сначала уйди от патруля');
+        if(p.ride||p.hit||p.climb||cam.survey||keep.roof(p)||run||duel.active()||convoy.active())return toast('Сначала закончи поездку');
+        if(own){
+          delete h.nightPick;
+          for(const c of [p,p.park])if(c?.car===i&&!c.stolen)[c.paint,c.livery,c.kit]=styling.look(i);
+          save();trip.send();return nightKeys(i);
+        }
+        // "За руль" requests the prize, even next to the car we just left.
+        if(p.park?.stolen)park.forget();
+        h.nightPick=item.contest;unlockCar(item.car);save();
+        trophyLook(p.park);act('rideNow');trophyLook(p);trip.send();return;
+      }
       case 'garageSee':return garage(n);
       case 'witness':
         if(run||law.rank()||trip.state||p.inside||p.climb||p.hit)return toast('Закончи поездку и выйди на улицу');
@@ -1736,6 +1810,7 @@
           if(!recipe)return garage();
           const cost=KubachiTrim.paint(own[0],own[2])===KubachiTrim.paint(recipe[0],recipe[2])?0:120;
           buy(cost,()=>{
+            delete h.nightPick;
             h.livery||={};h.kits||={};[h.paint[i],h.livery[i],h.kits[i]]=recipe;
             if(!p.stolen&&p.car===i)[p.paint,p.livery,p.kit]=recipe;
             if(p.park&&!p.park.stolen&&p.park.car===i)[p.park.paint,p.park.livery,p.park.kit]=recipe;
@@ -3289,7 +3364,12 @@
       if(h.hour>=24)morning();
       if(t-savedAt>35000){savedAt=t;save()}
     }
-    if(!p.ride)park.refresh();
+    if(!p.ride){
+      park.refresh();
+      if(h.nightPick&&!p.duelling){
+        trophyLook(p);trophyLook(p.park);
+      }
+    }
     p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:(p.ride?remotePeer(p.ride)?.hour??h.hour:h.hour);hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
     const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
     radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&!ring.open&&!duel.active(),

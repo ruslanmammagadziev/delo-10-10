@@ -86,6 +86,9 @@ function configure(d,player,cmd,req,now,lookup,drive){
   const change=req.stake!==d.stake||req.route!==d.route;
   if(change&&(!host||cmd!=='tune'||locked))return;
   if(cmd==='sign'&&req.stake)return;
+  // A driver acknowledges the prize rules. A new route or difficulty
+  // resets signed[] in the same way as a change of the race budget.
+  if(d.mode==='Outlaw'&&cmd!=='tune'&&req.keys!==true)return;
   if(cmd==='go'&&(!host||d.members.length<2&&(d.mode!=='Custom'||multi(d)||req.stake>0)))return;
   if(!sprintLobby(d,me,cmd==='go'?'tune':cmd,req))return;
   if(change){d.signed=[];d.stake=req.stake;d.route=req.route}
@@ -99,6 +102,7 @@ function configure(d,player,cmd,req,now,lookup,drive){
     d.scores[id]=d.elapsed[id]=d.wins[id]=0;
     d.quality[id]=100;
   }
+  if(d.mode==='Outlaw')d.keys=d.members.slice();
   if(d.mode==='Custom')d.practice=d.members.length===1;
   return stageGrid(d,now);
 }
@@ -228,7 +232,7 @@ function advance(d,player,cmd,req,now,lookup,drive){
   const dirty=driveBots(d,track,now,['Knock','Breakout','Khinkal'].includes(d.mode)?playSpecial:null,
     d.mode==='Breakout'?rules.blocks(track.length):[]);
   if(d.phase==='done')return d;
-  if(d.first&&['Knock','Breakout'].includes(d.mode))return complete(d,now);
+  if(d.first&&['Knock','Breakout','Outlaw'].includes(d.mode))return complete(d,now);
   if(d.mode==='Breakout'&&d.members.every(id=>d.out[id]))return finish(d,'caught',null,now);
   if(now>=d.until||d.members.every(id=>!onRoad(d,id)))return complete(d,now);
   if(!mine||!onRoad(d,me))return dirty;
@@ -237,7 +241,7 @@ function advance(d,player,cmd,req,now,lookup,drive){
   let ended=false;
   const moved=sprintStep(d,player,cmd,now,()=>{ended=true;return d},track)||fired||dirty;
   if(d.mode==='Khinkal')playSpecial(d,player,now,prev,oldResets);
-  if(ended||d.first&&['Knock','Breakout'].includes(d.mode))return complete(d,now);
+  if(ended||d.first&&['Knock','Breakout','Outlaw'].includes(d.mode))return complete(d,now);
   if(d.mode==='Knock'||d.mode==='Breakout')return playSpecial(d,player,now,prev,oldResets)||moved;
   return moved;
 }

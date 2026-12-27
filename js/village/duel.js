@@ -97,7 +97,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(mode&&!trip.state)return ui.enter(null,id);
     if(mode||id==='duelAgain'){
       if(trip.state.duel&&trip.state.duel.phase!=='done')return panel();
-      bots=id==='duelSolo';ui.pairing=id==='duelPair';
+      bots=id==='duelSolo'||id==='duelOutlaw'&&!trip.state.peers.length;ui.pairing=id==='duelPair';
       sheet('Собираем игроков…',para('Подключаемся к старту'),'duel');
       return request(mode?'open':'again',mode);
     }
@@ -135,6 +135,10 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       if(racing(d)){
         if(d.builds?.[my()])p.raceSetup=RaceGarage.setup(d.builds[my()][d.stage||0],car);
         sprint.course(cup?.path(d)||window.MayakTrack);
+        if(d.mode==='Outlaw'){
+          p.nightRound=true;
+          for(const car of [0,1,3,7])world.orderCar(car);
+        }
         if(d.mode==='Breakout')world.orderCar(7);
         if(d.phase==='live'&&d.meters[my()]>5){
           const [X,Z,A]=(cup?.path(d)||window.MayakTrack).at(d.meters[my()]);
@@ -170,7 +174,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(!d){if(ui.opened==='duel')close();return false}
     if(d.phase==='done'&&(had||mine&&old?.phase==='invite'&&ui.opened==='duel')){panel();return true}
     if(d.phase==='invite'){
-      if(bots&&d.mode==='Mayak'&&d.host===r.me){
+      if(bots&&(d.mode==='Mayak'||d.mode==='Outlaw')&&d.host===r.me){
         bots=false;
         if(!d.bots?.length&&d.members.length===1)trip.send({duel:{action:'bots',id:d.id,count:3,level:1}});
       }
@@ -218,7 +222,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       }
     }
     gate.children[3].visible=i===d.gates.length-1;
-    const nightGate=d.mode==='Night';
+    const nightGate=d.mode==='Night'||d.mode==='Outlaw';
     if(nightGate!==gate.night){
       gate.night=nightGate;
       for(const side of gate.children.slice(0,2)){
@@ -231,7 +235,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   function step(dt,f,u,brake,peers){
     const d=state(),me=my(),now=trip.now(),[x,z,a]=d.grid[me],n=d.points[me]||0;
     const extra=games.has(d.mode);
-    const allLoaded=(!racing(d)||world.ready(x,z))&&(!extra||games.ready())&&d.members.every(id=>d.grid[id][3]<0||world.orderCar(d.grid[id][3]));
+    const allLoaded=(d.mode!=='Outlaw'||[0,1,3,7].every(car=>world.orderCar(car)))&&(!racing(d)||world.ready(x,z))&&(!extra||games.ready())&&d.members.every(id=>d.grid[id][3]<0||world.orderCar(d.grid[id][3]));
     if(d.phase==='grid'&&taken&&allLoaded&&!d.ready.includes(me)&&performance.now()>retry){
       retry=performance.now()+1200;request('ready');
     }

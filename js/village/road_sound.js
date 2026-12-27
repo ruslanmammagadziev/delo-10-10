@@ -427,9 +427,37 @@ window.EngineSound=(()=>{
     set(street.gain,prefs.street*k*(inside?0:1-party*.63),k<1?.035:.23);
     set(radio.gain,prefs.radio*.91*k*(1-party)**3,k<1?.024:.16);
   }
+  let roadSiren;
+  function patrolMix(p,actors,yaw,cabin){
+    let nearest,range=65;
+    if(p.nightRound&&!p.inside)for(const v of actors){
+      if(!v.courseBody||!v.patrol)continue;
+      const d=Math.hypot(v.x-p.x,v.z-p.z);
+      if(d<range){range=d;nearest=v}
+    }
+    if(!nearest){
+      if(roadSiren){
+        const {level,osc}=roadSiren;
+        set(level.gain,0,.07);osc.stop(now()+.42);roadSiren=null;
+      }
+      return;
+    }
+    if(!ac.createOscillator)return;
+    if(!roadSiren){
+      const side=pan(street),level=gain(low(side,1540)),osc=ac.createOscillator();
+      osc.type='triangle';osc.connect(level);osc.start();
+      roadSiren={osc,level,side};
+    }
+    const {osc,level,side}=roadSiren;
+    const lateral=(nearest.z-p.z)*Math.cos(yaw)-(nearest.x-p.x)*Math.sin(yaw);
+    set(side.pan,clamp(lateral/Math.max(6,range),-.9,.9));
+    set(level.gain,(cabin?.058:.092)*(1-range/65)**1.5,.085);
+    set(osc.frequency,720+238*Math.sin(nearest.beacon),.028);
+  }
   function scene(p,actors,dt,yaw=0,party=0,cabin=false){
     if(!ac||hidden||muted)return;
     live=!p.inside;inCabin=cabin;
+    patrolMix(p,actors,yaw,cabin);
     const driver=p.ride?actors.find(q=>q.pid===p.ride):p;
     const car=driver?.car??-1;
     const use=!!cars[car]&&live&&!driver.engineDead&&!driver.disabled;

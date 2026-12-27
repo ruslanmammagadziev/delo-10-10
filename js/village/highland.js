@@ -995,12 +995,12 @@ window.KubachiHighland=async function(canvas){
     if(midnight){
       scene.fog.color.setRGB(.077,.102,.178);
       sky.intensity=.27;sky.groundColor.setHex(0x81798c);
-      warm.color.setRGB(.48,.68,1);warm.intensity=.18;
+      warm.color.setRGB(.48,.68,1);warm.intensity=.23;
       const U=cos(p.a),V=sin(p.a),slope=Math.tan(p.roadPitch||0),nose=p.car===10?2.36:2.13;
       beam.position.set(x+U*nose,y+.74+nose*slope,z+V*nose);
       beam.target.position.set(x+U*14,y+14*slope-.55,z+V*14);
       rearGlow.position.set(x-U*nose,y+.48-nose*slope,z-V*nose);
-      rearGlow.intensity=p.handbrake?.75:.26;
+      rearGlow.intensity=p.handbrake?.48:.14;
     }
     // Open up the view smoothly as the square and the tower come into frame.
     const approach=(cx,cz,heading)=>{

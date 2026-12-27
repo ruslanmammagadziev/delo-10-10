@@ -508,7 +508,8 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   const tank=models[7]&&{...models[7],width:1.23,invm:1/9700,invi:12/(9700*(4.36**2+2.46**2))};
   const hull=c=>c.police==='tank'?tank:models[c.car];
   function impact(a,b){
-    const A=hull(a),B=hull(b);
+    const fixed=b.courseBody&&b.kind==='block';
+    const A=hull(a),other=hull(b),B=fixed&&other?{...other,invm:0,invi:0}:other;
     const x=b.x-a.x,z=b.z-a.z;
     if(!A||!B||x*x+z*z>(A.length+B.length+.74)**2)return 0;
     const ya=a.airY??a.roadY??world.ground(a.x,a.z);
@@ -549,7 +550,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       // together. Both cars receive opposite impulses at the same point.
       const race=a===p&&p.duelling&&p.raceSetup&&b.peer;
       const bump=race&&abs(ax*nx+az*nz)<.38&&ax*bx+az*bz>.8;
-      const elasticity=(bump?.42:race?.21:.08)+.13*clamp(closing/6,0,1);
+      const elasticity=fixed?.13:(bump?.42:race?.21:.08)+.13*clamp(closing/6,0,1);
       const impulse=(1+elasticity)*closing/(inv+ta*ta*A.invi+tb*tb*B.invi);
       sa-=ta*impulse*A.invi;sb+=tb*impulse*B.invi;
       const slide=(xa-xb)*tx+(za-zb)*tz+la*sa-lb*sb;
@@ -589,7 +590,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       let ma=fix*A.invm/inv;
       if(!displace(a,a.x-ma*nx,a.z-ma*nz))ma=0;
       const mb=fix-ma;
-      if(!displace(b,b.x+mb*nx,b.z+mb*nz)&&ma)displace(a,a.x-mb*nx,a.z-mb*nz);
+      if(!fixed&&!displace(b,b.x+mb*nx,b.z+mb*nz)&&ma)displace(a,a.x-mb*nx,a.z-mb*nz);
     }
     return max(0,closing);
   }
@@ -1031,7 +1032,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         }
       }
       const c={u,body,dx:u.x-start.x,dz:u.z-start.z,da:Math.atan2(sin(u.a-start.a),cos(u.a-start.a))};
-      carry(c,start,dt);
+      if(!u.courseBody)carry(c,start,dt);
       contacts.push(c);
     }
     rebounds.clear();
@@ -1088,6 +1089,16 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           const before=p.speed;
           if(impact(p,b)>.45){
             c.hit=true;
+            // A patrol or oncoming lane follows the shared race clock.
+            // Never export a predicted rebound back into that clock.
+            if(c.u.courseBody){
+              if(c.u.kind==='traffic'&&cos(p.a-b.a)<-.6){
+                // Off-centre hits already turn the car. Break a dead-centre
+                // head-on lock towards the escape lane, not into the shoulder.
+                if(abs(p.sway||0)<2.7)p.sway=c.u.open*2.7;
+              }
+              continue;
+            }
             // Front and crossing impacts already have a shared stop plane.
             if(cos(p.a-b.a)>.55&&c.u.pid&&c.u.sweepFrom){
               const [vx,vz]=velocity(b);
@@ -1126,6 +1137,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       }
     }
     for(const {u,body,hit,rebound} of contacts){
+      if(u.courseBody)continue;
       u.x=body.x;u.z=body.z;
       if(hit||rebound){u.a=body.a;u.speed=body.speed;u.sway=body.sway;u.spin=body.spin}
       if(rebound){

@@ -1,4 +1,5 @@
 import {RaceGarage as R} from './race_garage.mjs';
+import {NightRoad as N} from './night_road.mjs';
 // Shared fixed-step simulation. The server owns the race. A renderer may
 // advance an isolated copy between snapshots without awarding places or fuel.
 export const RaceSim=(()=>{
@@ -71,6 +72,13 @@ export const RaceSim=(()=>{
     const group=d.bots.map((id,i)=>({id,i,q:R.setup(d.builds[id][d.stage||0],model(id))}));
     const skill=d.level;
     const contact=d.mode!=='Khinkal';
+    const night=d.mode==='Outlaw'?N.plan(d,track):null;
+    const wideGrid=night&&d.route<=1&&d.members.length>=3&&!d.ai[d.members[0]]&&!d.ai[d.members[1]];
+    // At the bazaar hairpin the inner lane is shorter than a long van.
+    // Merge on the approach, rather than overtaking on the inside apex.
+    const hairpins=night&&track.turns.filter(t=>abs(t.delta)>2).map(t=>({
+      m:t.s-7,end:t.s+9,open:-Math.sign(t.delta),kind:'turn'
+    }));
     d.battle??={};
     while(d.tick<target){
       const stamp=d.start+(++d.tick)*100;
@@ -79,6 +87,13 @@ export const RaceSim=(()=>{
         if(d.finish[id]||d.out?.[id]||d.tick<([8,5,2][skill]+i)||stamp-(d.recovery[id]||0)<track.freeze)continue;
         const {launch,mid,high}=q;
         const m=d.meters[id],[speed,side,targetLane=side]=d.ai[id];
+        // Hold the separate grid corridors while the first driver packets
+        // arrive. A missing front row must not send both bots to one verge.
+        // Keep both outside lanes on the hotel straight. At the first
+        // left the inside car can hold its line to the apex. The outside
+        // driver needs an earlier gap to pass a queue at the turn-in.
+        const hotelLine=d.route===0&&m<36&&d.tick<(side<0?72:42);
+        const launching=wideGrid&&(d.tick<=47&&m<12||hotelLine)&&abs(side)>3.55&&!d.recovery[id];
         let lane=targetLane,road=[];
         let cap=[.67,.875,.998][skill]*(1-.009*i),straight=track.length-m;
         let limit=Infinity;
@@ -108,10 +123,13 @@ export const RaceSim=(()=>{
           const [x,z,a]=track.at(d.meters[other]);
           const [X,Z]=d.samples[other];
           const across=d.ai[other]?.[1]??((Z-z)*cos(a)-(X-x)*sin(a));
-          if(gap>5&&abs(side-across)<1.6)wake=.7;
+          if(gap>5&&!launching&&abs(side-across)<1.6)wake=.7;
           const otherV=speedAhead*min(1,(1.2-age)/.6);
           const [width,length]=R.size[q.model],[otherWidth,otherLength]=R.size[model(other)];
-          const buffer=max(4.85,(length+otherLength)/2000+.51);
+          // Along-track separation shrinks on the inside of a hairpin.
+          // Reserve additional room there before queuing through a post.
+          const extra=night?1.1+3.2*clamp((44-straight)/29,0,1):0;
+          const buffer=max(4.85,(length+otherLength)/2000+.51)+extra;
           const span=max(2.055,(width+otherWidth)/2000+.15);
           const fresh=!npc&&!!sample[2]&&age<=.55&&stamp-sample[2]>=0&&
             stamp-(d.recovery[other]||0)>track.freeze+1300;
@@ -120,11 +138,17 @@ export const RaceSim=(()=>{
         // Reserve both lanes until the rear bumper has cleared. A following
         // driver cannot slip into a slot that is about to close from behind.
         const blocksLane=(car,x,y=x)=>max(x,y)>=min(car.across,car.aim)-car.span&&min(x,y)<=max(car.across,car.aim)+car.span;
-        const trap=blocks.find(([s])=>m<s&&m>s-36);
+        // The car at the front of an opposing stream can be round a bend.
+        // Reserve a lane for the entire marked stretch, not just the headlamp
+        // currently visible, and leave room for the rear bumper on exit.
+        const zone=night?.find(z=>m<=z.end+9&&m>=z.m-105)||
+          hairpins?.find(z=>m<=z.end+9&&m>=z.m-80);
+        const trap=zone||blocks.find(([s])=>m<s&&m>s-36);
         const edge=min(3.78,track.edge-1.2);
-        const press=contact&&fight(d,id,i,m,speed,side,road,edge,straight,trap);
-        if(press)lane=press.lane;
-        else if(abs(side-lane)<.02){
+        const press=contact&&!zone&&!launching&&fight(d,id,i,m,speed,side,road,edge,straight,trap);
+        if(launching)lane=side;
+        else if(press)lane=press.lane;
+        else if(!zone&&abs(side-lane)<.02){
           const sign=lane>0?1:-1;
           const inner=sign*1.55;
           const leader=road.find(c=>c.gap>0&&c.gap<15&&blocksLane(c,side));
@@ -149,7 +173,7 @@ export const RaceSim=(()=>{
         // lane change while approaching, even if the previous move hasn't
         // finished yet. A slot on the far side of another car is not free.
         const queue=road.filter(c=>c.gap>0&&c.gap<max(13,speed*1.7)&&c.otherV<4.5);
-        if(!press&&!trap&&queue.some(c=>blocksLane(c,side,lane))){
+        if(!launching&&!press&&!trap&&queue.some(c=>blocksLane(c,side,lane))){
           const openings=[side,-edge,edge,0,...queue.flatMap(c=>[c.across-c.span-.2,c.across+c.span+.2])];
           const free=x=>abs(x)<=edge&&!queue.some(c=>blocksLane(c,x))&&!road.some(c=>
             c.gap<max(6,speed*.68)&&c.gap> -c.buffer-max(0,c.otherV-speed)*.85&&
@@ -162,7 +186,7 @@ export const RaceSim=(()=>{
         let shove=0;
         const rear=road.find(c=>c.fresh&&c.otherV>speed+.4&&c.parallel<.1&&
           c.parallel> -c.buffer-.55&&abs(c.across-side)<c.width-.18);
-        if(rear&&!press){
+        if(rear&&!press&&!zone){
           const free=x=>abs(x)<=edge&&!road.some(c=>c!==rear&&
             abs(c.gap)<c.buffer+2.5&&blocksLane(c,x,side));
           const dir=Math.sign(side-rear.across)||Math.sign(side)||1;
@@ -170,8 +194,33 @@ export const RaceSim=(()=>{
           if(rear.parallel> -rear.buffer+.25)shove=min(3.2,(rear.otherV-speed)*.72);
         }
         let clearance=Infinity;
+        if(zone){
+          // A car already in the through lane has priority. If two bots
+          // arrive abreast the merging driver brakes, then falls in behind.
+          delete d.battle[id];
+          const through=zone.open*1.65,room=max(0,zone.m-m-8);
+          const merging=zone.open*side<1.25;
+          const yielding=road.some(c=>c.gap> -5.75&&c.gap<c.buffer+.85&&
+            abs(c.across-through)+.15<abs(side-through)&&abs(c.across-side)>c.width-.15&&
+            blocksLane(c,side,through));
+          lane=yielding?side:through;
+          straight=0;
+          const pace=(zone.kind==='block'?10.8:zone.kind==='ambush'?12:13.3)+2.4*skill;
+          limit=min(limit,sqrt(pace*pace+room*q.brakes*1.28));
+          if(merging&&room>0){
+            const seconds=max(.1,(1.25-zone.open*side)/2.15);
+            limit=min(limit,room/(seconds+.22),sqrt(room*q.brakes*1.35));
+            clearance=room;
+          }
+          if(yielding)limit=min(limit,max(0,speed-q.brakes*.1));
+        }
         for(const c of road){
           if(c.gap<=0||!blocksLane(c,side,lane)||press?.target===c)continue;
+          // Let the flank car slow down progressively while yielding.
+          // A steering intention is not yet a physical obstacle in its lane.
+          if(night&&abs(c.across-side)>c.width+.04){
+            limit=min(limit,abs(side-lane)<.02?speed:c.otherV);continue;
+          }
           if(c.fresh&&c.otherV>5&&c.gap<c.buffer&&c.otherV>=speed-.25){
             limit=min(limit,c.otherV*.92);continue;
           }
@@ -182,7 +231,14 @@ export const RaceSim=(()=>{
           // Allow matching the leader's speed at bumper distance. Keep the
           // stationary hard stop, with the extra buffer used for braking.
           const space=max(0,c.gap-c.buffer+min(.46,c.otherV*.1));
-          clearance=min(clearance,space);
+          // The extra approach buffer is a braking target, not a wall.
+          // A pair travelling in convoy may already be inside it as a
+          // curved lane merges. Only the physical bumper is a hard limit.
+          // Reserve more stopping room for a human whose pose might be
+          // delayed. Still allow the rear car to brake over the approach
+          // buffer if a new packet puts the leader closer than expected.
+          const hard=night?c.gap-(R.size[q.model][1]+R.size[model(c.id)][1])/2000-(c.human?1.8:.18):0;
+          clearance=min(clearance,max(space,min(hard,speed*.05)));
           limit=min(limit,sqrt(c.otherV*c.otherV+space*11),space*2+c.otherV*.96);
         }
         if(straight>51&&speed>9&&limit>18&&d.tick>32+i*8)use(d,id,stamp,(d.fuel[id]?.used||0)+1);
@@ -190,7 +246,7 @@ export const RaceSim=(()=>{
         const pull=speed<8?launch+(mid-launch)*speed/8:mid+(high-mid)*min(1,(speed-8)/11);
         // Use remaining engine headroom to contest a nearby position.
         // The governor, corner braking and nitro budget still apply.
-        const hunt=contact&&skill&&road.some(c=>c.fresh&&c.otherV>7&&c.gap>1.5&&c.gap<25);
+        const hunt=contact&&skill&&!launching&&road.some(c=>c.fresh&&c.otherV>7&&c.gap>1.5&&c.gap<25);
         if(hunt)cap=min(1,cap+.115);
         const maxV=min(limit,R.top(q,wake,boost)*cap);
         const v=max(0,min(24.45,max(speed-q.brakes*.1,min(maxV,speed+.1*cap*(pull*R.pull(q,speed,boost)+.74*wake)))+shove-(press?.recoil||0)));
@@ -200,6 +256,7 @@ export const RaceSim=(()=>{
         const s=m+delta;
         d.ai[id]=[min(v,delta*20),lateral,lane];
         d.meters[id]=s;
+        if(zone?.kind==='ambush')N.trigger(d,track,s,stamp);
         const [x,z]=track.at(s,lateral);
         d.samples[id]=[x,z,stamp];
         d.points[id]=track.gates.filter(g=>g<=s).length;

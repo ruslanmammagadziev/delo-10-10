@@ -1,7 +1,8 @@
 import {RaceGarage as R} from './race_garage.mjs';
+import {NightRoad} from './night_road.mjs';
 import {MayakTrack as road} from './mayak_track.mjs';
 const {min,max,abs,hypot}=Math;
-const gridSlot=(index,car,track)=>[...track.at(-6.2*Math.floor(index/2),index%2?1.44:-1.44),car];
+const gridSlot=(index,car,track,lane)=>[...track.at(-6.2*Math.floor(index/2),lane),car];
 const valid=(n,top)=>Number.isInteger(n)&&n>=0&&n<=top;
 
 export const validTrim=req=>valid(req.kit??0,2**48-1)&&valid(req.paint,6)&&valid(req.stripe,3)&&road.models.includes(req.car);
@@ -45,12 +46,18 @@ export function assignRivals(d){
   }
 }
 export function sprintGrid(d,track=road,seats=d.members){
+  if(d.mode==='Outlaw')d.ambushes={};
   d.tick=0;d.ai={};d.fuel={};d.battle={};d.builds??={};
   d.meters={};d.samples={};d.off={};d.finish={};d.order=[];d.rescues={};d.restarts={};
+  // Leave an outside launch lane for rivals behind two humans. A slow
+  // first driver packet must not send both bots hunting for the same gap.
+  const wide=d.mode==='Outlaw'&&d.route<=1&&seats.slice(0,2).every(id=>!d.bots?.includes(id));
   return Object.fromEntries(seats.map((pid,i)=>{
     d.builds[pid]??=R.plan(d);
-    if(d.bots?.includes(pid))d.ai[pid]=[0,i%2?1.44:-1.44];
-    const slot=gridSlot(i,d.cars?.[pid]??d.model,track);
+    const bot=d.bots?.includes(pid);
+    const lane=(i%2?1:-1)*(wide&&i>=2&&bot?3.72:1.44);
+    if(bot)d.ai[pid]=[0,lane];
+    const slot=gridSlot(i,d.cars?.[pid]??d.model,track,lane);
     d.meters[pid]=i<2?0:-6.2;
     d.samples[pid]=[slot[0],slot[1],0];
     return [pid,slot];
@@ -173,6 +180,9 @@ export function sprintStep(d,player,cmd,now,done,track=road){
     const f=k/chord,q=track.project(X+(x-X)*f,Z+(z-Z)*f,prev+delta*f,25);
     if(q.gap>track.edge||abs(q.m-prev-delta*f)>8)blocked=true;
   }
+  // Interpolate sparse samples across the same police barrier that the
+  // local chassis sweeps. Never award checkpoints on the far side of it.
+  if(!blocked&&d.mode==='Outlaw'&&delta>0&&NightRoad.crossing(d,track,prev,[X,Z],m,[x,z]))return reset();
   if(d.off[me]&&now-d.off[me]>1050)return reset();
   if(blocked){
     if(!d.off[me]){d.off[me]=now;return d}
@@ -184,6 +194,7 @@ export function sprintStep(d,player,cmd,now,done,track=road){
   d.samples[me]=[x,z,now];
   if(d.bots?.length)d.samples[me].push(max(0,min(25,player.velocity?.[0]??(delta*1000/max(1,dt)))));
   d.meters[me]=m;
+  if(d.mode==='Outlaw')NightRoad.trigger(d,track,m,now);
   d.points[me]=track.gates.filter(g=>g<=m).length;
   if(m>=track.length&&delta>0){
     // Estimate the instant the nose crossed the line between two server
