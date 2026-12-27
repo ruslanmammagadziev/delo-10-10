@@ -357,14 +357,14 @@
       place(59.596-(7+6.7*index)*cos(a),-17.549-(7+6.7*index)*sin(a),a);
     },
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||crew.open()||custody.active});
-  const duel=KubachiDuel(T,world,p,cam,trip,motion,{b,list,row,para,sheet,html,close,toast,place,play,enter,friends,walk,space,keep,
+  const duel=KubachiDuel(T,world,p,cam,trip,motion,{cars,carPhoto:i=>carPhoto(i),b,list,row,para,sheet,html,close,toast,place,play,enter,friends,walk,space,keep,
     hold:(...args)=>hold(...args),round:(...args)=>round(...args),
     get opened(){return opened},get drag(){return drag},
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active,
     record(d){
       const slide=d.mode==='Slide',book=h.circuit?.[d.mode];
       const best=book?(slide?book.best+' очк.':(book.best/1000).toFixed(1)+' с'):'—';
-      const paid=book?.round===d.id?' · +'+book.pay+' ✦':book?.day===h.day?' · Приз дня получен':' · За первую победу дня 260 ✦';
+      const paid=d.mode==='Mayak'&&d.practice?' · Тренировка':book?.round===d.id?' · +'+book.pay+' ✦':book?.day===h.day?' · Приз дня получен':' · За первую победу дня 260 ✦';
       return para('Твой рекорд · '+best+paid);
     },
     clear(){dismiss();law.clear();removeBait();voice.stop();inspector.stop();if(custody.taking)custody.skip()},
@@ -385,16 +385,17 @@
     lastHUD='';
     if(r?.duel?.phase==='done'&&prev?.duel?.phase==='live'&&prev.duel.id===r.duel.id&&r.duel.members.includes(r.me)&&!['offline','quit','cancel'].includes(r.duel.reason)){
       const d=r.duel,win=d.winner===r.me||d.victors?.includes(r.me);
-      if(d.mode==='Slide'||d.mode==='Night'){
+      if(d.mode==='Slide'||d.mode==='Night'||d.mode==='Mayak'){
         const records=h.circuit||={},slide=d.mode==='Slide',prevBest=records[d.mode];
-        const result=slide?d.score[r.me]:win?d.end-d.start:0;
+        const result=d.mode==='Mayak'?d.finish?.[r.me]:slide?d.score[r.me]:win?d.end-d.start:0;
         if(result>0){
           const entry=records[d.mode]||={best:result};
           entry.best=(slide?Math.max:Math.min)(entry.best,result);
-          if(win&&prevBest?.day!==h.day){
+          const prize=win&&(d.mode!=='Mayak'||!d.practice);
+          if(prize&&prevBest?.day!==h.day){
             entry.pay=260;entry.round=d.id;entry.day=h.day;data.silver+=entry.pay;
           }
-          if(win)news.note(slide?'skid':'descent');
+          if(prize)news.note(d.mode==='Mayak'?'race':slide?'skid':'descent');
           save();
         }
       }else if(win)news.note(d.reason==='finish'?'race':'win');
@@ -2907,6 +2908,7 @@
   if(chaseDemo)return scenario();
   if(testDrive)return startTesla();
   if(invite)sheet(yardInvite?'Вас зовут в общий двор':'Вас зовут в Кубачи',para('После входа вы увидите имена друг друга из Telegram и имена героев, станете друзьями и сможете играть вместе.')+row(b('accept','Присоединиться','main'),b('close','Позже')));
+  else if(tg.param==='mayak')friends(1);
   else if(tg.param==='neighbours'){
     // Start on the school lawn beside the first conversation, outside
     // the entrance's action radius. Use the player's usual save and clock.

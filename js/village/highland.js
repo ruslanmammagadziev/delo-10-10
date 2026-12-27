@@ -1297,6 +1297,41 @@ window.KubachiHighland=async function(canvas){
   atlas.garage.push(...KubachiSport.specs);
   const studio=KubachiPortraits(T,avatar,loader);
   const coach=window.KubachiCoachwork(T,atlas,cars,{ground,renderer,scene,camera,person:studio.person});
+  // One small, on-demand studio shot of the actual chassis, sharing the game
+  // renderer and streamed meshes. Dispose the temporary trim after each shot.
+  let showroom;
+  function previewTrim(target,car,paint,livery){
+    if(!orderCar(car))return false;
+    const key=car+'-'+paint+'-'+livery;
+    if(showroom?.key!==key){
+      const studioScene=new T.Scene(),view=new T.PerspectiveCamera(23,2.28,.1,50);
+      const sun=new T.DirectionalLight(0xfff1d7,1.15),rim=new T.DirectionalLight(0xc1e1ff,1.2);
+      sun.position.set(3,6,4);rim.position.set(-4,3,-4);
+      studioScene.add(new T.HemisphereLight(0xfffaf0,0x978675,.99),sun,rim);
+      const model=coach(car,paint,false);
+      model.animate(.016,0,'',0,{pid:'display',car,x:camera.position.x,z:camera.position.z,paint,livery,parked:true,hour:13});
+      studioScene.add(model.root);
+      const scale=atlas.garage[car][1]/4210;
+      view.position.set(4.48*scale,3.64*scale,4.92*scale);
+      view.lookAt(0,.72,0);
+      const width=456,height=200,rt=new T.WebGLRenderTarget(width,height,{samples:2});
+      if(T.SRGBColorSpace)rt.texture.colorSpace=T.SRGBColorSpace;
+      const old=renderer.getRenderTarget(),bg=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
+      const pixels=new Uint8Array(width*height*4);
+      try{
+        renderer.setRenderTarget(rt);renderer.setClearColor(0,0);
+        renderer.clear();renderer.render(studioScene,view);
+        renderer.readRenderTargetPixels(rt,0,0,width,height,pixels);
+      }finally{
+        renderer.setRenderTarget(old);renderer.setClearColor(bg,alpha);rt.dispose();model.dispose();
+      }
+      const data=new ImageData(width,height);
+      for(let i=0;i<height;i++)data.data.set(pixels.subarray(i*width*4,(i+1)*width*4),(height-i-1)*width*4);
+      showroom={key,data};
+    }
+    target.getContext('2d').putImageData(showroom.data,0,0);
+    return true;
+  }
   if(!tiles.has('7_7'))throw Error('Участок площади не загрузился');
   loadDecor('7_7',tiles.get('7_7'));orderCar(0);
   fetchData('detail').then(g=>{decorMeshes=g;lastDecorX=1e5}).catch(()=>{});
@@ -1307,6 +1342,6 @@ window.KubachiHighland=async function(canvas){
   loadTower().catch(()=>setTimeout(()=>loadTower().catch(()=>{}),5000));
   landmark('road').catch(()=>setTimeout(()=>landmark('road'),5000));
   let acting,benches,laneLife;
-  return {set laneLife(value){laneLife=value},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  return {previewTrim,set laneLife(value){laneLife=value},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

@@ -4,10 +4,11 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   const {b,list,row,para,sheet,html,toast,close,place,hold,round,play}=ui;
   const $=id=>document.getElementById(id);
   const games=KubachiRounds(T,world,p,cam,trip,motion,ui);
+  const sprint=window.KubachiMayak?.(T,world,p,cam,trip,motion,ui);
   const state=()=>trip.state?.duel;
   const my=()=>trip.state?.me;
   const role=(d,id)=>games.has(d.mode)?games.role(d,id):!d.cop?'Гонщик':id===d.cop?'Патруль':'Угонщик';
-  const title=d=>games.has(d.mode)?games.games[d.mode][0]:d.cop?'Перехват':'Гонка по Кубачи';
+  const title=d=>d.mode==='Mayak'?'Отель → Маяк':games.has(d.mode)?games.games[d.mode][0]:d.cop?'Перехват':'Гонка по Кубачи';
   const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
   const request=(action,mode)=>trip.send({duel:{id:state()?.id,action,mode}});
   let original,roundId,taking=false,taken=false,retry=0,recovered=0,confirm=0;
@@ -19,7 +20,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(d&&d.phase!=='done')return list(b('duelLobby',title(d)+' · '+(d.phase==='invite'?'Лобби':'Идёт матч'),'main'));
     const tile=(id,text,detail)=>b('duel'+id,'<span>'+text+'</span><small>'+detail+'</small>');
     const group=(title,keys)=>'<h4>'+title+'</h4><div class="mode-grid">'+keys.map(k=>k==='Race'?tile('Race','Гонка по селу','2–4 игрока'):tile(k,games.games[k][0],night(k)?'1–4 игрока':games.pair(k)?'Вдвоём':'2–4 игрока')).join('')+'</div>';
-    return '<h4>Перехват · выбери сторону</h4><div class="mode-grid">'+tile('Cop','Патруль','УАЗ-469')+tile('Run','Угонщик','ВАЗ-2107')+'</div>'+
+    return (sprint?.banner()||'')+'<h4>Перехват · выбери сторону</h4><div class="mode-grid">'+tile('Cop','Патруль','УАЗ-469')+tile('Run','Угонщик','ВАЗ-2107')+'</div>'+
       group('Ночные заезды',['Night','Slide'])+
       group('За рулём',['Race','Tag','Derby','Nav','Guest'])+
       group('По селу',['Trail','Crown','Spy','Shadow','Mask','Kin']);
@@ -27,6 +28,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   function panel(){
     const d=state(),me=my();
     if(!d)return ui.friends();
+    if(d.mode==='Mayak')return sprint.panel(d,me);
     const mine=d.members.includes(me),host=d.host===me,extra=games.has(d.mode),full=d.members.length===(d.cop||games.pair(d.mode)?2:4);
     const result=d.phase==='done';
     const roster=d.members.map((id,i)=>'<div><span>'+html(d.names[id])+(id===me?' · ты':'')+'</span><b>'+
@@ -53,7 +55,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
         mine?b('duelQuit',host?'Отменить матч':'Покинуть состав'):b('duelBack','В село')),'duel',over);
   }
   function act(id){
-    const mode=games.has(id.slice(4))?id.slice(4):{duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
+    const mode=games.has(id.slice(4))?id.slice(4):{duelMayak:'Mayak',duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
     if(id==='duelLobby')return panel();
     if(id==='duelBack')return close();
     if(id==='duelQuit'){
@@ -82,12 +84,14 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       sheet('Собираем игроков…',para('Подключаемся к старту'),'duel');
       return request(mode?'open':'again',mode);
     }
+    if(state()?.mode==='Mayak'&&(id==='duelGo'||id.startsWith('duelMk')))return sprint.edit(id,state(),my());
     if(id==='duelJoin')request('join');
     if(id==='duelGo')request('go');
   }
   function seat(d){
     const [x,z,a,car]=d.grid[my()];
     Object.assign(p,{x,z,a,car,stolen:!!d.cop,patrolRide:car===7,paint:d.cop?(car===7?0:1):[1,2,3,0][d.members.indexOf(my())]});
+    if(d.mode==='Mayak')[p.paint,p.livery]=d.trim[my()];
     cam.yaw=a;cam.driver=false;motion.reset();trip.send();
   }
   function start(d){
@@ -108,7 +112,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(!original)return;
     const o=original;original=null;roundId=null;
     if(gate)gate.visible=false;
-    games.exit();
+    sprint?.clear();games.exit();
     p.duelling=false;p.car=-1;play.className='';
     place(o.x,o.z,o.a,o.footY);
     Object.assign(p,o);motion.reset();cam.yaw=p.a;
@@ -135,7 +139,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     return false;
   }
   let gate;
-  function mark(d,i){
+  function mark(d,i,heading){
     if(gate)gate.visible=false;
     const q=d.gates?.[i];
     if(!q)return;
@@ -159,7 +163,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       for(let j=0;j<20;j++)for(let k=0;k<2;k++)bar(flag,(j-9.5)*.55,4.45+.55*k,.55,.55,(j+k)%2?0xffffff:0x16262d);
       world.scene.add(gate);
     }
-    const prev=d.gates[i-1]||d.grid[my()],a=Math.atan2(z-prev[1],x-prev[0]);
+    const prev=d.gates[i-1]||d.grid[my()],a=heading??Math.atan2(z-prev[1],x-prev[0]);
     gate.position.set(x,y,z);gate.rotation.y=-a-Math.PI/2;gate.visible=true;
     for(const s of [-1,1]){
       const side=gate.children[s===-1?0:1],off=s*5.4;
@@ -185,10 +189,11 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   function step(dt,f,u,brake,peers){
     const d=state(),me=my(),now=trip.now(),[x,z,a]=d.grid[me],n=d.points[me]||0;
     const extra=games.has(d.mode);
-    const allLoaded=(!extra||games.ready())&&d.members.every(id=>d.grid[id][3]<0||world.orderCar(d.grid[id][3]));
+    const allLoaded=(d.mode!=='Mayak'||world.ready(x,z))&&(!extra||games.ready())&&d.members.every(id=>d.grid[id][3]<0||world.orderCar(d.grid[id][3]));
     if(d.phase==='grid'&&taken&&allLoaded&&!d.ready.includes(me)&&performance.now()>retry){
       retry=performance.now()+1200;request('ready');
     }
+    if(d.mode==='Mayak')return sprint.step(d,dt,f,u,brake,peers,mark);
     if(extra)return games.move(d,dt,f,u,brake,peers,mark);
     mark(d,n);
     if(!taken)return [{pid:'laneDuel',car:0,x,z,a,inside:0,look:2,profile:0,paint:1,speed:0}];
@@ -209,6 +214,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   }
   function hud(peers){
     const d=state(),me=my(),now=trip.now(),cop=me===d.cop,n=d.points[me]||0;
+    if(d.mode==='Mayak')return sprint.hud(d,confirm);
     if(games.has(d.mode))return games.hud(d,peers,confirm);
     const other=peers.find(u=>d.members.includes(u.pid)),q=d.cop?other&&[other.x,other.z]:d.gates[n];
     if(!$('vs-top')){

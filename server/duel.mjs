@@ -1,3 +1,5 @@
+import {newSprint,sprintLobby,sprintGrid,sprintStep,sprintView} from './mayak.mjs';
+import {MayakTrack as course} from './mayak_track.mjs';
 import {special,duration,pair,setup,playRound} from './rounds.mjs';
 // The room owns one contest. Clients supply driving poses, never elapsed
 // time, the next gate, the winner, or the arrest percentage.
@@ -23,12 +25,12 @@ function step(row,id,req,now,nonce){
   const cmd=(old?.id??null)===(req?.id??null)?req?.action:null;
   if(!busy(old)){
     const again=cmd==='again'&&old?.members.includes(me);
-    if(!again&&!(cmd==='open'&&(['cop','run','race'].includes(req.mode)||special(req.mode))))return;
+    if(!again&&!(cmd==='open'&&(['cop','run','race','Mayak'].includes(req.mode)||special(req.mode))))return;
     const host=row.players[row.owner];
     if(!drive(player)||player.patrol||['live','invite'].includes(host.chase?.phase)||['live','invite'].includes(host.team?.status))return;
     const cop=again?old.cop?(old.cop===me?'guest':me):null:req.mode==='cop'?me:req.mode==='run'?'guest':null;
     const mode=again?(old.mode||(old.cop?'cop':'race')):req.mode;
-    return {id:nonce(),mode,prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
+    return {id:nonce(),mode,...(mode==='Mayak'?newSprint(again?old:null,me):{}),prefer:again?(old.lead===me?old.mate:me):me,phase:'invite',at:now,host:me,cop,members:[me],names:{[me]:name(player)},round:again?old.round+1:1};
   }
   const d=structuredClone(old),mine=d.members.includes(me),host=d.host===me;
   function done(reason,winner=null){
@@ -39,20 +41,29 @@ function step(row,id,req,now,nonce){
     if(cmd==='join'&&!mine&&d.members.length<(d.cop||pair(d.mode)?2:4)&&drive(player)&&!player.patrol){
       d.members.push(me);d.names[me]=name(player);
       if(d.cop==='guest')d.cop=me;
+      if(d.mode==='Mayak')sprintLobby(d,me,'join',req);
       return d;
     }
     const members=d.members.filter(pid=>lookup(pid)&&!(cmd==='quit'&&pid===me));
     if(members.length!==d.members.length){
-      d.members=members;if(!members.includes(d.cop)&&d.cop)d.cop='guest';return d;
+      d.members=members;
+      if(d.mode==='Mayak')d.signed=d.signed.filter(pid=>members.includes(pid));
+      if(!members.includes(d.cop)&&d.cop)d.cop='guest';return d;
     }
+    if(d.mode==='Mayak'&&cmd!=='go')return sprintLobby(d,me,cmd,req);
     if(cmd!=='go'||!host)return;
-    d.practice=members.length===1&&['Night','Slide'].includes(d.mode);
+    if(d.mode==='Mayak'){
+      if(!members.every(pid=>pid===me||d.signed.includes(pid)))return;
+      if(!sprintLobby(d,me,'tune',req)||members.some(pid=>pid!==me&&!d.signed.includes(pid)))return;
+    }
+    d.practice=members.length===1&&['Night','Slide','Mayak'].includes(d.mode);
     if(!d.practice&&members.length<2||!members.every(pid=>fresh(lookup(pid))&&drive(lookup(pid))&&!lookup(pid).patrol))return;
-    const positions=setup(d,grid(d),gates);
+    const positions=d.mode==='Mayak'?sprintGrid(d):setup(d,grid(d),gates);
     return {...d,phase:'grid',at:now,grid:positions,ready:[],points:{},recovery:{},boost:{},lock:0};
   }
   const gone=d.members.filter(pid=>!fresh(lookup(pid))||cmd==='quit'&&pid===me);
   if(gone.length){
+    if(d.mode==='Mayak'&&d.first&&gone.includes(d.first))return done('finish',d.first);
     const rest=d.members.filter(pid=>!gone.includes(pid));
     if(!d.cop&&!pair(d.mode)&&rest.length>=2){
       d.members=rest;
@@ -66,10 +77,11 @@ function step(row,id,req,now,nonce){
       }
       d.ready=d.ready.filter(pid=>rest.includes(pid));
       if(d.phase==='grid'&&d.ready.length===rest.length){
-        d.phase='live';d.start=now+3500;d.until=d.start+duration(d);
+        d.phase='live';d.start=now+3500;d.until=d.start+(d.mode==='Mayak'?course.limit:duration(d));
       }
       return d;
     }
+    if(d.mode==='Mayak'&&d.first)return done('finish',d.first);
     return done(cmd==='quit'?'quit':'offline',rest.length===1&&d.phase==='live'&&!['Nav','Kin'].includes(d.mode)?rest[0]:null);
   }
   if(d.phase==='grid'){
@@ -78,11 +90,12 @@ function step(row,id,req,now,nonce){
     if(!mine||cmd!=='ready'||d.ready.includes(me)||!(navigator?player.ride===d.lead:drive(player))||player.car!==d.grid[me][3]||dist(player,d.grid[me])>2.6)return;
     d.ready.push(me);
     if(d.ready.length===d.members.length){
-      d.phase='live';d.start=now+3500;d.until=d.start+duration(d);
+      d.phase='live';d.start=now+3500;d.until=d.start+(d.mode==='Mayak'?course.limit:duration(d));
     }
     return d;
   }
   if(now<d.start)return;
+  if(d.mode==='Mayak')return sprintStep(d,player,cmd,now,done);
   if(special(d.mode))return playRound(d,lookup,me,cmd,now,done);
   if(now>=d.until)return done(d.cop?'escaped':'timeout',d.cop?d.members.find(pid=>pid!==d.cop):null);
   if(!mine)return;
@@ -123,6 +136,7 @@ function step(row,id,req,now,nonce){
 }
 export function visibleDuel(row){
   const d=get(row);
+  if(d?.mode==='Mayak')return sprintView(d);
   if(!d||d.cop||special(d.mode))return d;
   // Compare samples on one clock. Don't claim a lead inside the margin
   // of a single network tick, especially during a side-by-side start.

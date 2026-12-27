@@ -1,0 +1,34 @@
+.company .mayak-invite{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:1px solid #ffdf9a63;background:linear-gradient(107deg,#77523e66,#182a31ad);border-radius:19px;padding:14px;gap:5px}
+.company .mayak-invite span{display:grid;gap:4px}
+.mayak-invite strong{font-size:18px}
+.company .mayak-invite b{font-size:14px;color:#ffdf9a;white-space:nowrap}
+.mayak-invite small,.mk-note,.mk-grid small{color:#d0d9d9;font-size:12px}
+.sheet:has(.mk-lobby) h2{margin:3px 0 10px}
+.mk-lobby{text-align:center}
+.mk-lobby .mk-car{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:18px;background:radial-gradient(ellipse at center,#f5e0b338,transparent 72%),#111e288c}
+.mk-car>div{display:grid;gap:0;padding:4px 0 7px;flex:1;min-width:0}
+.mk-car img{display:block;margin:auto;max-width:100%;height:clamp(62px,12svh,128px);object-fit:contain}
+.mk-car img[hidden],.mk-car canvas[hidden]{display:none}
+.mk-car canvas{display:block;width:100%;height:clamp(66px,13svh,127px);object-fit:contain;filter:drop-shadow(0 5px 4px #0007)}
+.mk-car strong{font-size:16px;letter-spacing:.03em}
+.mk-lobby .mk-car button{width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;font:28px/1 Georgia,serif;margin:7px;flex:none}
+.mk-note{margin:7px auto 13px}
+.mk-lobby .mk-header{text-align:left;font-size:13px;color:#f5dfb7}
+.mk-lobby .mk-options{display:flex;align-items:center;gap:4px;margin:4px 0}
+.mk-lobby .mk-options button{flex:1;border-radius:11px;min-width:0;min-height:40px;padding:0 1px;font-size:12px}
+.mk-lobby .mk-options .mk-tone{background:none;border:0}
+.mk-tone:before{content:"";display:block;width:27px;height:27px;border-radius:50%;background:linear-gradient(140deg,#ffffff55,transparent 60%,#0e141b55),var(--paint);border:1px solid #ffffff50;margin:auto}
+.mk-lobby .mk-options .mk-tone[aria-pressed=true]:before{outline:2px solid #ffe4b1;outline-offset:2px}
+.mk-lobby .mk-options .mk-band[aria-pressed=true]{background:#f7dda92e;color:#ffe4b1;border-color:#f8da9f}
+.mk-grid{margin:10px auto}
+.mk-grid>div{display:flex;gap:9px;align-items:center;text-align:left;font-weight:800;font-size:14px;min-height:30px}
+.mk-grid span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk-paint{height:16px;width:24px;border:1px solid #ffffff60;border-radius:5px;background:linear-gradient(110deg,transparent 35%,var(--line) 36% 45%,transparent 46% 54%,var(--line) 55% 64%,transparent 65%),var(--paint)}
+.mk-lobby>button{width:100%}
+.mk-lobby>.row button{flex:1}
+.sheet .mk-lobby p{font-size:13px;text-align:left;margin:10px 0}
+#play #vs-way.mk-hot{background:#582d17ed;color:#ffe4b1;border-color:#ffb069aa}
+#play #vs-way.mk-wake{background:#133d46ed;color:#dcfffc;border-color:#84efdcaa}
+#play.circuit #wheel[hidden]{display:none}
+@media(max-width:355px){.mk-lobby .mk-options button{font-size:11px}.mk-tone:before{width:24px;height:24px}
+.mk-car strong{font-size:14px}}

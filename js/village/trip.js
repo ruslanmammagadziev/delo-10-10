@@ -211,7 +211,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       accept(r,t);
       if(sent.duel){
         const {action,id}=sent.duel,d=r.duel;
-        if(action==='go'&&d?.phase==='invite')toast('Проверь, что все на связи, на улице и без розыска');
+        if(action==='go'&&d?.phase==='invite')toast(d.mode==='Mayak'?'Сверьте модель и подтвердите готовность':'Проверь, что все на связи, на улице и без розыска');
         if(action==='join'&&!d?.members.includes(r.me))toast('Войти не получилось. Проверь свободные места и статус матча');
         if(['open','again'].includes(action)&&id===d?.id)toast('Не удалось открыть матч. Заверши текущее дело и попробуй ещё раз');
       }
