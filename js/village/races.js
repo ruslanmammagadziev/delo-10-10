@@ -11,17 +11,40 @@ window.KubachiPace={
 // Racing is the front door of the game: one page with everything on wheels and
 // a banner over the square that a player can put away for a week.
 window.KubachiRaces=({play,b,html,sheet,trip,cloud,data,go,photo})=>{
-  const key='kubachi-race-call',day=864e5;
-  const until=()=>{try{return +localStorage.getItem(key)||0}catch{return 0}};
-  let hiddenTill=until();
-  const rest=ms=>{hiddenTill=Date.now()+ms;try{localStorage.setItem(key,hiddenTill)}catch{}root.hidden=true};
+  // The cross hides the call until tomorrow. Opening it hides it only for this
+  // visit, and every visit brings another race. A friend's challenge gets
+  // through either way, once per race.
+  const key='kubachi-race-rest',turn='kubachi-race-turn',pic='highland/race-';
+  const read=k=>{try{return +localStorage.getItem(k)||0}catch{return 0}};
+  const write=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+  const calls=[
+    {title:'Кто первый к Маяку?',text:'3,1 км через базар и родник',cars:['priora','gold'],go:['duelSolo','Один'],more:['duelPair','С другом']},
+    {title:'Ключи на кону',text:'Ночь, встречка и засады',cars:['alfa','uaz'],night:true,go:['duelOutlaw','Рискнуть'],more:['races','Все гонки']},
+    {title:'Боком сможешь?',text:'Минута дрифта у школы',cars:['seven'],night:true,go:['duelSlide','Дрифтить'],more:['races','Все гонки']}
+  ];
+  const visit=read(turn);write(turn,visit+1);
+  let away=Date.now()<read(key),refused,shown;
   const root=document.createElement('aside');
   root.id='race-call';root.hidden=true;root.setAttribute('aria-label','Гонки Кубачи');
-  root.innerHTML='<button class="rc-open"><small>Гонки Кубачи</small><strong>На старт!</strong><span>Один или с другом</span><b>Участвовать</b></button><button class="rc-close" aria-label="Убрать баннер">×</button>';
+  root.innerHTML='<div class="rc-view"><img alt=""><i></i></div><img class="rc-car rc-rear" alt=""><img class="rc-car rc-front" alt="">'+
+    '<button class="rc-open"><small><i></i><i></i><i></i>Гонки Кубачи</small><strong></strong><span></span></button>'+
+    '<div class="rc-acts"><button class="main"></button><button></button></div><button class="rc-close" aria-label="Убрать до завтра">×</button>';
   play.after(root);
-  const [open,shut]=root.children;
-  open.onclick=()=>{rest(day);go('races')};
-  shut.onclick=e=>{e.stopPropagation();rest(7*day)};
+  const at=q=>root.querySelector(q),[first,second]=at('.rc-acts').children;
+  function dress(c){
+    root.classList.toggle('rc-night',!!c.night);
+    at('.rc-view img').src=pic+(c.night?'night':'day')+'.webp?v=1';
+    ['.rc-front','.rc-rear'].forEach((q,i)=>{at(q).hidden=!c.cars[i];if(c.cars[i])at(q).src=pic+c.cars[i]+'.webp?v=1'});
+    at('strong').textContent=c.title;at('.rc-open span').textContent=c.text;
+    [first,second].forEach((el,i)=>{const act=i?c.more:c.go;el.hidden=!act;if(act){el.textContent=act[1];el.onclick=()=>leave(act[0])}});
+    at('.rc-open').onclick=()=>leave(c.invite?'duelLobby':'races');
+  }
+  function leave(id){away=true;root.hidden=true;go(id)}
+  at('.rc-close').onclick=()=>{
+    if(shown!=='call')refused=shown;
+    else{away=true;const d=new Date();write(key,d.setHours(24,0,0,0))}
+    root.hidden=true;
+  };
   const entry=(id,title,detail,car)=>b(id,(car==null?'':'<img src="'+photo(car)+'" alt="" loading="lazy">')+'<span><strong>'+title+'</strong><small>'+detail+'</small></span><i>›</i>','rc-entry');
   function page(){
     const d=trip.state?.duel,busy=d&&d.phase!=='done',wins=(data.records||[]).filter(Boolean).length;
@@ -39,7 +62,21 @@ window.KubachiRaces=({play,b,html,sheet,trip,cloud,data,go,photo})=>{
       (cloud.ready?big+'<h3>Можно одному</h3>'+solo+cargo:'<h3>Сразу здесь</h3>'+cargo+big.replace('Большие заезды','В Telegram')+solo)+
       '<div class="rc-more">'+b('rtList','Мои трассы')+b('garage','Гараж')+(cloud.ready?b('phCup','Кубок недели')+b('company1','Игры с друзьями'):'')+'</div></div>','races','Кубачи  /  '+data.silver+' ✦');
   }
-  // The banner never competes with a route, a crowd, a chase or a friend.
-  const tick=calm=>{const hide=!calm||Date.now()<hiddenTill;if(root.hidden!==hide)root.hidden=hide};
+  // It never competes with a route, a crowd, a chase or a race already on.
+  function tick(calm){
+    const r=trip.state,d=r?.duel;
+    const invite=d?.phase==='invite'&&!d.members.includes(r.me)&&d.id!==refused;
+    const show=calm&&(invite||!away&&(!d||d.phase==='done'));
+    if(show){
+      const want=invite?d.id:'call';
+      if(shown!==want||root.hidden&&shown!==want){
+        shown=want;
+        const c=calls[cloud.ready?visit%calls.length:0];
+        dress(invite?{title:(d.names?.[d.host]||'Друг')+' зовёт!',text:'Место на старте ждёт тебя',cars:['gold','priora'],go:['duelLobby','Принять'],invite:true}:
+          cloud.ready?c:{...c,go:['races','Участвовать'],more:null});
+      }
+    }
+    if(root.hidden===show)root.hidden=!show;
+  }
   return {page,tick,act(id){if(id!=='races')return false;page();return true}};
 };

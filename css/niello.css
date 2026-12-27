@@ -52,15 +52,37 @@
 .gr-tiles svg{color:#dfe4e5}.gr-tiles small{display:block;line-height:1.2;margin-top:2px}
 
 /* Races */
-#race-call{position:absolute;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:var(--top);max-width:440px;margin:auto;height:112px;border-radius:22px;border:1.5px solid #0000;background:linear-gradient(#121517,#121517) padding-box,var(--rimmed) border-box;box-shadow:0 5px 18px #0007;overflow:hidden}
 #play[hidden]~#race-call,#play:not(.ringed)~#race-call,body:has(#ring.open) #race-call,#play:has(#duets,#jest,#road-talk)~#race-call{display:none}
-#race-call .rc-open{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:20px;padding:12px 14px;display:grid;grid-template:auto auto 1fr/1fr;justify-items:start;align-content:start;gap:0;text-align:left;color:#fff;background:linear-gradient(90deg,#101314f2 22%,#101314a6 40%,#10131400 62%),url(highland/race-call.webp) right 62%/cover;box-shadow:none}
-.rc-open small{font-size:13px;color:#ffcf6b}
-.rc-open strong{font:800 38px/.95 'Sofia XC','Arial Narrow',Nunito,sans-serif}
-.rc-open span{font-size:13px;margin-top:2px}
-.rc-open b{position:absolute;right:12px;bottom:12px;background:#ffcf6b;color:#241900;border-radius:14px;padding:9px 13px;font-size:14px}
-#race-call .rc-close{position:absolute;right:4px;top:4px;width:44px;height:44px;min-height:44px;padding:0;border:0;background:radial-gradient(circle,#121517d9 14px,#0000 15px);box-shadow:none;font:22px/1 system-ui;color:#fff}
-body:has(#race-call:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var(--top) + 122px)}
+#race-call{position:absolute;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:calc(var(--top) + 8px);max-width:440px;margin:auto;height:148px;animation:rc-in .45s cubic-bezier(.2,1.3,.4,1) both}
+#race-call [hidden]{display:none}
+.rc-view{position:absolute;inset:0;border-radius:24px;border:1.5px solid #0000;background:linear-gradient(#121517,#121517) padding-box,var(--rimmed) border-box;box-shadow:0 6px 20px #0008;overflow:hidden}
+.rc-view img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;transform-origin:52% 38%;animation:rc-road 7s linear infinite}
+.rc-view i{position:absolute;inset:0;background:linear-gradient(90deg,#0e1112f2 24%,#0e1112a8 46%,#0e111200 66%)}
+.rc-night .rc-view img{filter:brightness(1.35)}
+.rc-car{position:absolute;pointer-events:none;will-change:transform}
+.rc-front{right:14px;bottom:16px;width:min(47%,188px);animation:rc-dash .9s 1s cubic-bezier(.15,.9,.3,1) backwards,rc-duel 6s 2s ease-in-out infinite}
+.rc-rear{right:98px;top:-9px;width:min(33%,134px);animation:rc-dash .9s 1.15s cubic-bezier(.15,.9,.3,1) backwards,rc-chase 6s 2.1s ease-in-out infinite}
+.rc-night .rc-car{filter:brightness(.82) saturate(.95)}
+#race-call .rc-open{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;border-radius:24px;padding:11px 0 0 16px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:0;text-align:left;color:#fff;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.rc-open small{display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:800;color:#fff}
+.rc-open small i{width:9px;height:9px;border-radius:50%;background:#4a1712}
+.rc-open small i:nth-child(1){--on:.15s}.rc-open small i:nth-child(2){--on:.45s}.rc-open small i:nth-child(3){--on:.75s;margin-right:4px}
+.rc-open small i{animation:rc-red .1s var(--on) forwards,rc-green .1s 1.05s forwards}
+.rc-open strong{display:block;font:800 31px/.95 'Sofia XC','Arial Narrow',Nunito,sans-serif;margin:4px 0 1px;max-width:calc(100% - 52px);text-shadow:0 1px 8px #000b;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;padding-bottom:3px}
+.rc-open span{display:block;font-size:13px;font-weight:700;white-space:nowrap;text-shadow:0 1px 3px #000,0 0 8px #000}
+.rc-acts{position:absolute;left:14px;bottom:12px;display:flex;gap:7px}
+#race-call .rc-acts button{min-height:44px;height:44px;padding:0 15px;border-radius:16px;font-size:14px;background:#15181ae6;border:1px solid #ffffff45;color:#fff;box-shadow:none}
+#race-call .rc-acts .main{background:#ffcf6b;border-color:#ffe5ad;color:#241900}
+#race-call .rc-close{position:absolute;right:2px;top:2px;width:44px;height:44px;min-height:44px;padding:0;border:0;background:radial-gradient(circle,#121517d9 14px,#0000 15px);box-shadow:none;font:22px/1 system-ui;color:#fff}
+@keyframes rc-in{from{transform:translateY(-150%)}}
+@keyframes rc-road{0%{transform:scale(1)}92%{transform:scale(1.3);opacity:1}97%{transform:scale(1.32);opacity:.55}100%{transform:scale(1)}}
+@keyframes rc-dash{from{transform:translate(-290px,-34px) scale(.7);opacity:0}30%{opacity:1}}
+@keyframes rc-duel{0%,100%{transform:none}18%{transform:translate(5px,1px) rotate(.5deg)}40%{transform:translate(-13px,-3px) scale(.96)}62%{transform:translate(-9px,-2px) scale(.97) rotate(-.5deg)}82%{transform:translate(8px,3px) scale(1.03)}}
+@keyframes rc-chase{0%,100%{transform:none}25%{transform:translate(-7px,-2px) scale(.97)}48%{transform:translate(17px,7px) scale(1.09)}66%{transform:translate(13px,5px) scale(1.07) rotate(.6deg)}86%{transform:translate(-6px,-2px) scale(.97)}}
+@keyframes rc-red{to{background:#ff4b36;box-shadow:0 0 8px #ff4b36}}
+@keyframes rc-green{to{background:#52e07c;box-shadow:0 0 9px #52e07c}}
+@media(prefers-reduced-motion:reduce){#race-call,#race-call *{animation:none!important}.rc-open small i{background:#52e07c}}
+body:has(#race-call:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var(--top) + 166px)}
 .sheet:has(#rc-root) .bar{position:absolute;left:0;right:0;top:0;margin:0;background:none;padding:12px 14px;pointer-events:none}
 .sheet:has(#rc-root) .bar button{pointer-events:auto;margin-left:auto}.sheet:has(#rc-root) .over{display:none}
 .sheet:has(#rc-root){position:relative}
@@ -102,10 +124,9 @@ body:has(#race-call:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var
 #play :is(#vs-way,#match-note),#cc-hud,#cc-watch{background:#15181ae6;border-color:#ffffff40}
 .cup-main,.company .cup-main,.company .mayak-invite,.cc-route{background:linear-gradient(110deg,#4a3b1c,#292c2b 70%);border-color:#ffcf6b66}
 .cc-break section{border-color:#dfe4e5;background:linear-gradient(#191d1f,#121517)}
-@media(max-width:359px){.sheet h2{font-size:30px}.rc-open strong{font-size:33px}#race-call{height:104px}}
+@media(max-width:359px){.sheet h2{font-size:30px}.rc-open strong{font-size:27px}.rc-open span{font-size:12px;max-width:none}#race-call .rc-acts button{padding:0 11px;font-size:13px}.rc-front{width:42%;right:8px}.rc-rear{width:32%;right:74px}}
 @media(max-height:510px){
-  #race-call{right:auto;margin:0;width:min(420px,56vw);height:92px}
-  .rc-open strong{font-size:29px}
+  #race-call{right:auto;margin:0;width:min(400px,52vw)}
   .gr-stage img{height:170px}.sheet .gr-stage>button{top:12px}.rc-hero{min-height:150px;padding-top:40px}
   #day[data-mode=sheet]:has(.gr-stage,#rc-root) .sheet{width:min(620px,100%)}
 }
