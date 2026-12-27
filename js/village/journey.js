@@ -77,7 +77,6 @@
     talk:'M3.5 4.5h12V13H9l-3.5 3v-3h-2zM18.5 8.5h2V17h-2v3L15 17h-4.5',
     flag:'M5 22V3M5 4q4-2.500 7.500 0T20 4v9.500q-4 2.500-7.500 0T5 13.500M12.500 4v9.500M5 9q4-2.500 7.500 0T20 9',
     door:'M5 21V3h11v18M3 21h18M12.500 11.500v1.500M16 6h3v15',
-    helm:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3.200 11 9 11.500M20.800 11 15 11.500M12 15v6',
     camera:'M4 8h4l2-3h4l2 3h4v11H4ZM12 16.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Z',
     jobs:'M4 8h16v11H4ZM9 8V5h6v3M4 13h16',
     hand:'M8 13V5.500a1.500 1.500 0 0 1 3 0V11m0-6.500a1.500 1.500 0 0 1 3 0V11m0-5a1.500 1.500 0 0 1 3 0v8q0 7-6 7-4 0-6-4l-2.300-4a1.600 1.600 0 0 1 2.600-1.800L8 13',
@@ -2015,7 +2014,7 @@
   // a name or a short verb, the icon tells people, doors and cars apart.
   const deeds=[
     [/^(town-person|lifeTalk|guestTalk|kin:menu|mediate|listenBench|do0$|crew$|convoy|yd:open)/,'talk'],
-    [/^(passenger|steal|convoyGo|convoyBack|tyres|hoodOpen|hoodClose|bonnet)/,'helm'],
+    [/^(passenger|steal|convoyGo|convoyBack|tyres|hoodOpen|hoodClose|bonnet)/,'auto'],
     [/^(enter|fromDeck|toDeck|outside|kin:leave|home$|circle-arch|gardenGrip)/,'door'],
     [/^(party|dance)/,'dance'],[/^(circle-doors|fruit:sale|sell|deliver|business)/,'bag'],
     [/^(cafe|tea|kin:tea|kin:sit)/,'cup'],[/^(ascend|finishClimb|circle-tower)/,'up'],
@@ -2104,7 +2103,7 @@
         // the one contextual action, which goes away when nothing is near.
         '<div class="rack">'+(keep.roof(p)?b('descend','Вниз'):roomName?b('decorate','Интерьер'):p.inside?b('roomAction','Дела'):wedding?'':sprintButton())+
         (wedding||roomName?'':round('jump','Прыжок','jump'))+'</div>'+
-        '<div class="rack low">'+(keep.roof(p)||p.inside?'':atParty?showAction?round('party','Свадьба','people'):'':round('auto','За руль','helm'))+
+        '<div class="rack low">'+(keep.roof(p)||p.inside?'':atParty?showAction?round('party','Свадьба','people'):'':round('auto','За руль','auto'))+
         (showAction?deed(act,wedding?'stop-dance':''):atParty?deed(['party','Свадьба']):'')+'</div></div>')+'</div>';
       showHolds();
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
