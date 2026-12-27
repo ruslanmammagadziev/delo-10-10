@@ -118,3 +118,48 @@ async function changeSource(driverFPS,passengerFPS){
   assert(back<.025&&gap<21&&error<1.4);
 }
 for(const pair of [[15,60],[30,30],[60,15]])await changeSource(...pair);
+
+// A real hit during a held brake must not get mistaken for just another
+// deceleration frame. Delay the HTTP marker and exercise the direct lane.
+async function hitOnBrake(){
+  const net=network('slow',false,true),present=window.KubachiRideView();
+  const driver=net.add({car:2}),guest=net.add({ride:driver.pid});
+  const p=driver.p,dt=1/60;
+  await net.join();
+  let seen=false;
+  for(let i=0;i<270;i++){
+    driver.trip.frame(dt);
+    const brake=i>=149,hit=i>=162;
+    p.speed=hit?8.4:brake?16-(i-149)*dt*9:16;
+    p.wanted=hit?1:0;
+    const camera={};
+    p.driveCue=[+brake,brake&&!hit?-9:0,0,brake?-1:1];
+    p.x+=p.speed*dt;
+    if(i===162){
+      driver.trip.impact(camera);
+      p.cabView=0;
+      assert.equal(typeof camera.publishDrive,'function');
+      camera.publishDrive();
+      camera.publishDrive=null;
+    }else{
+      driver.trip.afterDrive(camera);
+      p.cabView=hit?0:0xcd41;
+      if(i>100)assert.equal(typeof camera.publishDrive,'function');
+      camera.publishDrive?.();
+    }
+    const peers=guest.trip.frame(dt),u=present(peers,guest.p,dt)[0];
+    if(i>100&&!hit&&u.quick)assert.equal(u.directView,0xcd41);
+    if(i>180&&u.quick)assert.equal(u.directView,0,'camera must return to neutral after impact');
+    if(!seen&&hit&&u.quick&&u.driveCue?.[0]&&u.v<9){
+      assert(abs(u.speed-8.4)<.08,'no second brake curve after the collision');
+      assert.equal(u.chaseView,true,'framing must arrive with the moving car');
+      assert.equal(u.directView,0,'urgent hit must include the obstruction of the same frame');
+      assert(!guest.p.wanted,'camera hint must not change gameplay');
+      seen=true;
+    }
+    await net.advance(dt*1000);
+  }
+  assert(seen,'direct impact packet not seen');
+  console.log('PASS direct impact and pursuit framing during hard braking');
+}
+await hitOnBrake();

@@ -297,5 +297,15 @@ window.KubachiLaneArt=function(T,world){
       root.rotation.y=.052*sin(actor.clock*1.1+actor.localId);
     },dispose(){mat.dispose()}};
   }
-  return {update,pose,distant,clear:()=>update([]),live};
+  // Keep one reference to the walking shader when the last pedestrian
+  // disappears from view. Reuse the normal geometry cache for both variants.
+  let prototypes;
+  function streetModels(){
+    if(!prototypes){
+      const walker=distant({look:0}).root;
+      prototypes=[walker,new T.Mesh(walker.geometry,material)];
+    }
+    return prototypes;
+  }
+  return {update,pose,distant,streetModels,clear:()=>update([]),live};
 };

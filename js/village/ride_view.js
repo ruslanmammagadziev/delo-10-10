@@ -2,12 +2,33 @@
 // low-latency prediction. For a jittery uplink we can afford to show the
 // actual bend a little later, instead of guessing a second of steering.
 // This never rewrites the server seat, door position or physics state.
-window.KubachiRideView=function(){
+window.KubachiRideView=function(world){
   const {abs,max,min,hypot,cos,sin,atan2,exp}=Math;
   const mix=(a,b,k)=>a+(b-a)*k;
   const delta=(b,a)=>atan2(sin(b-a),cos(b-a));
   const clip=(v,lo,hi)=>min(hi,max(lo,v));
   let session;
+  // A conservative replay is safer near an obstacle or a sharp turn.
+  // Only borrow time from the buffer if we can sweep the projected car
+  // through loaded collision geometry, clear of the reported traffic.
+  function clearRun(u,horizon){
+    if(!world||!u.driveCue||abs(u.turnRate)>.85||abs(u.slide)>1.6||u.hover||u.lift>.1)return false;
+    const p=u.to,dir=Math.sign(u.v)||1,dx=dir*cos(p.a),dz=dir*sin(p.a);
+    const reach=min(28,2+abs(u.v)*clip(horizon+.2,.4,1.4));
+    for(const [,x,z,,model,speed] of p.street||[]){
+      const fx=x-p.x,fz=z-p.z,ahead=dx*fx+dz*fz;
+      if(ahead>0&&ahead<reach+5+abs(speed)*.4&&abs(dx*fz-dz*fx)<(model>=0?3.35:2.5))return false;
+    }
+    const probe={...u,x:p.x,z:p.z};
+    for(let d=1;d<reach;d+=1.35){
+      const a=p.a+.5*(u.turnRate||0)*d/max(abs(u.v),3);
+      const x=p.x+dir*d*cos(a),z=p.z+dir*d*sin(a);
+      probe.a=2*a-p.a;
+      if(!world.ready(x,z)||!world.pass(probe,x,z))return false;
+      probe.x=x;probe.z=z;
+    }
+    return true;
+  }
   function sample(s,u){
     const p=u.to,t=p.seq;
     if(!t||t<=s.last)return;
@@ -20,11 +41,27 @@ window.KubachiRideView=function(){
       if(s.gaps.length>22)s.gaps.shift();
       const sorted=s.gaps.slice().sort((a,b)=>a-b);
       const target=sorted[Math.floor((sorted.length-1)*.9)];
-      if(target>.67||target>.36&&abs(u.v)>11||u.captureAge>.57&&s.gaps.length>4)s.buffer=true;
-      if(target<(abs(u.v)>11?.30:.53)&&sorted.length>10)s.buffer=false;
-      s.target=s.buffer?min(1.37,max(.32,target*.86+.025)):0;
+      // A long render frame on a good link inflates the packet interval.
+      // Require evidence of actual network delay before delaying the view.
+      s.ages.push(u.captureAge);
+      if(s.ages.length>14)s.ages.shift();
+      // With a local collision mesh we can keep a live camera on
+      // ordinary mobile links. Without one, allow less speculation.
+      const budget=world?.ready(p.x,p.z) ? .265 : .184;
+      const late=s.ages.filter(v=>v>budget).length;
+      if(target>.32){
+        if(!clearRun(u,target)){s.risk=t+470;s.clear=false}
+        else s.clear=t>(s.risk||0);
+      }
+      const tight=s.clear;
+      if(late>=3&&(target>.64||!tight&&target>.36&&abs(u.v)>11||u.captureAge>.57))s.buffer=true;
+      if(late<2&&s.ages.length===14)s.buffer=false;
+      if(target<(!tight&&abs(u.v)>11?.30:.52)&&sorted.length>10)s.buffer=false;
+      const fraction=clip((target-.81)/.38,0,1);
+      const wait=tight?max(.028,(target-.692)*(.36+.32*fraction)):max(.32,target*.86+.025);
+      s.target=s.buffer?min(1.37,wait):0;
     }else{
-      s.gaps.length=0;s.buffer=false;s.target=0;
+      s.lastQuick=t;s.gaps.length=s.ages.length=0;s.buffer=false;s.target=0;
     }
     const actual={t,x:p.x,z:p.z,a:p.a,v:u.v,side:u.slide,turn:p.directTurn??p.cabin?.[0]??0,
       wheel:p.directWheel??p.cabin?.[1]??0,lift:p.flight?.[0]||0};
@@ -52,21 +89,25 @@ window.KubachiRideView=function(){
     const m=clip(v*dt,-cap,cap),n=clip(w*dt,-cap,cap);
     return mix(x,y,k)+k*(1-k)*((1-k)*(m-d)-k*(n-d));
   }
-  function at(path,time){
+  function at(path,time,u){
     let j=1;
     while(j<path.length-1&&path[j].t<time)j++;
     const r=path[j],l=path[j-1],dt=(r.t-l.t)*.001;
     if(time>=r.t){
+      if(!u.to.run)return {...r,v:0,side:0};
       const h=max(0,(time-r.t)*.001);
       // Only coast across a short hole. Never simulate a whole disconnect.
-      const cruise=abs(r.turn)<.12&&abs(r.v-l.v)<.35&&abs(delta(r.a,l.a))<.025&&abs(r.side)<.5;
-      const horizon=cruise?.93:.455;
-      const remain=exp(-max(0,h-horizon)/.455);
-      const lead=min(h,horizon)+.455*(1-remain);
-      const v=r.v*remain;
-      const turn=clip(delta(r.a,l.a)/max(.03,dt),-1.4,1.4)*min(lead,.34);
-      const a=r.a+turn*.5;
-      return {...r,x:r.x+lead*(r.v*cos(a)-r.side*sin(a)),z:r.z+lead*(r.v*sin(a)+r.side*cos(a)),a:r.a+turn,v};
+      const cruise=abs(r.turn)<.12&&abs(r.side)<.5;
+      const decel=u.to.run?clip(u.accel||0,-14,6):0;
+      const brake=decel*r.v<0;
+      const horizon=cruise?.98:.68;
+      const remain=exp(-max(0,h-horizon)/.47);
+      const lead=min(h,horizon)+.47*(1-remain),g=min(lead,brake?abs(r.v/decel):.58);
+      const v=(r.v+decel*g)*remain;
+      const run=r.v*lead+decel*g*(lead-.5*g);
+      const turn=clip(u.turnRate??delta(r.a,l.a)/max(.03,dt),-1.8,1.8)*min(lead,.64);
+      const a=r.a+turn*.5,f=abs(turn)<.001?1:sin(turn*.5)/(turn*.5);
+      return {...r,x:r.x+run*f*cos(a)-lead*r.side*sin(a),z:r.z+run*f*sin(a)+lead*r.side*cos(a),a:r.a+turn,v};
     }
     const k=clip((time-l.t)/(r.t-l.t),0,1);
     return {
@@ -86,7 +127,7 @@ window.KubachiRideView=function(){
       session=null;return peers;
     }
     if(session?.motion!==u.cabinMotion||session.vehicle!==u.vehicle||u.to.seq-session.last>2500){
-      session={motion:u.cabinMotion,vehicle:u.vehicle,last:0,path:[],scenes:[],gaps:[],target:0};
+      session={motion:u.cabinMotion,vehicle:u.vehicle,last:0,path:[],scenes:[],gaps:[],ages:[],target:0};
     }
     const s=session;
     sample(s,u);
@@ -97,13 +138,26 @@ window.KubachiRideView=function(){
     if(s.now!=null&&wall-s.now>1300){
       s.now=wall;s.time=s.filter=s.limit=s.rate=null;
     }
-    const prior=s.now==null?wall:s.now+dt*1000;
+    const prior=s.now==null||s.time==null?wall:s.now+dt*1000;
     const now=s.now=prior+clip((wall-prior)*dt*2.4,-dt*80,dt*80);
-    if(u.quick&&u.sampleAge-u.captureAge>(u.run ? .26 : .48)){
-      s.buffer=true;s.target=max(s.target,min(1.32,u.sampleAge+.18));
+    if(u.quick&&u.sampleAge-u.captureAge>(u.run ? .255 : .48)){
+      s.buffer=true;s.target=max(s.target,min(.88,u.sampleAge*.71));
     }
+    // A single HTTP sample just after the last RTC frame can be followed
+    // by silence. Do not wait for a full window of late samples to guard
+    // the first missing brake, even on an otherwise excellent connection.
+    if(!u.quick&&u.run&&now-s.lastQuick<2200&&u.sampleAge>.34&&u.driveCue&&abs(u.v)>5)
+      s.target=max(s.target,min(.36,(u.sampleAge-.25)*.67));
+    // Do not carry a pre-boarding gap through the first seconds of motion.
+    if(u.run||abs(u.speed)>.15)s.started=true;
+    if(!s.started&&world?.ready(u.x,u.z))s.target=min(.16,s.target);
     if(p.rideInstant)s.target=0;
-    if(!s.target&&s.time==null)return peers;
+    if(!s.target&&s.time==null){
+      // No replay clock yet. Do not accumulate time lost to clamped GPU
+      // frames on startup and silently spend it during the next slowdown.
+      s.now=wall;
+      return peers;
+    }
     if(s.time==null){
       // A parked car can fill the queue without delaying the departure
       // animation. While moving slow the clock gently, never run backwards.
@@ -111,7 +165,7 @@ window.KubachiRideView=function(){
     }
     const goal=now-s.target*1000;
     const error=(goal-s.time)*.001-dt;
-    const target=1+clip(error*2.9,u.quick?-.62:-.26,.23);
+    const target=1+clip(error*2.9,u.quick?-.27:-.24,.135);
     const rate=s.rate=mix(s.rate??1,target,1-exp(-dt*7));
     s.time+=dt*rate*1000;
     if(!s.target&&now-s.time<20&&(!s.filter||
@@ -120,11 +174,11 @@ window.KubachiRideView=function(){
       s.time=s.filter=s.limit=s.rate=null;return peers;
     }
     const lag=max(0,(now-s.time)*.001);
-    const q=at(s.path,s.time);
+    const q=at(s.path,s.time,u);
     // Cross-fade during a channel change rather than jumping an entire
     // network round trip. Keep seat, passengers and driver as one object.
-    const blend=clip((lag-.015)/max(.12,s.limit||.12),0,1);
-    if(s.limit==null)s.limit=max(.15,s.target*.19);
+    const blend=clip((lag-.015)/max(.065,s.limit||.065),0,1);
+    if(s.limit==null)s.limit=max(.065,s.target*.16);
     const w=blend*blend*(3-2*blend);
     const car={...u,viewDelay:lag,x:mix(u.x,q.x,w),z:mix(u.z,q.z,w),a:u.a+delta(q.a,u.a)*w,
       speed:mix(u.speed,q.v,w),sway:mix(u.sway||0,q.side,w),lift:mix(u.lift||0,q.lift,w),
@@ -135,9 +189,9 @@ window.KubachiRideView=function(){
     const vx=mix(u.cabinMotion.vx,rate*(cos(q.a)*q.v-sin(q.a)*q.side),w);
     const vz=mix(u.cabinMotion.vz,rate*(sin(q.a)*q.v+cos(q.a)*q.side),w);
     const ex=car.x-body.x-vx*dt,ez=car.z-body.z-vz*dt;
-    const gain=min(7,(5+abs(car.speed)*.32)/(hypot(ex,ez)||1));
+    const gain=min(5.4,(2.15+abs(car.speed)*.14+(u.quick&&abs(u.v)<5&&abs(car.speed)<6?3.1:0))/(hypot(ex,ez)||1));
     const ax=vx+gain*ex-body.vx,az=vz+gain*ez-body.vz;
-    const ease=min(1-exp(-dt*16),dt*(18+min(30,hypot(ex,ez)*12))/(hypot(ax,az)||1));
+    const ease=min(1-exp(-dt*16),dt*(17+min(20,hypot(ex,ez)*7))/(hypot(ax,az)||1));
     const strike=u.to.cabin?.[15];
     if(abs(q.v)<1&&abs(body.speed)>1.5&&strike&&body.impact!==strike&&abs(u.to.at-strike)<1800){
       body.impact=strike;body.vx=vx;body.vz=vz;body.speed=car.speed;
@@ -146,6 +200,36 @@ window.KubachiRideView=function(){
     if(abs(car.speed)>1.7&&car.speed*(along-minV)<0){
       const d=clip(minV-along,-dt*70,dt*70);
       body.vx+=cos(car.a)*d;body.vz+=sin(car.a)*d;
+    }
+    // Bound visual catch-up. Keep genuine impacts and lateral slides.
+    const pace=hypot(body.vx,body.vz),driveSpeed=hypot(car.speed,car.sway);
+    body.maxPace=max(driveSpeed*1.15+1,(body.maxPace||0)-dt*15,u.quick ? 5.5 : 4);
+    const blind=u.sampleAge-lag;
+    if((u.quick&&u.sampleAge-u.captureAge>.2||!u.quick&&(now-s.lastQuick<2200&&blind>.34||blind>.63&&u.sampleAge-u.captureAge>.24))&&abs(u.v)>5&&u.driveCue){
+      const dir=Math.sign(u.v),lead=dir*((body.x-u.to.x)*cos(u.to.a)+(body.z-u.to.z)*sin(u.to.a));
+      const floor=max(0,(body.pace||pace)-dt*25);
+      const left=u.v*u.v/24.8-lead;
+      const coast=max(0,Math.sqrt(max(0,left*40+dt*dt*400))-20*dt);
+      body.maxPace=min(body.maxPace,max(floor,coast,2.4));
+    }
+    body.pace=min(pace,body.maxPace);
+    if(pace>body.maxPace){
+      const k=body.maxPace/pace;
+      body.vx*=k;body.vz*=k;
+    }
+    // Reserve the distance the vehicle can actually spend braking.
+    const observed=u.accel||0;
+    if((observed*u.v<0&&(u.driveCue?.[0]||abs(observed)>5.5))||!u.to.run&&abs(u.v)<.2){
+      const ux=cos(u.to.a),uz=sin(u.to.a),dir=Math.sign(u.v||body.speed||1);
+      const remaining=(ux*(u.to.x-body.x)+uz*(u.to.z-body.z))*dir+
+        u.v*u.v/(2*max(1,abs(observed)));
+      const along=(body.vx*ux+body.vz*uz)*dir;
+      if(remaining>=-.8&&remaining<20){
+        const maxV=Math.max(0,Math.sqrt(Math.max(0,remaining*42+dt*dt*441))-21*dt);
+        const hard=u.driveCue?.[0]&&remaining<along*along/50;
+        const change=clip(clip(along,-.25,maxV)-along,-dt*(hard?48:26),dt*26)*dir;
+        body.vx+=ux*change;body.vz+=uz*change;
+      }
     }
     body.x+=body.vx*dt;body.z+=body.vz*dt;
     const spin=clip(delta(car.a,body.a)*20,-2.6,2.6);

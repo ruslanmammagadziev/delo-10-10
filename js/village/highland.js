@@ -997,14 +997,38 @@ window.KubachiHighland=async function(canvas){
     const cafe=approach(...KubachiCafe.approach);
     const scenic=tower+plaza+cafe,portrait=clamp(1.32-camera.aspect,0,1);
     // Raise the boom before a following van can obscure the player's car.
-    const chase=car&&(subject.wanted??p.wanted)&&!cam.driver&&!subject.hover;
-    const closeTail=car&&peers.some(c=>c!==subject&&c.car>=0&&!c.ride&&
-      hypot(c.x-x,c.z-z)<10&&(c.x-x)*dx+(c.z-z)*dz<0&&abs((c.z-z)*dx-(c.x-x)*dz)<2.4);
-    cam.liftTail=(cam.liftTail||0)+((closeTail?1:0)-(cam.liftTail||0))*(1-Math.exp(-dt*8));
-    const van=chase&&peers.some(c=>c.police&&c.car>=0&&hypot(c.x-x,c.z-z)<10.3&&
-      (c.x-x)*dx+(c.z-z)*dz<0&&abs((c.z-z)*dx-(c.x-x)*dz)<2.6);
-    cam.tailVan=(cam.tailVan||0)+((van?1:0)-(cam.tailVan||0))*(1-Math.exp(-dt*(van?12:4)));
-    const dist=car?6.29+(chase?1.3:0)+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
+    const chase=car&&(subject.chaseView??subject.wanted??p.wanted)&&!cam.driver&&!subject.hover;
+    cam.pursuit=(cam.pursuit||0)+((chase?1:0)-(cam.pursuit||0))*(1-Math.exp(-dt*9));
+    // Only a car actually moving into the view ray needs extra height.
+    // Fade along both edges so rounding one bumper cannot lift the camera
+    // three metres. Replay the same automatic lift for the passenger.
+    let tail=0,van=0;
+    if(car)for(const c of peers){
+      if(c===subject||c.car<0||c.ride)continue;
+      const along=(x-c.x)*dx+(z-c.z)*dz;
+      if(along<=0||along>11)continue;
+      const side=abs((c.z-z)*dx-(c.x-x)*dz);
+      const overlap=clamp((along-.7)/1.7,0,1)*clamp((11-along)/3,0,1)*
+        clamp((2.86-side)/1.6,0,1);
+      tail=Math.max(tail,overlap);
+      if(chase&&c.police)van=Math.max(van,overlap);
+    }
+    const shared=parked&&subject.cabin?.length===20&&!subject.stale;
+    // Two normalized camera targets in a single word. Always clear it
+    // on exit and only use it for live frames of the confirmed driver.
+    p.cabView=!parked&&car&&p.passengers?.length?
+      (Math.round(255*tail)<<8)|Math.round(255*van):undefined;
+    if(cam.publishDrive){cam.publishDrive();cam.publishDrive=null}
+    const view=parked&&subject.quick&&!subject.stale?subject.directView:null;
+    // Spend a small part of the measured transit time on just the new
+    // edge, never on repeated packets or on the player's own manual view.
+    const edgeAge=view!=null&&view!==cam.lastView?clamp(subject.sampleAge||0,0,.024):0;
+    cam.lastView=view;
+    cam.tailGoal=view!=null?(view>>8)/255:shared?subject.cabin[18]:tail;
+    cam.vanGoal=view!=null?(view&255)/255:shared?subject.cabin[19]:van;
+    cam.liftTail=(cam.liftTail||0)+(cam.tailGoal-(cam.liftTail||0))*(1-Math.exp(-(dt+edgeAge)*7));
+    cam.tailVan=(cam.tailVan||0)+(cam.vanGoal-(cam.tailVan||0))*(1-Math.exp(-(dt+edgeAge)*(cam.vanGoal?10:4)));
+    const dist=car?6.29+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
     if(!interior&&!stage){
@@ -1068,7 +1092,7 @@ window.KubachiHighland=async function(canvas){
     }else cam.extraY=null;
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
     if(car&&p.duelling&&!cam.driver)camera.position.y+=(p.patrolRide?2.85:1.19)*Math.min(1,arm/5);
-    if(car)camera.position.y+=(chase?.65:0)+cam.liftTail*3.2+cam.tailVan*3.1;
+    if(car)camera.position.y+=cam.pursuit*.65+cam.liftTail*3.2+cam.tailVan*3.1;
     // A wall behind the bumper can collapse the boom into the back seat.
     // Look over the roof while there is clear headroom above the car.
     if(car&&!cam.driver&&!interior&&arm<3.2){
@@ -1374,6 +1398,23 @@ window.KubachiHighland=async function(canvas){
   loadTower().catch(()=>setTimeout(()=>loadTower().catch(()=>{}),5000));
   landmark('road').catch(()=>setTimeout(()=>landmark('road'),5000));
   let acting,benches,laneLife;
-  return {previewTrim,set laneLife(value){laneLife=value},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  // Link these programs under the loading screen. The first passing
+  // pedestrian and the first skid otherwise stall the passenger's next frame.
+  function prepareStreet(value){
+    if(value===laneLife)return;
+    laneLife=value;
+    if(!value?.art?.streetModels||!renderer.compile)return;
+    const stage=new T.Scene();
+    stage.fog=scene.fog;
+    scene.traverseVisible(o=>{if(o.isLight&&o!==indoorGlow)stage.add(o.clone(false))});
+    stage.add(...value.art.streetModels(),dustCloud.clone(false));
+    studio.head(stage,0); // Skin and cornea of the first nearby resident.
+    renderer.compile(stage,camera);
+    // The Roadster adds a point light even in daylight.
+    stage.add(new T.PointLight(0x82c3ff,0,4));
+    renderer.compile(stage,camera);
+    stage.clear();
+  }
+  return {previewTrim,set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

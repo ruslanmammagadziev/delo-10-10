@@ -264,7 +264,21 @@
     weddingLevel=tuned?0:clamp((53-near)/37,0,1);
     music.update(near,!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking,tuned);
   }
-  let checkParking=false,lastDriver;
+  let checkParking=false,lastDriver,rideShade=false;
+  function recoveryView(driver){
+    // Keep the passenger HUD and exit available throughout a long outage.
+    // A real reconnect starts a new shot at the driver's confirmed pose.
+    const fresh=driver?.rejoined&&performance.now()-driver.rejoined<150;
+    const cover=!!(driver&&(driver.rideSilence>2.15||fresh||driver.stale));
+    if(fresh&&rideShade)canvas.style.transition='none';
+    if(cover!==rideShade){
+      rideShade=cover;
+      canvas.style.transition=cover&&fresh?'none':'opacity .21s ease';
+      canvas.style.opacity=cover?'0':'';
+      if(!cover&&driver)toast('Связь с водителем восстановлена');
+    }
+    if(fresh&&!drag){cam.yaw=driver.a;cam.carArm=null}
+  }
   function place(x,z,a,surface,keepPark=false){
     lastDriver=p.rideOrigin=p.rideVehicle=null;p.rideConfirmed=p.rideInstant=false;p.pedal=0;
     if(p.inside===22)kin?.forget();
@@ -604,12 +618,14 @@
     const driver=p.ride&&remotePeer(p.ride);
     if(!driver)return friends();
     const link=directState(p.ride);
+    const latency=Math.round(1000*(driver.captureAge||0));
     const enabled=link==='none'||link==='offer';
     const label=link==='offer'?'Принять приглашение':'Предложить прямую связь';
     const info=link==='live'?'Прямая связь работает.':link==='request'?'Ждём согласия водителя.':
       link==='unavailable'?'Доступно соединение через сервер.':enabled?'Прямая связь сокращает задержку, если оба игрока согласны.':'Пробуем подключиться напрямую.';
     sheet('Связь с водителем',para('За рулём · <b>'+html(driver.name)+'</b>')+para(info)+
       (enabled?b('directPeer'+driver.pid,label,'main'):'')+
+      (latency>0&&!driver.stale?para('Последнее обновление движения пришло примерно за '+latency+' мс.'):'')+
       para('«Плавно» повторяет путь водителя с небольшой задержкой. «Быстро» предсказывает движение. На поворотах возможны рывки.')+
       row(b('rideSmooth',p.rideInstant?'Плавно':'✓ Плавно'),b('rideFast',p.rideInstant?'✓ Быстро':'Быстро'))+
       row(b('friends','Вместе'),b('close','К поездке')),'rideLink','Кубачи　/　Пассажир');
@@ -623,7 +639,12 @@
       return refreshCompany();
     }
     if(confirm){
-      if(linkState(pid)!=='lost')trip.toggleDirect(pid);
+      if(linkState(pid)!=='lost'&&trip.toggleDirect(pid)){
+        if(p.ride===pid||p.passengers?.some(q=>q?.pid===pid)){
+          close();
+          return toast(status==='offer'?'Подключаемся напрямую…':'Запрос отправлен. Продолжайте поездку');
+        }
+      }
       return friends();
     }
     sheet('Прямая связь',para('<b>'+html(u.name)+'</b>'+(status==='offer'?' предлагает подключиться.':' получит приглашение.'))+
@@ -2052,6 +2073,7 @@
     return '<header class="v-top"><div id="route">'+
       '<button data-go="map" class="compass" aria-label="Карта"><span id="bearing">↑</span>'+icon('map',21)+'</button>'+
       '<button id="task" data-go="'+page+'"><strong id="distance"></strong><span'+(title==='Базарная площадь'?' data-short="Базар"':'')+'>'+title+'</span></button></div>'+
+      (r?.peers.length&&p.car>=0?'<button class="round" id="ride-offer" hidden aria-label="Запрос прямой связи от пассажира">'+icon('link',21)+'</button>':'')+
       (r?.peers.length?round('openChat','Чат с друзьями','chat'):'')+
       '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):testDrive?round('phone','Телефон','phone'):'')+'</div>'+
       (testDrive?round('face','Повернуть камеру','look'):'')+'</header>'+
@@ -2173,16 +2195,24 @@
     }else bearing.style.transform='';
     const compact=r?.peers.length&&innerWidth<375;
     const gear=!compact&&!run&&!p.hover&&!p.ride&&EngineSound.gear;
+    // Reuse the seat strip. Only show a non-modal request for a passenger.
+    const offer=$('ride-offer');
+    if(offer){
+      const rider=p.passengers?.find(q=>q?.pid&&directState(q.pid)==='offer');
+      offer.hidden=!rider;
+      if(rider)offer.dataset.go='directPeer'+rider.pid;else delete offer.dataset.go;
+    }
     const driver=p.ride&&remotePeer(p.ride),seat=p.ride&&$('ride-driver');
     if(seat){
       const state=linkState(p.ride);
-      const text=state==='lost'?'Восстанавливаем связь…':state==='slow'||driver?.stale?'Данные с задержкой':
+      const text=state==='lost'||driver?.rideSilence>2?'Восстанавливаем связь…':state==='slow'||driver?.stale?'Данные с задержкой':
         driver?.viewDelay>.24?'Задержка · '+(Math.round(driver.viewDelay*10)/10).toFixed(1).replace('.',',')+' с':
         'Пассажир · '+((compact&&({4:'Camry',5:'Cruiser',9:'W124',10:'Giulia',11:'Roadster'})[driver?.car])||cars[driver?.car]||'в машине');
       const direct=directState(p.ride),slow=driver?.viewDelay>.24;
-      const suggest=(slow||p.rideInstant||direct==='offer')&&state!=='lost';
-      const name=suggest?(direct==='offer'?'Запрос связи ›':p.rideInstant?'Быстрый режим ›':'Улучшить связь ›'):'За рулём · '+(driver?.name||'…');
-      const action=suggest?'rideLink':'friends';
+      const suggest=(slow||p.rideInstant||direct==='offer'||direct==='request'||direct==='pairing'||direct==='backup'||direct==='none'&&driver?.captureAge>.19)&&state!=='lost';
+      const name=suggest?(direct==='offer'?'Запрос связи ›':direct==='request'?'Ждём водителя ›':direct==='pairing'?'Соединяемся…':
+        p.rideInstant?'Быстрый режим ›':'Улучшить связь ›'):'За рулём · '+(driver?.name||'…');
+      const action='rideLink';
       if(seat.parentElement.dataset.go!==action)seat.parentElement.dataset.go=action;
       if(seat.firstChild.textContent!==text)seat.firstChild.textContent=text;
       if(seat.lastChild.textContent!==name)seat.lastChild.textContent=name;
@@ -2383,7 +2413,7 @@
   });
   // The driver simulates the street once. Passengers draw the same nearby
   // actors without running a second set of traffic collisions or missions.
-  const rideActors=new Map(),rideView=KubachiRideView();
+  const rideActors=new Map(),rideView=KubachiRideView(world);
   let lastImpact=null,heardImpact=0,pendingImpact=false;
   function cabinScene(){
     const mm=x=>Math.round((x||0)*1000)/1000;
@@ -2398,7 +2428,7 @@
     ]);
     const base=world.ground(p.x,p.z);
     const heave=p.chassis&&base!=null?clamp(p.chassis.y-base-(p.lift||0),-5,5):0;
-    return {heave,throttle:p.pedal,impact:lastImpact,street:rows};
+    return {heave,throttle:p.pedal,impact:lastImpact,street:rows,tail:mm(cam.tailGoal),van:mm(cam.vanGoal)};
   }
   function passengerScene(driver,dt){
     const {cabin,street:rows}=driver;
@@ -2448,36 +2478,56 @@
   // respect the driver's last actual position and never simulate a second crash.
   function limitRidePrediction(car){
     const m=car.cabinMotion;
-    if(!m||!car.to||car.hover||car.lift>.06||car.stale||car.viewDelay>.15||!world.ready(car.x,car.z))return;
-    const from=car.to;
-    const d=hypot(car.x-from.x,car.z-from.z);
-    if(d<.05||d>18)return;
-    if(!world.pass(from,from.x,from.z))return;
-    const da=diff(car.a,from.a),dx=car.x-from.x,dz=car.z-from.z;
-    const probe={...car,x:from.x,z:from.z};
-    // The extrapolated endpoint can already be on the far side of a
-    // thin wall. Sweep only speculative motion, never a recorded route.
-    const steps=Math.ceil(d/1.25);
+    if(!m||!car.to||car.hover||car.lift>.06||car.stale||!world.ready(car.x,car.z)){
+      if(m)m.safe=null;
+      return;
+    }
+    const save=()=>{m.safe={x:car.x,z:car.z,a:car.a}};
+    // Sweep between displayed frames, not down the chord from the most
+    // recent packet to a delayed bend. This also covers sub-5cm overruns.
+    const prev=m.safe,actual=car.to;
+    const near=prev&&hypot(car.x-prev.x,car.z-prev.z)<5;
+    const from=near?prev:actual;
+    const da=diff(car.a,from.a),dx=car.x-from.x,dz=car.z-from.z,d=hypot(dx,dz);
+    const probe={...car,x:from.x,z:from.z,a:from.a};
+    if(!near&&(d>24||!world.ready(from.x,from.z)||!world.pass(probe,from.x,from.z))){
+      if(world.pass(car,car.x,car.z))save();else m.safe=null;
+      return;
+    }
+    // Never let a locally parked car pin a passenger to a different
+    // street once the driver confirms a new, valid position.
+    if(near&&hypot(actual.x-prev.x,actual.z-prev.z)>3&&
+       hypot(actual.x-car.x,actual.z-car.z)<.5&&world.pass(car,car.x,car.z))return save();
+    const steps=Math.max(1,Math.ceil(d/1.1));
     let safe=0,blocked=1;
     for(let j=1;j<=steps;j++){
       const k=j/steps;
       probe.a=from.a+da*k;
       if(!world.pass(probe,from.x+dx*k,from.z+dz*k)){blocked=k;break}
-      if(j===steps)return;
+      if(j===steps)return save();
       safe=k;
     }
-    for(let i=0;i<6;i++){
+    for(let i=0;i<7;i++){
       const k=(safe+blocked)*.5;
       probe.a=from.a+da*k;
       if(world.pass(probe,from.x+dx*k,from.z+dz*k))safe=k;
       else blocked=k;
     }
     car.x=from.x+dx*safe;car.z=from.z+dz*safe;car.a=from.a+da*safe;
-    if(dx*m.vx+dz*m.vz>0){m.vx*=.1;m.vz*=.1}
+    const into=(dx*m.vx+dz*m.vz)/Math.max(1e-8,d*d);
+    if(into>0){m.vx-=dx*into;m.vz-=dz*into}
+    save();
   }
   function trackCar(car,dt){
-    const lead=car.drifting?.6*atan2(car.sway||0,car.speed):.071*(car.turn||0)*clamp(car.speed/9,0,1);
-    if(!drag)cam.yaw+=diff(car.a+lead,cam.yaw)*(1-Math.exp(-dt*5.9));
+    // Fade to the bonnet on a stop instead of orbiting when atan2
+    // crosses the reverse axis. Preserve each player's manual look.
+    const lead=car.drifting?.6*atan2(car.sway||0,car.speed)*clamp((car.speed-3)/5,0,1):.071*(car.turn||0)*clamp(car.speed/9,0,1);
+    if(!drag){
+      const motion=car.cabinMotion;
+      const anticipate=motion&&car.viewDelay==null&&car.driveCue?
+        clamp(diff(car.to.a+(car.turnRate||0)*Math.min(.24,car.sampleAge),car.a),-.145,.145):0;
+      cam.yaw+=diff(car.a+lead+anticipate,cam.yaw)*(1-Math.exp(-dt*(motion?7.6:5.9)));
+    }
   }
   function village(dt=0){
     if(p.inside||S.circle||dist(-6,-1)<7){life.clear();kin.travel.clear()}
@@ -2588,8 +2638,8 @@
     fleet.step(meters);
 
     p.scars=fleet.scars();p.damage=fleet.damage();
-    if(pendingImpact){pendingImpact=false;trip.impact()}
-    else if(drive&&p.passengers?.length)trip.afterDrive();
+    if(pendingImpact){pendingImpact=false;trip.impact(cam)}
+    else if(drive&&p.passengers?.length)trip.afterDrive(cam);
     p.incident.step(dt,peers);
     if(hauling){
       h.boxMeters+=clamp(before-distance(h.cargo+3),0,abs(p.speed)*dt+.015);
@@ -3142,6 +3192,7 @@
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=rideView(trip.frame(dt),p,dt);hearFriends();
+    if(p.ride||rideShade)recoveryView(p.ride&&peers.find(q=>q.pid===p.ride));
     if(opened==='friends'&&t>=companyTick){companyTick=t+340;refreshCompany()}
     phone.tick(dt);court.tick();kin.tick(peers);
     p.gardener=trip.state?.me;garden.tick();

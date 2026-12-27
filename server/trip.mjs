@@ -175,6 +175,7 @@ export async function trip(sql,{id,name},q,check,nonce){
   // confirmed rider may receive this data. It never feeds race/mission logic.
   if(state.car>=0&&!state.ride&&!state.inside&&Array.isArray(p.cabin)){
     const limits=[1,1,6,2,2,1,1,1,1,1,1,1,5,24,1,1e14,90,4];
+    if(p.cabin.length===20)limits.push(1,1);
     if(p.cabin.length===limits.length&&p.cabin.every((v,i)=>Number.isFinite(v)&&Math.abs(v)<=limits[i])){
       state.cabin=p.cabin;
       const cue=p.driveCue;
@@ -208,7 +209,9 @@ export async function trip(sql,{id,name},q,check,nonce){
       !v.ride&&!v.inside&&!v.reaction&&!v.action&&!v.orchardSeat?f:v;
     const {x,z,a,at,seq,clock,velocity,rates,walk,flight,run}=pose;
     const result={pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at,seq,clock,velocity,rates,walk,flight,run};
-    if(pose.cabin){result.cabin=pose.cabin;result.driveCue=pose.driveCue;result.street=pose.street;result.ridePath=pose.ridePath}
+    // A newer sample without a cabin must also clear the previous brake.
+    result.cabin=pose.cabin;result.driveCue=pose.driveCue;
+    result.street=pose.street;result.ridePath=pose.ridePath;
     if(pose.reaction&&now-at<1150)result.reaction=pose.reaction;
     return result;
   };
@@ -489,7 +492,8 @@ export async function trip(sql,{id,name},q,check,nonce){
         -- A newer motion pulse in the same car supersedes an old exit,
         -- but must not starve ordinary room updates within a running drive.
         AND (${!state.seq}::boolean OR (players->${id}::text->>'car')::int<0
-          OR (players->${id}::text->>'car')::int=${atWheel?state.car:-1}
+          OR ((players->${id}::text->>'car')::int=${atWheel?state.car:-1}
+            AND (players->${id}::text->>'driveStart') IS NOT DISTINCT FROM ${driveStart?String(driveStart):null}::text)
           OR COALESCE((players->${id}::text->'pulse'->>'seq')::bigint,0)<${state.seq||0}::bigint)
         AND (${!simple}::boolean OR COALESCE((players->${id}::text->>'actionSeq')::bigint,0)<${actionSeq}::bigint)
       RETURNING *`;

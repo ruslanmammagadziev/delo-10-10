@@ -101,7 +101,7 @@ function fakeRTC(post,users,mode,outage){
       const channel={readyState:'connecting',bufferedAmount:0,send:data=>{
         const n=this.n++;
         if(outage.direct||mode==='loss'&&n%10===2)return;
-        const lag=mode==='wifi'?[12,15,10,12]:mode==='loss'?[46,72,140,45,88,37]:[30,32,44,19,24,57,23];
+        const lag=outage.lag||(mode==='wifi'?[12,15,10,12]:mode==='loss'?[46,72,140,45,88,37]:[30,32,44,19,24,57,23]);
         post(()=>{if(this.other?.chan.readyState==='open')this.other.chan.onmessage?.({data})},lag[n%lag.length]);
       },close:()=>{channel.readyState='closed'}};
       this.chan=channel;return this.chan;

@@ -721,10 +721,16 @@ window.KubachiPortraits=function(T,library,loader){
     }));
   }
   const rope=(parent,id,points,r,m)=>put(parent,reuse('p'+id,()=>new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),points.length*3,r,6,false)),m);
+  // The colour is a material uniform. Share compiled shader code between
+  // character variants, keeping distinct embroidery and panel attributes.
+  const clothPrograms=new Map();
   function cloth(key,base,detail,pattern=false){
     return reuse(key,()=>{
       const m=soft(base,0x0c0a09);
-      m.customProgramCacheKey=()=>key;
+      const code=(pattern?'panels:':'cloth:')+detail;
+      if(!clothPrograms.has(code))clothPrograms.set(code,'fabric-'+clothPrograms.size);
+      const program=clothPrograms.get(code);
+      m.customProgramCacheKey=()=>program;
       m.onBeforeCompile=s=>{
         const varying='varying vec3 textileP;varying vec2 seam;'+(pattern?'varying vec2 embroidery;':'')+'\n';
         s.vertexShader=varying+(pattern?'attribute vec2 panelUV;\n':'')+s.vertexShader.replace('#include <begin_vertex>',

@@ -186,6 +186,7 @@ test('Only confirmed riders see cabin and traffic, never in a later vehicle',asy
  const spectator=who(await sync('c',board(vehicle)),'a');
  assert(!spectator.street&&!spectator.cabin&&!spectator.ridePath);
  cabin[0]=.4;
+ cabin.push(.66,.32); // Shared camera lift, with legacy 18-field cabins above.
  await pulse('a',{...car(),vehicle,cabin,street,ridePath});
  const movement=async id=>(await pulse(id)).poses.find(p=>p.pid===users.a);
  assert.deepEqual((await movement('b')).cabin,cabin);

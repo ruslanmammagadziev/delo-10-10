@@ -6,7 +6,7 @@ window.KubachiDirect=function(cloud,toast,receive){
   const peers=new Map(),invited=new Set();
   const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
   let room,me,roster=[],sent=0,lastActive=0;
-  const fresh=u=>u?.chan?.readyState==='open'&&performance.now()-u.heard<900;
+  const fresh=(u,limit=900)=>u?.chan?.readyState==='open'&&performance.now()-u.heard<limit;
   function stop(u){
     clearTimeout(u.poll);clearTimeout(u.limit);clearTimeout(u.ice);
     if(u.done)u.done();
@@ -43,7 +43,7 @@ window.KubachiDirect=function(cloud,toast,receive){
       // Either player can end the link. Withdrawing consent also cancels
       // the other end's previous acceptance. A fresh request needs a new tap.
       if(u.accepted&&!v.direct){stop(u);peers.delete(pid);continue}
-      if(!v.direct||document.hidden||r.now-v.at>7000){
+      if(!v.direct||document.hidden||r.now-Math.max(v.at,v.seenAt||0)>7000){
         if(u.pc){stop(u);u.key=nonce()}
         continue;
       }
@@ -52,7 +52,8 @@ window.KubachiDirect=function(cloud,toast,receive){
       if(!u.pc&&Date.now()>=u.retry)start(u,v.direct);
     }
     for(const v of roster)if(v.direct&&!peers.has(v.pid)&&!invited.has(v.pid)){
-      invited.add(v.pid);toast(v.name+' предлагает прямую связь · открой «Вместе»');
+      invited.add(v.pid);
+      toast(v.name+' предлагает прямую связь · '+(v.ride===me?'нажми на молнию':'открой «Вместе»'));
     }
   }
   function start(u,other){
@@ -113,11 +114,16 @@ window.KubachiDirect=function(cloud,toast,receive){
           if(rtt>=0&&rtt<1200)u.delay=Math.min(.32,rtt*.0005);
           return;
         }
-        if(now-u.last<4)return;
-        u.last=now;
+        // A brake edge may share a rendering frame with the preceding
+        // datagram. Reserve a separate, bounded lane for that newer pose.
+        if(now-u.last<8&&now-(u.priority??-Infinity)<65)return;
         let a;try{a=JSON.parse(e.data)}catch{return}
-        if(!Array.isArray(a)||(a.length!==14&&a.length!==15&&a.length!==18&&a.length!==22)||!a.every(Number.isFinite))return;
-        u.heard=now;receive(u.pid,a,u.delay);
+        if(!Array.isArray(a)||(a.length!==14&&a.length!==15&&a.length!==18&&a.length!==22&&a.length!==23)||!a.every(Number.isFinite))return;
+        if(a.length>=18&&(a[14]&2)){
+          if(now-(u.priority??-Infinity)<65)return;
+          u.priority=now;
+        }else if(now-u.last<8)return;
+        u.last=now;u.heard=now;receive(u.pid,a,u.delay);
       };
       if(offer)local().then(signal).catch(fail);else signal();
     }catch{
@@ -125,12 +131,19 @@ window.KubachiDirect=function(cloud,toast,receive){
       else{u.retry=Date.now()+60000;u.other=null}
     }
   }
+  let previousView,lastViewEdge=-Infinity;
   function frame(p,next,urgent=false){
     if(!peers.size||document.hidden)return;
     const now=performance.now();
-    if(!urgent&&now-sent<46)return;
+    const paired=p.car>=0&&p.passengers?.length;
+    const view=paired?p.cabView:undefined;
+    const edge=previousView!=null&&view!=null&&now-lastViewEdge>90&&
+      (Math.abs((view>>8)-(previousView>>8))>=96||Math.abs((view&255)-(previousView&255))>=96);
+    if(!urgent&&now-sent<(edge?10:paired?28:46))return;
     if(p.speed||p.lift||p.action||p.run)lastActive=now;
-    if(!urgent&&now-lastActive>550&&now-sent<220)return;
+    if(!urgent&&!edge&&now-lastActive>550&&now-sent<220)return;
+    if(edge)lastViewEdge=now;
+    previousView=view;
     sent=now;
     const msg=JSON.stringify([next(),p.x,p.z,p.a,p.car,p.speed||0,p.sway||0,p.lift||0,
       p.flightPitch||0,p.flightRoll||0,p.footY||0,p.inside||0,p.ix||0,p.iz||0]);
@@ -143,13 +156,19 @@ window.KubachiDirect=function(cloud,toast,receive){
         if(now-u.pingAt>1600){u.pingAt=now;c.send('?')}
         if(p.car>=0&&roster.some(v=>v.pid===u.pid&&v.ride===me)){
           const extra=[p.turn||0,p.wheelAngle||0,p.pedal||0].map(v=>Math.round(v*1000)/1000);
-          if(p.driveCue)extra.push(...p.driveCue);
-          c.send(msg.slice(0,-1)+',0,'+extra.join(',')+']');
+          if(p.driveCue){
+            extra.push(...p.driveCue);
+            if(Number.isInteger(p.cabView))extra.push(p.cabView);
+          }
+          // Passenger-only flags: priority, chase framing and impact.
+          // Never send gameplay authority, wanted levels or damage here.
+          const flags=(urgent?2:0)|(p.wanted?4:0)|(urgent==='impact'?8:0);
+          c.send(msg.slice(0,-1)+','+flags+','+extra.join(',')+']');
         }else c.send(p.peerTouch?.pid===u.pid?msg.slice(0,-1)+',1]':msg);
       }catch{/* the next signed poll remains authoritative */}
     }
   }
   return {sync,frame,toggle,status,clear,suspend,get size(){return peers.size},
     links:()=>Array.from(peers,([pid,u])=>[pid,u.key]),
-    complete:()=>roster.length>0&&roster.every(v=>fresh(peers.get(v.pid)))};
+    complete:limit=>roster.length>0&&roster.every(v=>fresh(peers.get(v.pid),limit))};
 };
