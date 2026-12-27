@@ -597,7 +597,7 @@ body:has(#day[data-mode=phone]:not([hidden])) #notify{top:auto;bottom:var(--bott
 
 /* Common play controls. Keep the upper centre clear and all hit targets at
    least 44px, including on short WebViews with Telegram safe areas. */
-#play.village-hud,#play.circuit,#village-menu{
+#play.village-hud,#play.circuit,#ring{
   --edge:max(12px,max(env(safe-area-inset-left),var(--kubachi-left,0px)),max(env(safe-area-inset-right),var(--kubachi-right,0px)));
   --panel:linear-gradient(155deg,#ffffff16,transparent 65%),#101c27ae;
   --rim:1px solid #fff4;
@@ -609,7 +609,6 @@ body:has(#day[data-mode=phone]:not([hidden])) #notify{top:auto;bottom:var(--bott
   background:var(--panel);border:var(--rim);border-radius:50%;color:#fffef7
 }
 #play.village-hud .v-top .round{width:46px;height:46px;min-height:46px;position:relative}
-.v-top [data-go=menu] small{position:absolute;right:-2px;bottom:-3px;background:#ffdb9f;color:#23282a;border-radius:20px;font-size:11px;padding:1px 5px}
 #play #route{display:flex;align-items:stretch;min-width:0;margin-right:auto;border:var(--rim);background:var(--panel);border-radius:21px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 2px 16px #05101824;flex:none;max-width:min(320px,calc(100% - 108px))}
 #play #route button{background:none;box-shadow:none;border:0;border-radius:18px;min-height:44px;backdrop-filter:none;-webkit-backdrop-filter:none}
 #play #route button:active{background:#ffffff20}
@@ -637,8 +636,7 @@ body:has(#day[data-mode=phone]:not([hidden])) #notify{top:auto;bottom:var(--bott
 #play [data-go=passenger]{overflow-wrap:anywhere}
 @media(max-width:359px){#play.village-hud .ride-strip button{padding:6px 10px;font-size:13px}#play .ride-strip [data-go=friends]{gap:6px}}
 .village-hud #pad .rack{gap:7px}
-#play.village-hud #pad .rack :is(button.round,.party-key){min-height:49px;height:clamp(49px,13vw,54px);width:clamp(49px,13vw,54px);padding:0}
-#play.village-hud #pad .rack .party-key{border-radius:28px;background:var(--panel);min-width:91px;gap:5px;font-size:13px}
+#play.village-hud #pad .rack button.round{min-height:49px;height:clamp(49px,13vw,54px);width:clamp(49px,13vw,54px);padding:0}
 #play.village-hud #pad>.main,#play.village-hud #pad>.stop-dance{min-height:46px;padding:9px 16px;border-radius:23px;font-size:14px;max-width:calc(100vw - 156px)}
 #play.village-hud #stick{margin-left:0;width:clamp(88px,28vw,111px);height:clamp(88px,28vw,111px)}
 #play.village-hud #stick i{width:50%;height:50%}
@@ -656,22 +654,9 @@ body:has(#day[data-mode=phone]:not([hidden])) #notify{top:auto;bottom:var(--bott
 #play.village-hud:has(#duets) #pad{visibility:hidden}
 body:has(#play.village-hud:not([hidden])) #notify{top:calc(var(--top) + 63px);max-width:min(91%,440px)}
 body:has(#play.village-hud :is(#wanted:not([hidden]),#quick,.test-links,#jest)) #notify{top:calc(var(--top) + 112px)}
-body:has(#village-menu:not([hidden])) #notify{visibility:hidden}
-#village-menu{position:fixed;inset:0;z-index:68;display:flex;justify-content:flex-end;align-items:flex-start;background:linear-gradient(215deg,#10192383,transparent);padding:var(--top) var(--edge) var(--bottom);touch-action:pan-y}
-#village-menu section{width:min(316px,100%);max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;border:var(--rim);background:linear-gradient(145deg,#273844e8,#13212bef);border-radius:27px;box-shadow:0 12px 44px #00111b42;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:10px 12px 12px}
-.menu-top{display:flex;align-items:center;gap:8px;padding-left:6px}
-.menu-top span{font:23px Georgia,serif}
-.menu-top small{font-size:12px;color:var(--sun);margin-left:auto}
-.menu-top .round{width:44px;height:44px;min-height:44px;flex:none;border-radius:50%;padding:0}
-.menu-shortcuts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
-.menu-shortcuts button{min-width:0;flex-direction:column;gap:6px;padding:12px 2px;background:#ffffff0d;border:1px solid #ffffff16;border-radius:17px;font-size:13px;white-space:nowrap}
-.menu-shortcuts svg,.context-link svg{color:var(--sun)}
-#village-menu .context-link{width:100%;background:none;box-shadow:none;border:0;border-top:1px solid #ffffff18;border-radius:0;font-size:14px;justify-content:flex-start;gap:11px;padding:11px 7px}
-#village-menu .context-link:after{content:'›';margin-left:auto;font:19px/1 Georgia,serif;color:#ffffffaa}
 @media(max-width:360px){
   #play.village-hud header.v-top{gap:6px}
   #play.village-hud #pad .rack{gap:5px}
-  #play.village-hud #pad .rack .party-key{min-width:81px;font-size:12px}
   #play.village-hud #pad>.main{padding:8px 12px;font-size:13px}
   #play.village-hud #wheel button{font-size:12px;padding:0 8px}
 }
@@ -680,9 +665,6 @@ body:has(#village-menu:not([hidden])) #notify{visibility:hidden}
   #play.village-hud #wheel{bottom:calc(var(--bottom) + 65px)}
   #play.village-hud:has(#wanted:not([hidden])) #route{max-width:calc(100% - 238px)}
   #play.village-hud #wanted{top:var(--top);right:calc(var(--edge) + 54px)}
-  #village-menu section{width:min(394px,100%)}
-  .menu-shortcuts button{padding:7px 1px}
-  #village-menu .context-link{padding:7px}
 }
 .company-tabs{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:3px;padding:4px;border-radius:23px;background:#0c161e99;margin:12px 0 14px;flex:none;position:relative;z-index:1;backdrop-filter:blur(15px)}
 .company-tabs button{padding:6px 4px;font-size:14px;min-height:44px;border:1px solid transparent;box-shadow:none;background:none;color:#b9c9cb}
@@ -702,10 +684,6 @@ body:has(#village-menu:not([hidden])) #notify{visibility:hidden}
 }
 @media(max-height:510px){
   body:has(#play.village-hud #wanted:not([hidden])) #notify{top:calc(var(--top) + 50px);left:var(--edge);transform:none;font-size:12px;max-width:min(40%,205px);padding:6px 10px}
-  .menu-shortcuts{margin:5px 0;gap:4px}
-  #village-menu section{padding:6px 11px}
-  .menu-shortcuts button{flex-direction:row;font-size:12px;gap:5px;padding:6px 3px}
-  .menu-shortcuts svg{width:19px}
 }
 .sheet:has(.company){display:flex;flex-direction:column;overflow:hidden;padding-bottom:12px}
 .sheet:has(.company) .bar{flex:none}
@@ -759,6 +737,65 @@ body:has(#village-menu:not([hidden])) #notify{visibility:hidden}
   #play.circuit #match-note,#play.circuit #vs-count{top:calc(var(--top) + 69px);transform:none;left:12px;font-size:12px;max-width:42%;min-width:0;padding:6px 9px}
   #play.circuit #vs-way{top:var(--top);left:min(45vw,242px);min-width:76px}
 }
+
+/* The wheel menu, the tamga medallion and the round action button. */
+#ring{position:absolute;inset:0;pointer-events:none;display:none;--hub:clamp(62px,calc(25vw - 20px),78px)}
+#play.ringed:not([hidden])~#ring{display:block}
+#play:has(#duets)~#ring,#play:has(#road-talk)~#ring{display:none}
+#ring button{touch-action:none}
+#tamga{position:absolute;left:50%;bottom:var(--bottom);width:var(--hub);height:var(--hub);min-height:0;margin-left:calc(var(--hub)/-2);padding:0;border:0;border-radius:50%;
+  background:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImFnIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeDE9IjEwIiB5MT0iMCIgeDI9Ijg1IiB5Mj0iMTAwIj48c3RvcCBzdG9wLWNvbG9yPSIjZmZmIi8+PHN0b3Agb2Zmc2V0PSIuNDUiIHN0b3AtY29sb3I9IiNjZmQ2ZDkiLz48c3RvcCBvZmZzZXQ9Ii43IiBzdG9wLWNvbG9yPSIjZjRmNmY2Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOWFhNWFhIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHBhdGggZD0iTTUwIDFDNTYgOCA2MyA5IDcxIDExQzc3IDIwIDg4IDI1IDkwIDM0QzkyIDQyIDk3IDQ1IDk5IDUwQzk3IDU1IDkyIDU4IDkwIDY2Qzg4IDc1IDc3IDgwIDcxIDg5QzYzIDkxIDU2IDkyIDUwIDk5QzQ0IDkyIDM3IDkxIDI5IDg5QzIzIDgwIDEyIDc1IDEwIDY2QzggNTggMyA1NSAxIDUwQzMgNDUgOCA0MiAxMCAzNEMxMiAyNSAyMyAyMCAyOSAxMUMzNyA5IDQ0IDggNTAgMXoiIGZpbGw9InVybCgjYWcpIi8+PHBhdGggZD0iTTUwIDFDNTYgOCA2MyA5IDcxIDExQzc3IDIwIDg4IDI1IDkwIDM0QzkyIDQyIDk3IDQ1IDk5IDUwQzk3IDU1IDkyIDU4IDkwIDY2Qzg4IDc1IDc3IDgwIDcxIDg5QzYzIDkxIDU2IDkyIDUwIDk5QzQ0IDkyIDM3IDkxIDI5IDg5QzIzIDgwIDEyIDc1IDEwIDY2QzggNTggMyA1NSAxIDUwQzMgNDUgOCA0MiAxMCAzNEMxMiAyNSAyMyAyMCAyOSAxMUMzNyA5IDQ0IDggNTAgMXoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDUwIDUwKSBzY2FsZSguOSkgdHJhbnNsYXRlKC01MCAtNTApIiBmaWxsPSIjMTIxNTE3Ii8+PGcgZmlsbD0idXJsKCNhZykiIHN0cm9rZT0iIzEyMTUxNyIgc3Ryb2tlLXdpZHRoPSIxLjEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDUwIDUwKSBzY2FsZSgwLjk1KSB0cmFuc2xhdGUoLTUwIC01MCkiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDUwIDUwKSBzY2FsZSguODApIHRyYW5zbGF0ZSgtNTAgLTUzKSI+PHBhdGggZD0iTTUwLjAgOTIuMEM1MC43IDg3LjkgNTguOCA4NS40IDY1LjQgODMuN0M2Mi43IDkwLjEgNTYuOCA5NC44IDUwLjAgOTIuMHoiLz48cGF0aCBkPSJNODQuMyA2NS4wQzgyLjggNjAuOCA4OC4xIDU2LjIgOTcuOSA1OS45QzkzLjUgNTkuOCA5MS4xIDY1LjkgODQuMyA2NS4weiIvPjxwYXRoIGQ9Ik03Ni43IDQ5LjJDNzIuOCA0OS45IDY5LjcgNDQuNyA3NC40IDM2LjlDNzMuOCA0MC42IDc4LjcgNDMuNCA3Ni43IDQ5LjJ6Ii8+PHBhdGggZD0iTTUwLjkgOTIuMUw1Mi43IDkxLjNMNTQuNCA4OS45TDU1LjkgODguMkw1Ny40IDg2LjRMNTkuMCA4NC42TDYwLjcgODIuOUw2Mi42IDgxLjRMNjQuOCA4MC4yTDY3LjQgNzkuNEw3MC45IDc5LjBMNzUuMyA3Ny44TDc5LjIgNzUuNkw4Mi40IDcyLjdMODQuOCA2OS4xTDg2LjIgNjUuMkw4Ni42IDYxLjJMODYuMCA1Ny4zTDg0LjUgNTMuN0w4Mi4yIDUwLjhMNzkuMyA0OC41TDc2LjEgNDcuMEw3Mi43IDQ2LjRMNjkuMyA0Ni43TDY2LjIgNDcuN0w2My41IDQ5LjVMNjEuNCA1MS43TDYwLjAgNTQuNEw1OS4zIDU3LjJMNTkuMyA2MC4xTDYwLjAgNjIuN0w2MS4zIDY1LjBMNjMuMSA2Ni45TDY1LjIgNjguMkw2Ny41IDY4LjlMNjkuOCA2OS4xTDcyLjAgNjguNkw3My45IDY3LjdMNzUuNSA2Ni4zTDc2LjcgNjQuN0w3Ny4zIDYyLjlMNzcuNSA2MS4yTDc0LjkgNjAuOUw3NC43IDYyLjNMNzQuMyA2My40TDczLjUgNjQuNEw3Mi40IDY1LjNMNzEuMSA2NS45TDY5LjYgNjYuMkw2OC4xIDY2LjFMNjYuNSA2NS41TDY1LjAgNjQuNkw2My44IDYzLjJMNjIuOSA2MS42TDYyLjUgNTkuN0w2Mi41IDU3LjZMNjMuMSA1NS42TDY0LjEgNTMuN0w2NS43IDUyLjFMNjcuNyA1MC44TDcwLjAgNTAuMUw3Mi41IDQ5LjlMNzUuMCA1MC40TDc3LjQgNTEuNkw3OS42IDUzLjNMODEuMiA1NS42TDgyLjMgNTguM0w4Mi44IDYxLjNMODIuNCA2NC40TDgxLjMgNjcuNEw3OS41IDcwLjFMNzYuOSA3Mi40TDczLjggNzQuMEw3MC4xIDc1LjBMNjYuNiA3NS4zTDYzLjIgNzYuM0w2MC4zIDc3LjhMNTcuOCA3OS43TDU1LjggODEuNkw1NC4xIDgzLjZMNTIuNiA4NS4zTDUxLjMgODYuNkw1MC4zIDg3LjRMNDkuMSA4Ny45eiIvPjxwYXRoIGQ9Ik02OS4zIDY0LjBhMy45IDMuOSAwIDEgMCA3LjggMGEzLjkgMy45IDAgMSAwIC03LjggMHoiLz48cGF0aCBkPSJNNjQuOCA2My41YTMuOSAzLjkgMCAxIDAgNy44IDBhMy45IDMuOSAwIDEgMCAtNy44IDB6Ii8+PHBhdGggZD0iTTYzLjIgNTkuNGEzLjkgMy45IDAgMSAwIDcuOCAwYTMuOSAzLjkgMCAxIDAgLTcuOCAweiIvPjxwYXRoIGQ9Ik02Ni4zIDU2LjBhMy45IDMuOSAwIDEgMCA3LjggMGEzLjkgMy45IDAgMSAwIC03LjggMHoiLz48cGF0aCBkPSJNNzAuNiA1Ny4yYTMuOSAzLjkgMCAxIDAgNy44IDBhMy45IDMuOSAwIDEgMCAtNy44IDB6Ii8+PHBhdGggZmlsbD0iIzEyMTUxNyIgc3Ryb2tlPSJub25lIiBkPSJNNjkuNSA2MC4yYTEuOSAxLjkgMCAxIDAgMy44IDBhMS45IDEuOSAwIDEgMCAtMy44IDB6Ii8+PHBhdGggZD0iTTcyLjAgMzMuOUM3MC4zIDMwLjggNzMuNyAyNi41IDgxLjkgMjguMUM3OC41IDI4LjcgNzcuNSAzMy43IDcyLjAgMzMuOXoiLz48cGF0aCBkPSJNNTEuMCA1OC41TDUyLjIgNTcuN0w1My41IDU2LjFMNTQuNyA1NC4zTDU1LjggNTIuM0w1Ny4wIDUwLjJMNTguMyA0OC4yTDU5LjYgNDYuNEw2MS4wIDQ1LjFMNjIuNSA0NC4yTDY0LjQgNDMuOUw2Ni45IDQzLjFMNjkuMiA0MS44TDcxLjEgNDAuMEw3Mi41IDM3LjlMNzMuMyAzNS42TDczLjUgMzMuMkw3My4xIDMwLjlMNzIuMiAyOC44TDcwLjkgMjcuMEw2OS4yIDI1LjdMNjcuMyAyNC45TDY1LjMgMjQuNkw2My4zIDI0LjdMNjEuNSAyNS40TDU5LjkgMjYuNEw1OC43IDI3LjdMNTcuOSAyOS4zTDU3LjYgMzAuOUw1Ny42IDMyLjZMNTguMCAzNC4xTDU4LjggMzUuNEw1OS44IDM2LjRMNjEuMCAzNy4xTDYyLjQgMzcuNUw2My43IDM3LjZMNjQuOSAzNy4zTDY1LjkgMzYuN0w2Ni43IDM2LjBMNjUuMiAzNC40TDY0LjcgMzQuOUw2NC4xIDM1LjFMNjMuNSAzNS4zTDYyLjcgMzUuMkw2Mi4wIDM1LjBMNjEuMyAzNC41TDYwLjggMzMuOUw2MC4zIDMzLjFMNjAuMSAzMi4yTDYwLjEgMzEuMkw2MC40IDMwLjJMNjAuOSAyOS4zTDYxLjcgMjguNEw2Mi43IDI3LjhMNjMuOCAyNy40TDY1LjEgMjcuM0w2Ni40IDI3LjZMNjcuNyAyOC4yTDY4LjggMjkuMUw2OS43IDMwLjNMNzAuMyAzMS43TDcwLjUgMzMuM0w3MC4zIDM0LjlMNjkuOCAzNi41TDY4LjggMzguMEw2Ny40IDM5LjJMNjUuNyA0MC4yTDYzLjYgNDAuN0w2MS40IDQxLjFMNTkuMSA0Mi40TDU3LjIgNDQuMkw1NS41IDQ2LjJMNTQuMSA0OC40TDUyLjggNTAuNUw1MS43IDUyLjVMNTAuNyA1NC4xTDQ5LjggNTUuMEw0OS4wIDU1LjV6Ii8+PHBhdGggZD0iTTYwLjggMzUuNmEyLjYgMi42IDAgMSAwIDUuMiAwYTIuNiAyLjYgMCAxIDAgLTUuMiAweiIvPjxwYXRoIGQ9Ik01OC44IDMzLjRhMi42IDIuNiAwIDEgMCA1LjIgMGEyLjYgMi42IDAgMSAwIC01LjIgMHoiLz48cGF0aCBkPSJNNjAuMCAzMC42YTIuNiAyLjYgMCAxIDAgNS4yIDBhMi42IDIuNiAwIDEgMCAtNS4yIDB6Ii8+PHBhdGggZD0iTTYzLjAgMzAuM2EyLjYgMi42IDAgMSAwIDUuMiAwYTIuNiAyLjYgMCAxIDAgLTUuMiAweiIvPjxwYXRoIGQ9Ik02NC42IDMyLjlhMi42IDIuNiAwIDEgMCA1LjIgMGEyLjYgMi42IDAgMSAwIC01LjIgMHoiLz48cGF0aCBmaWxsPSIjMTIxNTE3IiBzdHJva2U9Im5vbmUiIGQ9Ik02My4wIDMyLjlhMS4zIDEuMyAwIDEgMCAyLjYgMGExLjMgMS4zIDAgMSAwIC0yLjYgMHoiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMDAgMCkgc2NhbGUoLTEgMSkiPjxwYXRoIGQ9Ik01MC4wIDkyLjBDNTAuNyA4Ny45IDU4LjggODUuNCA2NS40IDgzLjdDNjIuNyA5MC4xIDU2LjggOTQuOCA1MC4wIDkyLjB6Ii8+PHBhdGggZD0iTTg0LjMgNjUuMEM4Mi44IDYwLjggODguMSA1Ni4yIDk3LjkgNTkuOUM5My41IDU5LjggOTEuMSA2NS45IDg0LjMgNjUuMHoiLz48cGF0aCBkPSJNNzYuNyA0OS4yQzcyLjggNDkuOSA2OS43IDQ0LjcgNzQuNCAzNi45QzczLjggNDAuNiA3OC43IDQzLjQgNzYuNyA0OS4yeiIvPjxwYXRoIGQ9Ik01MC45IDkyLjFMNTIuNyA5MS4zTDU0LjQgODkuOUw1NS45IDg4LjJMNTcuNCA4Ni40TDU5LjAgODQuNkw2MC43IDgyLjlMNjIuNiA4MS40TDY0LjggODAuMkw2Ny40IDc5LjRMNzAuOSA3OS4wTDc1LjMgNzcuOEw3OS4yIDc1LjZMODIuNCA3Mi43TDg0LjggNjkuMUw4Ni4yIDY1LjJMODYuNiA2MS4yTDg2LjAgNTcuM0w4NC41IDUzLjdMODIuMiA1MC44TDc5LjMgNDguNUw3Ni4xIDQ3LjBMNzIuNyA0Ni40TDY5LjMgNDYuN0w2Ni4yIDQ3LjdMNjMuNSA0OS41TDYxLjQgNTEuN0w2MC4wIDU0LjRMNTkuMyA1Ny4yTDU5LjMgNjAuMUw2MC4wIDYyLjdMNjEuMyA2NS4wTDYzLjEgNjYuOUw2NS4yIDY4LjJMNjcuNSA2OC45TDY5LjggNjkuMUw3Mi4wIDY4LjZMNzMuOSA2Ny43TDc1LjUgNjYuM0w3Ni43IDY0LjdMNzcuMyA2Mi45TDc3LjUgNjEuMkw3NC45IDYwLjlMNzQuNyA2Mi4zTDc0LjMgNjMuNEw3My41IDY0LjRMNzIuNCA2NS4zTDcxLjEgNjUuOUw2OS42IDY2LjJMNjguMSA2Ni4xTDY2LjUgNjUuNUw2NS4wIDY0LjZMNjMuOCA2My4yTDYyLjkgNjEuNkw2Mi41IDU5LjdMNjIuNSA1Ny42TDYzLjEgNTUuNkw2NC4xIDUzLjdMNjUuNyA1Mi4xTDY3LjcgNTAuOEw3MC4wIDUwLjFMNzIuNSA0OS45TDc1LjAgNTAuNEw3Ny40IDUxLjZMNzkuNiA1My4zTDgxLjIgNTUuNkw4Mi4zIDU4LjNMODIuOCA2MS4zTDgyLjQgNjQuNEw4MS4zIDY3LjRMNzkuNSA3MC4xTDc2LjkgNzIuNEw3My44IDc0LjBMNzAuMSA3NS4wTDY2LjYgNzUuM0w2My4yIDc2LjNMNjAuMyA3Ny44TDU3LjggNzkuN0w1NS44IDgxLjZMNTQuMSA4My42TDUyLjYgODUuM0w1MS4zIDg2LjZMNTAuMyA4Ny40TDQ5LjEgODcuOXoiLz48cGF0aCBkPSJNNjkuMyA2NC4wYTMuOSAzLjkgMCAxIDAgNy44IDBhMy45IDMuOSAwIDEgMCAtNy44IDB6Ii8+PHBhdGggZD0iTTY0LjggNjMuNWEzLjkgMy45IDAgMSAwIDcuOCAwYTMuOSAzLjkgMCAxIDAgLTcuOCAweiIvPjxwYXRoIGQ9Ik02My4yIDU5LjRhMy45IDMuOSAwIDEgMCA3LjggMGEzLjkgMy45IDAgMSAwIC03LjggMHoiLz48cGF0aCBkPSJNNjYuMyA1Ni4wYTMuOSAzLjkgMCAxIDAgNy44IDBhMy45IDMuOSAwIDEgMCAtNy44IDB6Ii8+PHBhdGggZD0iTTcwLjYgNTcuMmEzLjkgMy45IDAgMSAwIDcuOCAwYTMuOSAzLjkgMCAxIDAgLTcuOCAweiIvPjxwYXRoIGZpbGw9IiMxMjE1MTciIHN0cm9rZT0ibm9uZSIgZD0iTTY5LjUgNjAuMmExLjkgMS45IDAgMSAwIDMuOCAwYTEuOSAxLjkgMCAxIDAgLTMuOCAweiIvPjxwYXRoIGQ9Ik03Mi4wIDMzLjlDNzAuMyAzMC44IDczLjcgMjYuNSA4MS45IDI4LjFDNzguNSAyOC43IDc3LjUgMzMuNyA3Mi4wIDMzLjl6Ii8+PHBhdGggZD0iTTUxLjAgNTguNUw1Mi4yIDU3LjdMNTMuNSA1Ni4xTDU0LjcgNTQuM0w1NS44IDUyLjNMNTcuMCA1MC4yTDU4LjMgNDguMkw1OS42IDQ2LjRMNjEuMCA0NS4xTDYyLjUgNDQuMkw2NC40IDQzLjlMNjYuOSA0My4xTDY5LjIgNDEuOEw3MS4xIDQwLjBMNzIuNSAzNy45TDczLjMgMzUuNkw3My41IDMzLjJMNzMuMSAzMC45TDcyLjIgMjguOEw3MC45IDI3LjBMNjkuMiAyNS43TDY3LjMgMjQuOUw2NS4zIDI0LjZMNjMuMyAyNC43TDYxLjUgMjUuNEw1OS45IDI2LjRMNTguNyAyNy43TDU3LjkgMjkuM0w1Ny42IDMwLjlMNTcuNiAzMi42TDU4LjAgMzQuMUw1OC44IDM1LjRMNTkuOCAzNi40TDYxLjAgMzcuMUw2Mi40IDM3LjVMNjMuNyAzNy42TDY0LjkgMzcuM0w2NS45IDM2LjdMNjYuNyAzNi4wTDY1LjIgMzQuNEw2NC43IDM0LjlMNjQuMSAzNS4xTDYzLjUgMzUuM0w2Mi43IDM1LjJMNjIuMCAzNS4wTDYxLjMgMzQuNUw2MC44IDMzLjlMNjAuMyAzMy4xTDYwLjEgMzIuMkw2MC4xIDMxLjJMNjAuNCAzMC4yTDYwLjkgMjkuM0w2MS43IDI4LjRMNjIuNyAyNy44TDYzLjggMjcuNEw2NS4xIDI3LjNMNjYuNCAyNy42TDY3LjcgMjguMkw2OC44IDI5LjFMNjkuNyAzMC4zTDcwLjMgMzEuN0w3MC41IDMzLjNMNzAuMyAzNC45TDY5LjggMzYuNUw2OC44IDM4LjBMNjcuNCAzOS4yTDY1LjcgNDAuMkw2My42IDQwLjdMNjEuNCA0MS4xTDU5LjEgNDIuNEw1Ny4yIDQ0LjJMNTUuNSA0Ni4yTDU0LjEgNDguNEw1Mi44IDUwLjVMNTEuNyA1Mi41TDUwLjcgNTQuMUw0OS44IDU1LjBMNDkuMCA1NS41eiIvPjxwYXRoIGQ9Ik02MC44IDM1LjZhMi42IDIuNiAwIDEgMCA1LjIgMGEyLjYgMi42IDAgMSAwIC01LjIgMHoiLz48cGF0aCBkPSJNNTguOCAzMy40YTIuNiAyLjYgMCAxIDAgNS4yIDBhMi42IDIuNiAwIDEgMCAtNS4yIDB6Ii8+PHBhdGggZD0iTTYwLjAgMzAuNmEyLjYgMi42IDAgMSAwIDUuMiAwYTIuNiAyLjYgMCAxIDAgLTUuMiAweiIvPjxwYXRoIGQ9Ik02My4wIDMwLjNhMi42IDIuNiAwIDEgMCA1LjIgMGEyLjYgMi42IDAgMSAwIC01LjIgMHoiLz48cGF0aCBkPSJNNjQuNiAzMi45YTIuNiAyLjYgMCAxIDAgNS4yIDBhMi42IDIuNiAwIDEgMCAtNS4yIDB6Ii8+PHBhdGggZmlsbD0iIzEyMTUxNyIgc3Ryb2tlPSJub25lIiBkPSJNNjMuMCAzMi45YTEuMyAxLjMgMCAxIDAgMi42IDBhMS4zIDEuMyAwIDEgMCAtMi42IDB6Ii8+PC9nPjxwYXRoIGQ9Ik01My4wIDk2LjBMNTIuOSA4OS4wTDUyLjcgODIuMEw1Mi42IDc1LjBMNTIuNSA2OC4wTDUyLjQgNjEuMEw1Mi4yIDU0LjBMNTIuMSA0Ny4wTDUyLjAgNDAuMEw1MS44IDMzLjBMNTEuNyAyNi4wTDQ4LjMgMjYuMEw0OC4yIDMzLjBMNDguMCA0MC4wTDQ3LjkgNDcuMEw0Ny44IDU0LjBMNDcuNiA2MS4wTDQ3LjUgNjguMEw0Ny40IDc1LjBMNDcuMyA4Mi4wTDQ3LjEgODkuMEw0Ny4wIDk2LjB6Ii8+PHBhdGggZD0iTTUxLjIgMjQuNUM1Ny4wIDIyLjAgNTcuNSAxNS4wIDYzLjUgMTMuNUM2Ny41IDE0LjUgNjYuMCAxOS41IDYyLjUgMTguMEM2Mi4wIDI0LjAgNTYuMCAyNy4wIDUxLjIgMjQuNXoiLz48cGF0aCBkPSJNNDguOCAyNC41QzQzLjAgMjIuMCA0Mi41IDE1LjAgMzYuNSAxMy41QzMyLjUgMTQuNSAzNC4wIDE5LjUgMzcuNSAxOC4wQzM4LjAgMjQuMCA0NC4wIDI3LjAgNDguOCAyNC41eiIvPjxwYXRoIGQ9Ik01MC4wIDUuNUM1Ny41IDEyLjAgNTYuMCAxOC41IDUwLjAgMjMuMEM0NC4wIDE4LjUgNDIuNSAxMi4wIDUwLjAgNS41eiIvPjwvZz48L2c+PC9zdmc+Cg==") center/contain no-repeat;box-shadow:none;filter:drop-shadow(0 3px 5px #000a);pointer-events:auto}
+#tamga:active{filter:drop-shadow(0 2px 3px #000a) brightness(1.12);transform:scale(.95)}
+#tamga.ph-new:after{top:5px;right:5px}
+.ring-tip{position:absolute;left:50%;bottom:calc(var(--bottom) + 162px);transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:14px;background:#121517e6;color:#fff;font-size:14px;white-space:nowrap}
+.ring-veil{position:absolute;inset:0;background:#0008;opacity:0;visibility:hidden;transition:opacity .12s,visibility .12s;touch-action:none}
+#ring.open{pointer-events:auto;z-index:62}
+#ring.open .ring-veil{opacity:1;visibility:visible}
+.ring-wheel{--d:min(94vw,420px,calc(100vh - var(--top) - var(--bottom) - 8px));position:absolute;left:50%;top:56%;width:var(--d);height:var(--d);transform:translate(-50%,-50%) scale(.8);transition:transform .16s}
+#ring.open .ring-wheel{transform:translate(-50%,-50%)}
+.ring-wheel>svg{width:100%;height:100%;overflow:visible}
+.ring-wheel>svg path{fill:#15181aed;stroke:#fff3;stroke-width:.5}.ring-wheel>svg path.on{fill:#ffcf6b}
+#ring .ring-wheel button{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:4px;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#f4f5f2;font-size:15px;pointer-events:none}
+#ring .ring-wheel button.on{color:#2a1d00}
+#ring .ring-wheel button.ph-new:after{top:-3px;right:50%;margin-right:-22px}
+.ring-mid{position:absolute;inset:32.5%;border-radius:50%;display:grid;place-content:center;text-align:center;background:#15181ad9;box-shadow:inset 0 0 0 1px #ffffff26;color:#fff;pointer-events:none;line-height:1.15}
+.ring-mid b{font:400 clamp(20px,6vw,25px)/1.1 Georgia,serif}.ring-mid small{font-size:13px;color:#c4ccce;max-width:118px}
+.ring-extra{position:absolute;left:var(--edge,12px);right:var(--edge,12px);bottom:calc(44% + min(47vw,210px) + 12px);display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
+#ring .ring-extra button{min-height:46px;padding:0 13px;border-radius:23px;background:#15181aed;border:1px solid #fff3;box-shadow:none;color:#f4f5f2;font-size:14px}
+#ring .ring-extra button.on{background:#ffcf6b;color:#2a1d00}
+body:has(#ring.open) #notify{visibility:hidden}
+
+/* What the nearest person, car or door offers. */
+#play.ringed #pad .deed{position:relative;display:block;width:62px;height:62px;min-height:62px;max-width:none;margin:0 8px 30px 0;padding:0;border:3px solid #0000;border-radius:50%;color:#eef1f1;
+  background:linear-gradient(#121517,#121517) padding-box,linear-gradient(140deg,#fff,#aab4b8 55%,#f4f6f6 75%,#8f9a9f) border-box;box-shadow:0 3px 6px #0008;backdrop-filter:none;-webkit-backdrop-filter:none}
+#pad .deed svg{margin:auto}
+#pad .deed span{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);width:80px;font-size:13px;line-height:1.05;color:#fff;text-shadow:0 1px 4px #000,0 0 2px #000;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;padding-bottom:2px}
+#play.ringed #pad{gap:8px;max-width:calc(50vw - 43px)}
+#play.ringed #pad>button:not(.deed){max-width:100%;padding:8px 12px;font-size:13px}
+#play.ringed #pad .rack{gap:7px;justify-content:flex-end;align-items:flex-start}
+/* Slots stay put when the action comes and goes. */
+#play.ringed #pad .rack.low{align-items:center;min-height:92px}
+#play.ringed #pad .rack.low:not(:has(.deed)){padding-right:77px;min-height:92px}
+#play.ringed #pad .rack.low>.round{margin-bottom:30px}
+
+/* Driving: the horn joins the upper row, the medallion sits between the pedals. */
+#play.ringed #wheel [data-go=horn]{width:45px;min-height:45px;padding:0;border-radius:50%;background:var(--panel);color:#ffdda0}
+#play.ringed #wheel [data-go=horn].held{background:#ffd18b;color:#222}
+#play.ringed:has(.ride-strip,.panorama) #hudbot{bottom:calc(var(--bottom) + 88px)}
+#play.ringed #route.pace{background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#play.ringed #route.pace .compass,#play.ringed #route.pace #task span{display:none}
+#play.ringed #route.pace #task{padding:0 4px;background:none}
+#play.ringed #route.pace #task:before{display:none}
+#play.ringed #route.pace #task strong{font-size:23px;color:#fff;margin:0;text-shadow:0 1px 6px #000b}
+#play.ringed #route:has(#task[hidden]){display:none}
+@media(max-height:510px){
+  .ring-wheel{top:50%}
+  .ring-extra{bottom:var(--bottom);left:var(--edge,12px);right:auto;flex-direction:column;align-items:flex-start;flex-wrap:nowrap}
+  #ring.open #tamga{visibility:hidden}
+  #play.ringed:has(.ride-strip,.panorama) #hudbot{bottom:var(--bottom);justify-content:flex-start;right:calc(50% + 46px)}
+}
+@media(max-width:359px){#play.ringed #pad .rack{gap:5px}#play.ringed #pad .deed{width:58px;height:58px;min-height:58px;margin-right:4px}#play.ringed #pad .rack.low:not(:has(.deed)){padding-right:67px}}
+@media(prefers-reduced-motion:reduce){.ring-veil,.ring-wheel{transition:none}}
 
 .yd-entry{display:flex;width:100%;align-items:center;gap:12px;border-radius:17px;text-align:left;padding:10px 14px;margin:10px 0 8px;background:linear-gradient(115deg,#b87d363f,#efaf3d0a);border-color:#f6cf8f66;color:var(--sun);font-size:15px}
 .yd-entry span{display:grid;gap:3px}.yd-entry i{margin-left:auto;font:26px/1 Georgia}.yd-entry small{color:#efe7d9}
@@ -3443,6 +3480,100 @@ window.KubachiCloud=(()=>{
     get profile(){return account?.profile},get active(){return !!launch()},get ready(){return ready},get label(){return label},
     get conflict(){return conflict},get saved(){return ready&&!conflict&&!pending&&!writing}};
 })();
+
+</script>
+<script>
+// One niello medallion opens the whole menu. Hold it, slide to a sector and
+// let go, or tap twice. The nodes live outside #play: the HUD is redrawn while
+// a finger may still be down, and a gesture must survive that.
+window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
+  const n=6,q=Math.PI*2/n,root=document.createElement('div');
+  root.id='ring';
+  const at=(r,a)=>[50+r*Math.sin(a),50-r*Math.cos(a)].map(v=>v.toFixed(2));
+  const shape=k=>{
+    const a=k*q-q/2+.025,b=k*q+q/2-.025;
+    return 'M'+at(49,a)+'A49 49 0 0 1 '+at(49,b)+'L'+at(20,b)+'A20 20 0 0 0 '+at(20,a)+'z';
+  };
+  root.innerHTML='<div class="ring-veil" role="menu" aria-label="Меню игры" aria-hidden="true"><div class="ring-extra"></div>'+
+    '<div class="ring-wheel"><svg viewBox="0 0 100 100" aria-hidden="true">'+Array.from({length:n},(_,k)=>'<path d="'+shape(k)+'"/>').join('')+'</svg>'+
+    Array.from({length:n},(_,k)=>{const [x,y]=at(35,k*q);return '<button role="menuitem" tabindex="-1" data-sector="'+k+'" style="left:'+x+'%;top:'+y+'%"></button>'}).join('')+
+    '<div class="ring-mid"><b></b><small></small></div></div></div>'+
+    '<p class="ring-tip" hidden>Удержи и веди пальцем</p>'+
+    '<button id="tamga" aria-label="Меню" aria-haspopup="menu" aria-expanded="false" title="Меню · Q"></button>';
+  play.after(root);
+  const find=s=>root.querySelector(s),hub=find('#tamga'),wheel=find('.ring-wheel'),mid=find('.ring-mid'),tip=find('.ring-tip');
+  const marks=[...root.querySelectorAll('path')],keys=[...root.querySelectorAll('[data-sector]')];
+  let list=[],picked=-1,extra=null,press=null,open=false;
+  tip.hidden=!!seen();
+  function pick(k,chip=null){
+    picked=k;extra=chip;
+    marks.forEach((e,i)=>e.classList.toggle('on',i===k));keys.forEach((e,i)=>e.classList.toggle('on',i===k));
+    root.querySelectorAll('[data-extra]').forEach(e=>e.classList.toggle('on',e===chip));
+    mid.firstChild.textContent=k<0?'':list[k][1];
+    mid.lastChild.textContent=k<0?chip?chip.textContent:'Куда?':list[k][3];
+  }
+  function show(){
+    if(open)return;
+    open=true;list=sectors();
+    keys.forEach((e,k)=>{e.innerHTML=icon(list[k][2],28)+list[k][1];e.classList.toggle('ph-new',!!list[k][4])});
+    find('.ring-extra').innerHTML=extras().map(([id,label,ico])=>'<button role="menuitem" tabindex="-1" data-extra="'+id+'">'+icon(ico,18)+label+'</button>').join('');
+    pick(-1);root.classList.add('open');hub.setAttribute('aria-expanded','true');find('.ring-veil').setAttribute('aria-hidden','false');
+    if(!tip.hidden){tip.hidden=true;seen(true)}
+    back(hide);
+  }
+  function hide(){
+    press=null;
+    if(!open)return;
+    open=false;root.classList.remove('open');hub.setAttribute('aria-expanded','false');find('.ring-veil').setAttribute('aria-hidden','true');back(null);
+  }
+  function choose(id){hide();go(id)}
+  function aim(e){
+    const r=wheel.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,d=Math.hypot(x,y)/r.width;
+    if(d>=.19&&d<=.52)return pick(Math.round((Math.atan2(x,-y)+Math.PI*2)/q)%n);
+    pick(-1,document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-extra]')||null);
+  }
+  root.onpointerdown=e=>{
+    if(press||e.button||!open&&!e.target.closest('#tamga'))return;
+    e.preventDefault();
+    press={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,was:open,moved:open&&!e.target.closest('#tamga')};
+    show();
+    try{root.setPointerCapture(e.pointerId)}catch{}
+    if(press.moved)aim(e);
+  };
+  root.onpointermove=e=>{
+    if(e.pointerId!==press?.id)return;
+    if(!press.moved&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<14)return;
+    press.moved=true;aim(e);
+  };
+  root.onpointerup=e=>{
+    if(e.pointerId!==press?.id)return;
+    const {was,moved,time}=press;press=null;
+    if(moved)aim(e);
+    if(picked>=0)return choose(list[picked][0]);
+    if(extra)return choose(extra.dataset.extra);
+    // A short first tap leaves the wheel open for a second one.
+    if(was||moved||e.timeStamp-time>450)hide();
+  };
+  root.onpointercancel=e=>{if(e.pointerId===press?.id)hide()};
+  // The page opened by the gesture must not receive its compatibility click.
+  root.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+  root.oncontextmenu=e=>e.preventDefault();
+  // Screen readers and the keyboard click without a pointer.
+  root.onclick=e=>{
+    if(e.detail)return;
+    const btn=e.target.closest('button');
+    if(btn===hub)return open?hide():show();
+    if(btn&&open)choose(btn.dataset.extra||list[btn.dataset.sector][0]);
+  };
+  function key(e){
+    if(e.key==='Escape'||e.code==='KeyQ')hide();
+    else if(/^Arrow(Left|Right|Up|Down)$/.test(e.key))pick((picked+(/Right|Down/.test(e.key)?1:picked<0?n:n-1))%n);
+    else if((e.key==='Enter'||e.key===' ')&&picked>=0)choose(list[picked][0]);
+    else return;
+    e.preventDefault();
+  }
+  return {show,hide,key,get open(){return open}};
+};
 
 </script>
 <script>
@@ -32318,7 +32449,7 @@ window.KubachiPhone=function(ui){
       if((danced+=dt)>6)news.note('dance');
     }else danced=0;
     collect();
-    const btn=document.querySelector('#look [data-go=phone]');
+    const btn=document.querySelector('#look [data-go=phone]')||document.getElementById('tamga');
     if(btn)btn.classList.toggle('ph-new',!!(news.unseen()+unread));
     const quick=document.querySelector('#play [data-go=openChat]');
     if(quick&&quick.dataset.unread!==String(unread)){
@@ -38916,7 +39047,7 @@ window.KubachiKin=function(ui){
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
   const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),touches=new Map(),lastHUD='',lastMove=0;
-  let sprint=false;
+  let sprint=false,guided=false;
   const icons={
     link:'M14 2 4 14h7l-1 8 10-12h-7z',
     menu:'M4 6h16M4 12h16M4 18h16',
@@ -38940,7 +39071,16 @@ window.KubachiKin=function(ui){
     book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
     auto:'M4 11l2-6h12l2 6M4 11h16l2 3v5H2v-5zM6 15h2m8 0h2M5 19v2m14-2v2',
     up:'M4 16l8-8 8 8',down:'M4 8l8 8 8-8',left:'M11 4l-8 8 8 8M3 12h18',right:'M13 4l8 8-8 8M21 12H3',
-    jump:'M12 20V4M4 12l8-8 8 8',look:'M2 12q10-15 20 0-10 15-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'
+    jump:'M12 20V4M4 12l8-8 8 8',
+    talk:'M3.5 4.5h12V13H9l-3.5 3v-3h-2zM18.5 8.5h2V17h-2v3L15 17h-4.5',
+    door:'M5 21V3h11v18M3 21h18M12.500 11.500v1.500M16 6h3v15',
+    helm:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3.200 11 9 11.500M20.800 11 15 11.500M12 15v6',
+    camera:'M4 8h4l2-3h4l2 3h4v11H4ZM12 16.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Z',
+    jobs:'M4 8h16v11H4ZM9 8V5h6v3M4 13h16',
+    hand:'M8 13V5.500a1.500 1.500 0 0 1 3 0V11m0-6.500a1.500 1.500 0 0 1 3 0V11m0-5a1.500 1.500 0 0 1 3 0v8q0 7-6 7-4 0-6-4l-2.300-4a1.600 1.600 0 0 1 2.600-1.800L8 13',
+    bag:'M5 8h14l1 13H4ZM8.500 11V7a3.500 3.500 0 0 1 7 0v4',
+    cup:'M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6ZM17 10h1.500a2.500 2.500 0 0 1 0 5H17M8 3v3m4.500-3v3',
+    look:'M2 12q10-15 20 0-10 15-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'
   };
   const icon=(k,size=22)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>';
   const b=(id,label,cls='',off=false)=>'<button data-go="'+id+'" class="'+cls+'" '+(off?'disabled':'')+'>'+label+'</button>';
@@ -39792,6 +39932,7 @@ window.KubachiKin=function(ui){
   function follow(focus){
     if(run)return runPanel();
     track(focus);close();
+    guided=focus!=='free';
     const g=activeGoal();
     if(g?.at!=null&&!within(g))toast(g.title+' · '+names[g.at]);
   }
@@ -40836,46 +40977,44 @@ window.KubachiKin=function(ui){
     }
     return guide;
   }
-  // This tray is separate from the steering surface. Opening the camera
-  // shortcut must never reset the speed or drop a held joystick.
-  const tray=document.createElement('div');
-  tray.id='village-menu';tray.hidden=true;document.body.append(tray);
-  let trayPress;
-  function dismiss(){
-    trayPress=null;
-    if(tray.hidden)return;
-    tray.hidden=true;tray.replaceChildren();tg.back(null);
-    play.querySelector('[data-go=menu]')?.setAttribute('aria-expanded','false');
+  // The wheel is separate from the steering surface. Opening it must never
+  // reset the speed or drop a held joystick.
+  const ringSeen=on=>{try{if(on)localStorage.setItem('kubachi-ring','1');return !!localStorage.getItem('kubachi-ring')}catch{return !!on}};
+  const ring=KubachiRing({play,icon,seen:ringSeen,go:id=>act(id),back:f=>tg.back(f),
+    sectors(){
+      const r=trip.state,away=Math.round(distance(3));
+      return [['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
+        ['home','Дом','house',p.inside===21||away<16?'Ты дома':away<1000?away+' м':(away/1000).toFixed(1).replace('.',',')+' км'],
+        ['phCamera','Камера','camera','Снять кадр'],
+        ['phone','Люди','people',r?.peers.length?'Вместе · '+(r.peers.length+1):'Чаты и друзья',$('tamga').classList.contains('ph-new')],
+        ['board','Дела','jobs','Работа и сюжет']];
+    },
+    extras(){
+      const drive=p.car>=0,out=[];
+      if(drive&&!p.ride&&!p.hover)out.push(['rescue','На дорогу','rescue']);
+      if(drive||p.ride)out.push(['face',cam.driver?'За машиной':'Из салона','look']);
+      if(nearCircle(p))out.push(['party','Свадьба','dance']);
+      else if(!p.inside&&!drive&&!p.ride&&distance(0)<16)out.push(['bazaar','На площади','map']);
+      else if(keep.near(p)&&!drive&&!p.inside)out.push(['towerMenu','У башни','map']);
+      else if(p.inside===10)out.push(['cafeTale','Истории Мархарая','book']);
+      out.push(['settings','Настройки','tune']);
+      return out;
+    }});
+  const dismiss=()=>ring.hide();
+  // One round button speaks for whoever or whatever is closest. The caption is
+  // a name or a short verb, the icon tells people, doors and cars apart.
+  const deeds=[
+    [/^(town-person|lifeTalk|guestTalk|kin:menu|mediate|listenBench|do0$|crew$|convoy|yd:open)/,'talk'],
+    [/^(passenger|steal|convoyGo|convoyBack|tyres|hoodOpen|hoodClose|bonnet)/,'helm'],
+    [/^(enter|fromDeck|toDeck|outside|kin:leave|home$|circle-arch|gardenGrip)/,'door'],
+    [/^(party|dance)/,'dance'],[/^(circle-doors|fruit:sale|sell|deliver|business)/,'bag'],
+    [/^(cafe|tea|kin:tea|kin:sit)/,'cup'],[/^(ascend|finishClimb|circle-tower)/,'up'],
+    [/^(panorama|hill|viewRoom|stopView|clue)/,'look'],[/^(stop\d|runPanel)/,'map']];
+  function deed([id,label],cls=''){
+    const ico=/^(Остановиться|Встать)$/.test(label)?'x':deeds.find(([test])=>test.test(id))?.[1]||'hand';
+    const name=id==='do0'?'Амин':label==='Остановиться'?'Стоп':label.replace(/^(Поговорить|Сесть|Угнать|Продать) · /,'').replace(/ · ★+$/,'');
+    return '<button data-go="'+id+'" class="deed '+cls+'" aria-label="'+label+'">'+icon(ico,30)+'<span aria-hidden="true">'+name+'</span></button>';
   }
-  function menu(){
-    if(!tray.hidden)return dismiss();
-    const r=trip.state,drive=p.car>=0;
-    const nearbyAction=nearby!=null&&p.car<0&&!p.inside&&!law.rank()&&!p.action&&!crew.open()?b('town-person'+nearby,icon('people',19)+'Поговорить · '+residents[nearby].name,'context-link'):'';
-    const local=nearCircle(p)?b('party',icon('dance',19)+'Свадьба на базаре','context-link'):
-      !p.inside&&!drive&&!p.ride&&distance(0)<16?b('bazaar',icon('map',19)+'Рядом на площади','context-link'):
-      keep.near(p)&&!drive&&!p.inside?b('towerMenu',icon('map',19)+'У башни','context-link'):
-      p.inside===10?b('cafeTale',icon('book',19)+'Истории Мархарая','context-link'):'';
-    const items=[['map','Карта','map'],['board','Дневник','book'],['friends',r?'Вместе · '+(r.peers.length+1):'Вместе','people'],
-      ['home','Мой дом','house'],['garage','Гараж','garage'],['face',drive?(cam.driver?'За машиной':'Из салона'):'Камера','look']];
-    tray.innerHTML='<section role="dialog" aria-label="Меню игры"><div class="menu-top"><span>Кубачи</span><small>'+timeText()+'　·　'+data.silver+' ✦</small>'+round('dismiss','Закрыть','x')+'</div>'+
-      '<div class="menu-shortcuts">'+items.map(([id,name,ico])=>b(id,icon(ico,23)+'<span>'+name+'</span>')).join('')+'</div>'+
-      (drive&&!p.ride&&!p.hover?b('rescue',icon('rescue',19)+'Вернуть на дорогу','context-link'):'')+local+nearbyAction+
-      (drive?b('phone',icon('phone',19)+'Телефон','context-link'):'')+
-      b('settings',icon('tune',19)+'Настройки','context-link')+'</section>';
-    tray.hidden=false;tg.back(dismiss);
-    play.querySelector('[data-go=menu]')?.setAttribute('aria-expanded','true');
-  }
-  // On touch the compatibility click can land on the newly opened tray.
-  // Only act if the same target received the initial press in this tray.
-  tray.onpointerdown=e=>{trayPress=e.target.closest('button[data-go]')||e.target};
-  tray.onpointercancel=()=>{trayPress=null};
-  tray.onclick=e=>{
-    const btn=e.target.closest('button[data-go]');
-    const pressed=trayPress;trayPress=null;
-    if(e.detail&&pressed!==(btn||e.target))return;
-    if(!btn&&e.target!==tray)return;
-    dismiss();if(btn&&btn.dataset.go!=='dismiss')act(btn.dataset.go);
-  };
   function places(tower=false){
     sheet(tower?'У башни':'Базарная площадь',list(...(tower?
       [b('enter2','Внутрь башни'),b('circle-tower','У ворот'),b('travel16','К свадьбе')]:
@@ -40889,37 +41028,44 @@ window.KubachiKin=function(ui){
       '<button data-go="map" class="compass" aria-label="Карта"><span id="bearing">↑</span>'+icon('map',21)+'</button>'+
       '<button id="task" data-go="'+page+'"><strong id="distance"></strong><span'+(title==='Базарная площадь'?' data-short="Базар"':'')+'>'+title+'</span></button></div>'+
       (r?.peers.length?round('openChat','Чат с друзьями','chat'):'')+
-      '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):round('phone','Телефон','phone'))+'</div>'+
-      (testDrive?round('face','Повернуть камеру','look'):'<button class="round" aria-label="Меню" data-go="menu" aria-expanded="'+!tray.hidden+'">'+icon('menu',21)+
-        (r?'<small>'+(r.peers.length+1)+'</small>':'')+'</button>')+'</header>'+
+      '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):testDrive?round('phone','Телефон','phone'):'')+'</div>'+
+      (testDrive?round('face','Повернуть камеру','look'):'')+'</header>'+
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
   function hud(g,visiblePeers=peers){
+    play.classList.toggle('ringed',!testDrive&&!p.drawStep&&!p.drawAt);
     if(p.drawStep||p.drawAt){
       if(lastHUD!=='drawing'){lastHUD='drawing';play.innerHTML='';reset()}
       return;
     }
     const benchLine=benches.label();play.classList.toggle('listening',!!benchLine);
-    const r=trip.state,drive=p.car>=0||!!p.ride,act=nextAction(g),target=targetOf(g);
-    const arrived=!run&&marker==null&&within(g);
+    const r=trip.state,drive=p.car>=0||!!p.ride,act=nextAction(g);
     const crewCar=convoy.member()&&convoy.open();
-    const page=crewCar?'convoy':run?'runPanel':marker!=null?'stop'+marker:g?.page||(chaseDemo?'demoMenu':testDrive?'teslaHelp':'board');
+    // The story waits in the diary. It gets a pointer only after the player
+    // asks for one, and never a chapter title on the play screen.
+    const story=!run&&marker==null&&!crewCar&&!testDrive&&['campaign','team'].includes(g?.page);
+    if(story&&guided&&within(g))guided=false;
+    play.dataset.story=story?g.label:'';
+    const routed=story?guided:!!(run||marker!=null||crewCar||testDrive||g);
+    const target=routed?targetOf(g):null,arrived=routed&&!run&&marker==null&&within(g);
+    const page=crewCar?'convoy':run?'runPanel':marker!=null?'stop'+marker:story?'map':g?.page||(chaseDemo?'demoMenu':testDrive?'teslaHelp':'board');
     const task=run?.tasks[run.leg];
     const title=crewCar?(convoy.active()?(convoy.escort()?'Прикрытие':'Уходите от патруля'):convoy.escort()?'Жди старта':'Чужие ключи'):run?(run.near&&cues[task]?cues[task]:names[target]):
-      marker!=null?names[target]:!g?(testDrive?(cars[p.car]||(chaseDemo?'Чужие ключи':'Tesla Roadster')):'Выбрать задание'):arrived?g.title:names[target];
-    const label=crewCar?'В экипаже · '+r.chase.members.length:run?'':marker!=null?'Метка':g?.label||(chaseDemo?'Погоня':testDrive?'Тест-драйв':'Дневник');
+      marker!=null?names[target]:!g?(testDrive?(cars[p.car]||(chaseDemo?'Чужие ключи':'Tesla Roadster')):''):!routed?'':arrived?g.title:names[target];
+    const label=crewCar?'В экипаже · '+r.chase.members.length:run?'':marker!=null?'Метка':story?'Маршрут':g?.label||(chaseDemo?'Погоня':testDrive?'Тест-драйв':'');
     const yard=nearCircle(p),partner=world.floorFrame?.partner;
     const inviteBar=yard?(invitationPanel()||prankPanel()):'';
     const panoramic=p.climb||cam.survey;
     const spare=!run&&!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
     const visiting=p.inside===22,roomName=visiting?kin.family(p.visit).name:p.inside===21&&KubachiRooms.name(p.ix,p.iz);
     const carrying=carryRoute();
-    const id=[roomName,carrying,garden.portions(),servedTea(),!!p.teaAt,...act,benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
+    const id=[routed,roomName,carrying,garden.portions(),servedTea(),!!p.teaAt,...act,benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.classList.add('village-hud');
       const taskHere=arrived&&!run&&!p.action&&g?.title===act[1];
       const wedding=yard&&p.action==='dance';
+      const atParty=yard||act[0]==='party';
       const showAction=!roadside.choosing&&act[0]!=='map'&&act[0]!=='party'&&!(yard&&act[0]==='guestTalk');
       play.innerHTML=topBar(visiting?'kin:menu':carrying?'orchard':roomName?'housePlan':page,carrying?'В сад':roomName||(taskHere?names[target]||title:title),r)+
         (visiting?'<div id="quick">'+(act[0]!=='kin:leave'?b('kin:leave','Во двор'):'')+'</div>':p.inside===10?'<div id="quick">'+b('cafeTale','Истории')+(act[0]==='outside'?'':b('outside','На улицу'))+'</div>':
@@ -40930,23 +41076,25 @@ window.KubachiKin=function(ui){
         (drive&&!p.ride&&!convoy.guest()?'<div id="wheel">'+
           (p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):b('exit',icon('quit',18)+'Выйти'))+
           (p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+
-          (convoy.mixed()?b('cover','На меня','main'):p.ride||p.hover?'':'<button data-go="rescue" hidden>На дорогу</button>')+
+          (convoy.guest()?'':round('horn','Сигнал · H','horn'))+(convoy.mixed()?b('cover','На меня','main'):p.ride||p.hover?'':'<button data-go="rescue" hidden>На дорогу</button>')+
           (fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+'</div>':'')+
         '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':
           '<div class="ride-strip">'+b('friends',icon('auto',21)+'<span id="ride-driver"><small></small><strong></strong></span>')+
             b('exit',icon('quit',18)+'Выйти')+'</div>':drive?
-        '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
+        '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.orchardSeat?'<div id="pad">'+(garden.portions()?b('fruit:eat','Шашлык · '+garden.portions(),'main'):'')+(servedTea()?b('teaSip',p.teaAt?'Пьём чай':'Выпить чаю','main',!!p.teaAt):'')+b('teaStand','Встать',servedTea()?'':'main')+'</div>':
         visiting?(p.guestSeat?'':'<div id="stick"><i></i></div>')+
-          '<div id="pad">'+b(...act,'main')+(p.guestSeat?b('kin:stand','Встать'):act[0]!=='kin:menu'?b('kin:menu','Семья'):'')+'</div>':
+          '<div id="pad">'+(p.guestSeat?b('kin:stand','Встать'):act[0]!=='kin:menu'?b('kin:menu','Семья'):'')+deed(act)+'</div>':
         p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
-        '<div id="pad">'+b(...act,'main')+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+'</div>':
+        '<div id="pad">'+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+deed(act)+'</div>':
         '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose','Закрыть капот'):'')+
-        (showAction?b(...act,wedding?'stop-dance':'main'):'')+
-        '<div class="rack">'+(wedding?'':p.inside?'':sprintButton())+
-        (keep.roof(p)?b('descend','Вниз'):roomName?b('decorate','Интерьер'):p.inside?b('roomAction','Дела'):yard||act[0]==='party'?b('party',icon('dance',18)+'Свадьба','party-key'):round('auto','За руль','auto'))+
-        (wedding||roomName?'':round('jump','Прыжок','jump'))+'</div></div>')+'</div>';
+        // Upper row: movement and text. Lower row: the car and, in the corner,
+        // the one contextual action, which goes away when nothing is near.
+        '<div class="rack">'+(keep.roof(p)?b('descend','Вниз'):roomName?b('decorate','Интерьер'):p.inside?b('roomAction','Дела'):wedding?'':sprintButton())+
+        (wedding||roomName?'':round('jump','Прыжок','jump'))+'</div>'+
+        '<div class="rack low">'+(keep.roof(p)||p.inside?'':atParty?showAction?round('party','Свадьба','people'):'':round('auto','За руль','helm'))+
+        (showAction?deed(act,wedding?'stop-dance':''):atParty?deed(['party','Свадьба']):'')+'</div></div>')+'</div>';
       showHolds();
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
     }
@@ -40984,9 +41132,9 @@ window.KubachiKin=function(ui){
       badge.classList.toggle('caught',(convoy.remote?.arrest??law.arrest)>0);
     }
     play.classList.toggle('skid',!!(drive&&p.drifting));
-    $('task').hidden=p.inside===10||!!panoramic||!!$('jest')||!drive&&!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6);
+    $('task').hidden=!routed&&!drive||p.inside===10||!!panoramic||!!$('jest')||!drive&&!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6);
     play.classList.toggle('joking',!!$('jest'));
-    $('look').hidden=!!panoramic||!!p.sitting||!!stars&&!drive&&!testDrive;
+    $('look').hidden=!$('look').firstChild||!!panoramic||!!p.sitting||!!stars&&!drive&&!testDrive;
     play.classList.toggle('observing',!!panoramic);
     const pin=$('objective'),bearing=$('bearing'),meters=target==null?0:Math.ceil(distance(target));
     const spot=spots[target],locked=arrived||!spot;
@@ -41015,6 +41163,7 @@ window.KubachiKin=function(ui){
     const prefixText=compact&&!drive&&!run&&prefix.startsWith('Вместе · ')?prefix.slice(9):prefix;
     $('distance').textContent=fleet.broken()?'Не заводится':prefixText+freight+(target==null||arrived&&drive||seat&&!peerReady(driver)?'':arrived?' · На месте':' · '+remain);
     if(!run&&!drive&&arrived)$('distance').textContent=compact?label:label+' · Здесь';
+    $('route').classList.toggle('pace',drive&&!routed);
     if(roomName){bearing.hidden=true;$('task').hidden=false;$('distance').textContent=visiting?'В гостях':r?'Общий дом':'Мой дом'}
     if(carrying){
       const [u,v]=KubachiPlot.local(p.x,p.z);
@@ -41074,7 +41223,7 @@ window.KubachiKin=function(ui){
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['horn','radio','menu','passenger','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['horn','radio','passenger','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','duelBoost','duelNitro','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -41135,10 +41284,7 @@ window.KubachiKin=function(ui){
       if(custody.taking&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code))keys.add(e.code);
       return;
     }
-    if(!tray.hidden){
-      if(e.key==='Escape'){e.preventDefault();dismiss()}
-      return;
-    }
+    if(ring.open)return ring.key(e);
     if(opened==='heroes'){
       if(el.querySelector('dialog[open]'))return;
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();act('cast'+(1+(selectedHero+(e.key==='ArrowRight'?0:3))%5));return}
@@ -41163,6 +41309,7 @@ window.KubachiKin=function(ui){
     if(e.code==='KeyH'&&!e.repeat)return act('horn');
     if(e.code==='KeyT'&&!e.repeat)return act('radio');
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
+    if(e.code==='KeyQ'&&!e.repeat&&play.classList.contains('ringed')){e.preventDefault();return ring.show()}
     if(e.code==='Space'&&p.car>=0&&!p.hover&&!(testDrive&&p.car===11)){e.preventDefault();keys.add(e.code);return}
     if(duel.active()){
       if(!e.repeat&&['KeyE','KeyR','KeyV','KeyF','KeyN','Escape'].includes(e.code))
@@ -41584,7 +41731,7 @@ window.KubachiKin=function(ui){
     if(id?.startsWith('rt')&&!duel.active())return tracks.act(id);
     if(id?.startsWith('duel'))return duel.act(id);
     if(duel.active()&&id!=='face')return;
-    if(id==='phone'||id==='phLead'||id==='phCup'||id?.startsWith('ph')&&opened==='phone'){
+    if(id==='phone'||id==='phCamera'||id==='phLead'||id==='phCup'||id?.startsWith('ph')&&opened==='phone'){
       if(law.rank()||convoy.active()||p.climb)return toast('Телефон будет доступен после погони или подъёма');
       return phone.act(id);
     }
@@ -41636,7 +41783,7 @@ window.KubachiKin=function(ui){
         }
         toast('История уже изменилась. Смотри дневник.');return journal();
       }
-      case 'menu':return menu();
+      case 'menu':return ring.show();
       case 'bazaar':return places();
       case 'towerMenu':return places(true);
       case 'board':return journal();
@@ -41937,7 +42084,7 @@ window.KubachiKin=function(ui){
     if(!p.ride)park.refresh();
     p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:h.hour;hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
     const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
-    radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&tray.hidden&&!duel.active(),
+    radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&!ring.open&&!duel.active(),
       p.ride,p.ride?trip.state?.peers.find(q=>q.pid===p.ride):null,
       p.car>=0&&!!trip.state&&peers.some(q=>!q.stale&&q.ride===trip.state.me));
     if(preview)EngineSound.scene({inside:1,car:-1},[],dt);
@@ -41946,7 +42093,7 @@ window.KubachiKin=function(ui){
     else if(S.circle)S.circle.frame(dt);
     else{
       const g=activeGoal();
-      p.navigationGoal=duel.active()?null:spots[targetOf(g)];
+      p.navigationGoal=duel.active()||!guided&&!run&&marker==null&&['campaign','team'].includes(g?.page)?null:spots[targetOf(g)];
       const clock=trip.clock(),pulse=music.beat();
       if(opened==='film')film.frame(t,dt);
       const presentPeers=peers.filter(u=>!u.stale||u.pid===p.ride);

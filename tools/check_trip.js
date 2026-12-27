@@ -14,13 +14,13 @@ await tap(q,'Присоединиться');await tap(page,'×');await q.locator
 await page.waitForTimeout(1800);
 await tap(page,'Забрать узелок');await tap(page,'Забрать у Амина');
 
-const goal=async (s,e)=>{await s.locator('#task').filter({hasText:e+'/8'}).waitFor({timeout:10000})};
+const goal=async (s,e)=>{await s.locator('#play[data-story*="'+e+'/8"]').waitFor({timeout:10000})};
 const hit=async(s,g)=>s.locator('[data-go="'+g+'"]:visible').first().click({timeout:4200});
 await goal(q,1);await hit(q,'team');await hit(q,'travel17');await hit(q,'team');await hit(q,'do1');
 const seq=(await q.locator('.sheet p').first().innerText()).match(/[◆☾✿]/gu).reverse();
 for(const x of seq)await tap(q,x);
 await goal(page,2);await hit(page,'team');await hit(page,'job1');await page.keyboard.down('w');
-try{await page.locator('#task').filter({hasText:'3/8'}).waitFor({timeout:30000})}finally{await page.keyboard.up('w')}
+try{await page.locator('#play[data-story*="3/8"]').waitFor({timeout:30000})}finally{await page.keyboard.up('w')}
 await hit(page,'team');await hit(page,'do3');
 await goal(q,4);await hit(q,'team');await hit(q,'travel0');await hit(q,'team');await hit(q,'do4');
 for(let i=0;i<7;i++)await q.locator('.spark').click({force:true,timeout:3500});
