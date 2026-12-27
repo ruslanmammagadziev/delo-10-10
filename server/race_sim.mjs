@@ -38,13 +38,22 @@ export const RaceSim=(()=>{
         let wake=0;
         for(const other of d.members){
           if(other===id||d.finish[other]||d.out?.[other]||d.off[other])continue;
-          const gap=d.meters[other]-m;
+          // A human sample is the back of a time interval, not a stationary
+          // obstacle for all following 100 ms bot ticks. Bound the coast, and
+          // use it only for clearance, never checkpoints or standings.
+          const sample=d.samples[other],npc=d.ai[other];
+          const age=npc||!sample[2]?0:max(0,min(1.2,(stamp-sample[2])*.001));
+          const speedAhead=npc?.[0]??sample[3]??0;
+          const drift=min(.6,age)+max(0,age-.6)*(1-(age-.6)/1.2);
+          const measured=d.meters[other]-m;
+          // A forecast cannot overtake the bot by driving through its rear.
+          const gap=measured>0?measured+speedAhead*drift:min(0,measured+speedAhead*drift);
           if(gap< -26||gap>25)continue;
           const [x,z,a]=track.at(d.meters[other]);
           const [X,Z]=d.samples[other];
           const across=d.ai[other]?.[1]??((Z-z)*cos(a)-(X-x)*sin(a));
           if(gap>5&&abs(side-across)<1.6)wake=.7;
-          const otherV=d.ai[other]?.[0]??d.samples[other][3]??speed;
+          const otherV=speedAhead*min(1,(1.2-age)/.6);
           road.push({gap,across,otherV,aim:d.ai[other]?.[2]??across});
         }
         // Reserve both lanes until the rear bumper has cleared. A following
@@ -57,7 +66,12 @@ export const RaceSim=(()=>{
           const leader=road.find(c=>c.gap>0&&c.gap<15&&blocksLane(c,side));
           const clear=x=>!road.some(c=>{
             // Reserve the entire crossing, not just the destination lane.
-            if(abs(c.gap)<4.85&&blocksLane(c,x,side))return true;
+            if(abs(c.gap)<4.85&&blocksLane(c,x,side)){
+              // Already bumper-to-bumper: allow pulling OUT of this queue.
+              // A car beside us or a slot closing from behind still vetoes it.
+              const away=(x-c.across)*(side-c.across)>=0||c.gap>=4.35;
+              return !(c.gap>0&&away&&blocksLane(c,side)&&!blocksLane(c,x));
+            }
             return blocksLane(c,x)&&c.gap> -6-max(0,c.otherV-speed)*1.5&&c.gap<15+max(0,speed-c.otherV)*.45;
           });
           if(trap&&trap[1]*lane>0&&clear(-inner))lane=-inner;
@@ -70,7 +84,9 @@ export const RaceSim=(()=>{
         let clearance=Infinity;
         for(const c of road){
           if(c.gap<=0||!blocksLane(c,side,lane))continue;
-          const space=max(0,c.gap-4.85);
+          // Allow matching the leader's speed at bumper distance. Keep the
+          // stationary hard stop, with the extra buffer used for braking.
+          const space=max(0,c.gap-4.85+min(.46,c.otherV*.1));
           clearance=min(clearance,space);
           limit=min(limit,sqrt(c.otherV*c.otherV+space*11),space*2+c.otherV*.96);
         }

@@ -274,6 +274,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       const u={...p,peer:true,remote:true,time:now,dt,delay,silence,cadence,arrival,v:speed,slide:sway,speed,sway,x:from.x,z:from.z,a:from.a,to:p,
         ix:jump?p.roomPos?.[0]??1.1:old.ix,iz:jump?p.roomPos?.[1]??0:old.iz};
       u.quick=oneWay!=null;
+      if(!jump&&u.quick===old.quick){u.together=old.together;u.recovering=old.recovering;u.parting=old.parting}
       if(!jump&&!u.quick){u.junction=old.junction;u.closePair=old.closePair}
       u.lastMoving=p.run?now:jump?-Infinity:old.lastMoving;
       if(!u.quick&&p.seq&&p.at){
@@ -566,6 +567,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       // Arrival age and transit latency are different clocks. An 800 ms
       // round trip is common on mobile. A late *new* pose must still move.
       const elapsed=Math.max(0,(performance.now()-u.time)*.001);
+      u.sampleAge=u.captureAge+elapsed;
+      if(u.recovering)u.recovering=Math.max(0,u.recovering-dt);
       const gap=u.cadence;
       if(!u.quick&&!u.ride&&!player.ride&&!u.inside&&!player.inside&&
          (player.car>=0)===(u.car>=0)&&u.captureAge+elapsed>.12){
@@ -581,6 +584,21 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       // Coast briefly, then keep a stopped body solid through short drops.
       // Long disconnects are hidden from the world while the roster recovers.
       u.stale=absence(u)>(u.ride?5000:4500);
+      // Reset is a server placement, never a 40-metre drive through traffic.
+      // Discard the pre-reset sweep even if an older pulse arrives afterwards.
+      const race=track&&player.duelling&&state?.duel;
+      const stamp=race?.recovery?.[u.pid],slot=race?.restarts?.[u.pid];
+      if(stamp&&slot&&u.car===race.model&&race.phase==='live'){
+        u.reset=stamp;
+        const age=Date.now()+offset-stamp;
+        if(age<track.freeze||age<track.freeze+1200&&u.to.at<stamp+track.freeze){
+          [u.x,u.z,u.a]=slot;
+          u.sweepFrom={x:u.x,z:u.z,a:u.a};
+          u.here=u.crossing=u.together=null;
+          u.speed=u.sway=u.travelSpeed=u.lift=0;u.run=false;
+          continue;
+        }
+      }
       const steady=u.steady||0;
       const horizon=Math.min(1.85,Math.max(.48+.44*steady,gap*1.7+.12,u.arrival*1.18));
       const coast=Math.min(1,Math.max(0,(elapsed-horizon)/.29));
@@ -603,7 +621,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       const da=u.car>=0?(u.turnRate||0)*Math.min(.36+Math.min(.91,network*.00156),lead,0.5/Math.max(.001,Math.abs(u.turnRate||0))):0;
       let a=u.to.a+da;
       const mid=u.to.a+da*.5,sinc=Math.abs(da)<.001?1:Math.sin(da*.5)/(da*.5);
-      const acc=u.accel||0;
+      // A velocity step at impact is not full throttle for another 600 ms.
+      const acc=u.recovering&&u.accel*u.v>0&&Math.abs(u.accel)>6?0:u.accel||0;
       const h=Math.min(lead,acc*u.v<0?Math.abs(u.v/acc):0.6);
       const dist=(u.v*lead+acc*h*(lead-.5*h))*sinc;
       let x=u.to.x+dist*Math.cos(mid)-lead*u.slide*Math.sin(mid);
@@ -647,8 +666,18 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       u.shoulderStop=contact||braking;
       const ex=x-u.x,ez=z-u.z;
       const distance=Math.hypot(ex,ez);
-      const cap=(u.car>=0?Math.max(12,1.55*Math.abs(u.v)+5):Math.max(7,Math.abs(u.v)*1.7))+
+      let cap=(u.car>=0?Math.max(12,1.55*Math.abs(u.v)+5):Math.max(7,Math.abs(u.v)*1.7))+
         (u.catchup>performance.now()?Math.min(36,2.8*distance):0);
+      // After brushing shoulders a direction change can arrive behind
+      // a stop. Don't spend the entire catch-up allowance on that turn.
+      if(!u.quick&&u.car<0&&player.car<0&&!u.inside&&!player.inside&&!u.ride&&!player.ride){
+        const rx=u.x-player.x,rz=u.z-player.z;
+        if(Math.hypot(rx,rz)<.8&&(contact||u.bump||player.bump))u.parting=2.85;
+        if(u.parting>0){
+          u.parting-=dt;
+          if(!contact&&!braking&&rx*ex+rz*ez>=0)cap=Math.min(cap,Math.max(5,Math.abs(u.speed)*1.68));
+        }
+      }
       const predict=lead&&!contact&&!braking&&elapsed<horizon?Math.max(steady,u.car<0?.5:1)*dt*(1-k):0;
       const vp=u.speed+acc*h*moving;
       let dx=ex*k+predict*vp*Math.cos(a),dz=ez*k+predict*vp*Math.sin(a);
@@ -656,6 +685,31 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       if(!contact&&!braking&&(steady||u.road||!u.quick&&u.to.rates&&vp*u.v>0&&u.v*acc<0)&&along*u.speed<0&&distance<Math.abs(u.v)*.65){
         const blocked=along-vp*dt*0.08;dx-=blocked*Math.cos(a);dz-=blocked*Math.sin(a);
       }
+      // In convoy a late reply used to add up to 36 m/s for one frame,
+      // pushing both bumpers back into the solver. Follow the measured
+      // velocity and damp only the residual, retaining it across replies.
+      if(!u.quick&&u.car>=0&&player.car>=0&&!player.ride&&!u.ride&&!u.inside&&!player.inside&&
+         !u.stale&&dt>0&&elapsed<horizon&&lead&&!u.crossing&&
+         (u.together||Math.abs(vp-player.speed)<6.5||vp>0&&player.speed>0&&
+           (u.x-player.x)*Math.cos(a)+(u.z-player.z)*Math.sin(a)>0)&&
+         Math.cos(player.a-a)>.65&&Math.hypot(u.x-player.x,u.z-player.z)<(u.together?29:22)){
+        const vx=vp*Math.cos(a)-u.sway*Math.sin(a),vz=vp*Math.sin(a)+u.sway*Math.cos(a);
+        const rx=ex-vx*dt,rz=ez-vz*dt;
+        const factor=Math.min(5.4,(3.2+Math.abs(vp)*.42)/(Math.hypot(rx,rz)||1));
+        const prev=u.together,weight=1-Math.exp(-dt*15);
+        const cx=prev?prev.x+(rx*factor-prev.x)*weight:rx*factor*weight;
+        const cz=prev?prev.z+(rz*factor-prev.z)*weight:rz*factor*weight;
+        u.together={x:cx,z:cz};
+        u.speed=vp;
+        dx=(vx+cx)*dt;dz=(vz+cz)*dt;
+        const along=dx*Math.cos(a)+dz*Math.sin(a);
+        // A late braking sample can put the target just behind the drawn
+        // car. Let it roll slowly until the measurement catches up.
+        const crawl=vp*dt*.22;
+        if((along-crawl)*vp<0&&Math.abs(vp)>1.5&&distance<Math.abs(vp)*.7){
+          dx+=(crawl-along)*Math.cos(a);dz+=(crawl-along)*Math.sin(a);
+        }
+      }else u.together=null;
       const blend=u.stale?0:Math.min(1,dt*cap/(Math.hypot(dx,dz)||1));
       u.x+=dx*blend;u.z+=dz*blend;
       u.a+=Math.atan2(Math.sin(a-u.a),Math.cos(a-u.a))*(u.road?1-Math.exp(-dt*28):k)+(u.car<0||u.road?0:predict*(u.turnRate||0));

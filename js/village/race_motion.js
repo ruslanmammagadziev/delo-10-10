@@ -8,8 +8,8 @@ window.KubachiRaceMotion=function(){
   function copy(d,path){
     const samples={};
     for(const id of d.members){
-      const [x,z,v]=d.drivers?.[id]||path.at(d.meters[id],d.ai[id]?.[1]||0);
-      samples[id]=[x,z,0,d.drivers?.[id]?v:0];
+      const [x,z,v,age=0]=d.drivers?.[id]||path.at(d.meters[id],d.ai[id]?.[1]||0);
+      samples[id]=[x,z,d.start+d.tick*100-age,d.drivers?.[id]?v:0];
     }
     return {...d,samples,meters:{...d.meters},ai:Object.fromEntries(d.bots.map(id=>[id,d.ai[id].slice()])),
       fuel:{...d.fuel},points:{...d.points},finish:{...d.finish},order:d.order.slice()};
@@ -48,15 +48,29 @@ window.KubachiRaceMotion=function(){
         if(!v)s=last.s+max(0,target-last.s)*(1-exp(-dt*6));
       }
       const goal=stop?Math.sign(lane)*3.8:lane+max(-2.15*fraction,min(2.15*fraction,aim-lane));
-      const side=smooth?last.side+(goal-last.side)*(1-exp(-dt*11)):goal;
+      // A new checkpoint can choose the opposite passing lane. Limit the
+      // lateral correction in metres/sec, even after a missed full reply.
+      const shift=dt*(2.65+min(2.4,v*.16));
+      const side=smooth?last.side+max(-shift,min(shift,(goal-last.side)*(1-exp(-dt*11)))):goal;
       const [cx,cz]=path.at(s);
       const [X,Z]=path.at(s-1.7),[xx,zz]=path.at(s+1.7);
       const heading=atan2(zz-Z,xx-X);
-      const x=cx-sin(heading)*side,z=cz+cos(heading)*side;
+      const roadX=cx-sin(heading)*side,roadZ=cz+cos(heading)*side;
+      let x=roadX,z=roadZ;
+      // The contact solver may have pushed the displayed car off its
+      // predicted line. Recover along with the moving line, not in one frame.
+      if(smooth){
+        const dx=last.x-last.roadX,dz=last.z-last.roadZ;
+        const offset=Math.hypot(dx,dz);
+        if(offset>.001){
+          const k=max(0,1-dt*min(4.6,(1.45+.09*v)/offset));
+          x+=dx*k;z+=dz*k;
+        }
+      }
       const direction=heading+(smooth?atan2(side-last.side,max(.01,max(v,2)*dt))*.45:0);
       const a=smooth?last.a+atan2(sin(direction-last.a),cos(direction-last.a))*(1-exp(-dt*17)):direction;
       const [paint,livery,kit=0]=d.trim[pid],i=d.bots.indexOf(pid);
-      const car={x,z,a,car:d.model,paint,livery,kit,hero:[1,0,1][i],look:[2,0,3][i],profile:0,
+      const car={x,z,roadX,roadZ,a,car:d.model,paint,livery,kit,hero:[1,0,1][i],look:[2,0,3][i],profile:0,
         pid,peer:true,inside:0,speed:v,travelSpeed:v,run:v>0,s,side,name:d.names[pid],reset:d.recovery[pid],
         sweepFrom:smooth?{x:last.x,z:last.z,a:last.a}:undefined};
       vehicles.set(pid,car);field.push(car);

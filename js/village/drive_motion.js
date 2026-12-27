@@ -555,13 +555,23 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       setVelocity(b,xb+jx*B.invm,zb+jz*B.invm);
       a.pitchRate=clamp((a.pitchRate||0)-(ax*jx+az*jz)*A.invm*.135,-1.4,1.4);
       b.pitchRate=clamp((b.pitchRate||0)+(bx*jx+bz*jz)*B.invm*.135,-1.4,1.4);
-      a.spin=clamp(sa-la*friction*A.invi,-2.91,2.91);
-      b.spin=clamp(sb+lb*friction*B.invi,-2.91,2.91);
+      // Limit twisting on a long scrape between nearly parallel doors.
+      const rub=b.peer&&abs(ax*nx+az*nz)<.20&&ax*bx+az*bz>.95&&abs(across)<min(A.length,B.length);
+      const torque=rub?.18+.82*clamp((closing-2)/4,0,1):1;
+      const yawA=a.spin||0,yawB=b.spin||0;
+      a.spin=clamp(yawA+(sa-la*friction*A.invi-yawA)*torque,-2.91,2.91);
+      b.spin=clamp(yawB+(sb+lb*friction*B.invi-yawB)*torque,-2.91,2.91);
       a.bank=clamp((az*jx-ax*jz)*A.invm*.014,-.103,.103);
       b.bank=clamp((bx*jz-bz*jx)*B.invm*.014,-.103,.103);
       if(impulse*A.invm>.41&&a.lane)a.wait=max(a.wait,.28);
       if(impulse*B.invm>.41&&b.lane)b.wait=max(b.wait,.28);
-      strike(a,impulse*A.invm,'car',nx,nz,la*nx+touch*tx,la*nz+touch*tz);
+      // Keep separating touching bodies, but don't charge for the same
+      // bump again while the old trajectory is still being reconciled.
+      const damage=impulse*A.invm;
+      if(!b.peer||!b.impactDamage||damage>b.impactDamage+1.5){
+        if(b.peer&&a===p&&!(p.hitDelay>0)&&damage>=2.3)b.impactDamage=damage;
+        strike(a,damage,'car',nx,nz,la*nx+touch*tx,la*nz+touch*tz);
+      }
       strike(b,impulse*B.invm,'car',-nx,-nz,lb*nx-tb*tx,lb*nz-tb*tz);
     }
     const fix=min(.14,max(0,depth-.001));
@@ -907,6 +917,33 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(base!==m||prepared!==q){prepared=q;base=m;tuned=RaceGarage.chassis(m,q)}
     return tuned;
   }
+  // A network snapshot (or a bot's lane target) is not a second impact.
+  // Keep a short-lived proxy per opponent. Only this screen's contact solver
+  // writes to it; a new packet always retains its original pose and velocity.
+  const rebounds=new Map();
+  function carry(c,start,dt){
+    const {u,body}=c,old=rebounds.get(u.pid);
+    if(!old||!u.sweepFrom||old.car!==u.car||old.mine!==p.car||
+       old.reset!==u.reset||hypot(old.x-start.x,old.z-start.z)>.35)return;
+    if(cos(p.a-start.a)<.55)return;
+    const age=clock-old.at;
+    if(u.remote&&u.sampleAge<age)old.hold=min(old.hold,age);
+    if(age>old.hold+.52)return;
+    // Keep the normal impulse until measurements from after contact arrive.
+    // Then blend both speed and trajectory, limiting positional payback.
+    const mix=clamp((age-old.hold)/.38,0,1);
+    const k=1-exp(-dt*((old.shunt?.43:1.35)+mix*15));
+    const [mx,mz]=velocity(body);
+    const vx=old.vx+(mx-old.vx)*k,vz=old.vz+(mz-old.vz)*k;
+    const x=c.dx-vx*dt,z=c.dz-vz*dt;
+    const w=mix*min(1,dt*(u.remote?3+mix*5:2.4)/(hypot(x,z)||1));
+    c.dx=vx*dt+w*x;c.dz=vz*dt+w*z;
+    setVelocity(body,vx,vz);
+    body.spin=old.spin*exp(-dt*8);
+    c.da=body.spin*dt*(1-mix)+clamp(c.da,-dt*2.9,dt*2.9)*mix;
+    body.impactDamage=old.impactDamage;
+    c.rebound=old;
+  }
   function step(dt,gas=0,steering=0,motor=0,wear=0,brake=false,peers=[]){
     if(!dt||p.inside)return 0;
     let rolled=0;
@@ -980,8 +1017,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           if(impact(p,test)>.45){u.speed=test.speed;continue}
         }
       }
-      contacts.push({u,body,dx:u.x-start.x,dz:u.z-start.z,da:Math.atan2(sin(u.a-start.a),cos(u.a-start.a))});
+      const c={u,body,dx:u.x-start.x,dz:u.z-start.z,da:Math.atan2(sin(u.a-start.a),cos(u.a-start.a))};
+      carry(c,start,dt);
+      contacts.push(c);
     }
+    rebounds.clear();
     let peak=driver?hypot(p.speed,p.sway):0;
     for(const c of contacts)peak=max(peak,hypot(c.dx,c.dz)/dt);
     for(const c of active)peak=max(peak,hypot(c.speed,c.sway));
@@ -1025,10 +1065,27 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         move(p,h,steering,gas,limits);
         for(const c of contacts){
           const b=c.body;
-          b.x+=c.dx/n;b.z+=c.dz/n;b.a+=c.da/n;
+          const x=b.x+c.dx/n,z=b.z+c.dz/n;
+          if(c.rebound&&!world.pass(b,x,z)){
+            // Do not push a locally predicted rebound through a wall.
+            c.dx=c.dz=c.da=b.speed=b.sway=b.spin=0;
+          }else{
+            b.x=x;b.z=z;b.a+=c.da/n;
+          }
           const before=p.speed;
           if(impact(p,b)>.45){
-            c.dx=c.dz=0;c.hit=true;
+            c.hit=true;
+            // Front and crossing impacts already have a shared stop plane.
+            if(cos(p.a-b.a)>.55&&c.u.pid&&c.u.sweepFrom){
+              const [vx,vz]=velocity(b);
+              c.dx=vx*dt;c.dz=vz*dt;c.da=b.spin*dt;
+              if(!c.rebound){
+                const shunt=c.u.remote&&before-p.speed>2&&c.u.run;
+                const delay=shunt?c.u.sampleAge:c.u.captureAge;
+                const hold=c.u.remote?clamp((delay||0)+.32*(c.u.cadence||0),.085,shunt?1.04:.62):.20;
+                c.rebound={at:clock,hold,shunt,car:b.car,mine:p.car,reset:c.u.reset};
+              }
+            }else c.dx=c.dz=0;
             if(before-p.speed>2&&c.u.remote)p.peerTouch={pid:c.u.pid,ttl:.19};
           }
         }
@@ -1055,14 +1112,19 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         }
       }
     }
-    for(const {u,body,hit} of contacts){
+    for(const {u,body,hit,rebound} of contacts){
       u.x=body.x;u.z=body.z;
-      if(hit){u.speed=body.speed;u.sway=body.sway;u.spin=body.spin}
+      if(hit||rebound){u.a=body.a;u.speed=body.speed;u.sway=body.sway;u.spin=body.spin}
+      if(rebound){
+        if(u.remote)u.recovering=1.2;
+        const [vx,vz]=velocity(body);
+        rebounds.set(u.pid,{...rebound,x:body.x,z:body.z,vx,vz,spin:body.spin,impactDamage:body.impactDamage});
+      }
     }
     return rolled;
   }
   function reset(){
-    groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
+    rebounds.clear();groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
   }
   function remove(c){
     const i=active.indexOf(c);if(i<0)return false;

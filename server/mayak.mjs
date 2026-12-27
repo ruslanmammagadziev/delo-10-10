@@ -47,8 +47,10 @@ export function sprintView(d){
   if(d.bots?.length&&d.phase==='live'){
     view.drivers={};
     for(const pid of d.members)if(!d.ai[pid]){
-      const [x,z,,v=0]=samples[pid];
-      view.drivers[pid]=[x,z,v];
+      const [x,z,t,v=0]=samples[pid];
+      // Relative age at the simulated tick. No device time or raw history.
+      const age=t?Math.max(-100,Math.min(1200,d.start+d.tick*100-t)):1200;
+      view.drivers[pid]=[x,z,v,age];
     }
   }
   const places={};
@@ -57,6 +59,37 @@ export function sprintView(d){
       d.finish[other]||d.meters[other]>d.meters[pid]+.5).length;
   }
   return {...view,places};
+}
+// Rejoining at the centre line blindly can put two cars inside each other
+// after a pile-up. Reserve space from the same server snapshot for everyone.
+function restartSlot(d,me,track){
+  const back=d.meters[me]-2.4,slot=d.grid[me];
+  let best,score=-Infinity;
+  const clear=([x,z,a],m)=>{
+    const nx=Math.cos(a),nz=Math.sin(a);
+    let room=Infinity;
+    for(const id of d.members){
+      if(id===me||d.finish[id]||d.out?.[id]||!d.samples[id])continue;
+      const [X,Z,,v]=d.samples[id];
+      const along=(X-x)*nx+(Z-z)*nz,across=(Z-z)*nx-(X-x)*nz;
+      const reach=(d.ai[id]?.[0]??v??0)*track.freeze*.001;
+      // Also check the lane a following racer will cover during the pause.
+      const distance=along<0?max(0,-along-reach):along;
+      room=min(room,max(distance/5.7,abs(across)/2.65));
+    }
+    if(room>score){score=room;best=[x,z,a,m]}
+    return room>=1;
+  };
+  if(back<5&&clear(slot,track.project(slot[0],slot[1]).m))return best;
+  for(let s=back<5?0:back;s>=-11&&s>=back-20;s-=5.8){
+    for(const side of [0,2.8,-2.8]){
+      if(abs(side)>track.edge-1.3)continue;
+      const pos=track.at(s,side);
+      if(side&&abs(track.project(pos[0],pos[1],s).m-s)>.5)continue;
+      if(clear(pos,s))return best;
+    }
+  }
+  return best;
 }
 export function sprintStep(d,player,cmd,now,done,track=road){
   const me=player.pid;
@@ -68,9 +101,8 @@ export function sprintStep(d,player,cmd,now,done,track=road){
   const remaining=lastReset+track.freeze-now;
   if(remaining>0)return;
   const reset=()=>{
-    const m=max(0,prev-2.4);
-    const [x,z,a]=m<5?d.grid[me]:track.at(m);
-    d.meters[me]=m<5?track.project(x,z).m:m;
+    const [x,z,a,m]=restartSlot(d,me,track);
+    d.meters[me]=m;
     d.samples[me]=[x,z,now+track.freeze];
     d.restarts[me]=[x,z,a];d.recovery[me]=now;
     d.points[me]=track.gates.filter(g=>g<=d.meters[me]).length;
