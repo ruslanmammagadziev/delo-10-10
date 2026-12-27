@@ -290,7 +290,7 @@ window.KubachiPhone=function(ui){
     finally{const msg=transfer;transfer=false;if(ui.opened==='phone'&&screen==='phBank')await bank();toast(msg)}
   }
   function camera(){
-    page('phCamera','Камера',row(b('phSnap','Снять кадр','main'),b('phSelf','Селфи'))+para('Шесть последних кадров хранятся на этом устройстве.')+
+    page('phCamera','Камера','<div class="ph-finder"><i></i><i></i><i></i><i></i></div><div class="ph-shoot">'+b('phSelf','Селфи')+b('phSnap','').replace('<button','<button aria-label="Снять кадр"')+'<span>'+(album.length?album.length+' / 6':'')+'</span></div>'+
       '<div class="ph-album">'+album.map((u,i)=>b('phPhoto'+i,'<img src="'+u+'" alt="Фото '+(i+1)+'">')).join('')+'</div>');
   }
   function capture(){

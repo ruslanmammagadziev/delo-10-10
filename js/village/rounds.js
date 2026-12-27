@@ -299,7 +299,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
       play.classList.toggle('circuit',!!p.nightRound);
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
         round('openChat','Чат с друзьями','chat')+(!foot&&!nav?round('face','Камера','look'):'')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
-        '<div id="match-note"></div><div id="wheel"></div><div id="hudbot">'+
+        (foot||nav?'':KubachiPace.html)+'<div id="match-note"></div><div id="wheel"></div><div id="hudbot">'+
         (foot?'<div id="stick"><i></i></div><div id="pad">'+round('duelJump','Прыжок','jump')+'</div>':nav?
           '<div class="nav-signs">'+b('duelLeft','←')+b('duelForward','Прямо','main')+b('duelRight','→')+b('duelBrake','Стоп')+'</div>':
           '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>')+
@@ -414,11 +414,11 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     $('vs-blind').hidden=!blind;
     $('hudbot').hidden=!!blind;
     bind($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
-    bind($('vs-clock'),(grid?'Старт':Math.ceil(Math.max(0,d.until-Math.max(now,d.start))/1000)+' с')+(foot?'':'　'+Math.round(Math.abs(p.speed)*3.6)+' км/ч'));
+    bind($('vs-clock'),(grid?'Старт':Math.ceil(Math.max(0,d.until-Math.max(now,d.start))/1000)+' с'));KubachiPace.set(p);
     bind($('vs-goal'),trip.waiting||other?.stale?'Ждём связь…':goal);
     $('vs-line').firstChild.style.width=Math.max(0,Math.min(100,ratio*100))+'%';
     bind($('vs-count'),msg);
-    way.hidden=!pin||grid||blind;
+    way.hidden=k==='Night'||!pin||grid||blind;
     if(pin){
       const x=pin[0]-p.x,z=pin[1]-p.z;
       way.firstChild.style.transform='rotate('+(Math.atan2(z,x)-cam.yaw)+'rad)';

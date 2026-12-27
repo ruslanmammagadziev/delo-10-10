@@ -15,6 +15,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
   const request=(action,mode)=>trip.send({duel:{id:state()?.id,action,mode,stage:state()?.stage,
     ...(mode==='Custom'?{track:ui.chosenTrack()}: {})}});
   let original,roundId,taking=false,taken=false,retry=0,recovered=0,confirm=0;
+  // «Один» means a full grid straight away, without a visit to the settings.
+  let bots=false;
   const active=()=>!!original;
   const quick=d=>['race','Night','Slide'].includes(d.mode);
   const entry=(d,id)=>d.cars?.[id]??(d.mode==='Night'?10:d.mode==='Slide'?0:2);
@@ -65,7 +67,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
         mine?b('duelQuit',host?'Отменить матч':'Покинуть состав'):b('duelBack','В село')),'duel',over);
   }
   function act(id){
-    const mode=cup?.has(id.slice(4))||games.has(id.slice(4))?id.slice(4):{duelMayak:'Mayak',duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
+    const mode=cup?.has(id.slice(4))||games.has(id.slice(4))?id.slice(4):{duelMayak:'Mayak',duelSolo:'Mayak',duelPair:'Mayak',duelCop:'cop',duelRace:'race',duelRun:'run'}[id];
     if(id==='duelLobby')return panel();
     if(id==='duelCupBank')return ui.bank();
     if(id==='duelBack')return close();
@@ -94,6 +96,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(mode&&!trip.state)return ui.enter(null,id);
     if(mode||id==='duelAgain'){
       if(trip.state.duel&&trip.state.duel.phase!=='done')return panel();
+      bots=id==='duelSolo';ui.pairing=id==='duelPair';
       sheet('Собираем игроков…',para('Подключаемся к старту'),'duel');
       return request(mode?'open':'again',mode);
     }
@@ -166,9 +169,13 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(!d){if(ui.opened==='duel')close();return false}
     if(d.phase==='done'&&(had||mine&&old?.phase==='invite'&&ui.opened==='duel')){panel();return true}
     if(d.phase==='invite'){
+      if(bots&&d.mode==='Mayak'&&d.host===r.me){
+        bots=false;
+        if(!d.bots?.length&&d.members.length===1)trip.send({duel:{action:'bots',id:d.id,count:3,level:0}});
+      }
       if(ui.opened==='duel'&&old?.id===d.id&&old?.members.includes(r.me)&&!mine){ui.friends();return true}
       if(ui.opened==='duel'||ui.opened==='friends'&&old?.id!==d.id||mine&&old?.id!==d.id){panel();return true}
-      if(prev&&old?.id!==d.id)toast(title(d)+' · открой «Вместе», чтобы принять вызов',5200);
+      if(prev&&old?.id!==d.id)toast(title(d)+' · открой «Гонки», чтобы принять вызов',5200);
     }
     return false;
   }
@@ -261,9 +268,9 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     const other=peers.find(u=>d.members.includes(u.pid)),q=d.cop?other&&[other.x,other.z]:d.gates[n];
     if(!$('vs-top')){
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
-        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
+        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+KubachiPace.html+
         '<div id="wheel">'+b('duelTake','Угнать семёрку','main')+
-        b(d.cop?'duelBoost':'duelReset',d.cop?'Форсаж':'На трассу','main')+'<button data-hold="h">Дрифт</button></div>'+
+        b(d.cop?'duelBoost':'duelReset',d.cop?'Форсаж':'На трассу',d.cop?'main':'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
     }
     const grid=d.phase==='grid',run=!grid&&now>=d.start,freeze=(d.recovery[me]||0)+2500-now;
@@ -275,7 +282,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     boost.disabled=!run||wait>0;
     bind(boost,(d.cop?wait>15?'Форсаж ⚡':'Форсаж':'На трассу')+(wait>0?' · '+wait:''));
     bind($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
-    bind($('vs-clock'),(grid?'Старт':clock(Math.max(0,Math.ceil((d.until-Math.max(now,d.start))/1000))))+'　'+Math.round(Math.abs(p.speed||0)*3.6)+' км/ч');
+    bind($('vs-clock'),(grid?'Старт':clock(Math.max(0,Math.ceil((d.until-Math.max(now,d.start))/1000)))));KubachiPace.set(p);
     let info;
     if(d.cop){
       info=d.lock?'Задержание · '+Math.floor(d.lock/24)+'%':cop?'Прижми семёрку':'Уходи от УАЗа';
@@ -289,7 +296,8 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       !run?String(Math.ceil((d.start-now)/1000)):freeze>0?'Возврат · '+Math.ceil(freeze/1000):now<d.start+850?'Поехали!':now>d.until?'Финиш':'';
     bind($('vs-count'),message);
     $('vs-count').classList.toggle('digit',message.length===1);
-    const way=$('vs-way');way.hidden=!q||grid;
+    // The gate itself is the sign. The pointer helps only when it is out of view.
+    const way=$('vs-way');way.hidden=!q||grid||!d.cop&&Math.cos(Math.atan2(q[1]-p.z,q[0]-p.x)-cam.yaw)>.8;
     if(q){
       const dx=q[0]-p.x,dz=q[1]-p.z;
       way.firstChild.style.transform='rotate('+(Math.atan2(dz,dx)-cam.yaw)+'rad)';

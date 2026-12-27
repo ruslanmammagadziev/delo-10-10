@@ -2,7 +2,7 @@
 // let go, or tap twice. The nodes live outside #play: the HUD is redrawn while
 // a finger may still be down, and a gesture must survive that.
 window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
-  const n=6,q=Math.PI*2/n,root=document.createElement('div');
+  const n=7,q=Math.PI*2/n,root=document.createElement('div');
   root.id='ring';
   const at=(r,a)=>[50+r*Math.sin(a),50-r*Math.cos(a)].map(v=>v.toFixed(2));
   const shape=k=>{
