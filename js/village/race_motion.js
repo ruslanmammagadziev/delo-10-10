@@ -42,7 +42,10 @@ window.KubachiRaceMotion=function(){
         // Ease in a small correction instead of replaying old road metres.
         const speed=max(v*.24,min(v+9,error*4.8+v));
         s=last.s+dt*speed;
-        if(!v)s=last.s+(target-last.s)*(1-exp(-dt*6));
+        // A braking bot may be slightly behind our predicted checkpoint.
+        // Hold it still until the new simulation catches up, unless the
+        // server actually teleported it back with a fresh recovery stamp.
+        if(!v)s=last.s+max(0,target-last.s)*(1-exp(-dt*6));
       }
       const goal=stop?Math.sign(lane)*3.8:lane+max(-2.15*fraction,min(2.15*fraction,aim-lane));
       const side=smooth?last.side+(goal-last.side)*(1-exp(-dt*11)):goal;

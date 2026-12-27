@@ -157,6 +157,9 @@ function playSpecial(d,player,now,prev,oldResets){
 // Only active drivers can keep the stake live. A spectator, or the first
 // client back after a complete outage, cannot win an abandoned pot.
 export function cupStep(d,player,cmd,req,now,lookup,drive){
+  // Late ready/reset/nitro commands can carry a perfectly valid pose from
+  // the previous road. Ignore the whole input, not just the button.
+  if(req?.stage!=null&&req.stage!==d.stage)return;
   const active=d.stake>0&&d.phase!=='invite',member=d.members.includes(player.pid);
   if(active&&now-(d.contact??now)>30000){
     if(d.phase==='live'&&d.first&&(!multi(d)||d.stage===(d.series||tracks).length-1))return complete(d,now);

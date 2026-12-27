@@ -64,6 +64,7 @@ export function sprintStep(d,player,cmd,now,done,track=road){
   if(now>=d.until||d.members.every(pid=>d.finish[pid]))return result();
   if(!d.members.includes(me)||d.finish[me]||player.car!==d.model||player.ride||player.inside||player.flight)return;
   const prev=d.meters[me],lastReset=d.recovery[me]||0;
+  if(now<(d.samples[me]?.[2]||0))return;
   const remaining=lastReset+track.freeze-now;
   if(remaining>0)return;
   const reset=()=>{

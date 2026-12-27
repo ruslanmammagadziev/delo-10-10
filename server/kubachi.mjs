@@ -25,11 +25,13 @@ export function identity(raw,key=telegramKey){
   check(Number.isSafeInteger(user?.id)&&user.id>0,401,'telegram');
   return {id:String(user.id),name:String(user.first_name||'Гость').replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim().slice(0,22)||'Гость'};
 }
+import {createDirect,rendezvous} from './direct.mjs';
 import {raceBankSchema,racePay,raceRefunds} from './cup_bank.mjs';
 export async function schema(sql){
   await raceBankSchema(sql);
   await trackSchema(sql);
   await createTrips(sql);
+  await createDirect(sql);
   await yardSchema(sql);
   await sql`CREATE TABLE IF NOT EXISTS kb_silver (
     ref text PRIMARY KEY, uid text NOT NULL, target text NOT NULL, amount integer NOT NULL,
@@ -62,6 +64,8 @@ function pose(p,name){
 export async function play(sql,{id,name},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
+  if(op==='tripOpen')await sql`DELETE FROM kb_direct WHERE expires<=now()`;
+  if(op==='tripLink')return rendezvous(sql,id,q,check);
   if(['tripOpen','tripJoin','tripSync','tripPulse','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='yard')return yard(sql,id,q,check);
   if(['trackList','trackSave','trackDelete','seriesSave','seriesDelete'].includes(op))return personalTracks(sql,id,q,check);

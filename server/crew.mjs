@@ -164,15 +164,24 @@ export function change(row,who,event,now,nonce){
   g.rev=key(prev)+1;
   return {g,step,cargo,ending,previous:key(prev)};
 }
-export async function coordinate(sql,row,id,event,now,nonce){
+export async function coordinate(sql,row,id,event,now,nonce,actionSeq=0){
+  const actor=row.players[id];
   for(let retry=0;retry<5;retry++){
+    if(row.players[id].pid!==actor.pid||row.players[id].seq!==actor.seq)return row;
     const delta=change(row,id,event,now,nonce);
     if(!delta)return row;
     const {g,step,ending,cargo,previous}=delta;
-    const [next]=await sql`UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'team'],${JSON.stringify(g)}::jsonb),
+    const [next]=await sql`UPDATE kb_trips SET players=jsonb_set(CASE WHEN ${!!actionSeq}::boolean THEN
+      jsonb_set(players,ARRAY[${id}::text,'actionSeq'],to_jsonb(${actionSeq}::bigint)) ELSE players END,
+      ARRAY[owner,'team'],${JSON.stringify(g)}::jsonb),
       step=${step},ending=${ending},cargo=${cargo}
       WHERE room=${row.room} AND players ? ${id} AND expires>now()
-        AND coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','invite','live')
+        AND coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','invite','live','pause')
+        AND coalesce(players->owner->'chase'->>'phase','') NOT IN ('invite','live')
+        AND players->${id}::text->>'pid'=${actor.pid}
+        AND COALESCE((players->${id}::text->>'seq')::bigint,0)=${actor.seq||0}::bigint
+        AND (SELECT jsonb_agg(v->'pid') FROM jsonb_each(players) f(uid,v))
+          @> ${JSON.stringify(Object.values(row.players).map(v=>v.pid))}::jsonb
         AND coalesce((players->owner->'team'->>'rev')::int,0)=${previous}
         AND step=${row.step} AND cargo=${row.cargo} RETURNING *`;
     if(next)return next;

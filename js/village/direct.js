@@ -1,0 +1,151 @@
+// Optional, per-pair, per-visit transport. No microphone, media tracks,
+// Telegram init data, chat, money, race outcomes or gameplay commands here.
+// The game API is kept warm even when all peers have an open data channel.
+window.KubachiDirect=function(cloud,toast,receive){
+  if(typeof window.RTCPeerConnection!=='function'||!window.crypto?.getRandomValues)return;
+  const peers=new Map(),invited=new Set();
+  const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
+  let room,me,roster=[],sent=0,lastActive=0;
+  const fresh=u=>u?.chan?.readyState==='open'&&performance.now()-u.heard<900;
+  function stop(u){
+    clearTimeout(u.poll);clearTimeout(u.limit);clearTimeout(u.ice);
+    if(u.done)u.done();
+    if(u.chan){u.chan.onmessage=u.chan.onclose=u.chan.onopen=null;u.chan.close()}
+    if(u.pc){u.pc.onconnectionstatechange=null;u.pc.close()}
+    u.pc=u.chan=u.other=null;u.heard=-Infinity;
+  }
+  function clear(){
+    for(const u of peers.values())stop(u);
+    peers.clear();invited.clear();roster=[];room=me=null;
+  }
+  function suspend(){
+    for(const u of peers.values()){stop(u);u.key=nonce();u.retry=0}
+  }
+  function toggle(pid){
+    if(peers.has(pid)){stop(peers.get(pid));peers.delete(pid);return true}
+    if(!roster.some(v=>v.pid===pid)||peers.size>=3)return false;
+    peers.set(pid,{pid,key:nonce(),retry:0,failures:0});
+    return true;
+  }
+  function status(pid){
+    const u=peers.get(pid),v=roster.find(p=>p.pid===pid);
+    if(!v)return 'unavailable';
+    if(!u)return v.direct?'offer':'none';
+    if(!v.direct)return 'request';
+    return fresh(u)?'live':u.retry||u.chan?.readyState==='open'?'backup':'pairing';
+  }
+  function sync(r){
+    if(room!==r.room||me!==r.me){clear();room=r.room;me=r.me}
+    roster=r.peers;
+    for(const [pid,u] of peers){
+      const v=roster.find(p=>p.pid===pid);
+      if(!v){stop(u);peers.delete(pid);continue}
+      // Either player can end the link. Withdrawing consent also cancels
+      // the other end's previous acceptance. A fresh request needs a new tap.
+      if(u.accepted&&!v.direct){stop(u);peers.delete(pid);continue}
+      if(!v.direct||document.hidden||r.now-v.at>7000){
+        if(u.pc){stop(u);u.key=nonce()}
+        continue;
+      }
+      u.accepted=true;
+      if(u.pc&&u.other!==v.direct)stop(u);
+      if(!u.pc&&Date.now()>=u.retry)start(u,v.direct);
+    }
+    for(const v of roster)if(v.direct&&!peers.has(v.pid)&&!invited.has(v.pid)){
+      invited.add(v.pid);toast(v.name+' предлагает прямую связь · открой «Вместе»');
+    }
+  }
+  function start(u,other){
+    let pc;
+    const current=()=>peers.get(u.pid)===u&&u.pc===pc&&u.other===other;
+    function fail(){
+      if(!current())return;
+      stop(u);u.key=nonce();
+      u.retry=Date.now()+Math.min(60000,7000*2**Math.min(u.failures++,4));
+    }
+    const offer=me<u.pid;
+    const post={room,seat:me,peer:u.pid,key:u.key,other};
+    u.other=other;u.retry=0;
+    async function local(){
+      await pc.setLocalDescription(offer?await pc.createOffer():await pc.createAnswer());
+      if(!current())return;
+      if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{
+        u.done=()=>{clearTimeout(u.ice);pc.onicegatheringstatechange=null;u.done=null;resolve()};
+        pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')u.done?.()};
+        u.ice=setTimeout(u.done,2400);
+      });
+      return pc.localDescription?.sdp;
+    }
+    async function signal(sdp){
+      if(!current())return;
+      try{
+        const r=await cloud.api('tripLink',{...post,sdp});
+        if(!current())return;
+        if(!r.allowed||!r.sdp){
+          u.poll=setTimeout(()=>signal(r.allowed?undefined:sdp),650);return;
+        }
+        // No media negotiation. The channel id and direction are fixed.
+        if(!/^m=application /m.test(r.sdp)||/^m=(?!application )/m.test(r.sdp))return fail();
+        await pc.setRemoteDescription({type:offer?'answer':'offer',sdp:r.sdp});
+        if(!offer&&current()){
+          const answer=await local();
+          if(current())await cloud.api('tripLink',{...post,sdp:answer});
+        }
+      }catch{fail()}
+    }
+    try{
+      pc=u.pc=new window.RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+      u.limit=setTimeout(fail,15000);
+      pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')fail()};
+      const c=u.chan=pc.createDataChannel('poses',{negotiated:true,id:0,ordered:false,maxRetransmits:0});
+      c.onclose=fail;
+      c.onopen=()=>{
+        if(!current())return;
+        clearTimeout(u.limit);u.failures=0;u.pingAt=-Infinity;u.opened=performance.now();
+        u.heard=-Infinity;u.last=0;u.delay=.03;
+      };
+      c.onmessage=e=>{
+        if(!current()||typeof e.data!=='string'||e.data.length>384||document.hidden)return;
+        const now=performance.now();
+        if(e.data==='?'){if(c.readyState==='open'&&c.bufferedAmount<1024)c.send('!');return}
+        if(e.data==='!'){
+          const rtt=now-u.pingAt;
+          if(rtt>=0&&rtt<1200)u.delay=Math.min(.32,rtt*.0005);
+          return;
+        }
+        if(now-u.last<14)return;
+        u.last=now;
+        let a;try{a=JSON.parse(e.data)}catch{return}
+        if(!Array.isArray(a)||(a.length!==14&&a.length!==15)||!a.every(Number.isFinite))return;
+        u.heard=now;receive(u.pid,a,u.delay);
+      };
+      if(offer)local().then(signal).catch(fail);else signal();
+    }catch{
+      if(pc)fail();
+      else{u.retry=Date.now()+60000;u.other=null}
+    }
+  }
+  function frame(p,next){
+    if(!peers.size||document.hidden)return;
+    const now=performance.now();
+    if(now-sent<46)return;
+    if(p.speed||p.lift||p.action||p.run)lastActive=now;
+    if(now-lastActive>550&&now-sent<220)return;
+    sent=now;
+    const msg=JSON.stringify([next(),p.x,p.z,p.a,p.car,p.speed||0,p.sway||0,p.lift||0,
+      p.flightPitch||0,p.flightRoll||0,p.footY||0,p.inside||0,p.ix||0,p.iz||0]);
+    for(const u of peers.values()){
+      const c=u.chan;
+      if(c?.readyState!=='open')continue;
+      if(now-Math.max(u.heard,u.opened)>5000){stop(u);u.retry=Date.now()+2000;u.key=nonce();continue}
+      if(c.bufferedAmount>1024)continue;
+      try{
+        if(now-u.pingAt>1600){u.pingAt=now;c.send('?')}
+        c.send(p.peerTouch?.pid===u.pid?msg.slice(0,-1)+',1]':msg);
+      }catch{/* the next signed poll remains authoritative */}
+    }
+  }
+  return {sync,frame,toggle,status,clear,suspend,get size(){return peers.size},
+    links:()=>Array.from(peers,([pid,u])=>[pid,u.key]),
+    complete:()=>roster.length>0&&roster.every(v=>fresh(peers.get(v.pid)))};
+};

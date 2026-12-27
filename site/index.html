@@ -553,6 +553,12 @@ body:has(#day[data-mode=phone]:not([hidden])) #notify{top:auto;bottom:var(--bott
 
 /* One shortcut while the room is active. No extra control in solo play. */
 #play.village-hud .v-top:has([data-go=openChat]) #route{max-width:min(320px,calc(100% - 162px))}
+@media(max-width:374px) and (min-height:511px){
+ #play.village-hud header.v-top:has([data-go=openChat]){gap:5px}
+ #play.village-hud .v-top:has([data-go=openChat]) .round{width:44px;height:44px;min-height:44px}
+ #play.village-hud .v-top:has([data-go=openChat]) #route{max-width:calc(100% - 147px)}
+ #play.village-hud .v-top:has([data-go=openChat]) #route #task{padding:5px 6px 5px 3px;font-size:12px}
+}
 #play [data-go=openChat]{position:relative;flex:none}
 #play [data-go=openChat].ph-new:after{content:attr(data-unread);display:grid;place-items:center;width:auto;min-width:18px;height:18px;top:-4px;right:-4px;border:1px solid #423827;background:#ffda91;color:#202734;font:700 11px/1 system-ui;border-radius:12px}
 #day[data-mode=chat]{position:fixed;top:var(--kb-top,0px);height:var(--kb-h,100%);align-items:flex-end;justify-content:center;padding:var(--top) 9px max(8px,max(env(safe-area-inset-bottom),var(--kubachi-bottom,0px)));background:linear-gradient(transparent,#06101570);touch-action:pan-y}
@@ -561,6 +567,10 @@ body:has(#day[data-mode=phone]:not([hidden])) #notify{top:auto;bottom:var(--bott
 #ph-target,#ph-new{display:flex;gap:6px;overflow-x:auto;flex:none;scrollbar-width:none;padding:0 12px;touch-action:pan-x}
 #ph-target button,#ph-new button{padding:6px 12px;min-height:39px;flex:none;border-radius:22px;background:#fff1;box-shadow:none;font-size:13px;border:1px solid #ffffff35;max-width:200px;overflow:hidden;white-space:nowrap}
 #ph-target [aria-pressed=true]{color:#17222e;background:#ffd99b;border-color:#ffd99b}
+#ph-target button span,#ph-new button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ph-target button.ph-away:after{content:'';flex:none;width:7px;height:7px;border:1px solid currentColor;border-radius:50%}
+#ph-target button.ph-away:not([aria-pressed=true]){color:#b1bdc5;border-style:dashed}
+#ph-thread p{overflow-wrap:anywhere}
 #ph-new button{color:#ffd99b;min-height:33px;margin-bottom:4px}
 #ph-scope{margin:6px 16px;color:#e7ce9e;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none}
 .ph-live #ph-thread{flex:1;min-height:0;max-height:none;overscroll-behavior:contain;touch-action:pan-y;padding:5px 14px;background:#06152140}
@@ -617,6 +627,15 @@ body:has(#day[data-mode=phone]:not([hidden])) #notify{top:auto;bottom:var(--bott
 #play.village-hud .test-links button{font-size:12px;min-height:44px;padding:0 12px}
 #play.village-hud #wanted{top:calc(var(--top) + 53px);right:var(--edge);left:auto;transform:none;min-height:44px;padding:5px 11px}
 #play.village-hud #hudbot{left:var(--edge);right:var(--edge)}
+.ride-strip{display:flex;align-items:center;gap:8px;width:100%;max-width:436px;justify-content:space-between;margin:auto}
+#play.village-hud .ride-strip button{background:var(--panel);border:var(--rim);box-shadow:0 3px 14px #0510182a;min-height:50px;padding:7px 14px;border-radius:22px;font-size:14px}
+#play .ride-strip [data-go=friends]{min-width:0;gap:9px;text-align:left}
+#play .ride-strip [data-go=exit]{flex:none}
+#ride-driver{min-width:0;line-height:1.25}
+#ride-driver :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ride-driver small{color:var(--sun);font-size:11px}
+#play [data-go=passenger]{overflow-wrap:anywhere}
+@media(max-width:359px){#play.village-hud .ride-strip button{padding:6px 10px;font-size:13px}#play .ride-strip [data-go=friends]{gap:6px}}
 .village-hud #pad .rack{gap:7px}
 #play.village-hud #pad .rack :is(button.round,.party-key){min-height:49px;height:clamp(49px,13vw,54px);width:clamp(49px,13vw,54px);padding:0}
 #play.village-hud #pad .rack .party-key{border-radius:28px;background:var(--panel);min-width:91px;gap:5px;font-size:13px}
@@ -695,6 +714,25 @@ body:has(#village-menu:not([hidden])) #notify{visibility:hidden}
 .sheet .company{min-height:0;display:flex;flex-direction:column}
 .company-content{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;min-height:0}
 .company-content>:first-child{margin-top:0}
+#co-net{flex:none;margin:0 0 8px;border-color:#f3c67966;background:#ffa64a12;color:#ffda9d;font-size:13px}
+.co-pair,.co-tools{display:flex;gap:7px}
+.co-pair{margin:10px 0}
+.co-pair button{padding:7px 4px;font-size:14px;flex:1}
+.co-peer{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:5px;margin:7px 0;padding:7px 8px 8px;border-radius:19px;border:1px solid #ffffff26;background:linear-gradient(115deg,#ffffff0f,#b1eae505)}
+.co-info{min-width:0;padding:0 5px;font-size:15px;line-height:1.3}
+.co-info strong,.co-info small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.co-info small{font-variant-numeric:tabular-nums;color:#c3d6d7;margin-top:2px}
+.co-peer[data-signal=slow] small,.co-peer[data-signal=lost] small{color:#ffd593}
+.co-peer button{background:none;box-shadow:none;font-size:13px;border:1px solid #ffffff2b;padding:5px 8px;min-height:44px}
+.co-peer>button{height:44px;border-radius:50%;color:#fff}
+.co-tools{grid-column:1/-1}
+.co-tools .co-meet{min-width:86px;color:#ffe1a5;background:#ffda9415;border-color:#ffde9655;flex:auto}
+.co-tools .co-link{gap:5px;flex:1 0 auto;color:#d2e1e1}
+.co-tools [data-link=live]{color:#9bead8;background:#44cfad19;border-color:#46d6b568}
+.co-tools [data-link=live] svg{fill:currentColor}
+.co-tools :is([data-link=pairing],[data-link=request],[data-link=backup]){color:#ffdd9e}
+.co-tools [data-link=offer]{color:#152a28;background:#9bead8}
+@media(max-width:359px){.co-pair button{font-size:13px}.co-peer button{font-size:12px}.co-tools .co-meet{min-width:76px}}
 @media(max-height:510px){
   .sheet:has(.company){padding-top:6px}
   .sheet:has(.company) h2{display:none}
@@ -24074,7 +24112,161 @@ window.KubachiHighland=async function(canvas){
 
 </script>
 <script>
-// Only send poses to the signed game endpoint, never through a shared URL.
+// Optional, per-pair, per-visit transport. No microphone, media tracks,
+// Telegram init data, chat, money, race outcomes or gameplay commands here.
+// The game API is kept warm even when all peers have an open data channel.
+window.KubachiDirect=function(cloud,toast,receive){
+  if(typeof window.RTCPeerConnection!=='function'||!window.crypto?.getRandomValues)return;
+  const peers=new Map(),invited=new Set();
+  const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
+  let room,me,roster=[],sent=0,lastActive=0;
+  const fresh=u=>u?.chan?.readyState==='open'&&performance.now()-u.heard<900;
+  function stop(u){
+    clearTimeout(u.poll);clearTimeout(u.limit);clearTimeout(u.ice);
+    if(u.done)u.done();
+    if(u.chan){u.chan.onmessage=u.chan.onclose=u.chan.onopen=null;u.chan.close()}
+    if(u.pc){u.pc.onconnectionstatechange=null;u.pc.close()}
+    u.pc=u.chan=u.other=null;u.heard=-Infinity;
+  }
+  function clear(){
+    for(const u of peers.values())stop(u);
+    peers.clear();invited.clear();roster=[];room=me=null;
+  }
+  function suspend(){
+    for(const u of peers.values()){stop(u);u.key=nonce();u.retry=0}
+  }
+  function toggle(pid){
+    if(peers.has(pid)){stop(peers.get(pid));peers.delete(pid);return true}
+    if(!roster.some(v=>v.pid===pid)||peers.size>=3)return false;
+    peers.set(pid,{pid,key:nonce(),retry:0,failures:0});
+    return true;
+  }
+  function status(pid){
+    const u=peers.get(pid),v=roster.find(p=>p.pid===pid);
+    if(!v)return 'unavailable';
+    if(!u)return v.direct?'offer':'none';
+    if(!v.direct)return 'request';
+    return fresh(u)?'live':u.retry||u.chan?.readyState==='open'?'backup':'pairing';
+  }
+  function sync(r){
+    if(room!==r.room||me!==r.me){clear();room=r.room;me=r.me}
+    roster=r.peers;
+    for(const [pid,u] of peers){
+      const v=roster.find(p=>p.pid===pid);
+      if(!v){stop(u);peers.delete(pid);continue}
+      // Either player can end the link. Withdrawing consent also cancels
+      // the other end's previous acceptance. A fresh request needs a new tap.
+      if(u.accepted&&!v.direct){stop(u);peers.delete(pid);continue}
+      if(!v.direct||document.hidden||r.now-v.at>7000){
+        if(u.pc){stop(u);u.key=nonce()}
+        continue;
+      }
+      u.accepted=true;
+      if(u.pc&&u.other!==v.direct)stop(u);
+      if(!u.pc&&Date.now()>=u.retry)start(u,v.direct);
+    }
+    for(const v of roster)if(v.direct&&!peers.has(v.pid)&&!invited.has(v.pid)){
+      invited.add(v.pid);toast(v.name+' предлагает прямую связь · открой «Вместе»');
+    }
+  }
+  function start(u,other){
+    let pc;
+    const current=()=>peers.get(u.pid)===u&&u.pc===pc&&u.other===other;
+    function fail(){
+      if(!current())return;
+      stop(u);u.key=nonce();
+      u.retry=Date.now()+Math.min(60000,7000*2**Math.min(u.failures++,4));
+    }
+    const offer=me<u.pid;
+    const post={room,seat:me,peer:u.pid,key:u.key,other};
+    u.other=other;u.retry=0;
+    async function local(){
+      await pc.setLocalDescription(offer?await pc.createOffer():await pc.createAnswer());
+      if(!current())return;
+      if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{
+        u.done=()=>{clearTimeout(u.ice);pc.onicegatheringstatechange=null;u.done=null;resolve()};
+        pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')u.done?.()};
+        u.ice=setTimeout(u.done,2400);
+      });
+      return pc.localDescription?.sdp;
+    }
+    async function signal(sdp){
+      if(!current())return;
+      try{
+        const r=await cloud.api('tripLink',{...post,sdp});
+        if(!current())return;
+        if(!r.allowed||!r.sdp){
+          u.poll=setTimeout(()=>signal(r.allowed?undefined:sdp),650);return;
+        }
+        // No media negotiation. The channel id and direction are fixed.
+        if(!/^m=application /m.test(r.sdp)||/^m=(?!application )/m.test(r.sdp))return fail();
+        await pc.setRemoteDescription({type:offer?'answer':'offer',sdp:r.sdp});
+        if(!offer&&current()){
+          const answer=await local();
+          if(current())await cloud.api('tripLink',{...post,sdp:answer});
+        }
+      }catch{fail()}
+    }
+    try{
+      pc=u.pc=new window.RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+      u.limit=setTimeout(fail,15000);
+      pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')fail()};
+      const c=u.chan=pc.createDataChannel('poses',{negotiated:true,id:0,ordered:false,maxRetransmits:0});
+      c.onclose=fail;
+      c.onopen=()=>{
+        if(!current())return;
+        clearTimeout(u.limit);u.failures=0;u.pingAt=-Infinity;u.opened=performance.now();
+        u.heard=-Infinity;u.last=0;u.delay=.03;
+      };
+      c.onmessage=e=>{
+        if(!current()||typeof e.data!=='string'||e.data.length>384||document.hidden)return;
+        const now=performance.now();
+        if(e.data==='?'){if(c.readyState==='open'&&c.bufferedAmount<1024)c.send('!');return}
+        if(e.data==='!'){
+          const rtt=now-u.pingAt;
+          if(rtt>=0&&rtt<1200)u.delay=Math.min(.32,rtt*.0005);
+          return;
+        }
+        if(now-u.last<14)return;
+        u.last=now;
+        let a;try{a=JSON.parse(e.data)}catch{return}
+        if(!Array.isArray(a)||(a.length!==14&&a.length!==15)||!a.every(Number.isFinite))return;
+        u.heard=now;receive(u.pid,a,u.delay);
+      };
+      if(offer)local().then(signal).catch(fail);else signal();
+    }catch{
+      if(pc)fail();
+      else{u.retry=Date.now()+60000;u.other=null}
+    }
+  }
+  function frame(p,next){
+    if(!peers.size||document.hidden)return;
+    const now=performance.now();
+    if(now-sent<46)return;
+    if(p.speed||p.lift||p.action||p.run)lastActive=now;
+    if(now-lastActive>550&&now-sent<220)return;
+    sent=now;
+    const msg=JSON.stringify([next(),p.x,p.z,p.a,p.car,p.speed||0,p.sway||0,p.lift||0,
+      p.flightPitch||0,p.flightRoll||0,p.footY||0,p.inside||0,p.ix||0,p.iz||0]);
+    for(const u of peers.values()){
+      const c=u.chan;
+      if(c?.readyState!=='open')continue;
+      if(now-Math.max(u.heard,u.opened)>5000){stop(u);u.retry=Date.now()+2000;u.key=nonce();continue}
+      if(c.bufferedAmount>1024)continue;
+      try{
+        if(now-u.pingAt>1600){u.pingAt=now;c.send('?')}
+        c.send(p.peerTouch?.pid===u.pid?msg.slice(0,-1)+',1]':msg);
+      }catch{/* the next signed poll remains authoritative */}
+    }
+  }
+  return {sync,frame,toggle,status,clear,suspend,get size(){return peers.size},
+    links:()=>Array.from(peers,([pid,u])=>[pid,u.key]),
+    complete:()=>roster.length>0&&roster.every(v=>fresh(peers.get(v.pid)))};
+};
+
+</script>
+<script>
+// Game actions and room membership always go through the signed game endpoint.
 window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   const storage='kubachi.trip.v1.'+cloud.profile;
   function remembered(){
@@ -24084,17 +24276,28 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     if(!cloud.ready)return;
     try{
       if(!room){localStorage.removeItem(storage);return}
-      const {x,z,a}=player;
-      localStorage.setItem(storage,JSON.stringify(player.climb?{room,x:101.25,z:92.3,a:1.25}:{room,x,z,a,surface:player.supportY}));
+      const {x,z,a}=player,seat=state?.me||savedSeat;
+      const place=player.ride&&player.rideOrigin|| (player.climb?{x:101.25,z:92.3,a:1.25}:{x,z,a,surface:player.supportY});
+      localStorage.setItem(storage,JSON.stringify({room,seat,...place}));
     }catch{}
   }
   async function resume(place){
     const prev=remembered();
     if(!prev||room||busy||![prev.x,prev.z,prev.a].every(Number.isFinite))return;
-    room=prev.room;place(prev.x,prev.z,prev.a,prev.surface);clearTimeout(timer);await sync();
+    room=prev.room;savedSeat=prev.seat;place(prev.x,prev.z,prev.a,prev.surface);clearTimeout(timer);await sync();
   }
-  let room,state,busy=false,timer,offset=0,errors=0,event={},serial=0,kick=false;
-  const view=new Map();
+  let room,state,busy=false,timer,offset=0,errors=0,serial=0,kick=false,savedSeat,lastAuth,lastAck,hiddenAt;
+  const pending=[];
+  const fast=window.KubachiDirect?.(cloud,toast,receiveFast);
+  function linkState(pid){
+    const now=Date.now(),peer=pid&&view.get(pid);
+    if(!state||pid&&!peer)return 'lost';
+    const age=peer?performance.now()-peer.time+1000*peer.silence:0;
+    const silence=Math.max(age,now-lastAck);
+    if(silence>5000||now-lastAuth>12000)return 'lost';
+    return silence>2000||now-lastAuth>3400||errors>=2?'slow':'ok';
+  }
+  const view=new Map(),anchors=new Map();
   // Room snapshots are timestamped on arrival. Prefer the lowest RTT samples
   // so a slow SQL transaction doesn't shift a passenger's music mid-phrase.
   let radioOffset=0;
@@ -24109,7 +24312,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
   // Strip server work out of RTT. In particular a slow SQL commit is not
   // clock skew. Slew the game clock instead of rewinding the race at each ACK.
   function align(r,t){
-    const wall=Date.now(),sent=r.sent||r.now;
+    const wall=lastAck=Date.now(),sent=r.sent||r.now;
     const rtt=Math.max(0,wall-t-Math.max(0,sent-r.now));
     delays.push({rtt,offset:r.now-t-rtt/2});
     if(delays.length>32)delays.shift();
@@ -24133,7 +24336,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       const moving=now<movingUntil;
       const period=moving?110:220;
       const elapsed=now-Math.max(lastProbe,lastSend);
-      if(moving&&elapsed>=period-3&&probes<2&&!player.inside&&errors<4){
+      const backup=!fast?.complete()||now-lastAuth>480&&now-lastProbe>410;
+      if(moving&&elapsed>=period-3&&probes<2&&!player.inside&&errors<4&&backup){
         lastProbe=now;sample(run);
       }
       probeTimer=setTimeout(tick,elapsed>=period-3?period:Math.max(16,period-elapsed));
@@ -24151,23 +24355,57 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
         if(car<0&&player.footY!=null)packet.walk=[player.footY,player.lift||0];
         if(car>=0&&player.lift>.015)packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];
       }
-      const r=await cloud.api('tripPulse',{room,pose:packet});
+      sendRates(packet);
+      const r=await cloud.api('tripPulse',{room,seat:state.me,pose:packet});
       if(run!==serial||!state||!r.poses)return;
       align(r,t);
       const poses=[];
       for(const f of r.poses){
         const base=view.get(f.pid)?.to;
+        if(base&&f.car===base.car&&f.seq>(anchors.get(f.pid)?.seq||0))anchors.set(f.pid,f);
         if(!base||base.ride||base.inside||base.action||base.reaction||base.orchardSeat||
            f.car!==base.car||!f.seq||f.seq<=(base.seq||0))continue;
-        poses.push({...base,...f,walk:f.walk,flight:f.flight,travelSpeed:Math.abs(f.velocity?.[0]||0)});
+        poses.push({...base,...f,walk:f.walk,flight:f.flight,rates:f.rates,travelSpeed:Math.abs(f.velocity?.[0]||0)});
       }
       updateView(poses,r.now,t,state.me,false,r.sent);
     }catch{/* Main sync handles retries and reports connection status. */}
     finally{if(run===serial)probes--}
   }
+  // The direct link can only refine a recent, authenticated pose. Never
+  // change seats, rooms, outfits, hit states, race progress or action flags.
+  function receiveFast(pid,sample,delay){
+    const base=state?.peers.find(p=>p.pid===pid),old=view.get(pid);
+    if(!base?.seq||!old||base.ride||base.reaction||base.orchardSeat||base.guestSeat||
+       base.cafe?.table||base.action==='dance'||Date.now()-lastAuth>3500)return;
+    const [seq,x,z,a,car,speed,sway,lift,pitch,roll,foot,inside,ix,iz]=sample;
+    const ref=anchors.get(pid)||base;
+    const delta=(seq-ref.seq)*.001;
+    const step=(seq-old.to.seq)*.001;
+    const limit=car<0?16:54;
+    if(!Number.isSafeInteger(seq)||delta<=0||delta>7||seq<=(old.to.seq||0)||car!==base.car||
+       inside!==base.inside||x< -2200||x>1400||z< -2200||z>1200||Math.abs(a)>1000||
+       Math.abs(speed)>(car<0?13:46)||Math.abs(sway)>22||lift<0||lift>150||
+       Math.abs(pitch)>4||Math.abs(roll)>4||Math.abs(foot)>3000||Math.abs(ix)>12||Math.abs(iz)>14||
+       Math.hypot(x-ref.x,z-ref.z)>2+delta*limit||
+       Math.hypot(x-old.to.x,z-old.to.z)>1.6+step*limit)return;
+    const stamp=Date.now()+offset;
+    const p={...base,seq,x,z,a,at:stamp,velocity:[speed,car<0?0:sway],travelSpeed:Math.abs(speed),run:Math.abs(speed)>.15};
+    if(car>=0)p.flight=lift>.015?[lift,pitch,roll]:undefined;
+    else if(!inside&&base.walk&&Math.abs(foot-base.walk[0])<1+delta*24)p.walk=[foot,lift];
+    if(inside&&base.roomPos)p.roomPos=[ix,iz];
+    if(inside===10&&p.cafe)p.cafe={...p.cafe,ix,iz};
+    updateView([p],stamp,Date.now(),state.me,false,stamp,delay);
+    // A rear bumper can touch on one screen just as the sender slows down.
+    // Keep our own last observed approach speed, never a peer-specified force.
+    const u=view.get(pid);
+    if(car>=0&&sample[14]===1&&u!==old&&old.v>speed+2){
+      u.contact={speed:old.v,at:performance.now()};
+    }
+  }
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={seq:nextSample(),x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
+    if(fast?.size)packet.links=fast.links();
     if(!ride){
       packet.velocity=[speed||0,car>=0?player.sway||0:0].map(v=>Math.round(v*100)/100);
       if(inside===22){
@@ -24223,26 +24461,31 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     }
     if(car<0&&!inside&&!ride&&player.footY!=null)
       packet.walk=[player.footY,player.lift||0];
+    sendRates(packet);
     return packet;
   }
-  const motionFields=['at','seq','x','z','a','velocity','run','travelSpeed','walk','flight'];
+  const motionFields=['at','seq','x','z','a','velocity','run','travelSpeed','walk','flight','rates'];
   function metadata(u,full){
     // A position-only packet can overtake an action. Keep the newer wheels
     // on the road but don't discard the horn, damage, chat or driver outfit.
     const next={...full};
+    if(u.to.roomPos)next.roomPos=u.to.roomPos;
+    if(next.cafe&&u.to.cafe&&!next.cafe.table)next.cafe={...next.cafe,ix:u.to.cafe.ix,iz:u.to.cafe.iz};
     for(const key of motionFields)next[key]=u.to[key];
     for(const key of Object.keys(u.to))if(!(key in next))delete u[key];
-    for(const key of Object.keys(full))if(!motionFields.includes(key))u[key]=full[key];
+    for(const key of Object.keys(next))if(!motionFields.includes(key))u[key]=next[key];
     u.to=next;
   }
-  function updateView(poses,serverTime,t,me,previous,sent=serverTime){
+  function updateView(poses,serverTime,t,me,previous,sent=serverTime,oneWay){
     const now=performance.now();
     for(const p of poses){
       const old=view.get(p.pid);
       // Sample order comes from the sender, not from the order in which
       // the full snapshot and fast lanes happened to reach different workers.
       const seqDelta=p.seq&&old?.to.seq?p.seq-old.to.seq:null;
-      const sameMode=old&&p.car===old.car&&p.ride===old.ride&&p.inside===old.inside&&p.action===old.action;
+      const sameMode=old&&p.car===old.car&&p.ride===old.ride&&p.inside===old.inside&&p.action===old.action&&
+        p.visit===old.visit&&p.guestSeat===old.guestSeat&&p.orchardSeat===old.orchardSeat&&
+        !!p.reaction===!!old.reaction&&p.cafe?.table===old.cafe?.table;
       if(old&&sameMode&&seqDelta!=null&&seqDelta<=0&&now-old.time<3200){
         if(previous)metadata(old,p);
         continue;
@@ -24261,11 +24504,12 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       const arrival=jump?.14:Math.min(1.8,Math.max((now-old.time)*.001,(old.arrival||.14)*.78));
       const u={...p,peer:true,remote:true,time:now,dt,delay,silence,cadence,arrival,v:speed,slide:sway,speed,sway,x:from.x,z:from.z,a:from.a,to:p,
         ix:jump?p.roomPos?.[0]??1.1:old.ix,iz:jump?p.roomPos?.[1]??0:old.iz};
-      if(p.seq&&p.at){
+      u.quick=oneWay!=null;
+      if(!u.quick&&p.seq&&p.at){
         // Only compare timestamps from the same sender. A friend's phone
         // can be minutes ahead of ours; variation still measures upload jitter.
         const skew=p.at-p.seq;
-        u.floor=jump||old.floor==null?skew:Math.min(old.floor+dt*6,skew);
+        u.floor=jump||old.quick||old.floor==null?skew:Math.min(old.floor+dt*6,skew);
         u.extra=Math.min(.55,(skew-u.floor)*.001);
       }
       if(track&&player.duelling&&p.car>=0&&!p.ride){
@@ -24278,14 +24522,30 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
           }
         }
       }
-      if(!jump&&dt<.6){
-        const turn=p.a-old.to.a;
-        u.turnRate=Math.max(-2.4,Math.min(2.4,Math.atan2(Math.sin(turn),Math.cos(turn))/dt));
+      if(!jump&&dt<1.1){
+        const at=dt<.09&&old.derivative&&p.seq-old.derivative.seq<310?old.derivative:{seq:old.to.seq,a:old.to.a,v:old.v};
+        u.derivative=p.seq-at.seq<160?at:{seq:old.to.seq,a:old.to.a,v:old.v};
+        const span=Math.max(.025,(p.seq-at.seq)*.001||dt),turn=p.a-at.a;
+        const omega=Math.atan2(Math.sin(turn),Math.cos(turn))/span;
+        u.turnRate=Math.max(-2.4,Math.min(2.4,omega));
+        // A discontinuity from a collision is not a sustained throttle input.
+        const accel=(speed-at.v)/span;
+        if(p.car>=0&&speed*old.v>=0&&Math.abs(accel)<12.5)u.accel=accel;
       }
+      if(!u.quick&&p.car>=0&&p.rates){
+        [u.turnRate,u.accel]=p.rates;
+      }
+      const measured=oneWay??delay+Math.min(.51,network*.00045)+(u.extra||0);
+      const expected=!jump&&u.quick===old.quick&&seqDelta>0&&old.captureAge!=null?old.captureAge+(now-old.time-seqDelta)*.001:measured;
+      u.captureAge=Math.max(0,Math.min(1.8,expected+Math.max(-.04,Math.min(.04,(measured-expected)*.2))));
+      // The first acceleration frame can arrive several metres late.
+      if(!jump&&(old.stale||p.run&&!old.to.run&&!u.quick&&u.captureAge>.15))u.catchup=now+900;
+      else if(!jump&&old.catchup>now)u.catchup=old.catchup;
       if(p.cafe){
         const snap=jump||old.cafe?.table!==p.cafe.table;
         u.ix=snap?p.cafe.ix:old.ix;u.iz=snap?p.cafe.iz:old.iz;
       }
+      if(!jump&&old.contact&&now-old.contact.at<180)u.contact=old.contact;
       if(!jump&&old.bump)u.bump=old.bump;
       if(!jump&&p.run&&old.to.run&&dt<1.96){
         const turn=p.a-old.to.a;
@@ -24325,23 +24585,33 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     }
   }
   function accept(r,t){
+    lastAuth=Date.now();savedSeat=r.me;
+    if(Number.isSafeInteger(r.seq))sequence=Math.max(sequence,r.seq);
     if(state?.room!==r.room)delays.length=0;
     align(r,t);
     const previous=state;room=r.room;state=r;if(!previous)remember();
     if(!!previous?.peers.length!==!!r.peers.length)pump();
     updateView(r.peers,r.now,t,r.me,previous,r.sent);
-    for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid))view.delete(pid);
+    for(const p of r.peers){
+      const ref=anchors.get(p.pid);
+      if(!ref||p.seq>=ref.seq||ref.car!==p.car||p.ride||p.inside)anchors.set(p.pid,p);
+    }
+    for(const pid of view.keys())if(!r.peers.some(p=>p.pid===pid)){view.delete(pid);anchors.delete(pid)}
+    fast?.sync(r);
     // A spectator's menu must stay mounted while other drivers bank points.
     const spectator=r.duel?.phase==='live'&&previous?.duel?.phase==='live'&&r.duel.id===previous.duel.id&&
       !r.duel.members.includes(r.me)&&!previous.duel.members.includes(r.me)&&r.duel.members.length===previous.duel.members.length;
-    if(!previous||(!spectator&&r.duel?.rev!==previous.duel?.rev)||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
-      r.chase?.members.length!==previous.chase?.members.length||r.team?.rev!==previous.team?.rev||r.stage!==previous.stage||r.ending!==previous.ending||r.cargo!==previous.cargo||r.peers.length!==previous.peers.length)onChange(r,previous);
+    if(!previous||r.rideError||(!spectator&&r.duel?.rev!==previous.duel?.rev)||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
+      r.chase?.members.length!==previous.chase?.members.length||r.team?.rev!==previous.team?.rev||r.stage!==previous.stage||r.ending!==previous.ending||r.cargo!==previous.cargo||r.peers.length!==previous.peers.length||
+      r.peers.some(u=>!previous.peers.some(v=>v.pid===u.pid)))onChange(r,previous);
   }
   function cancel(){
-    const old=room;
+    const old=room,previous=state;
     serial++;clearTimeout(timer);clearTimeout(probeTimer);probes=0;track=null;
-    state=room=null;event={};view.clear();busy=kick=false;movingUntil=0;errors=0;player.ride='';
-    remember();if(old)onChange(null,old);
+    fast?.clear();pending.length=0;anchors.clear();
+    state=room=savedSeat=null;view.clear();busy=kick=false;movingUntil=0;errors=0;
+    remember();if(old)onChange(null,previous);
+    player.ride='';player.passengers=null;
     return old;
   }
   function schedule(ms){clearTimeout(timer);if(room&&!document.hidden)timer=setTimeout(sync,ms)}
@@ -24349,14 +24619,18 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     if(!room||document.hidden)return;
     if(busy){kick=true;return}
     busy=true;
-    const run=serial,t=Date.now(),sent=event;
+    const run=serial,t=Date.now(),entry=pending[0],sent=entry?.value||{};
     lastSend=t;
-    event={};
+    if(entry)entry.sent=true;
     try{
-      const r=await cloud.api('tripSync',{room,pose:pose(),...sent});
+      const packet=pose();
+      const r=await cloud.api('tripSync',{room,seat:state?.me||savedSeat,pose:packet,actionSeq:entry?.id,...sent});
       if(run!==serial)return;
       errors=0;
+      if(entry&&(!r.stale||r.dedup))pending.shift();
+      if(!packet.ride||packet.ride!==player.ride||r.stale)delete r.rideError;
       accept(r,t);
+      if(r.stale||r.dedup||serial!==run)return;
       if(sent.duel){
         const {action,id}=sent.duel,d=r.duel;
         if(action==='go'&&d?.phase==='invite')toast(window.RaceSpec?.modes[d.mode]?'Проверь готовность и взносы участников':d.mode==='Mayak'?'Сверьте модель и подтвердите готовность':'Проверь, что все на связи, на улице и без розыска');
@@ -24374,8 +24648,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       if(e.message==='closed'||e.message==='telegram'){
         cancel();toast('Поездка закончилась. Ты в одиночной игре.');return;
       }
-      event={...sent,...event};
-      if(++errors===2)toast('Потеряна связь с друзьями. Подключаемся…');
+      // Never let a rejected action poison all future room polls. A timeout
+      // may have committed, so retry verbatim with its original action id.
+      if(entry&&pending[0]===entry&&(e.message==='invalid'||e.message==='large'||e.message==='declined')){
+        pending.shift();toast('Действие не принято. Попробуй ещё раз');kick=true;
+      }else if(++errors===2)toast('Потеряна связь с друзьями. Подключаемся…');
     }finally{
       if(run===serial){
         busy=false;
@@ -24385,17 +24662,35 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
         const driving=player.car>=0||state?.peers.some(u=>u.car>=0);
         const interval=['grid','live'].includes(state?.duel?.phase)||state?.chase?.phase==='live'||inAir||driving&&motion?110:
           motion||close?145:state?.chase?.phase==='invite'?240:460;
-        schedule(errors?Math.min(2200,100*2**Math.min(5,errors-1)):kick?0:
+        schedule(errors?Math.min(2200,100*2**Math.min(5,errors-1)):pending.length||kick?0:
           (state?.peers.length||['grid','live'].includes(state?.duel?.phase))?Math.max(16,interval-(Date.now()-t)):1100);
         kick=false;
       }
     }
   }
   function send(update={}){
-    if(!room)return;
-    if(update.team&&event.team)return;
-    if(Object.keys(update).length)event={...event,...update};
-    if(busy)kick=true;else schedule(0);
+    if(!room)return false;
+    if(Object.keys(update).length){
+      // Pose is sampled at dispatch. Commands keep their tap order and their
+      // own immutable payload (including the selected car and recipients).
+      const json=JSON.stringify(update),last=pending.at(-1);
+      if(last?.json===json)return true;
+      const d=update.duel,prev=last?.value.duel;
+      const replace=last&&!last.sent&&(update.say&&last.value.say||
+        d&&['tune','bots'].includes(d.action)&&prev?.action===d.action&&prev.id===d.id&&prev.stage===d.stage);
+      if(replace)pending.pop();
+      if(pending.length>=48){toast('Много действий в очереди. Подожди немного');return false}
+      pending.push({value:JSON.parse(json),json,id:nextSample()});
+    }
+    if(busy){
+      kick=true;
+      const now=Date.now();
+      if(state?.peers.length&&player.car>=0&&player.speed&&!player.ride&&!player.inside&&!document.hidden&&
+         probes<2&&now-lastProbe>170&&!fast?.complete()){
+        lastProbe=now;movingUntil=now+640;sample(serial);
+      }
+    }else schedule(0);
+    return true;
   }
   async function enter(invite){
     if(!cloud.ready||room||busy)return;
@@ -24404,13 +24699,32 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     try{
       const r=await cloud.api(invite?'tripJoin':'tripOpen',{invite,pose:pose()});
       if(run!==serial)return;
-      accept(r,t);schedule(500);return r;
+      accept(r,t);schedule(kick||pending.length?0:500);kick=false;return r;
     }finally{if(run===serial)busy=false}
   }
   function leave(){
-    const old=cancel();if(old)cloud.api('tripLeave',{room:old},true).catch(()=>{});
+    const seat=state?.me||savedSeat;
+    const old=cancel();if(old)cloud.api('tripLeave',{room:old,seat,seq:nextSample()},true).catch(()=>{});
+  }
+  let prevDrive,liveRates;
+  function observe(dt){
+    if(!room||player.car<0||player.inside||player.ride||player.lift>.07||document.hidden){prevDrive=liveRates=null;return}
+    const {a,speed,car}=player,last=prevDrive,at=performance.now(),span=(at-last?.at)*.001;
+    prevDrive={a,speed,car,at};liveRates=null;
+    if(!last||car!==last.car||!(span>=.006&&span<.12&&dt>0&&Math.abs(span-dt)<.04))return;
+    const omega=Math.atan2(Math.sin(a-last.a),Math.cos(a-last.a))/span,thrust=(speed-last.speed)/span;
+    if(!(Math.abs(omega)<=2.4&&Math.abs(thrust)<=12.5))return;
+    prevDrive.omega=omega;prevDrive.thrust=thrust;
+    const r=Math.abs(omega-last.omega)<.3?(omega+last.omega)*.5:omega;
+    const acc=Math.abs(thrust-last.thrust)<2?(thrust+last.thrust)*.5:thrust;
+    liveRates=[Math.round(r*1000)/1000,Math.round(acc*100)/100];
+  }
+  function sendRates(p){
+    if(liveRates&&p.car===prevDrive.car&&performance.now()-prevDrive.at<120&&!p.ride&&!p.inside)p.rates=liveRates;
   }
   function frame(dt){
+    observe(dt);
+    if(fast?.size)fast.frame(player,nextSample);
     const list=[...view.values()];
     for(const u of list){
       if(u.bump&&(u.bump.age+=dt)>1)delete u.bump;
@@ -24438,18 +24752,21 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       // Project from capture time, removing server processing, not from
       // the time the last HTTP response happened to paint. Blend corrections
       // on top of velocity, so new packets never restart an easing animation.
-      const upload=Math.min(.51,network*.0005)+(u.extra||0);
+      const age=u.captureAge;
       const lead=u.inside||u.hit||u.ride||u.to.action==='dance'||!u.to.run?0:
-        Math.min(.83+1.48*steady,Math.min(.62+.78*steady,u.delay+upload)+Math.min(horizon,elapsed));
-      const da=u.car>=0?(u.turnRate||0)*Math.min(.36,lead):0;
+        Math.min(u.car>=0?1.9:.83+1.48*steady,Math.min(u.car>=0?1.4:.62+.78*steady,age)+Math.min(horizon,elapsed));
+      const da=u.car>=0?(u.turnRate||0)*Math.min(.36+Math.min(.91,network*.00156),lead,0.5/Math.max(.001,Math.abs(u.turnRate||0))):0;
       let a=u.to.a+da;
-      const mid=u.to.a+da*.5;
-      let x=u.to.x+lead*(u.v*Math.cos(mid)-u.slide*Math.sin(mid));
-      let z=u.to.z+lead*(u.v*Math.sin(mid)+u.slide*Math.cos(mid));
+      const mid=u.to.a+da*.5,sinc=Math.abs(da)<.001?1:Math.sin(da*.5)/(da*.5);
+      const acc=u.accel||0;
+      const h=Math.min(lead,acc*u.v<0?Math.abs(u.v/acc):0.6);
+      const dist=(u.v*lead+acc*h*(lead-.5*h))*sinc;
+      let x=u.to.x+dist*Math.cos(mid)-lead*u.slide*Math.sin(mid);
+      let z=u.to.z+dist*Math.sin(mid)+lead*u.slide*Math.cos(mid);
       if(u.road&&track&&u.v>0&&lead>.09){
         // Use the bend, not the tangent, when the next packet is on the
         // far side of a hairpin. Preserve the driver's lateral position.
-        const m=u.road.m+lead*u.v;
+        const m=u.road.m+u.v*lead+acc*h*(lead-.5*h);
         const [cx,cz]=track.at(m),[ax,az]=track.at(m-1.4),[bx,bz]=track.at(m+1.4);
         const heading=Math.atan2(bz-az,bx-ax),mix=Math.min(1,(lead-.09)*3.8);
         a+=Math.atan2(Math.sin(heading-a),Math.cos(heading-a))*mix;
@@ -24458,16 +24775,18 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
       }
       const ex=x-u.x,ez=z-u.z;
       const distance=Math.hypot(ex,ez);
-      const cap=u.car>=0?Math.max(12,1.55*Math.abs(u.v)+5):Math.max(7,Math.abs(u.v)*1.7);
-      const predict=lead&&elapsed<horizon?Math.max(steady,u.car<0?.5:0)*dt*(1-k):0;
-      let dx=ex*k+predict*u.speed*Math.cos(a),dz=ez*k+predict*u.speed*Math.sin(a);
+      const cap=(u.car>=0?Math.max(12,1.55*Math.abs(u.v)+5):Math.max(7,Math.abs(u.v)*1.7))+
+        (u.catchup>performance.now()?Math.min(36,2.8*distance):0);
+      const predict=lead&&elapsed<horizon?Math.max(steady,u.car<0?.5:1)*dt*(1-k):0;
+      const vp=u.speed+acc*h*moving;
+      let dx=ex*k+predict*vp*Math.cos(a),dz=ez*k+predict*vp*Math.sin(a);
       const along=dx*Math.cos(a)+dz*Math.sin(a);
-      if(steady&&along*u.speed<0&&distance<Math.abs(u.v)*.65){
-        dx-=along*Math.cos(a);dz-=along*Math.sin(a);
+      if((steady||u.road||!u.quick&&u.to.rates&&vp*u.v>0&&u.v*acc<0)&&along*u.speed<0&&distance<Math.abs(u.v)*.65){
+        const blocked=along-vp*dt*0.08;dx-=blocked*Math.cos(a);dz-=blocked*Math.sin(a);
       }
       const blend=u.stale?0:Math.min(1,dt*cap/(Math.hypot(dx,dz)||1));
       u.x+=dx*blend;u.z+=dz*blend;
-      u.a+=Math.atan2(Math.sin(a-u.a),Math.cos(a-u.a))*k;
+      u.a+=Math.atan2(Math.sin(a-u.a),Math.cos(a-u.a))*k+(u.car<0||u.road?0:predict*(u.turnRate||0));
       if(u.to.walk){
         const [height,lift]=u.to.walk;
         const falling=height<u.footY;
@@ -24528,11 +24847,34 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio){
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }
-  window.addEventListener('pagehide',()=>{if(room)remember()});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);clearTimeout(probeTimer);if(room)remember()}else{send();pump()}});
-  window.addEventListener('online',()=>send());
-  window.addEventListener('pageshow',e=>{if(e.persisted)send()});
-  return {radioNow,course:path=>track=path,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return !!errors}};
+  function sleep(){
+    if(hiddenAt!=null)return;
+    hiddenAt=Date.now();clearTimeout(timer);clearTimeout(probeTimer);
+    fast?.suspend();if(room)remember();
+  }
+  function wake(){
+    if(document.hidden)return;
+    const paused=hiddenAt!=null;
+    hiddenAt=null;
+    if(!room)return;
+    // Background WebViews can leave a fetch frozen long past its timeout.
+    // Detach that generation. A retried command keeps the same actionSeq.
+    if(paused||busy&&Date.now()-lastSend>1700){
+      serial++;busy=kick=false;probes=0;
+      if(paused)delays.length=0;
+      for(const u of view.values())u.stale=true;
+    }
+    send();pump();
+  }
+  window.addEventListener('pagehide',sleep);
+  document.addEventListener('visibilitychange',()=>document.hidden?sleep():wake());
+  window.addEventListener('online',wake);
+  window.addEventListener('pageshow',e=>{if(e.persisted)wake()});
+  function toggleDirect(pid){
+    if(!fast?.toggle(pid))return false;
+    send();return true;
+  }
+  return {radioNow,linkState,direct:pid=>fast?.status(pid)||'unavailable',toggleDirect,course:path=>track=path,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return errors>0&&linkState()!=='ok'}};
 };
 
 </script>
@@ -25443,6 +25785,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     let rolled=0;
     if(p.engineDead){gas=0;steering=0;brake=true}
     clock+=dt;scanIn-=dt;
+    if(p.peerTouch&&(p.peerTouch.ttl-=dt)<=0)p.peerTouch=null;
     if(!p.duelling&&scanIn<=0){scanIn=.42;scan()}
     if(gate.length)for(const c of active)if(c.police)patrolLane(c);
     think-=dt;if(think<=0){think=.1;plan()}
@@ -25470,6 +25813,19 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       const start=u.sweepFrom||u;
       const body={...u,x:start.x,z:start.z,a:start.a,spin:0,speed:u.speed??u.travelSpeed??0,
         airY:u.lift>0?(world.ground(u.x,u.z)??0)+u.lift:undefined};
+      // For a confirmed rear tap, cover the last fraction of the closing
+      // path. Side-by-side cars and separate elevations still cannot collide.
+      if(u.contact&&!p.hitDelay&&u.contact.speed>p.speed+3&&cos(u.a-p.a)>.94){
+        const ax=cos(p.a),az=sin(p.a),x=p.x-u.x,z=p.z-u.z;
+        const gap=x*ax+z*az-hull(p).length-hull(u).length;
+        if(gap>-.3&&gap<min(.85,(u.contact.speed-p.speed)*.135)&&
+           abs(z*ax-x*az)<(hull(p).width+hull(u).width)*.84){
+          const d=max(.01,gap+.04);
+          const test={...body,x:u.x+ax*d,z:u.z+az*d,speed:u.contact.speed};
+          delete u.contact;
+          if(impact(p,test)>.45){u.speed=test.speed;continue}
+        }
+      }
       contacts.push({u,body,dx:u.x-start.x,dz:u.z-start.z,da:Math.atan2(sin(u.a-start.a),cos(u.a-start.a))});
     }
     let peak=driver?hypot(p.speed,p.sway):0;
@@ -25516,7 +25872,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         for(const c of contacts){
           const b=c.body;
           b.x+=c.dx/n;b.z+=c.dz/n;b.a+=c.da/n;
-          if(impact(p,b)>.45){c.dx=c.dz=0;c.hit=true}
+          const before=p.speed;
+          if(impact(p,b)>.45){
+            c.dx=c.dz=0;c.hit=true;
+            if(before-p.speed>2&&c.u.remote)p.peerTouch={pid:c.u.pid,ttl:.19};
+          }
         }
         if(contact&&(p.airY==null||p.supported)&&!p.hover){
           const along=abs((p.x-ox)*cos(p.a)+(p.z-oz)*sin(p.a));
@@ -25548,7 +25908,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     return rolled;
   }
   function reset(){
-    groundCar(p);scanIn=0;strain=0;slip=null;
+    groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
   }
   function remove(c){
     const i=active.indexOf(c);if(i<0)return false;
@@ -29745,13 +30105,15 @@ window.KubachiPersonalSpace=function(world,p,pulse){
     for(let j=0;j<2;j++)for(const b of near){
       if(y>=b.y+b.height||y+1.54<=b.y)continue;
       const dx=b.x-x,dz=b.z-z,d=hypot(dx,dz);
-      if(b.q.peer&&d>.49&&d<6&&b.q.run){
+      if(b.q.peer&&d>.49&&d<6&&(b.q.run||d<1.12&&b.q.bump?.age<.75)){
         // Close head-on at a speed the other client can resolve. Leave
         // passing, separating and transverse motion alone.
         const nx=dx/d,nz=dz/d,into=(x-ox)*nx+(z-oz)*nz;
         const approaching=-(cos(b.q.a)*nx+sin(b.q.a)*nz);
         if(approaching>.83&&into>0&&into>.95*hypot(x-ox,z-oz)){
-          const excess=into-h*max(.72,(d-.49)*2.85);
+          // Both players can briefly report zero speed after shoulder
+          // contact. Avoid accelerating through each other on the next tap.
+          const excess=into-h*max(b.q.bump?.age<.75 ? .38 : .72,(d-.49)*2.85);
           if(excess>0){x-=nx*excess;z-=nz*excess;blocked=true;continue}
         }
       }
@@ -31181,7 +31543,8 @@ window.KubachiPhone=function(ui){
   const threadKey=ids=>[...new Set(ids)].sort().join('.');
   const selectedIds=()=>selected?selected.split('.'):[];
   const namesOf=ids=>ids.map(nick).join(', ');
-  const live=()=>trip.state?.peers.filter(v=>trip.now()-v.at<5500)||[];
+  const link=id=>trip.linkState?.(id)??'ok';
+  const live=()=>trip.state?.peers.filter(v=>link(v.pid)!=='lost')||[];
   const destinations=()=>selected?selectedIds():live().map(v=>v.pid);
   const chatOpen=()=>ui.opened==='chat'&&el.querySelector('#ph-thread');
   const groupName=key=>key?namesOf(key.split('.')):'Вся компания';
@@ -31203,12 +31566,28 @@ window.KubachiPhone=function(ui){
     if(unseen.has(selected)){unread-=unseen.get(selected);unseen.delete(selected)}
     const users=live(),ids=selectedIds(),missing=ids.some(id=>!users.some(v=>v.pid===id));
     const target=el.querySelector('#ph-target'),box=el.querySelector('#ph-compose');
-    const chip=(key,name,active)=>'<button type="button" data-peer="'+key+'" aria-pressed="'+active+'">'+(active?'✓ ':'')+html(name)+'</button>';
-    target.innerHTML=chip('','Все',!selected)+users.map(v=>chip(v.pid,nick(v.pid),ids.includes(v.pid))).join('');
+    // Keep a selected offline recipient visible. A reconnect must never
+    // silently broaden a private thread to the entire room.
+    const chip=(key,name,active,away=false)=>'<button type="button" data-peer="'+key+'" aria-pressed="'+active+'" class="'+(away?'ph-away':'')+'"><span>'+(active?'✓ ':'')+html(name)+'</span></button>';
+    const list=[...new Set([...trip.state.peers.map(v=>v.pid),...ids])];
+    const chips=chip('','Все',!selected)+list.map(id=>chip(id,nick(id),ids.includes(id),!users.some(u=>u.pid===id))).join('');
+    if(target.dataset.render!==chips){
+      target.dataset.render=chips;
+      target.innerHTML=chips;
+      const focus=target.querySelector('[aria-pressed=true]');
+      if(focus){
+        const edge=focus.offsetLeft+focus.offsetWidth-target.offsetLeft+12;
+        target.scrollLeft=Math.max(0,edge-target.clientWidth);
+      }
+    }
     el.querySelector('#ph-new').innerHTML=[...unseen].map(([key,n])=>
       '<button type="button" data-thread="'+key+'">'+html(groupName(key))+' · +'+n+'</button>').join('');
-    el.querySelector('#ph-scope').textContent=missing?'Нет связи · '+groupName(selected):!users.length?'Ждём друзей в игре':
-      !selected?'Все в игре · '+users.length:ids.length===1?'Лично · '+groupName(selected):'Только · '+groupName(selected);
+    const scope=el.querySelector('#ph-scope'),state=link();
+    scope.textContent=state==='lost'?'Восстанавливаем связь · можно писать':
+      missing?'Ждём связи · '+namesOf(ids.filter(id=>!users.some(u=>u.pid===id))):
+      !users.length?list.length?'Ждём связи с друзьями':'Ждём друзей в игре':
+      (!selected?'Все в сети · '+users.length:ids.length===1?'Лично · '+groupName(selected):'Только · '+groupName(selected))+
+      (state==='slow'?' · есть задержка':'');
     const submit=box.querySelector('button');
     submit.disabled=missing||!users.length;
     submit.ariaLabel='Отправить · '+groupName(selected);
@@ -31220,13 +31599,15 @@ window.KubachiPhone=function(ui){
       (selected?'Сообщения увидят только выбранные друзья.':'Выбери одно или несколько имён для отдельного разговора.')+'</div>';
     if(scroll||nearBottom)body.scrollTop=body.scrollHeight;
   }
-  function openChat(){
+  function openChat(recipient,starter){
     if(!trip.state)return messages();
     collect();
+    if(recipient&&!contacts.has(recipient))return toast('Этот игрок вышел из компании');
+    if(starter&&!drafts.get(recipient))drafts.set(recipient,starter);
     document.getElementById('notify').hidden=true;
     ui.panel('chat','<section class="ph-shell ph-live"><div class="ph-head"><strong>Чат с друзьями</strong>'+
       '<button type="button" class="ph-icon" aria-label="Закрыть чат" data-go="close">×</button></div>'+
-      '<div id="ph-target" aria-label="Получатели"></div><small id="ph-scope"></small><div id="ph-new"></div>'+
+      '<div id="ph-target" aria-label="Получатели"></div><small id="ph-scope" role="status"></small><div id="ph-new"></div>'+
       '<div id="ph-thread" role="log" aria-live="polite"></div>'+
       '<form id="ph-compose"><input maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="Сообщение" aria-label="Текст сообщения">'+
       '<button type="submit" class="main">'+icon('M12 20V4M5 11l7-7 7 7')+'</button></form></section>');
@@ -31250,11 +31631,13 @@ window.KubachiPhone=function(ui){
       if(!text||!trip.state||room!==trip.state.room||!to.length||to.some(id=>!live().some(v=>v.pid===id)))return refresh();
       if(outbox.length>=12&&chat.some(o=>o.own&&o.id===outbox[0].id&&!o.sent&&!o.failed))return toast('Подожди, отправляем предыдущие сообщения');
       const id=lastId=Math.max(Date.now(),lastId+1);
-      outbox=[...outbox,{id,text,to,group:!selected}].slice(-12);
+      const queued=[...outbox,{id,text,to,group:!selected}].slice(-12);
+      if(trip.send({say:queued})===false)return toast('Нет связи. Сообщение осталось в черновике.');
+      outbox=queued;
       chat.push({id,by:'Ты',text,own:true,key:selected});
-      trip.send({say:outbox});box.value='';drafts.delete(selected);refresh(true);
+      box.value='';drafts.delete(selected);refresh(true);
     };
-    pick(unseen.keys().next().value??selected);
+    pick(recipient??unseen.keys().next().value??selected);
     fitKeyboard();box.focus({preventScroll:true});
   }
   function collect(){
@@ -31265,7 +31648,7 @@ window.KubachiPhone=function(ui){
       selected=roster='';room=r?.room||'';
     }
     if(!r)return;
-    const people=live(),key=people.map(v=>v.pid).join('.');
+    const key=link()+'.'+live().map(v=>v.pid).join('.');
     let dirty=key!==roster;
     roster=key;
     if(r!==snapshot){
@@ -31917,7 +32300,10 @@ window.KubachiRaceMotion=function(){
         // Ease in a small correction instead of replaying old road metres.
         const speed=max(v*.24,min(v+9,error*4.8+v));
         s=last.s+dt*speed;
-        if(!v)s=last.s+(target-last.s)*(1-exp(-dt*6));
+        // A braking bot may be slightly behind our predicted checkpoint.
+        // Hold it still until the new simulation catches up, unless the
+        // server actually teleported it back with a fresh recovery stamp.
+        if(!v)s=last.s+max(0,target-last.s)*(1-exp(-dt*6));
       }
       const goal=stop?Math.sign(lane)*3.8:lane+max(-2.15*fraction,min(2.15*fraction,aim-lane));
       const side=smooth?last.side+(goal-last.side)*(1-exp(-dt*11)):goal;
@@ -38000,6 +38386,7 @@ window.KubachiKin=function(ui){
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),touches=new Map(),lastHUD='',lastMove=0;
   let sprint=false;
   const icons={
+    link:'M14 2 4 14h7l-1 8 10-12h-7z',
     menu:'M4 6h16M4 12h16M4 18h16',
     quit:'M10 4H4v16h6m-2-8h12m-5-5 5 5-5 5',
     rescue:'M4 12a8 8 0 1 1 2.3 5.7M4 5v7h7M12 8v4l3 2',
@@ -38199,11 +38586,12 @@ window.KubachiKin=function(ui){
     weddingLevel=tuned?0:clamp((53-near)/37,0,1);
     music.update(near,!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking,tuned);
   }
-  let checkParking=false;
-  function place(x,z,a,surface){
+  let checkParking=false,lastDriver;
+  function place(x,z,a,surface,keepPark=false){
+    lastDriver=p.rideOrigin=null;
     if(p.inside===22)kin?.forget();
     p.withdraw=0;p.gateStep=null;p.gardenPull=0;p.drawStep=null;p.bucketFull=p.drawTime=p.drawAt=p.wellLid=0;p.orchardSeat=0;p.teaAt=p.teaLift=0;
-    benches.stop();park.forget();roadside.end();
+    benches.stop();if(!keepPark)park.forget();roadside.end();
     if(run){run=null;toast('Перемещение прервало испытание')}
     p.climb=null;cam.survey=cam.zoom=cam.hill=false;
     checkParking=p.car>=0;
@@ -38256,6 +38644,7 @@ window.KubachiKin=function(ui){
     place(q.x,q.z,q.a,3.04);news.note('roof');panorama(2);
   }
   function inCar(on){
+    if(p.ride)return on?undefined:leavePassenger();
     if(p.hit||p.climb||keep.roof(p)||cam.survey)return;
     if(p.hover){toast('Сначала посади машину на дорогу');return}
     if(!on&&p.car>=0&&!p.ride){
@@ -38357,8 +38746,8 @@ window.KubachiKin=function(ui){
     if(r?.trackRejected&&opened==='duel')return tracks.library();
     if(duel.receive(r,prev))return;
     convoy.receive(r,prev);
-    if(!r){if(opened==='film')close();crew.received(null,prev);stopAction();p.look=h.look;return}
-    if(p.ride&&!r.peers.some(u=>u.pid===p.ride)){p.ride='';p.lift=0}
+    if(p.ride&&(!r||r.rideError||!r.peers.some(u=>u.pid===p.ride)))leavePassenger(r?.rideError||'left');
+    if(!r){if(['film','friends','directPeer','leave'].includes(opened))close();crew.received(null,prev);stopAction();p.look=h.look;return}
     const step=r.stage,balance=data.silver;
     const joint=r.team?.kind==='story'&&r.team.status!=='cancel';
     const participated=!joint||r.team.members.includes(r.me)&&r.team.score[r.me]>0;
@@ -38465,7 +38854,93 @@ window.KubachiKin=function(ui){
       if(first)film.progress(4,earned,'Свадьба на базаре',()=>follow('story'));
     },!order&&!metal&&trip.state?.stage===4,order?data.family.orders%3:metal?1:q.signature?2:0);
   }
-  let companyTab=0;
+  let companyTab=0,companyTick=0;
+  const linkState=pid=>trip.linkState?.(pid)??'ok';
+  const remotePeer=pid=>peers.find(u=>u.pid===pid&&u.remote)||trip.state?.peers.find(u=>u.pid===pid);
+  const directLabels={none:'Прямая связь',offer:'Подключиться',request:'Ждём ответа',pairing:'Соединяем…',live:'Напрямую',backup:'Через сервер'};
+  const directState=pid=>trip.direct?.(pid)??'unavailable';
+  const peerActions={board:'Сесть',ask:'Подвези',car:'К авто',guest:'В гости',home:'В дом',cafe:'В кафе',meet:'К другу'};
+  const inVehicle=u=>u.pid===p.ride||u.ride===trip.state.me||u.ride&&u.ride===p.ride;
+  const drivingPeer=u=>u.ride?remotePeer(u.ride):u;
+  const peerReady=u=>u&&linkState(u.pid)!=='lost'&&!u.stale;
+  const movingCar=u=>Math.max(abs(u.speed||0),abs(u.velocity?.[0]||0),abs(u.travelSpeed||0))>3;
+  const inFlight=u=>u.hover||u.lift>.26||u.flight?.[0]>.26;
+  function peerAction(u){
+    if(!peerReady(u))return ['Ждём связи',''];
+    if(inVehicle(u))return [u.pid===p.ride?'За рулём · '+cars[u.car]:u.ride===trip.state.me?'Твой пассажир':'В одной машине',''];
+    const v=drivingPeer(u);
+    if(!peerReady(v))return ['Ждём водителя',''];
+    const d=dist(v.x,v.z),away=d<4?'рядом':d<1000?Math.round(d)+' м':(d/1000).toFixed(1).replace('.',',')+' км';
+    if(p.ride)return [away,''];
+    if(v.car>=0){
+      if(trip.state.chase?.phase==='live'&&trip.state.chase.members.includes(v.pid))return ['В погоне',''];
+      if(trip.state.duel?.members.includes(v.pid)&&['live','grid'].includes(trip.state.duel.phase))return ['На заезде',''];
+      if(!seatFree(v))return [cars[v.car]+' · мест нет',''];
+      const info=v.disabled?'Машина заглохла':inFlight(v)?'В воздухе':u.ride?'Пассажир · '+v.name:cars[v.car];
+      if(inFlight(v)||movingCar(v))return [info+' · '+away,'ask'];
+      return [info+' · '+away,nearCar(v.pid)?'board':'car'];
+    }
+    return v.inside===22?['В гостях · '+kin.family(v.visit).host.name,'guest']:
+      v.inside===21?['Дома','home']:v.inside===10?['Мархарай'+(v.cafe?.table?' · столик '+v.cafe.table:''),'cafe']:
+      [v.inside?'Внутри':(v.park?.hood?'У капота':v.action==='dance'?'Танцует':v.run?'Бежит':'Пешком')+' · '+away,'meet'];
+  }
+  function peerRow(u){
+    return '<article class="co-peer" data-seat="'+u.pid+'"><div class="co-info"><strong></strong><small></small></div>'+
+      '<button data-go="whisper'+u.pid+'" aria-label="Написать лично">'+icon('chat',20)+'</button>'+
+      '<div class="co-tools">'+b('directPeer'+u.pid,icon('link',16)+'<span></span>','co-link')+b('meet'+u.pid,'','co-meet')+'</div></article>';
+  }
+  function refreshCompany(){
+    const r=trip.state,net=$('co-net');
+    if(!r||!net)return;
+    const status=linkState();
+    net.hidden=status==='ok';
+    const network=status==='lost'?'Нет связи · повторить':'Есть задержка · обновить';
+    if(net.textContent!==network)net.textContent=network;
+    for(const card of el.querySelectorAll('.co-peer')){
+      const pid=card.dataset.seat,u=remotePeer(pid);
+      if(!u)continue;
+      const direct=directState(pid),signal=linkState(pid);
+      const [where,action]=peerAction(u);
+      const identity=u.name+(u.heroName&&u.heroName!==u.name?' · '+u.heroName:'');
+      const summary=signal==='slow'&&status==='ok'?'Задержка · '+where:where;
+      const key=[identity,summary,action,direct,signal].join('|');
+      if(card.dataset.render===key)continue;
+      card.dataset.render=key;card.dataset.signal=signal;
+      const [chat,quick,go]=card.querySelectorAll('button');
+      chat.setAttribute('aria-label','Написать лично · '+identity);
+      card.querySelector('strong').textContent=identity;
+      card.querySelector('small').textContent=summary;
+      quick.hidden=direct==='unavailable';
+      quick.dataset.link=direct;
+      quick.querySelector('span').textContent=directLabels[direct]||'';
+      const cancel=direct!=='none'&&direct!=='offer';
+      quick.setAttribute('aria-label',(cancel?'Отключить прямую связь':directLabels[direct])+' · '+identity);
+      quick.disabled=!cancel&&signal==='lost';
+      go.hidden=!action;
+      go.textContent=peerActions[action]||'';
+      go.setAttribute('aria-label',go.textContent+' · '+identity);
+      card.querySelector('.co-tools').hidden=go.hidden&&quick.hidden;
+    }
+  }
+  function directContact(pid,confirm=false){
+    const u=remotePeer(pid),status=directState(pid);
+    if(!u||status==='unavailable')return friends();
+    if(status!=='none'&&status!=='offer'){
+      if(!confirm)trip.toggleDirect(pid);
+      if(opened==='directPeer')return friends();
+      return refreshCompany();
+    }
+    if(confirm){
+      if(linkState(pid)!=='lost')trip.toggleDirect(pid);
+      return friends();
+    }
+    sheet('Прямая связь',para('<b>'+html(u.name)+'</b>'+(status==='offer'?' предлагает подключиться.':' получит приглашение.'))+
+      para('Быстрее передаёт движения и повороты машин. Оба должны согласиться.')+
+      para('Друг и сервис соединения Google STUN могут узнать твой IP. Голос, переписка и данные Telegram по этому каналу не передаются.')+
+      para('Отключить можно здесь же, одним нажатием.')+
+      row(b('friends','Отмена'),b('allowPeer'+pid,status==='offer'?'Включить':'Предложить','main')),'directPeer','Кубачи　/　С друзьями');
+    tg.back(()=>friends());
+  }
   function friends(tab=0){
     if(!cloud.ready)return sheet('Вместе в Кубачи',para(cloud.active?'Не удалось подтвердить вход. Открой игру заново из Telegram.':'Открой мини-приложение со своего аккаунта. Тогда можно приглашать друзей и сохранять игру на сервере.')+
       b('telegram','Открыть в Telegram','main'),'friends');
@@ -38481,10 +38956,11 @@ window.KubachiKin=function(ui){
           list(trip.remembered()?b('resume','Вернуться к друзьям','main'):'',b('host','Собрать друзей',trip.remembered()?'':'main'),b('address','Знакомые в Telegram　›'))+
           para('По ссылке друзья увидят твоё имя в Telegram, имя героя и место в игре.');
       }else{
-        body=(r.mine&&r.peers.length<3?row(b('share','Пригласить',active?'':'main'),b('copy','Ссылка')):'')+
+        body=(r.mine&&r.peers.length<3?'<div class="co-pair">'+b('share','Пригласить',active?'':'main')+b('copy','Ссылка')+'</div>':'')+
           (r.peers.length?'':para('Ссылка действует два часа. Пока ждёшь друзей, можно гулять по селу.'))+
-          list(...r.peers.map(u=>b('meet'+u.pid,html(u.name)+(u.heroName?' ('+html(u.heroName)+')':'')+' · '+(r.now-u.at>2200?'нет связи':u.disabled?'машина заглохла':u.park?.hood?'у капота':u.inside===22?'В гостях · '+kin.family(u.visit).host.name:u.inside===21?'Дома':u.inside===10?'Мархарай'+(u.cafe?.table?' · столик '+u.cafe.table:''):u.action==='dance'?'танцует':u.car>=0?cars[u.car]:u.ride?'пассажир':'пешком')+'<b>К другу ›</b>')))+
-          (r.peers.length?row(b('openChat','Чат компании'),b('phCup','Кубок недели')):b('phCup','Кубок недели'))+
+          r.peers.map(peerRow).join('')+
+          '<div class="co-pair">'+(r.peers.length?b('companyChat','Чат компании'):'')+b('phCup','Кубок недели')+'</div>'+
+          (!active&&r.peers.length?court.entry():'')+
           '<div class="company-exit">'+b('askLeave',r.mine?'Закончить для всех':'Выйти из компании')+'</div>';
       }
     }else if(!active&&tab===1){
@@ -38494,8 +38970,10 @@ window.KubachiKin=function(ui){
         list(b(r?'crewList':'hostStory','Выбрать общее задание','main'),b(r?'convoy':'hostKeys','Угон вместе · 2–4 игрока'),r?b('team','Пропавшая застёжка　›'):'')+
         (r?.team?.status==='done'?crew.summary():'');
     }else body=para('Закончи текущее дело, чтобы выбрать следующее.');
-    if(tab===0&&!active)body=court.entry()+body;
-    sheet(r?'Компания · '+(r.peers.length+1)+'/4':'Вместе в Кубачи','<div class="company">'+tabs+'<div class="company-content">'+active+body+'</div></div>','friends','Кубачи　/　С друзьями');
+    if(tab===0&&!active&&!r?.peers.length)body=court.entry()+body;
+    const status=r?'<button id="co-net" data-go="tripRetry" hidden></button>':'';
+    sheet(r?'Компания · '+(r.peers.length+1)+'/4':'Вместе в Кубачи','<div class="company">'+tabs+status+'<div class="company-content">'+active+body+'</div></div>','friends','Кубачи　/　С друзьями');
+    refreshCompany();
     if(old)el.querySelector('.company-content').scrollTop=old;
   }
   async function enter(invite,heist=false){
@@ -38517,15 +38995,32 @@ window.KubachiKin=function(ui){
         if(host?.inside===22)return kin.meet(host);
         if(host?.inside===21&&!crew.open()&&!convoy.open())return meet(host);
         if((host?.court||yardInvite)&&!crew.open()&&!convoy.open())return court.open();
-        if(host){meet(host)}else close();
+        if(host&&peerReady(host)&&!(host.car>=0&&(inFlight(host)||movingCar(host))))meet(host,true);
+        else if(host)return friends();
+        else close();
         if(crew.open())return crew.page();
         if(r.chase?.phase==='invite')return convoy.panel();
-        toast(host?.inside===10?'Вы вместе в Мархарае':'Вы вместе · '+phases[r.stage]);
+        if(!(host?.car>=0))toast(host?.inside===10?'Вы вместе в Мархарае':'Вы вместе · '+phases[r.stage]);
       }else if(heist==='story')crew.click('crewList');else if(typeof heist==='string')duel.act(heist);else if(heist)convoy.act('convoyOpen');else friends();
     }catch(e){sheet('Не удалось войти',para(e.message==='closed'?'Все места заняты или поездка уже закончилась.':'Проверь связь и попробуй ещё раз.')+b(invite?'accept':'host','Повторить'))}
   }
-  function meet(u){
-    if(!u)return friends();
+  function meet(u,arriving=false){
+    if(!peerReady(u)||inVehicle(u)||p.ride)return friends();
+    u=drivingPeer(u);
+    if(!peerReady(u))return friends();
+    if(u.car>=0){
+      const [,action]=peerAction(u);
+      if(!action)return friends();
+      if(action==='ask')return arriving?friends():phone.openChat(u.pid,'Остановись, пожалуйста, я подсяду');
+      if(action==='board'&&!arriving)return boardPassenger(u.pid);
+      if(p.hover){close();return toast('Сначала посади машину')}
+      if(p.car>=0){inCar(false);if(p.car>=0){close();return}}
+      const spot=doorSpot(u);
+      if(!spot&&world.ready(u.x,u.z)){close();return toast('У дверей тесно. Попроси остановиться на открытом месте.')}
+      const off=world.atlas.garage[u.car][2]/2000+.82;
+      close();place(spot?.x??u.x-sin(u.a)*off,spot?.z??u.z+cos(u.a)*off,u.a,spot?.y,true);
+      return toast('У машины · нажми «Сесть»',2300);
+    }
     if(u.inside===22)return kin.meet(u);
     if(u.inside===21)return enterFamily(false,u);
     if(u.inside===10){
@@ -38539,10 +39034,8 @@ window.KubachiKin=function(ui){
     if(hypot(u.x+6,u.z+1)<6){travel(16);return}
     if(keep.near(u)&&hypot(u.x-108,u.z-111.6)<5.76&&(u.supportY??-10)<3){travel(2);return}
     close();run=null;p.car=-1;
-    const off=u.car>=0?world.atlas.garage[u.car][2]/2000+.66:.92;
-    place(u.x-sin(u.a)*off,u.z+cos(u.a)*off,u.a,u.supportY);
+    place(u.x-sin(u.a)*.92,u.z+cos(u.a)*.92,u.a,u.supportY);
     if(u.inside){p.inside=u.inside;p.ix=-1.1;p.iz=0}
-    if(u.car>=0)toast('Нажми «Пассажир», чтобы ехать вместе.');
   }
   let until=0,passUntil=0,joinedAt=0,duetSince=0,inviteMenu=false;
   const nearCircle=u=>!u.inside&&!u.ride&&u.car<0&&hypot(u.x+6,u.z+1)<4.25;
@@ -39650,17 +40143,71 @@ window.KubachiKin=function(ui){
   const hold=(id,text,ico)=>'<button aria-label="'+text+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+icon(ico,31)+('ws'.includes(id)?text:'')+'</button>';
   const round=(id,label,ico)=>'<button aria-label="'+label+'" data-go="'+id+'" class="round">'+icon(ico,24)+'</button>';
   const sprintButton=()=>'<button data-go="sprint" class="round" aria-label="Ускоренный бег ×2" aria-pressed="'+sprint+'">'+icon('sprint',26)+'<span aria-hidden="true">×2</span></button>';
-  function nearCar(){
-    if(!trip.state||p.car>=0||p.inside||p.climb||p.action||p.ride||p.hit||cam.bench||cam.survey||law.rank()||run)return;
+  const seatFree=u=>trip.state.peers.filter(q=>q.ride===u.pid).length<(u.car===11?1:u.car===8?2:3);
+  function nearCar(pid){
+    if(!trip.state||p.car>=0||p.inside||p.climb||p.action||p.ride||p.hit||p.orchardSeat||cam.bench||cam.survey||law.rank()||run)return;
     let best=3.8,choice;
     for(const u of peers){
-      if(u.car<0||u.stale||u.ride||u.inside||u.hover||u.lift>.26||abs(u.speed||0)>3)continue;
+      if(pid&&u.pid!==pid||u.car<0||u.ride||u.inside||inFlight(u)||movingCar(u)||!peerReady(u))continue;
       const d=dist(u.x,u.z);
-      if(d>=best||abs((p.footY??world.ground(p.x,p.z))-world.ground(u.x,u.z))>1.7)continue;
+      if(d>=best||!seatFree(u)||abs((p.footY??world.ground(p.x,p.z))-world.ground(u.x,u.z))>1.7)continue;
       if(trip.state.chase?.phase==='live'&&trip.state.chase.members.includes(u.pid))continue;
+      if(['live','grid'].includes(trip.state.duel?.phase)&&trip.state.duel.members.includes(u.pid))continue;
       best=d;choice=u;
     }
     return choice;
+  }
+  // The passenger has no vehicle of their own to park. Check both doors
+  // against the current terrain and nearby cars, including on a forced exit.
+  function doorSpot(c){
+    if(!c||c.car<0)return;
+    const {x,z,a}=c,s=world.atlas.garage[c.car],w=s[2]/2000+.73,l=s[1]/2000+.73;
+    const base=world.ground(x,z);
+    if(base==null)return;
+    const walker={x,z,a,car:-1,inside:0};
+    const blocked=(q,X,Z)=>{
+      if(q===c||q.pid===c.pid||q.inside||q.ride||abs(X-q.x)>6||abs(Z-q.z)>6)return false;
+      const dx=X-q.x,dz=Z-q.z;
+      if(q.car<0)return hypot(dx,dz)<.85;
+      const size=world.atlas.garage[q.car];
+      return size&&abs(dx*cos(q.a)+dz*sin(q.a))<size[1]/2000+.44&&abs(dz*cos(q.a)-dx*sin(q.a))<size[2]/2000+.44;
+    };
+    for(const [u,v] of [[.2,w],[-.86,w],[.2,-w],[-.86,-w],[1.14,w],[1.14,-w],[-l,0],[l,0]]){
+      const X=x+cos(a)*u-sin(a)*v,Z=z+sin(a)*u+cos(a)*v;
+      const y=world.walkFloor(X,Z,base+.85);
+      if(y==null||abs(y-base)>1.05||!world.footPass(walker,X,Z,y))continue;
+      if(peers.some(q=>blocked(q,X,Z))||motion.traffic().some(q=>blocked(q,X,Z)))continue;
+      return {x:X,z:Z,y,a:atan2(z-Z,x-X)};
+    }
+  }
+  function boardPassenger(pid){
+    const driver=nearCar(pid);
+    if(!driver){
+      if(opened==='friends')return refreshCompany();
+      return toast('Подойди к машине, когда она остановится');
+    }
+    p.rideOrigin={x:p.x,z:p.z,surface:p.supportY??p.footY,a:p.a};
+    if(opened)close();
+    stopAction();reset();motion.reset();walk.reset();
+    cam.service=null;cam.driver=cam.show=false;cam.yaw=driver.a;cam.pitch=.015;
+    lastDriver=driver;
+    p.ride=driver.pid;p.car=-1;p.x=driver.x;p.z=driver.z;p.a=driver.a;
+    checkParking=false;$('notify').hidden=true;trip.send();lastHUD='';
+  }
+  function leavePassenger(reason){
+    const driver=remotePeer(p.ride);
+    const car=driver?.car>=0?driver:lastDriver?.pid===p.ride?lastDriver:null;
+    const lost=linkState(p.ride)==='lost';
+    if(!reason&&car&&!lost){
+      if(inFlight(car))return toast('Дождись приземления');
+      if(movingCar(car))return toast('Для выхода попроси водителя остановиться');
+    }
+    const out=doorSpot(car);
+    if(!out&&!reason&&!lost)return toast('У двери тесно. Попроси водителя переставить машину.');
+    const spot=out||p.rideOrigin||{x:spots[0][0],z:spots[0][1],a:spots[0][2]};
+    p.car=-1;place(spot.x,spot.z,spot.a,spot.y??spot.surface,true);
+    const notice={away:'Машина уже уехала',moving:'Дождись остановки машины',full:'Свободных мест нет',unavailable:'Машина недоступна',left:'Водитель вышел'};
+    if(reason)toast(notice[reason]||'Поездка завершена');
   }
   const nearYard=()=>!p.inside&&p.car<0&&!p.ride&&!run&&!law.rank()&&dist(KubachiPlot.x,KubachiPlot.z)<25;
   const carryRoute=()=>p.pail>0&&nearYard()&&!p.action&&!p.orchardSeat&&!p.climb&&!cam.survey;
@@ -39694,7 +40241,8 @@ window.KubachiKin=function(ui){
     }
     if(g?.page==='yd:open'&&marker==null&&within(g)&&p.car<0&&!p.action)return ['yd:open',g.title];
     if(invitation&&!p.inside&&!p.ride&&p.car<0)return invitation;
-    if(nearCar())return ['passenger','Пассажир'];
+    const driver=nearCar();
+    if(driver)return ['passenger','Сесть · '+html(Array.from(driver.name).slice(0,12).join(''))];
     const intervene=!run&&!law.rank()&&roadside.prompt();
     if(intervene)return intervene;
     const seat=!run&&!law.rank()&&!p.climb&&!cam.survey&&benches.prompt();
@@ -39843,12 +40391,14 @@ window.KubachiKin=function(ui){
         (benchLine?'<div class="bench-strip glass"><strong>'+html(benchLine)+'</strong>'+b('nextTale','Ещё история　›')+'</div>':'')+
         (roadside.choosing?'<div id="road-talk" class="glass" role="group" aria-label="Что ответить водителям"><strong>Что ответить?</strong>'+KubachiRoadLines.choices.map(([label,line],i)=>b('replyDriver'+i,'<b>'+label+'</b><span>'+line+'</span>')).join('')+b('mediate','Не вмешиваться')+'</div>':'')+
         '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button>'+
-        (drive&&!convoy.guest()?'<div id="wheel">'+
+        (drive&&!p.ride&&!convoy.guest()?'<div id="wheel">'+
           (p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):b('exit',icon('quit',18)+'Выйти'))+
           (p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+
           (convoy.mixed()?b('cover','На меня','main'):p.ride||p.hover?'':'<button data-go="rescue" hidden>На дорогу</button>')+
           (fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+'</div>':'')+
-        '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':b('friends','Вместе в машине'):drive?
+        '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':
+          '<div class="ride-strip">'+b('friends',icon('auto',21)+'<span id="ride-driver"><small></small><strong></strong></span>')+
+            b('exit',icon('quit',18)+'Выйти')+'</div>':drive?
         '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.orchardSeat?'<div id="pad">'+(garden.portions()?b('fruit:eat','Шашлык · '+garden.portions(),'main'):'')+(servedTea()?b('teaSip',p.teaAt?'Пьём чай':'Выпить чаю','main',!!p.teaAt):'')+b('teaStand','Встать',servedTea()?'':'main')+'</div>':
@@ -39911,12 +40461,24 @@ window.KubachiKin=function(ui){
       const [x,z]=yardGuide(target)??spot;
       bearing.style.transform='rotate('+diff(atan2(z-p.z,x-p.x),cam.yaw)+'rad)';
     }else bearing.style.transform='';
-    const gear=!run&&!p.hover&&!p.ride&&EngineSound.gear;
-    const info=p.ride&&peers.some(u=>u.pid===p.ride&&u.stale)?'Ждём водителя…':drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
+    const compact=r?.peers.length&&innerWidth<375;
+    const gear=!compact&&!run&&!p.hover&&!p.ride&&EngineSound.gear;
+    const driver=p.ride&&remotePeer(p.ride),seat=p.ride&&$('ride-driver');
+    if(seat){
+      const state=linkState(p.ride);
+      const text=state==='lost'?'Восстанавливаем связь…':state==='slow'||driver?.stale?'Данные с задержкой':
+        'Пассажир · '+(cars[driver?.car]||'в машине');
+      const name='За рулём · '+(driver?.name||'…');
+      if(seat.firstChild.textContent!==text)seat.firstChild.textContent=text;
+      if(seat.lastChild.textContent!==name)seat.lastChild.textContent=name;
+    }
+    const info=p.ride&&!peerReady(driver)?'Ждём связь…':drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
     const prefix=run?(run.tasks.length>1?(run.leg+1)+'/2 · ':'')+stamp(run.elapsed)+(drive?' · '+info:''):info;
     const freight=!run&&marker==null&&g?.page==='cargo'&&mileage()!=null?' · '+boxAmount(cargoId())+'%':'';
-    $('distance').textContent=fleet.broken()?'Не заводится':prefix+freight+(target==null||arrived&&drive?'':arrived?' · На месте':' · '+meters+' м');
-    if(!run&&!drive&&arrived) $('distance').textContent=label+' · Здесь';
+    const remain=compact&&meters>=1000?(meters/1000).toFixed(1).replace('.',',')+' км':meters+' м';
+    const prefixText=compact&&!drive&&!run&&prefix.startsWith('Вместе · ')?prefix.slice(9):prefix;
+    $('distance').textContent=fleet.broken()?'Не заводится':prefixText+freight+(target==null||arrived&&drive||seat&&!peerReady(driver)?'':arrived?' · На месте':' · '+remain);
+    if(!run&&!drive&&arrived)$('distance').textContent=compact?label:label+' · Здесь';
     if(roomName){bearing.hidden=true;$('task').hidden=false;$('distance').textContent=visiting?'В гостях':r?'Общий дом':'Мой дом'}
     if(carrying){
       const [u,v]=KubachiPlot.local(p.x,p.z);
@@ -39976,7 +40538,7 @@ window.KubachiKin=function(ui){
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['horn','radio','menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['horn','radio','menu','passenger','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','duelBoost','duelNitro','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -40174,7 +40736,8 @@ window.KubachiKin=function(ui){
     if(p.ride){
       fleet.step(0);
       const driver=peers.find(u=>u.pid===p.ride&&u.car>=0);
-      if(!driver){if(convoy.guest())return;inCar(false);toast('Водитель вышел');return}
+      if(!driver){if(convoy.guest())return;return leavePassenger('left')}
+      lastDriver=driver;
       motion.step(dt);
       p.lift=driver.lift||0;
       p.x=driver.x;p.z=driver.z;p.a=driver.a;p.speed=driver.speed??driver.travelSpeed??(driver.run?hypot(driver.to.x-driver.x,driver.to.z-driver.z)/driver.dt:0);
@@ -40423,6 +40986,11 @@ window.KubachiKin=function(ui){
     }
     if(id?.startsWith('life'))return life.act(id);
     if(id==='openChat'){radio.close();return phone.openChat()}
+    if(id==='companyChat')return phone.openChat('');
+    if(id?.startsWith('whisper'))return phone.openChat(id.slice(7));
+    if(id?.startsWith('directPeer'))return directContact(id.slice(10));
+    if(id?.startsWith('allowPeer'))return directContact(id.slice(9),true);
+    if(id==='tripRetry'){trip.send();$('co-net').textContent='Проверяем связь…';companyTick=performance.now()+1000;return}
     if(opened==='chat'&&id==='close')return close();
     if(id==='horn'){
       const at=Math.round(trip.radioNow());
@@ -40513,7 +41081,7 @@ window.KubachiKin=function(ui){
     if(id?.startsWith('circle-'))return circle.click(id.slice(7));
     if(id?.startsWith('family-'))return family.act(id.slice(7));
     if(id?.startsWith('call-'))return callPeer(id.slice(5));
-    if(id?.startsWith('meet'))return meet(peers.find(u=>u.pid===id.slice(4)));
+    if(id?.startsWith('meet'))return meet(remotePeer(id.slice(4)));
     const n=Number(id.match(/\d+$/)?.[0]);
     if(id?.startsWith('cafe'))return coffee.act(id.replace(/\d+$/,''),n);
     if(p.inside===10&&['jump','auto','rescue'].includes(id))return;
@@ -40550,7 +41118,15 @@ window.KubachiKin=function(ui){
       case 'hostKeys':return enter(null,true);
       case 'accept':return enter(invite);
       case 'share':return trip.share();
-      case 'copy':return navigator.clipboard.writeText(trip.link()).then(()=>toast('Ссылка скопирована'),()=>toast('Используй «Пригласить»'));
+      case 'copy':{
+        const btn=opened==='friends'&&el.querySelector('[data-go=copy]');
+        const notice=ok=>{
+          if(!btn)return toast(ok?'Ссылка скопирована':'Используй «Пригласить»');
+          btn.textContent=ok?'Готово ✓':'Жми «Пригласить»';
+          setTimeout(()=>btn.textContent='Ссылка',2000);
+        };
+        return navigator.clipboard?.writeText?navigator.clipboard.writeText(trip.link()).then(()=>notice(true),()=>notice(false)):notice(false);
+      }
       case 'leave':trip.leave();close();return;
       case 'team':return team();
       case 'do':return step(n);
@@ -40618,15 +41194,7 @@ window.KubachiKin=function(ui){
         else toast('Для взлёта нужно открытое место');
         return;
       case 'exit':return inCar(false);
-      case 'passenger':{
-        const driver=nearCar();
-        if(driver){
-          reset();motion.reset();walk.reset();cam.driver=false;
-          p.ride=driver.pid;p.car=-1;p.x=driver.x;p.z=driver.z;p.a=driver.a;
-          $('notify').hidden=true;trip.send();lastHUD='';
-        }
-        return;
-      }
+      case 'passenger':return boardPassenger();
       case 'sprint':
         sprint=!sprint;
         play.querySelector('[data-go="sprint"]')?.setAttribute('aria-pressed',String(sprint));
@@ -40747,6 +41315,7 @@ window.KubachiKin=function(ui){
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=trip.frame(dt);hearFriends();
+    if(opened==='friends'&&t>=companyTick){companyTick=t+340;refreshCompany()}
     phone.tick(dt);court.tick();kin.tick(peers);
     p.gardener=trip.state?.me;garden.tick();
     if(trip.state&&(nearYard()||atMarket())){
@@ -40828,7 +41397,7 @@ window.KubachiKin=function(ui){
       if(h.hour>=24)morning();
       if(t-savedAt>35000){savedAt=t;save()}
     }
-    park.refresh();
+    if(!p.ride)park.refresh();
     p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:h.hour;hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
     const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
     radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&tray.hidden&&!duel.active(),

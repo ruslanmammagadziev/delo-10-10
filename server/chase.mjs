@@ -121,21 +121,32 @@ export async function expireConvoy(sql,row,id,now){
     g.rev=before.rev+1;
     const [saved]=await sql`UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'chase'],${JSON.stringify(g)}::jsonb)
       WHERE room=${row.room} AND players ? ${id} AND expires>now()
+      AND (SELECT jsonb_agg(jsonb_build_array(v->'pid',v->'at')) FROM jsonb_each(players) f(uid,v))
+          @> ${JSON.stringify(Object.values(row.players).map(v=>[v.pid,v.at]))}::jsonb
       AND (players->owner->'chase'->>'rev')::int=${before.rev} RETURNING *`;
     if(saved)return saved;
     [row]=await sql`SELECT * FROM kb_trips WHERE room=${row.room} AND players ? ${id} AND expires>now()`;
   }
   return row;
 }
-export async function convoy(sql,row,id,event,now,nonce){
+export async function convoy(sql,row,id,event,now,nonce,actionSeq=0){
+  const actor=row.players[id];
   for(let i=0;i<4&&row;i++){
+    if(row.players[id].pid!==actor.pid||row.players[id].seq!==actor.seq)return row;
     const old=row.players[row.owner].chase?.rev||0;
     const next=change(row,id,event,now,nonce);
     if(!next)return row;
     next.rev=old+1;
-    const [saved]=await sql`UPDATE kb_trips SET players=jsonb_set(players,ARRAY[owner,'chase'],${JSON.stringify(next)}::jsonb)
+    const [saved]=await sql`UPDATE kb_trips SET players=jsonb_set(CASE WHEN ${!!actionSeq}::boolean THEN
+      jsonb_set(players,ARRAY[${id}::text,'actionSeq'],to_jsonb(${actionSeq}::bigint)) ELSE players END,
+      ARRAY[owner,'chase'],${JSON.stringify(next)}::jsonb)
       WHERE room=${row.room}
-        AND coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','invite','live') AND players ? ${id} AND expires>now()
+        AND coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','invite','live','pause') AND players ? ${id} AND expires>now()
+        AND coalesce(players->owner->'team'->>'status','') NOT IN ('live','invite')
+        AND players->${id}::text->>'pid'=${actor.pid}
+        AND COALESCE((players->${id}::text->>'seq')::bigint,0)=${actor.seq||0}::bigint
+        AND (SELECT jsonb_agg(v->'pid') FROM jsonb_each(players) f(uid,v))
+          @> ${JSON.stringify(Object.values(row.players).map(v=>v.pid))}::jsonb
       AND coalesce((players->owner->'chase'->>'rev')::int,0)=${old} RETURNING *`;
     if(saved)return saved;
     [row]=await sql`SELECT * FROM kb_trips WHERE room=${row.room} AND players ? ${id} AND expires>now()`;

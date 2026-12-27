@@ -904,6 +904,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     let rolled=0;
     if(p.engineDead){gas=0;steering=0;brake=true}
     clock+=dt;scanIn-=dt;
+    if(p.peerTouch&&(p.peerTouch.ttl-=dt)<=0)p.peerTouch=null;
     if(!p.duelling&&scanIn<=0){scanIn=.42;scan()}
     if(gate.length)for(const c of active)if(c.police)patrolLane(c);
     think-=dt;if(think<=0){think=.1;plan()}
@@ -931,6 +932,19 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       const start=u.sweepFrom||u;
       const body={...u,x:start.x,z:start.z,a:start.a,spin:0,speed:u.speed??u.travelSpeed??0,
         airY:u.lift>0?(world.ground(u.x,u.z)??0)+u.lift:undefined};
+      // For a confirmed rear tap, cover the last fraction of the closing
+      // path. Side-by-side cars and separate elevations still cannot collide.
+      if(u.contact&&!p.hitDelay&&u.contact.speed>p.speed+3&&cos(u.a-p.a)>.94){
+        const ax=cos(p.a),az=sin(p.a),x=p.x-u.x,z=p.z-u.z;
+        const gap=x*ax+z*az-hull(p).length-hull(u).length;
+        if(gap>-.3&&gap<min(.85,(u.contact.speed-p.speed)*.135)&&
+           abs(z*ax-x*az)<(hull(p).width+hull(u).width)*.84){
+          const d=max(.01,gap+.04);
+          const test={...body,x:u.x+ax*d,z:u.z+az*d,speed:u.contact.speed};
+          delete u.contact;
+          if(impact(p,test)>.45){u.speed=test.speed;continue}
+        }
+      }
       contacts.push({u,body,dx:u.x-start.x,dz:u.z-start.z,da:Math.atan2(sin(u.a-start.a),cos(u.a-start.a))});
     }
     let peak=driver?hypot(p.speed,p.sway):0;
@@ -977,7 +991,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         for(const c of contacts){
           const b=c.body;
           b.x+=c.dx/n;b.z+=c.dz/n;b.a+=c.da/n;
-          if(impact(p,b)>.45){c.dx=c.dz=0;c.hit=true}
+          const before=p.speed;
+          if(impact(p,b)>.45){
+            c.dx=c.dz=0;c.hit=true;
+            if(before-p.speed>2&&c.u.remote)p.peerTouch={pid:c.u.pid,ttl:.19};
+          }
         }
         if(contact&&(p.airY==null||p.supported)&&!p.hover){
           const along=abs((p.x-ox)*cos(p.a)+(p.z-oz)*sin(p.a));
@@ -1009,7 +1027,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     return rolled;
   }
   function reset(){
-    groundCar(p);scanIn=0;strain=0;slip=null;
+    groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
   }
   function remove(c){
     const i=active.indexOf(c);if(i<0)return false;

@@ -51,6 +51,7 @@
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),touches=new Map(),lastHUD='',lastMove=0;
   let sprint=false;
   const icons={
+    link:'M14 2 4 14h7l-1 8 10-12h-7z',
     menu:'M4 6h16M4 12h16M4 18h16',
     quit:'M10 4H4v16h6m-2-8h12m-5-5 5 5-5 5',
     rescue:'M4 12a8 8 0 1 1 2.3 5.7M4 5v7h7M12 8v4l3 2',
@@ -250,11 +251,12 @@
     weddingLevel=tuned?0:clamp((53-near)/37,0,1);
     music.update(near,!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking,tuned);
   }
-  let checkParking=false;
-  function place(x,z,a,surface){
+  let checkParking=false,lastDriver;
+  function place(x,z,a,surface,keepPark=false){
+    lastDriver=p.rideOrigin=null;
     if(p.inside===22)kin?.forget();
     p.withdraw=0;p.gateStep=null;p.gardenPull=0;p.drawStep=null;p.bucketFull=p.drawTime=p.drawAt=p.wellLid=0;p.orchardSeat=0;p.teaAt=p.teaLift=0;
-    benches.stop();park.forget();roadside.end();
+    benches.stop();if(!keepPark)park.forget();roadside.end();
     if(run){run=null;toast('Перемещение прервало испытание')}
     p.climb=null;cam.survey=cam.zoom=cam.hill=false;
     checkParking=p.car>=0;
@@ -307,6 +309,7 @@
     place(q.x,q.z,q.a,3.04);news.note('roof');panorama(2);
   }
   function inCar(on){
+    if(p.ride)return on?undefined:leavePassenger();
     if(p.hit||p.climb||keep.roof(p)||cam.survey)return;
     if(p.hover){toast('Сначала посади машину на дорогу');return}
     if(!on&&p.car>=0&&!p.ride){
@@ -408,8 +411,8 @@
     if(r?.trackRejected&&opened==='duel')return tracks.library();
     if(duel.receive(r,prev))return;
     convoy.receive(r,prev);
-    if(!r){if(opened==='film')close();crew.received(null,prev);stopAction();p.look=h.look;return}
-    if(p.ride&&!r.peers.some(u=>u.pid===p.ride)){p.ride='';p.lift=0}
+    if(p.ride&&(!r||r.rideError||!r.peers.some(u=>u.pid===p.ride)))leavePassenger(r?.rideError||'left');
+    if(!r){if(['film','friends','directPeer','leave'].includes(opened))close();crew.received(null,prev);stopAction();p.look=h.look;return}
     const step=r.stage,balance=data.silver;
     const joint=r.team?.kind==='story'&&r.team.status!=='cancel';
     const participated=!joint||r.team.members.includes(r.me)&&r.team.score[r.me]>0;
@@ -516,7 +519,93 @@
       if(first)film.progress(4,earned,'Свадьба на базаре',()=>follow('story'));
     },!order&&!metal&&trip.state?.stage===4,order?data.family.orders%3:metal?1:q.signature?2:0);
   }
-  let companyTab=0;
+  let companyTab=0,companyTick=0;
+  const linkState=pid=>trip.linkState?.(pid)??'ok';
+  const remotePeer=pid=>peers.find(u=>u.pid===pid&&u.remote)||trip.state?.peers.find(u=>u.pid===pid);
+  const directLabels={none:'Прямая связь',offer:'Подключиться',request:'Ждём ответа',pairing:'Соединяем…',live:'Напрямую',backup:'Через сервер'};
+  const directState=pid=>trip.direct?.(pid)??'unavailable';
+  const peerActions={board:'Сесть',ask:'Подвези',car:'К авто',guest:'В гости',home:'В дом',cafe:'В кафе',meet:'К другу'};
+  const inVehicle=u=>u.pid===p.ride||u.ride===trip.state.me||u.ride&&u.ride===p.ride;
+  const drivingPeer=u=>u.ride?remotePeer(u.ride):u;
+  const peerReady=u=>u&&linkState(u.pid)!=='lost'&&!u.stale;
+  const movingCar=u=>Math.max(abs(u.speed||0),abs(u.velocity?.[0]||0),abs(u.travelSpeed||0))>3;
+  const inFlight=u=>u.hover||u.lift>.26||u.flight?.[0]>.26;
+  function peerAction(u){
+    if(!peerReady(u))return ['Ждём связи',''];
+    if(inVehicle(u))return [u.pid===p.ride?'За рулём · '+cars[u.car]:u.ride===trip.state.me?'Твой пассажир':'В одной машине',''];
+    const v=drivingPeer(u);
+    if(!peerReady(v))return ['Ждём водителя',''];
+    const d=dist(v.x,v.z),away=d<4?'рядом':d<1000?Math.round(d)+' м':(d/1000).toFixed(1).replace('.',',')+' км';
+    if(p.ride)return [away,''];
+    if(v.car>=0){
+      if(trip.state.chase?.phase==='live'&&trip.state.chase.members.includes(v.pid))return ['В погоне',''];
+      if(trip.state.duel?.members.includes(v.pid)&&['live','grid'].includes(trip.state.duel.phase))return ['На заезде',''];
+      if(!seatFree(v))return [cars[v.car]+' · мест нет',''];
+      const info=v.disabled?'Машина заглохла':inFlight(v)?'В воздухе':u.ride?'Пассажир · '+v.name:cars[v.car];
+      if(inFlight(v)||movingCar(v))return [info+' · '+away,'ask'];
+      return [info+' · '+away,nearCar(v.pid)?'board':'car'];
+    }
+    return v.inside===22?['В гостях · '+kin.family(v.visit).host.name,'guest']:
+      v.inside===21?['Дома','home']:v.inside===10?['Мархарай'+(v.cafe?.table?' · столик '+v.cafe.table:''),'cafe']:
+      [v.inside?'Внутри':(v.park?.hood?'У капота':v.action==='dance'?'Танцует':v.run?'Бежит':'Пешком')+' · '+away,'meet'];
+  }
+  function peerRow(u){
+    return '<article class="co-peer" data-seat="'+u.pid+'"><div class="co-info"><strong></strong><small></small></div>'+
+      '<button data-go="whisper'+u.pid+'" aria-label="Написать лично">'+icon('chat',20)+'</button>'+
+      '<div class="co-tools">'+b('directPeer'+u.pid,icon('link',16)+'<span></span>','co-link')+b('meet'+u.pid,'','co-meet')+'</div></article>';
+  }
+  function refreshCompany(){
+    const r=trip.state,net=$('co-net');
+    if(!r||!net)return;
+    const status=linkState();
+    net.hidden=status==='ok';
+    const network=status==='lost'?'Нет связи · повторить':'Есть задержка · обновить';
+    if(net.textContent!==network)net.textContent=network;
+    for(const card of el.querySelectorAll('.co-peer')){
+      const pid=card.dataset.seat,u=remotePeer(pid);
+      if(!u)continue;
+      const direct=directState(pid),signal=linkState(pid);
+      const [where,action]=peerAction(u);
+      const identity=u.name+(u.heroName&&u.heroName!==u.name?' · '+u.heroName:'');
+      const summary=signal==='slow'&&status==='ok'?'Задержка · '+where:where;
+      const key=[identity,summary,action,direct,signal].join('|');
+      if(card.dataset.render===key)continue;
+      card.dataset.render=key;card.dataset.signal=signal;
+      const [chat,quick,go]=card.querySelectorAll('button');
+      chat.setAttribute('aria-label','Написать лично · '+identity);
+      card.querySelector('strong').textContent=identity;
+      card.querySelector('small').textContent=summary;
+      quick.hidden=direct==='unavailable';
+      quick.dataset.link=direct;
+      quick.querySelector('span').textContent=directLabels[direct]||'';
+      const cancel=direct!=='none'&&direct!=='offer';
+      quick.setAttribute('aria-label',(cancel?'Отключить прямую связь':directLabels[direct])+' · '+identity);
+      quick.disabled=!cancel&&signal==='lost';
+      go.hidden=!action;
+      go.textContent=peerActions[action]||'';
+      go.setAttribute('aria-label',go.textContent+' · '+identity);
+      card.querySelector('.co-tools').hidden=go.hidden&&quick.hidden;
+    }
+  }
+  function directContact(pid,confirm=false){
+    const u=remotePeer(pid),status=directState(pid);
+    if(!u||status==='unavailable')return friends();
+    if(status!=='none'&&status!=='offer'){
+      if(!confirm)trip.toggleDirect(pid);
+      if(opened==='directPeer')return friends();
+      return refreshCompany();
+    }
+    if(confirm){
+      if(linkState(pid)!=='lost')trip.toggleDirect(pid);
+      return friends();
+    }
+    sheet('Прямая связь',para('<b>'+html(u.name)+'</b>'+(status==='offer'?' предлагает подключиться.':' получит приглашение.'))+
+      para('Быстрее передаёт движения и повороты машин. Оба должны согласиться.')+
+      para('Друг и сервис соединения Google STUN могут узнать твой IP. Голос, переписка и данные Telegram по этому каналу не передаются.')+
+      para('Отключить можно здесь же, одним нажатием.')+
+      row(b('friends','Отмена'),b('allowPeer'+pid,status==='offer'?'Включить':'Предложить','main')),'directPeer','Кубачи　/　С друзьями');
+    tg.back(()=>friends());
+  }
   function friends(tab=0){
     if(!cloud.ready)return sheet('Вместе в Кубачи',para(cloud.active?'Не удалось подтвердить вход. Открой игру заново из Telegram.':'Открой мини-приложение со своего аккаунта. Тогда можно приглашать друзей и сохранять игру на сервере.')+
       b('telegram','Открыть в Telegram','main'),'friends');
@@ -532,10 +621,11 @@
           list(trip.remembered()?b('resume','Вернуться к друзьям','main'):'',b('host','Собрать друзей',trip.remembered()?'':'main'),b('address','Знакомые в Telegram　›'))+
           para('По ссылке друзья увидят твоё имя в Telegram, имя героя и место в игре.');
       }else{
-        body=(r.mine&&r.peers.length<3?row(b('share','Пригласить',active?'':'main'),b('copy','Ссылка')):'')+
+        body=(r.mine&&r.peers.length<3?'<div class="co-pair">'+b('share','Пригласить',active?'':'main')+b('copy','Ссылка')+'</div>':'')+
           (r.peers.length?'':para('Ссылка действует два часа. Пока ждёшь друзей, можно гулять по селу.'))+
-          list(...r.peers.map(u=>b('meet'+u.pid,html(u.name)+(u.heroName?' ('+html(u.heroName)+')':'')+' · '+(r.now-u.at>2200?'нет связи':u.disabled?'машина заглохла':u.park?.hood?'у капота':u.inside===22?'В гостях · '+kin.family(u.visit).host.name:u.inside===21?'Дома':u.inside===10?'Мархарай'+(u.cafe?.table?' · столик '+u.cafe.table:''):u.action==='dance'?'танцует':u.car>=0?cars[u.car]:u.ride?'пассажир':'пешком')+'<b>К другу ›</b>')))+
-          (r.peers.length?row(b('openChat','Чат компании'),b('phCup','Кубок недели')):b('phCup','Кубок недели'))+
+          r.peers.map(peerRow).join('')+
+          '<div class="co-pair">'+(r.peers.length?b('companyChat','Чат компании'):'')+b('phCup','Кубок недели')+'</div>'+
+          (!active&&r.peers.length?court.entry():'')+
           '<div class="company-exit">'+b('askLeave',r.mine?'Закончить для всех':'Выйти из компании')+'</div>';
       }
     }else if(!active&&tab===1){
@@ -545,8 +635,10 @@
         list(b(r?'crewList':'hostStory','Выбрать общее задание','main'),b(r?'convoy':'hostKeys','Угон вместе · 2–4 игрока'),r?b('team','Пропавшая застёжка　›'):'')+
         (r?.team?.status==='done'?crew.summary():'');
     }else body=para('Закончи текущее дело, чтобы выбрать следующее.');
-    if(tab===0&&!active)body=court.entry()+body;
-    sheet(r?'Компания · '+(r.peers.length+1)+'/4':'Вместе в Кубачи','<div class="company">'+tabs+'<div class="company-content">'+active+body+'</div></div>','friends','Кубачи　/　С друзьями');
+    if(tab===0&&!active&&!r?.peers.length)body=court.entry()+body;
+    const status=r?'<button id="co-net" data-go="tripRetry" hidden></button>':'';
+    sheet(r?'Компания · '+(r.peers.length+1)+'/4':'Вместе в Кубачи','<div class="company">'+tabs+status+'<div class="company-content">'+active+body+'</div></div>','friends','Кубачи　/　С друзьями');
+    refreshCompany();
     if(old)el.querySelector('.company-content').scrollTop=old;
   }
   async function enter(invite,heist=false){
@@ -568,15 +660,32 @@
         if(host?.inside===22)return kin.meet(host);
         if(host?.inside===21&&!crew.open()&&!convoy.open())return meet(host);
         if((host?.court||yardInvite)&&!crew.open()&&!convoy.open())return court.open();
-        if(host){meet(host)}else close();
+        if(host&&peerReady(host)&&!(host.car>=0&&(inFlight(host)||movingCar(host))))meet(host,true);
+        else if(host)return friends();
+        else close();
         if(crew.open())return crew.page();
         if(r.chase?.phase==='invite')return convoy.panel();
-        toast(host?.inside===10?'Вы вместе в Мархарае':'Вы вместе · '+phases[r.stage]);
+        if(!(host?.car>=0))toast(host?.inside===10?'Вы вместе в Мархарае':'Вы вместе · '+phases[r.stage]);
       }else if(heist==='story')crew.click('crewList');else if(typeof heist==='string')duel.act(heist);else if(heist)convoy.act('convoyOpen');else friends();
     }catch(e){sheet('Не удалось войти',para(e.message==='closed'?'Все места заняты или поездка уже закончилась.':'Проверь связь и попробуй ещё раз.')+b(invite?'accept':'host','Повторить'))}
   }
-  function meet(u){
-    if(!u)return friends();
+  function meet(u,arriving=false){
+    if(!peerReady(u)||inVehicle(u)||p.ride)return friends();
+    u=drivingPeer(u);
+    if(!peerReady(u))return friends();
+    if(u.car>=0){
+      const [,action]=peerAction(u);
+      if(!action)return friends();
+      if(action==='ask')return arriving?friends():phone.openChat(u.pid,'Остановись, пожалуйста, я подсяду');
+      if(action==='board'&&!arriving)return boardPassenger(u.pid);
+      if(p.hover){close();return toast('Сначала посади машину')}
+      if(p.car>=0){inCar(false);if(p.car>=0){close();return}}
+      const spot=doorSpot(u);
+      if(!spot&&world.ready(u.x,u.z)){close();return toast('У дверей тесно. Попроси остановиться на открытом месте.')}
+      const off=world.atlas.garage[u.car][2]/2000+.82;
+      close();place(spot?.x??u.x-sin(u.a)*off,spot?.z??u.z+cos(u.a)*off,u.a,spot?.y,true);
+      return toast('У машины · нажми «Сесть»',2300);
+    }
     if(u.inside===22)return kin.meet(u);
     if(u.inside===21)return enterFamily(false,u);
     if(u.inside===10){
@@ -590,10 +699,8 @@
     if(hypot(u.x+6,u.z+1)<6){travel(16);return}
     if(keep.near(u)&&hypot(u.x-108,u.z-111.6)<5.76&&(u.supportY??-10)<3){travel(2);return}
     close();run=null;p.car=-1;
-    const off=u.car>=0?world.atlas.garage[u.car][2]/2000+.66:.92;
-    place(u.x-sin(u.a)*off,u.z+cos(u.a)*off,u.a,u.supportY);
+    place(u.x-sin(u.a)*.92,u.z+cos(u.a)*.92,u.a,u.supportY);
     if(u.inside){p.inside=u.inside;p.ix=-1.1;p.iz=0}
-    if(u.car>=0)toast('Нажми «Пассажир», чтобы ехать вместе.');
   }
   let until=0,passUntil=0,joinedAt=0,duetSince=0,inviteMenu=false;
   const nearCircle=u=>!u.inside&&!u.ride&&u.car<0&&hypot(u.x+6,u.z+1)<4.25;
@@ -1701,17 +1808,71 @@
   const hold=(id,text,ico)=>'<button aria-label="'+text+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+icon(ico,31)+('ws'.includes(id)?text:'')+'</button>';
   const round=(id,label,ico)=>'<button aria-label="'+label+'" data-go="'+id+'" class="round">'+icon(ico,24)+'</button>';
   const sprintButton=()=>'<button data-go="sprint" class="round" aria-label="Ускоренный бег ×2" aria-pressed="'+sprint+'">'+icon('sprint',26)+'<span aria-hidden="true">×2</span></button>';
-  function nearCar(){
-    if(!trip.state||p.car>=0||p.inside||p.climb||p.action||p.ride||p.hit||cam.bench||cam.survey||law.rank()||run)return;
+  const seatFree=u=>trip.state.peers.filter(q=>q.ride===u.pid).length<(u.car===11?1:u.car===8?2:3);
+  function nearCar(pid){
+    if(!trip.state||p.car>=0||p.inside||p.climb||p.action||p.ride||p.hit||p.orchardSeat||cam.bench||cam.survey||law.rank()||run)return;
     let best=3.8,choice;
     for(const u of peers){
-      if(u.car<0||u.stale||u.ride||u.inside||u.hover||u.lift>.26||abs(u.speed||0)>3)continue;
+      if(pid&&u.pid!==pid||u.car<0||u.ride||u.inside||inFlight(u)||movingCar(u)||!peerReady(u))continue;
       const d=dist(u.x,u.z);
-      if(d>=best||abs((p.footY??world.ground(p.x,p.z))-world.ground(u.x,u.z))>1.7)continue;
+      if(d>=best||!seatFree(u)||abs((p.footY??world.ground(p.x,p.z))-world.ground(u.x,u.z))>1.7)continue;
       if(trip.state.chase?.phase==='live'&&trip.state.chase.members.includes(u.pid))continue;
+      if(['live','grid'].includes(trip.state.duel?.phase)&&trip.state.duel.members.includes(u.pid))continue;
       best=d;choice=u;
     }
     return choice;
+  }
+  // The passenger has no vehicle of their own to park. Check both doors
+  // against the current terrain and nearby cars, including on a forced exit.
+  function doorSpot(c){
+    if(!c||c.car<0)return;
+    const {x,z,a}=c,s=world.atlas.garage[c.car],w=s[2]/2000+.73,l=s[1]/2000+.73;
+    const base=world.ground(x,z);
+    if(base==null)return;
+    const walker={x,z,a,car:-1,inside:0};
+    const blocked=(q,X,Z)=>{
+      if(q===c||q.pid===c.pid||q.inside||q.ride||abs(X-q.x)>6||abs(Z-q.z)>6)return false;
+      const dx=X-q.x,dz=Z-q.z;
+      if(q.car<0)return hypot(dx,dz)<.85;
+      const size=world.atlas.garage[q.car];
+      return size&&abs(dx*cos(q.a)+dz*sin(q.a))<size[1]/2000+.44&&abs(dz*cos(q.a)-dx*sin(q.a))<size[2]/2000+.44;
+    };
+    for(const [u,v] of [[.2,w],[-.86,w],[.2,-w],[-.86,-w],[1.14,w],[1.14,-w],[-l,0],[l,0]]){
+      const X=x+cos(a)*u-sin(a)*v,Z=z+sin(a)*u+cos(a)*v;
+      const y=world.walkFloor(X,Z,base+.85);
+      if(y==null||abs(y-base)>1.05||!world.footPass(walker,X,Z,y))continue;
+      if(peers.some(q=>blocked(q,X,Z))||motion.traffic().some(q=>blocked(q,X,Z)))continue;
+      return {x:X,z:Z,y,a:atan2(z-Z,x-X)};
+    }
+  }
+  function boardPassenger(pid){
+    const driver=nearCar(pid);
+    if(!driver){
+      if(opened==='friends')return refreshCompany();
+      return toast('Подойди к машине, когда она остановится');
+    }
+    p.rideOrigin={x:p.x,z:p.z,surface:p.supportY??p.footY,a:p.a};
+    if(opened)close();
+    stopAction();reset();motion.reset();walk.reset();
+    cam.service=null;cam.driver=cam.show=false;cam.yaw=driver.a;cam.pitch=.015;
+    lastDriver=driver;
+    p.ride=driver.pid;p.car=-1;p.x=driver.x;p.z=driver.z;p.a=driver.a;
+    checkParking=false;$('notify').hidden=true;trip.send();lastHUD='';
+  }
+  function leavePassenger(reason){
+    const driver=remotePeer(p.ride);
+    const car=driver?.car>=0?driver:lastDriver?.pid===p.ride?lastDriver:null;
+    const lost=linkState(p.ride)==='lost';
+    if(!reason&&car&&!lost){
+      if(inFlight(car))return toast('Дождись приземления');
+      if(movingCar(car))return toast('Для выхода попроси водителя остановиться');
+    }
+    const out=doorSpot(car);
+    if(!out&&!reason&&!lost)return toast('У двери тесно. Попроси водителя переставить машину.');
+    const spot=out||p.rideOrigin||{x:spots[0][0],z:spots[0][1],a:spots[0][2]};
+    p.car=-1;place(spot.x,spot.z,spot.a,spot.y??spot.surface,true);
+    const notice={away:'Машина уже уехала',moving:'Дождись остановки машины',full:'Свободных мест нет',unavailable:'Машина недоступна',left:'Водитель вышел'};
+    if(reason)toast(notice[reason]||'Поездка завершена');
   }
   const nearYard=()=>!p.inside&&p.car<0&&!p.ride&&!run&&!law.rank()&&dist(KubachiPlot.x,KubachiPlot.z)<25;
   const carryRoute=()=>p.pail>0&&nearYard()&&!p.action&&!p.orchardSeat&&!p.climb&&!cam.survey;
@@ -1745,7 +1906,8 @@
     }
     if(g?.page==='yd:open'&&marker==null&&within(g)&&p.car<0&&!p.action)return ['yd:open',g.title];
     if(invitation&&!p.inside&&!p.ride&&p.car<0)return invitation;
-    if(nearCar())return ['passenger','Пассажир'];
+    const driver=nearCar();
+    if(driver)return ['passenger','Сесть · '+html(Array.from(driver.name).slice(0,12).join(''))];
     const intervene=!run&&!law.rank()&&roadside.prompt();
     if(intervene)return intervene;
     const seat=!run&&!law.rank()&&!p.climb&&!cam.survey&&benches.prompt();
@@ -1894,12 +2056,14 @@
         (benchLine?'<div class="bench-strip glass"><strong>'+html(benchLine)+'</strong>'+b('nextTale','Ещё история　›')+'</div>':'')+
         (roadside.choosing?'<div id="road-talk" class="glass" role="group" aria-label="Что ответить водителям"><strong>Что ответить?</strong>'+KubachiRoadLines.choices.map(([label,line],i)=>b('replyDriver'+i,'<b>'+label+'</b><span>'+line+'</span>')).join('')+b('mediate','Не вмешиваться')+'</div>':'')+
         '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button>'+
-        (drive&&!convoy.guest()?'<div id="wheel">'+
+        (drive&&!p.ride&&!convoy.guest()?'<div id="wheel">'+
           (p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):b('exit',icon('quit',18)+'Выйти'))+
           (p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+
           (convoy.mixed()?b('cover','На меня','main'):p.ride||p.hover?'':'<button data-go="rescue" hidden>На дорогу</button>')+
           (fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+'</div>':'')+
-        '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':b('friends','Вместе в машине'):drive?
+        '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack">'+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':
+          '<div class="ride-strip">'+b('friends',icon('auto',21)+'<span id="ride-driver"><small></small><strong></strong></span>')+
+            b('exit',icon('quit',18)+'Выйти')+'</div>':drive?
         '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.orchardSeat?'<div id="pad">'+(garden.portions()?b('fruit:eat','Шашлык · '+garden.portions(),'main'):'')+(servedTea()?b('teaSip',p.teaAt?'Пьём чай':'Выпить чаю','main',!!p.teaAt):'')+b('teaStand','Встать',servedTea()?'':'main')+'</div>':
@@ -1962,12 +2126,24 @@
       const [x,z]=yardGuide(target)??spot;
       bearing.style.transform='rotate('+diff(atan2(z-p.z,x-p.x),cam.yaw)+'rad)';
     }else bearing.style.transform='';
-    const gear=!run&&!p.hover&&!p.ride&&EngineSound.gear;
-    const info=p.ride&&peers.some(u=>u.pid===p.ride&&u.stale)?'Ждём водителя…':drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
+    const compact=r?.peers.length&&innerWidth<375;
+    const gear=!compact&&!run&&!p.hover&&!p.ride&&EngineSound.gear;
+    const driver=p.ride&&remotePeer(p.ride),seat=p.ride&&$('ride-driver');
+    if(seat){
+      const state=linkState(p.ride);
+      const text=state==='lost'?'Восстанавливаем связь…':state==='slow'||driver?.stale?'Данные с задержкой':
+        'Пассажир · '+(cars[driver?.car]||'в машине');
+      const name='За рулём · '+(driver?.name||'…');
+      if(seat.firstChild.textContent!==text)seat.firstChild.textContent=text;
+      if(seat.lastChild.textContent!==name)seat.lastChild.textContent=name;
+    }
+    const info=p.ride&&!peerReady(driver)?'Ждём связь…':drive?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
     const prefix=run?(run.tasks.length>1?(run.leg+1)+'/2 · ':'')+stamp(run.elapsed)+(drive?' · '+info:''):info;
     const freight=!run&&marker==null&&g?.page==='cargo'&&mileage()!=null?' · '+boxAmount(cargoId())+'%':'';
-    $('distance').textContent=fleet.broken()?'Не заводится':prefix+freight+(target==null||arrived&&drive?'':arrived?' · На месте':' · '+meters+' м');
-    if(!run&&!drive&&arrived) $('distance').textContent=label+' · Здесь';
+    const remain=compact&&meters>=1000?(meters/1000).toFixed(1).replace('.',',')+' км':meters+' м';
+    const prefixText=compact&&!drive&&!run&&prefix.startsWith('Вместе · ')?prefix.slice(9):prefix;
+    $('distance').textContent=fleet.broken()?'Не заводится':prefixText+freight+(target==null||arrived&&drive||seat&&!peerReady(driver)?'':arrived?' · На месте':' · '+remain);
+    if(!run&&!drive&&arrived)$('distance').textContent=compact?label:label+' · Здесь';
     if(roomName){bearing.hidden=true;$('task').hidden=false;$('distance').textContent=visiting?'В гостях':r?'Общий дом':'Мой дом'}
     if(carrying){
       const [u,v]=KubachiPlot.local(p.x,p.z);
@@ -2027,7 +2203,7 @@
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['horn','radio','menu','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['horn','radio','menu','passenger','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','duelBoost','duelNitro','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -2225,7 +2401,8 @@
     if(p.ride){
       fleet.step(0);
       const driver=peers.find(u=>u.pid===p.ride&&u.car>=0);
-      if(!driver){if(convoy.guest())return;inCar(false);toast('Водитель вышел');return}
+      if(!driver){if(convoy.guest())return;return leavePassenger('left')}
+      lastDriver=driver;
       motion.step(dt);
       p.lift=driver.lift||0;
       p.x=driver.x;p.z=driver.z;p.a=driver.a;p.speed=driver.speed??driver.travelSpeed??(driver.run?hypot(driver.to.x-driver.x,driver.to.z-driver.z)/driver.dt:0);
@@ -2474,6 +2651,11 @@
     }
     if(id?.startsWith('life'))return life.act(id);
     if(id==='openChat'){radio.close();return phone.openChat()}
+    if(id==='companyChat')return phone.openChat('');
+    if(id?.startsWith('whisper'))return phone.openChat(id.slice(7));
+    if(id?.startsWith('directPeer'))return directContact(id.slice(10));
+    if(id?.startsWith('allowPeer'))return directContact(id.slice(9),true);
+    if(id==='tripRetry'){trip.send();$('co-net').textContent='Проверяем связь…';companyTick=performance.now()+1000;return}
     if(opened==='chat'&&id==='close')return close();
     if(id==='horn'){
       const at=Math.round(trip.radioNow());
@@ -2564,7 +2746,7 @@
     if(id?.startsWith('circle-'))return circle.click(id.slice(7));
     if(id?.startsWith('family-'))return family.act(id.slice(7));
     if(id?.startsWith('call-'))return callPeer(id.slice(5));
-    if(id?.startsWith('meet'))return meet(peers.find(u=>u.pid===id.slice(4)));
+    if(id?.startsWith('meet'))return meet(remotePeer(id.slice(4)));
     const n=Number(id.match(/\d+$/)?.[0]);
     if(id?.startsWith('cafe'))return coffee.act(id.replace(/\d+$/,''),n);
     if(p.inside===10&&['jump','auto','rescue'].includes(id))return;
@@ -2601,7 +2783,15 @@
       case 'hostKeys':return enter(null,true);
       case 'accept':return enter(invite);
       case 'share':return trip.share();
-      case 'copy':return navigator.clipboard.writeText(trip.link()).then(()=>toast('Ссылка скопирована'),()=>toast('Используй «Пригласить»'));
+      case 'copy':{
+        const btn=opened==='friends'&&el.querySelector('[data-go=copy]');
+        const notice=ok=>{
+          if(!btn)return toast(ok?'Ссылка скопирована':'Используй «Пригласить»');
+          btn.textContent=ok?'Готово ✓':'Жми «Пригласить»';
+          setTimeout(()=>btn.textContent='Ссылка',2000);
+        };
+        return navigator.clipboard?.writeText?navigator.clipboard.writeText(trip.link()).then(()=>notice(true),()=>notice(false)):notice(false);
+      }
       case 'leave':trip.leave();close();return;
       case 'team':return team();
       case 'do':return step(n);
@@ -2669,15 +2859,7 @@
         else toast('Для взлёта нужно открытое место');
         return;
       case 'exit':return inCar(false);
-      case 'passenger':{
-        const driver=nearCar();
-        if(driver){
-          reset();motion.reset();walk.reset();cam.driver=false;
-          p.ride=driver.pid;p.car=-1;p.x=driver.x;p.z=driver.z;p.a=driver.a;
-          $('notify').hidden=true;trip.send();lastHUD='';
-        }
-        return;
-      }
+      case 'passenger':return boardPassenger();
       case 'sprint':
         sprint=!sprint;
         play.querySelector('[data-go="sprint"]')?.setAttribute('aria-pressed',String(sprint));
@@ -2798,6 +2980,7 @@
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=trip.frame(dt);hearFriends();
+    if(opened==='friends'&&t>=companyTick){companyTick=t+340;refreshCompany()}
     phone.tick(dt);court.tick();kin.tick(peers);
     p.gardener=trip.state?.me;garden.tick();
     if(trip.state&&(nearYard()||atMarket())){
@@ -2879,7 +3062,7 @@
       if(h.hour>=24)morning();
       if(t-savedAt>35000){savedAt=t;save()}
     }
-    park.refresh();
+    if(!p.ride)park.refresh();
     p.hour=duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:h.hour;hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
     const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
     radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&tray.hidden&&!duel.active(),

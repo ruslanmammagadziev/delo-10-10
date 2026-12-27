@@ -25,6 +25,8 @@ function step(row,id,req,now,nonce,snapshot){
   const seats=Object.values(row.players),player=row.players[id],me=player.pid,old=get(row);
   const lookup=pid=>seats.find(p=>p.pid===pid);
   const fresh=p=>p&&now-p.at<16000;
+  // A command for a different contest must never count as a driving sample.
+  if(req&&(old?.id??null)!==(req.id??null))return;
   const cmd=(old?.id??null)===(req?.id??null)?req?.action:null;
   if(!busy(old)){
     const again=cmd==='again'&&old?.members.includes(me);
@@ -184,10 +186,15 @@ export async function standings(sql,room,id){
     GROUP BY pid,nick ORDER BY points DESC,nick,pid`;
   return {scores,until:(k+1)*604800000+345600000-10800000};
 }
-export async function contest(sql,row,id,req,now,nonce){
+export async function contest(sql,row,id,req,now,nonce,actionSeq=0){
+  const actor=row.players[id],initial=get(row);
   const snapshot=req?.action==='open'&&req.mode==='Custom'?await forRace(sql,id,req.track):null;
   for(let k=0;row&&k<4;k++){
     const prev=get(row);
+    // Retry a competing driver's update, never apply an older command to a
+    // replacement seat, a newer pose or a new stage of the championship.
+    if(row.players[id].pid!==actor.pid||row.players[id].seq!==actor.seq||
+       prev?.id!==initial?.id||prev?.stage!==initial?.stage)return row;
     const result=step(row,id,req,now,nonce,snapshot);
     if(!result)return row;
     // Existing rooms from before the weekly cup only carried the cop flag.
@@ -199,8 +206,14 @@ export async function contest(sql,row,id,req,now,nonce){
     const recipient=settle&&result.winner||'';
     const [saved]=await sql`WITH saved AS (UPDATE kb_trips SET
       expires=CASE WHEN ${!!result.series&&result.phase==='invite'&&!result.stage}::boolean THEN greatest(expires,now()+interval '100 minutes') ELSE expires END,
-      players=jsonb_set(players,ARRAY[owner,'duel'],${JSON.stringify(result)}::jsonb)
+      players=jsonb_set(CASE WHEN ${!!actionSeq}::boolean THEN
+        jsonb_set(players,ARRAY[${id}::text,'actionSeq'],to_jsonb(${actionSeq}::bigint)) ELSE players END,
+        ARRAY[owner,'duel'],${JSON.stringify(result)}::jsonb)
       WHERE room=${row.room} AND expires>now() AND players ? ${id}
+      AND players->${id}::text->>'pid'=${actor.pid}
+      AND COALESCE((players->${id}::text->>'seq')::bigint,0)=${actor.seq||0}::bigint
+      AND (${!req}::boolean OR (SELECT jsonb_agg(v->'pid') FROM jsonb_each(players) f(uid,v))
+        @> ${JSON.stringify(Object.values(row.players).map(v=>v.pid))}::jsonb)
       AND coalesce((players->owner->'duel'->>'rev')::int,0)=${prev?.rev||0}
       AND coalesce(players->owner->'team'->>'status','') NOT IN ('live','invite')
       AND coalesce(players->owner->'chase'->>'phase','') NOT IN ('live','invite')

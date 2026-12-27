@@ -124,7 +124,8 @@ window.KubachiPhone=function(ui){
   const threadKey=ids=>[...new Set(ids)].sort().join('.');
   const selectedIds=()=>selected?selected.split('.'):[];
   const namesOf=ids=>ids.map(nick).join(', ');
-  const live=()=>trip.state?.peers.filter(v=>trip.now()-v.at<5500)||[];
+  const link=id=>trip.linkState?.(id)??'ok';
+  const live=()=>trip.state?.peers.filter(v=>link(v.pid)!=='lost')||[];
   const destinations=()=>selected?selectedIds():live().map(v=>v.pid);
   const chatOpen=()=>ui.opened==='chat'&&el.querySelector('#ph-thread');
   const groupName=key=>key?namesOf(key.split('.')):'Вся компания';
@@ -146,12 +147,28 @@ window.KubachiPhone=function(ui){
     if(unseen.has(selected)){unread-=unseen.get(selected);unseen.delete(selected)}
     const users=live(),ids=selectedIds(),missing=ids.some(id=>!users.some(v=>v.pid===id));
     const target=el.querySelector('#ph-target'),box=el.querySelector('#ph-compose');
-    const chip=(key,name,active)=>'<button type="button" data-peer="'+key+'" aria-pressed="'+active+'">'+(active?'✓ ':'')+html(name)+'</button>';
-    target.innerHTML=chip('','Все',!selected)+users.map(v=>chip(v.pid,nick(v.pid),ids.includes(v.pid))).join('');
+    // Keep a selected offline recipient visible. A reconnect must never
+    // silently broaden a private thread to the entire room.
+    const chip=(key,name,active,away=false)=>'<button type="button" data-peer="'+key+'" aria-pressed="'+active+'" class="'+(away?'ph-away':'')+'"><span>'+(active?'✓ ':'')+html(name)+'</span></button>';
+    const list=[...new Set([...trip.state.peers.map(v=>v.pid),...ids])];
+    const chips=chip('','Все',!selected)+list.map(id=>chip(id,nick(id),ids.includes(id),!users.some(u=>u.pid===id))).join('');
+    if(target.dataset.render!==chips){
+      target.dataset.render=chips;
+      target.innerHTML=chips;
+      const focus=target.querySelector('[aria-pressed=true]');
+      if(focus){
+        const edge=focus.offsetLeft+focus.offsetWidth-target.offsetLeft+12;
+        target.scrollLeft=Math.max(0,edge-target.clientWidth);
+      }
+    }
     el.querySelector('#ph-new').innerHTML=[...unseen].map(([key,n])=>
       '<button type="button" data-thread="'+key+'">'+html(groupName(key))+' · +'+n+'</button>').join('');
-    el.querySelector('#ph-scope').textContent=missing?'Нет связи · '+groupName(selected):!users.length?'Ждём друзей в игре':
-      !selected?'Все в игре · '+users.length:ids.length===1?'Лично · '+groupName(selected):'Только · '+groupName(selected);
+    const scope=el.querySelector('#ph-scope'),state=link();
+    scope.textContent=state==='lost'?'Восстанавливаем связь · можно писать':
+      missing?'Ждём связи · '+namesOf(ids.filter(id=>!users.some(u=>u.pid===id))):
+      !users.length?list.length?'Ждём связи с друзьями':'Ждём друзей в игре':
+      (!selected?'Все в сети · '+users.length:ids.length===1?'Лично · '+groupName(selected):'Только · '+groupName(selected))+
+      (state==='slow'?' · есть задержка':'');
     const submit=box.querySelector('button');
     submit.disabled=missing||!users.length;
     submit.ariaLabel='Отправить · '+groupName(selected);
@@ -163,13 +180,15 @@ window.KubachiPhone=function(ui){
       (selected?'Сообщения увидят только выбранные друзья.':'Выбери одно или несколько имён для отдельного разговора.')+'</div>';
     if(scroll||nearBottom)body.scrollTop=body.scrollHeight;
   }
-  function openChat(){
+  function openChat(recipient,starter){
     if(!trip.state)return messages();
     collect();
+    if(recipient&&!contacts.has(recipient))return toast('Этот игрок вышел из компании');
+    if(starter&&!drafts.get(recipient))drafts.set(recipient,starter);
     document.getElementById('notify').hidden=true;
     ui.panel('chat','<section class="ph-shell ph-live"><div class="ph-head"><strong>Чат с друзьями</strong>'+
       '<button type="button" class="ph-icon" aria-label="Закрыть чат" data-go="close">×</button></div>'+
-      '<div id="ph-target" aria-label="Получатели"></div><small id="ph-scope"></small><div id="ph-new"></div>'+
+      '<div id="ph-target" aria-label="Получатели"></div><small id="ph-scope" role="status"></small><div id="ph-new"></div>'+
       '<div id="ph-thread" role="log" aria-live="polite"></div>'+
       '<form id="ph-compose"><input maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="Сообщение" aria-label="Текст сообщения">'+
       '<button type="submit" class="main">'+icon('M12 20V4M5 11l7-7 7 7')+'</button></form></section>');
@@ -193,11 +212,13 @@ window.KubachiPhone=function(ui){
       if(!text||!trip.state||room!==trip.state.room||!to.length||to.some(id=>!live().some(v=>v.pid===id)))return refresh();
       if(outbox.length>=12&&chat.some(o=>o.own&&o.id===outbox[0].id&&!o.sent&&!o.failed))return toast('Подожди, отправляем предыдущие сообщения');
       const id=lastId=Math.max(Date.now(),lastId+1);
-      outbox=[...outbox,{id,text,to,group:!selected}].slice(-12);
+      const queued=[...outbox,{id,text,to,group:!selected}].slice(-12);
+      if(trip.send({say:queued})===false)return toast('Нет связи. Сообщение осталось в черновике.');
+      outbox=queued;
       chat.push({id,by:'Ты',text,own:true,key:selected});
-      trip.send({say:outbox});box.value='';drafts.delete(selected);refresh(true);
+      box.value='';drafts.delete(selected);refresh(true);
     };
-    pick(unseen.keys().next().value??selected);
+    pick(recipient??unseen.keys().next().value??selected);
     fitKeyboard();box.focus({preventScroll:true});
   }
   function collect(){
@@ -208,7 +229,7 @@ window.KubachiPhone=function(ui){
       selected=roster='';room=r?.room||'';
     }
     if(!r)return;
-    const people=live(),key=people.map(v=>v.pid).join('.');
+    const key=link()+'.'+live().map(v=>v.pid).join('.');
     let dirty=key!==roster;
     roster=key;
     if(r!==snapshot){

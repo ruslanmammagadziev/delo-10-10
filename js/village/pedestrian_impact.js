@@ -410,13 +410,15 @@ window.KubachiPersonalSpace=function(world,p,pulse){
     for(let j=0;j<2;j++)for(const b of near){
       if(y>=b.y+b.height||y+1.54<=b.y)continue;
       const dx=b.x-x,dz=b.z-z,d=hypot(dx,dz);
-      if(b.q.peer&&d>.49&&d<6&&b.q.run){
+      if(b.q.peer&&d>.49&&d<6&&(b.q.run||d<1.12&&b.q.bump?.age<.75)){
         // Close head-on at a speed the other client can resolve. Leave
         // passing, separating and transverse motion alone.
         const nx=dx/d,nz=dz/d,into=(x-ox)*nx+(z-oz)*nz;
         const approaching=-(cos(b.q.a)*nx+sin(b.q.a)*nz);
         if(approaching>.83&&into>0&&into>.95*hypot(x-ox,z-oz)){
-          const excess=into-h*max(.72,(d-.49)*2.85);
+          // Both players can briefly report zero speed after shoulder
+          // contact. Avoid accelerating through each other on the next tap.
+          const excess=into-h*max(b.q.bump?.age<.75 ? .38 : .72,(d-.49)*2.85);
           if(excess>0){x-=nx*excess;z-=nz*excess;blocked=true;continue}
         }
       }

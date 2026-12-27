@@ -20,16 +20,33 @@ export async function createTrips(sql){
 export async function trip(sql,{id,name},q,check,nonce){
   const {room,op,invite,pose:p}=q;
   const token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{24}$/.test(v);
+  const serial=v=>Number.isSafeInteger(v)&&v>0;
+  const seat=q.seat??'';
   const closed=()=>check(false,409,'closed');
   if(op!=='tripOpen'&&op!=='tripJoin')check(token(room));
   if(op==='tripCup')return standings(sql,room,id);
+  check(seat===''||token(seat));
   if(op==='tripLeave'){
+    const seq=q.seq??0;
+    check(seq===0&&!seat||serial(seq));
     // A host cannot erase a live entry by closing the group. Keep the
     // contest for the remaining drivers to adjudicate a disconnect.
-    await sql`DELETE FROM kb_trips WHERE room=${room} AND owner=${id} AND NOT (
+    await sql`DELETE FROM kb_trips WHERE room=${room} AND owner=${id}
+      AND (${!seat}::boolean OR players->owner->>'pid'=${seat})
+      AND (${!seq}::boolean OR greatest(COALESCE((players->owner->>'seq')::bigint,0),
+          (players->owner->'pulse'->>'seq')::bigint)<${seq}::bigint) AND NOT (
       COALESCE((players->owner->'duel'->>'stake')::int,0)>0 AND
       players->owner->'duel'->>'phase' IN ('grid','live','pause'))`;
-    await sql`UPDATE kb_trips SET players=players-${id}::text WHERE room=${room} AND owner<>${id} AND players ? ${id}`;
+    // A delayed copy of the invitation request cannot silently put the
+    // guest back in a seat after leaving. Departures are server-private.
+    await sql`UPDATE kb_trips SET players=CASE WHEN ${!!seq}::boolean THEN
+      jsonb_set(players-${id}::text,ARRAY[owner,'departures'],
+        COALESCE(players->owner->'departures','{}'::jsonb)||jsonb_build_object(${id}::text,${seq}::bigint))
+      ELSE players-${id}::text END
+      WHERE room=${room} AND owner<>${id} AND players ? ${id}
+        AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
+        AND (${!seq}::boolean OR greatest(COALESCE((players->${id}::text->>'seq')::bigint,0),
+          (players->${id}::text->'pulse'->>'seq')::bigint)<${seq}::bigint)`;
     return {};
   }
   check([p?.x,p?.z,p?.a].every(Number.isFinite)&&p.x>=-2200&&p.x<=1400&&p.z>=-2200&&p.z<=1200);
@@ -41,7 +58,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     hero:Number.isInteger(p.hero)&&p.hero>=1&&p.hero<=5?p.hero:0,
     dancePick:Number.isInteger(p.dancePick)&&p.dancePick>=0&&p.dancePick<3?p.dancePick:0,
     look:Number.isInteger(p.look)&&p.look>=0&&p.look<6?p.look:0,
-    ride:token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
+    ride:op!=='tripOpen'&&op!=='tripJoin'&&token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
     inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};
   // Cooperative errands transmit address IDs and an answer, never dialogue or rewards.
   if(Array.isArray(p.errand)&&p.errand.length===4&&p.errand.every(Number.isInteger)){
@@ -58,6 +75,8 @@ export async function trip(sql,{id,name},q,check,nonce){
   if(state.wellLid&&Number.isFinite(p.drawAt)&&p.drawAt<=now+550&&p.drawAt>now-5200)state.drawAt=p.drawAt;
   if(state.wellLid&&p.bucketFull===1)state.bucketFull=1;
   if(state.car===0&&p.sliding===true&&!state.ride)state.sliding=true;
+  if(state.car>=0&&!state.ride&&!state.inside&&pair(p.rates)&&
+     Math.abs(p.rates[0])<=2.4&&Math.abs(p.rates[1])<=12.5)state.rates=p.rates;
   if(!state.ride&&pair(p.velocity)){
     const max=state.car<0?13:46;
     state.velocity=[round(Math.max(-max,Math.min(max,p.velocity[0]))),state.car<0?0:round(Math.max(-22,Math.min(22,p.velocity[1])))];
@@ -115,13 +134,25 @@ export async function trip(sql,{id,name},q,check,nonce){
   // A slow network can take a full frame of motion between two ordinary
   // room replies. Keep the optional intermediate sample separate from game
   // state so reordering cannot roll back a seat, mission or chat message.
-  if(Number.isSafeInteger(p.seq)&&p.seq>0)state.seq=p.seq;
+  if(p.seq!=null){check(serial(p.seq));state.seq=p.seq}
+  if(seat)check(!!state.seq);
+  if(Array.isArray(p.links)){
+    const links=new Map();
+    for(const entry of p.links){
+      if(!Array.isArray(entry)||entry.length!==2||!entry.every(token)||links.has(entry[0]))continue;
+      links.set(entry[0],entry[1]);
+      if(links.size===3)break;
+    }
+    if(links.size)state.links=Object.fromEntries(links);
+  }
+  const actionSeq=q.actionSeq??0;
+  check(actionSeq===0||serial(actionSeq)&&!!state.seq);
   const movement=v=>{
     const f=v.pulse;
-    const pose=f&&v.seq&&f.seq>v.seq&&now-f.at<2200&&f.car===v.car&&
+    const pose=f&&v.seq&&f.seq>v.seq&&f.car===v.car&&
       !v.ride&&!v.inside&&!v.reaction&&!v.action&&!v.orchardSeat?f:v;
-    const {x,z,a,at,seq,velocity,walk,flight,run}=pose;
-    return {pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at,seq,velocity,walk,flight,run};
+    const {x,z,a,at,seq,velocity,rates,walk,flight,run}=pose;
+    return {pid:v.pid,car:v.car,inside:v.inside,ride:v.ride,x,z,a,at,seq,velocity,rates,walk,flight,run};
   };
   if(op==='tripPulse'){
     check(state.seq&&token(room));
@@ -131,16 +162,18 @@ export async function trip(sql,{id,name},q,check,nonce){
     const [current]=await sql`WITH written AS (
       UPDATE kb_trips SET players=jsonb_set(players,ARRAY[${id}::text,'pulse'],${sample}::jsonb)
         WHERE ${sample!==null}::boolean AND room=${room} AND expires>now() AND players ? ${id}
-          AND (COALESCE((players->${id}::text->'pulse'->>'seq')::bigint,0)<${state.seq}::bigint OR
-               COALESCE((players->${id}::text->'pulse'->>'at')::bigint,0)<${now-2200})
+          AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
+          AND COALESCE((players->${id}::text->>'seq')::bigint,0)<${state.seq}::bigint
+          AND COALESCE((players->${id}::text->'pulse'->>'seq')::bigint,0)<${state.seq}::bigint
         RETURNING players
     ), active AS (
       SELECT players FROM written UNION ALL
       SELECT players FROM kb_trips WHERE room=${room} AND expires>now() AND players ? ${id}
+        AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
         AND NOT EXISTS (SELECT 1 FROM written)
     ) SELECT (SELECT jsonb_agg(jsonb_build_object(
         'pid',v->'pid','car',v->'car','at',v->'at','seq',v->'seq','pulse',v->'pulse',
-        'x',v->'x','z',v->'z','a',v->'a','velocity',v->'velocity','run',v->'run','flight',v->'flight','walk',v->'walk'))
+        'x',v->'x','z',v->'z','a',v->'a','velocity',v->'velocity','rates',v->'rates','run',v->'run','flight',v->'flight','walk',v->'walk'))
       FROM jsonb_each(active.players) AS person(uid,v)
       WHERE uid<>${id} AND (v->>'at')::bigint>${now-4500} AND COALESCE(v->>'ride','')=''
         AND (v->>'inside')::int=0 AND COALESCE(v->>'action','')='' AND NOT(v ? 'reaction' OR v ? 'orchardSeat')
@@ -193,27 +226,38 @@ export async function trip(sql,{id,name},q,check,nonce){
   if(!state.inside&&state.car<0&&!state.ride&&Math.hypot(p.x+386,p.z-59)<20&&Number.isInteger(p.court)&&p.court>=1&&p.court<=4)state.court=p.court;
   roadPose(p,state);
   const raw=JSON.stringify(state);
-  let row;
+  let row,stale=false,dedup=false;
   if(op==='tripOpen'){
     const roster=JSON.stringify({[id]:{...state,pid:nonce()}});
     await sql`DELETE FROM kb_trips WHERE expires<now()`;
     [row]=await sql`INSERT INTO kb_trips(owner,room,invite,players) VALUES(${id},${nonce()},${nonce()},${roster}::jsonb)
       ON CONFLICT(owner) DO UPDATE SET room=excluded.room,invite=excluded.invite,players=excluded.players,
       started=now(),expires=excluded.expires,step=0,ending=NULL,cargo=0
-      WHERE NOT (COALESCE((kb_trips.players->kb_trips.owner->'duel'->>'stake')::int,0)>0
+      WHERE (${!state.seq}::boolean OR COALESCE((kb_trips.players->kb_trips.owner->>'seq')::bigint,0)<${state.seq||0}::bigint)
+        AND NOT (COALESCE((kb_trips.players->kb_trips.owner->'duel'->>'stake')::int,0)>0
         AND kb_trips.players->kb_trips.owner->'duel'->>'phase' IN ('grid','live','pause')) RETURNING *`;
-    if(!row)[row]=await sql`SELECT * FROM kb_trips WHERE owner=${id} AND expires>now()`;
+    if(!row){
+      [row]=await sql`SELECT * FROM kb_trips WHERE owner=${id} AND expires>now()`;
+      stale=!!state.seq&&state.seq<=row?.players[id].seq;
+    }
   }else if(op==='tripJoin'){
     check(token(invite));
     // Re-opening a link refreshes the same seat. Count under the row lock.
     [row]=await sql`WITH admitted AS (
       UPDATE kb_trips t SET players=jsonb_set(players,ARRAY[${id}::text],${raw}::jsonb||
+          jsonb_strip_nulls(jsonb_build_object('actionSeq',players->${id}::text->'actionSeq'))||
           jsonb_build_object('pid',coalesce(players->${id}::text->>'pid',${nonce()})))
         WHERE invite=${invite} AND expires>now() AND owner<>${id}
+        AND (${!state.seq}::boolean OR COALESCE((players->owner->'departures'->>${id}::text)::bigint,0)<${state.seq||0}::bigint)
+        AND (${!state.seq}::boolean OR COALESCE((players->${id}::text->>'seq')::bigint,0)<${state.seq||0}::bigint)
         AND (players ? ${id} OR (SELECT count(*) FROM jsonb_object_keys(t.players))<4)
         RETURNING *), bond AS (
           INSERT INTO kb_bonds(a,b) SELECT least(owner,${id}),greatest(owner,${id}) FROM admitted ON CONFLICT DO NOTHING
         ) SELECT * FROM admitted`;
+    if(!row&&state.seq){
+      [row]=await sql`SELECT * FROM kb_trips WHERE invite=${invite} AND expires>now() AND owner<>${id} AND players ? ${id}`;
+      stale=!!row;
+    }
   }else{
     check(op==='tripSync');
     const stage=Number.isInteger(q.stage)&&q.stage>=1&&q.stage<=8?q.stage:0;
@@ -229,9 +273,51 @@ export async function trip(sql,{id,name},q,check,nonce){
     // Under the room row lock the first reply for a given visit wins.
     // Only look up a matching reply for a submitted decision (not every tick).
     const decision=state.errand?.[3]>=0?JSON.stringify(state.errand.slice(0,3)):null;
+    const passenger=!!(seat&&state.ride);
+    const simple=!!(actionSeq&&(q.stage||q.cargo)&&!q.team&&!q.duel&&!q.chase);
+    // Sequence numbers are scoped to one public seat. The UPDATE predicate
+    // is rechecked under the row lock, including after a concurrent poll.
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
     [row]=await sql`UPDATE kb_trips t SET
-      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - 'velocity' - 'seq' - 'sliding' - 'court' - 'gardenPull' - 'wellLid' - 'drawAt' - 'bucketFull' - 'orchardSeat' - 'teaAt' - 'roomPos' - 'shoulder' - 'stolen' - 'livery' - 'kit' - 'patrolRide' - 'flatMask' - 'disabled' - 'cafe' - 'patrol' - 'incident' - 'scars' - 'damage' - 'park' - 'fm' - 'hornAt' - 'travelSpeed' - 'reaction' - 'heroName' - 'flight' - 'walk' - 'offer' - 'duet' - 'pass' - 'prank' - 'reply' - 'errand' - 'visit' - 'guestSeat' - 'guestTray' - 'guestSip' - 'kinDrivers') || ${raw}::jsonb ||
+      players=jsonb_set(jsonb_set(players,ARRAY[${id}::text],((players->${id}::text) - ARRAY[
+        'velocity','rates','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
+        'stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
+        'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','errand','visit',
+        'guestSeat','guestTray','guestSip','kinDrivers','links','rideError','rideCar']) || ${raw}::jsonb ||
+        CASE WHEN ${simple}::boolean THEN jsonb_build_object('actionSeq',${actionSeq}::bigint) ELSE '{}'::jsonb END ||
+        CASE WHEN ${passenger}::boolean THEN (
+          SELECT CASE WHEN reason IS NULL THEN jsonb_build_object('rideCar',dv->'car') ELSE
+            jsonb_build_object('ride','','rideError',reason,'x',prev->'x','z',prev->'z') END
+          FROM (
+            SELECT prev,dv,CASE
+              WHEN dv IS NULL OR dv->>'pid'=prev->>'pid' OR ${state.inside!==0||state.car>=0}::boolean
+                THEN 'unavailable'
+              WHEN (duel->>'mode'='Nav' AND duel->>'phase' IN ('grid','live') AND
+                    duel->>'lead'=dv->>'pid' AND duel->>'mate'=prev->>'pid') OR
+                   (chase->>'phase'='live' AND chase->>'driver'=dv->>'pid' AND
+                    chase->'members' ? (prev->>'pid') AND NOT (chase->'escorts' ? (prev->>'pid')))
+                THEN NULL
+              WHEN (dv->>'car')::int<0 OR (dv->>'inside')::int<>0 OR dv->>'ride'<>'' OR
+                (dv->>'at')::bigint<=${now-18000} OR (duel->>'phase' IN ('grid','live','pause') AND duel->'members' ? (dv->>'pid')) OR
+                (chase->>'phase'='live' AND chase->'members' ? (dv->>'pid')) THEN 'unavailable'
+              WHEN prev->>'ride'=dv->>'pid' AND prev->'rideCar'=dv->'car' AND (prev->>'at')::bigint>${now-18000} THEN NULL
+              WHEN (dv->>'at')::bigint<=${now-6500} THEN 'unavailable'
+              WHEN dv ? 'flight' OR abs(coalesce((dv->'velocity'->>0)::float,(dv->>'travelSpeed')::float,0))>4.5 THEN 'moving'
+              WHEN point((dv->>'x')::float,(dv->>'z')::float) <-> point(${state.x},${state.z}) > 7 OR
+                ((prev->>'at')::bigint>${now-6500} AND point((dv->>'x')::float,(dv->>'z')::float)
+                 <-> point((prev->>'x')::float,(prev->>'z')::float) > 8+least(10,greatest(0,${now}::bigint-(prev->>'at')::bigint)*.013))
+                THEN 'away'
+              WHEN (SELECT count(*) FROM jsonb_each(t.players) f WHERE f.key<>${id}
+                AND f.value->>'ride'=dv->>'pid' AND (f.value->>'at')::bigint>${now-18000})
+                >=CASE (dv->>'car')::int WHEN 8 THEN 2 WHEN 11 THEN 1 ELSE 3 END THEN 'full'
+            END reason
+            FROM (SELECT players->${id}::text prev,players->owner->'duel' duel,players->owner->'chase' chase,
+              (SELECT CASE WHEN (v->'pulse'->>'seq')::bigint>(v->>'seq')::bigint AND v->'pulse'->'car'=v->'car'
+                  AND v->>'ride'='' AND (v->>'inside')::int=0 AND v->>'action'='' AND NOT(v ? 'reaction' OR v ? 'orchardSeat')
+                THEN (v-'flight')||((v->'pulse')-'at') ELSE v END
+               FROM jsonb_each(t.players) f(uid,v) WHERE v->>'pid'=${state.ride}) dv OFFSET 0) occupants
+            OFFSET 0) seats
+        ) ELSE '{}'::jsonb END ||
         CASE WHEN ${decision!==null}::boolean THEN COALESCE((
           SELECT jsonb_build_object('errand',f.value->'errand') FROM jsonb_each(t.players) f
           WHERE f.value ? 'errand' AND ((f.value->'errand') - 3)=${decision}::jsonb
@@ -256,27 +342,44 @@ export async function trip(sql,{id,name},q,check,nonce){
       )) THEN step+1 ELSE step END,
       ending=CASE WHEN players->owner->'team'->>'kind'='story' AND players->owner->'team'->>'status' IN ('invite','live') THEN ending WHEN step=7 AND ${advance}=8 THEN ${ending} ELSE ending END,
       cargo=CASE WHEN players->owner->'team'->>'kind'='box' AND players->owner->'team'->>'status' IN ('invite','live') THEN cargo WHEN (cargo=0 AND ${cargo} IN (1,2)) OR (cargo IN (1,2) AND cargo+2=${cargo}) THEN ${cargo}::int ELSE cargo END
-      WHERE room=${room} AND expires>now() AND players ? ${id} RETURNING *`;
+      WHERE room=${room} AND expires>now() AND players ? ${id}
+        AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})
+        AND (${!state.seq}::boolean OR COALESCE((players->${id}::text->>'seq')::bigint,0)<${state.seq||0}::bigint)
+        AND (${!simple}::boolean OR COALESCE((players->${id}::text->>'actionSeq')::bigint,0)<${actionSeq}::bigint)
+      RETURNING *`;
+    if(!row){
+      // Use a new statement here. An UPDATE blocked by another poll can see a
+      // more recent version than a SELECT in its original statement snapshot.
+      [row]=await sql`SELECT * FROM kb_trips WHERE room=${room} AND expires>now() AND players ? ${id}
+        AND (${!seat}::boolean OR players->${id}::text->>'pid'=${seat})`;
+      stale=!!row;
+    }
+    dedup=!!actionSeq&&(!simple||stale)&&actionSeq<=row?.players[id]?.actionSeq;
   }
-  if(row)row=await expireConvoy(sql,row,id,now);
-  if(row&&op==='tripSync'&&(q.duel||busy(row.players[row.owner].duel)))row=await contest(sql,row,id,q.duel,now,nonce);
-  if(row&&op==='tripSync'&&q.chase&&!busy(row.players[row.owner].duel))row=await convoy(sql,row,id,q.chase,now,nonce);
-  if(row&&op==='tripSync'&&q.team&&!busy(row.players[row.owner].duel)&&!ongoing(visibleChase(row,now)))row=await coordinate(sql,row,id,q.team,now,nonce);
-  if(!row)closed();
-  const mine=row.owner===id,me=row.players[id].pid;
+  if(row&&!stale&&!dedup)row=await expireConvoy(sql,row,id,now);
+  if(row&&op==='tripSync'&&!stale&&!dedup&&(!state.seq||row.players[id].seq===state.seq)){
+    if(q.duel||busy(row.players[row.owner].duel))row=await contest(sql,row,id,q.duel,now,nonce,q.duel?actionSeq:0);
+    else if(q.chase)row=await convoy(sql,row,id,q.chase,now,nonce,actionSeq);
+    else if(q.team&&!ongoing(visibleChase(row,now)))row=await coordinate(sql,row,id,q.team,now,nonce,actionSeq);
+  }
+  if(!row||seat&&row.players[id].pid!==seat)closed();
+  const mine=row.owner===id,self=row.players[id],me=self.pid;
+  stale||=!!state.seq&&state.seq<self.seq;
   const active=new Set(Object.values(row.players).filter(v=>v.at>now-18000&&v.pid!==me).map(v=>v.pid));
-  const ack=state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
-  return {room:row.room,sent:Date.now(),mine,invite:mine?row.invite:undefined,me,ack,errand:row.players[id].errand,
+  const ack=stale?undefined:state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
+  return {room:row.room,sent:Date.now(),mine,invite:mine?row.invite:undefined,me,ack,errand:self.errand,
+    seq:self.seq,stale:stale||undefined,dedup:dedup||undefined,ride:self.ride,rideError:stale?undefined:self.rideError,
     yardRev:row.players[row.owner]?.yardRev||0,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&v.at>now-18000)
-      .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,...v}])=>{
+      .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,actionSeq,rideError,rideCar,links,departures,...v}])=>{
+        if(token(links?.[me]))v.direct=links[me];
         // Filter before serialization, including the preview. A recipient is
         // a room-specific random seat, never a client-supplied account ID.
         if(bubble){
           const recent=(bubble.recent||[{id:bubble.at,text:bubble.text}]).filter(m=>!m.to||m.to.includes(me));
           if(recent.length)v.bubble={at:bubble.at,text:recent.at(-1).text,recent};
         }
-        if(fm&&state.ride===v.pid&&state.car<0&&!state.inside&&v.car>=0&&!v.ride&&!v.inside)v.fm=fm;
+        if(fm&&self.ride===v.pid&&self.car<0&&!self.inside&&v.car>=0&&!v.ride&&!v.inside)v.fm=fm;
         // Never roll a peer back to its last slow room poll.
         if(pulse&&v.seq){
           const f=movement({...v,pulse});
