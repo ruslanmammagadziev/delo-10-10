@@ -60,6 +60,15 @@ for(const [k,action] of ['tune','bots','go','take','cover','Привет'].entri
   await tick();
 }
 assert.equal(sent.length,8);
+const pull={deal:{op:'do',id:'sofa',phase:3,action:'pull'}};
+trip.send(pull);trip.send(pull);await tick();
+assert.equal(trip.pendingDeal.action,'pull');
+assert.equal(sent.length,9,'only one gesture in flight');
+sent[8].reject(Error('timeout'));await tick(150);
+assert.equal(trip.pendingDeal.action,'pull');
+assert.equal(sent.at(-1).q.actionSeq,sent[8].q.actionSeq);
+sent.at(-1).resolve({...snapshot(),dedup:true});await tick();
+assert.equal(trip.pendingDeal,undefined,'ready after server response');
 trip.send({stage:1});await tick();
 const prev=sent.at(-1);
 document.hidden=true;listeners.visibilitychange();await tick(6200);

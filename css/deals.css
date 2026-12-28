@@ -55,6 +55,7 @@ body:has(.ed-keys) .ring-tip{display:none}
 .ed-meter:before{content:"";position:absolute;left:var(--pos);top:-5px;width:5px;height:18px;border-radius:4px;box-shadow:0 1px 5px #0009;background:white;transform:translateX(-50%)}
 .ed-keys>div{position:absolute;bottom:calc(var(--bottom) + 166px);right:var(--edge);display:flex;gap:6px;max-width:calc(100vw - 28px);flex-wrap:wrap;justify-content:flex-end}
 #play .ed-keys button{min-height:47px;font-size:14px;padding:10px 15px;line-height:1.1;border-radius:25px;pointer-events:auto}
+#play .ed-keys button:disabled,.ed .ed-btn:disabled{opacity:.64;cursor:progress;pointer-events:none}
 #play:has(#wheel) .ed-keys>div{bottom:calc(var(--bottom) + 169px)}
 #play:has(#wanted:not([hidden])) .ed-keys>span{top:calc(var(--top) + 103px)}
 @media(max-height:440px){

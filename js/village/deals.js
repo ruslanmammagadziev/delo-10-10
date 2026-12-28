@@ -141,6 +141,24 @@ window.KubachiDeals=function(ui){
     if(playing())return room();
     send('offer',{key,model:h.auto,color:h.paint[h.auto]||0});toast('Зовём компанию…');
   }
+  // A repeated gesture becomes available only after the previous input was
+  // acknowledged. The room clock corrects for latency, the local guard covers
+  // a render frame between a tap and the next state update.
+  function locked(g,action){
+    if(solo||!g)return false;
+    const pending=trip.pendingDeal;
+    if(pending?.id===g.id&&pending.phase===g.phase&&pending.op==='do')return true;
+    const next=action==='pull'?g.next:action==='wind'?g.until:0;
+    return !!next&&now()<next+90&&g.at<next;
+  }
+  function updateButtons(node,g){
+    if(!node||!g)return;
+    for(const button of node.children){
+      if(button.tagName!=='BUTTON'||!button.dataset.go?.startsWith('deal:do:'))continue;
+      const disabled=locked(g,button.dataset.go.split(':')[3]);
+      if(button.disabled!==disabled)button.disabled=disabled;
+    }
+  }
   function act(id){
     const [,op,value,arg]=id.split(':'),g=game();
     if(!op)return menu();
@@ -151,9 +169,13 @@ window.KubachiDeals=function(ui){
     if(!playing())return menu();
     if(op==='ask')return page('ask','Закончить дело?','<p>Команда вернётся в село. За незавершённое дело серебро не начисляется.</p>'+primary('deal','Остаться')+inset('deal:cancel','Закончить для всех'));
     if(op==='do'){
-      if(!active()||String(g.phase)!==value||!current?.actions.some(a=>a[0]===arg))return;
+      if(!active()||locked(g,arg)||String(g.phase)!==value||!current?.actions.some(a=>a[0]===arg))return;
       if(ui.opened)close();
-      if(solo)R.advance(g,participants(g),now(),0,arg);else send('do',{action:arg});
+      if(solo)R.advance(g,participants(g),now(),0,arg);
+      else{
+        send('do',{action:arg});
+        updateButtons(document.querySelector('.ed-keys>div'),g);
+      }
       return;
     }
     if(op==='cancel'&&solo){solo=null;close();return}
@@ -231,6 +253,7 @@ window.KubachiDeals=function(ui){
         if(node&&node.textContent!==txt)node.textContent=txt;
       }
     }
+    if(visible('live'))updateButtons(el.querySelector('.ed'),g);
     return scene.tick(g,i,players,t,dt,peers)||[];
   }
   // Update just the context keys. Recreating the stick cancels a held finger.
@@ -258,6 +281,7 @@ window.KubachiDeals=function(ui){
       bar.dataset.actions=sig;
       bar.lastChild.innerHTML=commands(current,g.phase);
     }
+    updateButtons(bar.lastChild,g);
   }
   return {act,tick,hud,key:()=>active()?game().key:null,playing,active,onFoot:()=>active()&&['derby','festival','service','sofa','cake','herd'].includes(game().key),goal:()=>active()?objective:null,
     prompt:()=>playing()?inset('deal',R.live(game())?'Дело в пути · '+title(game()):'Сбор · '+title(game()),'main'):'',

@@ -1115,5 +1115,5 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     if(!fast?.toggle(pid))return false;
     send();return true;
   }
-  return {radioNow,linkState,impact,afterDrive,direct:pid=>fast?.status(pid)||'unavailable',toggleDirect,course:path=>track=path,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get waiting(){return errors>0&&linkState()!=='ok'}};
+  return {radioNow,linkState,impact,afterDrive,direct:pid=>fast?.status(pid)||'unavailable',toggleDirect,course:path=>track=path,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get pendingDeal(){return pending.find(e=>e.value.deal)?.value.deal},get waiting(){return errors>0&&linkState()!=='ok'}};
 };
