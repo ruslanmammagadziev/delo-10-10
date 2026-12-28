@@ -32,24 +32,25 @@ window.KubachiDeals=function(ui){
   const visible=id=>ui.opened==='phone'&&!!el.querySelector('[data-ed="'+id+'"]');
   const quote=x=>'<div class="ed-quote">'+label(x.caller)+'<p>'+x.intro+'</p></div>';
   const pitch={
+    fridge:'Диван занесли? Теперь Гасан просит забрать холодильник. Угадайте, что внутри.',
     rescue:'Шамиль застрял в глине. Сможете вытащить «Ниву» и спасти яйца?',
     festival:'Фонари, пляски с пальтаром и салют. Только кто-то выключил свет.',
     case:'В отеле сейчас будут двое за одним чемоданом. Угадай, кого охрана пустит первым?',
     sofa:'Вы же рядом, да? Диван до двери донести, там всего три ступеньки…'
   };
-  const categories=['Большие дела','На пять минут','Горная дорога','Праздник у школы'];
+  const categories=['Большие дела','На пять минут','Горная дорога','Праздник у школы','Автосервис','Истории двора','Старый перевал'];
   const category=i=>categories[i];
-  let outing=false;
+  let outing=false,season=false;
   function menu(){
     if(playing())return room();
-    const groups=(outing?[{items:[...R.games[2].items,...R.games[4].items]},R.games[3]]:R.games.slice(0,2)).map((m,i)=>{
-      if(outing)i+=2;
+    const groups=(season?[R.games[5]]:outing?[{items:[...R.games[2].items,...R.games[4].items,...R.games[6].items]},R.games[3]]:R.games.slice(0,2)).map((m,i)=>{
+      if(season)i=5;else if(outing)i+=2;
       const x=m.items[0];
       return '<section>'+b('deal:pick:'+x.key,front(x.key,category(i))+'<span class="ed-hook">'+pitch[x.key]+'</span>','ed-feature')+
         '<div class="ed-rest">'+m.items.slice(1).map(z=>b('deal:pick:'+z.key,'<span>'+cover(z.key)+'</span><strong>'+z.title+'</strong>'+label(z.minutes+' мин · до '+(z.reward+(h.garageShop&&['rescue','service'].includes(z.key)?70:0))+' ✦'))).join('')+'</div></section>';
     });
-    page('home','Есть дело','<div class="ed-tabs">'+b('deal:stories','Приключения',outing?'':'ed-selected')+b('deal:outing','Жизнь села',outing?'ed-selected':'')+'</div>'+groups.join('')+
-      two(inset('deal:log','Мои истории'+(archive.length?' · '+archive.length:'')),outing?inset('phCup','Кубок недели'):inset('phJobs','Работа и бизнес')),'phone');
+    page('home','Есть дело','<div class="ed-tabs">'+b('deal:stories','Приключения',outing||season?'':'ed-selected')+b('deal:outing','Жизнь села',outing?'ed-selected':'')+b('deal:season','Дворы',season?'ed-selected':'')+'</div>'+groups.join('')+
+      two(inset('deal:log','Мои истории'+(archive.length?' · '+archive.length:'')),season?inset('cl:home','Мой двор'):outing?inset('phCup','Кубок недели'):inset('phJobs','Работа и бизнес')),'phone');
   }
   function log(){
     page('log','Мои истории',archive.length?archive.map(x=>'<article>'+label('День '+x.day+' · '+R.item(x.key).title+' · '+x.count+' игр. · +'+x.reward+' ✦')+
@@ -108,7 +109,7 @@ window.KubachiDeals=function(ui){
     const e={title,text,reward,bonus,id:g.id,key:g.key,day:h.day,count:g.count??g.members.length};
     archive.unshift(e);archive.length=Math.min(archive.length,24);
     data.silver+=reward;
-    if(reward)friend(({case:0,rush:7,signal:3,sofa:1,cake:5,herd:7,rescue:6,service:1,derby:2,festival:3})[g.key],1,title);
+    if(reward)friend(({case:0,rush:7,signal:3,sofa:1,cake:5,herd:7,rescue:6,service:1,derby:2,festival:3,fridge:1,power:3,setup:8,master:4,ram:7,trail:6})[g.key],1,title);
     news.book.deal={title,text,key:g.key,day:h.day,read:false,heard:[]};
     save();if(quiet)return;
     ping();
@@ -162,9 +163,9 @@ window.KubachiDeals=function(ui){
   function act(id){
     const [,op,value,arg]=id.split(':'),g=game();
     if(!op)return menu();
-    if(op==='stories'||op==='outing'){outing=op==='outing';return menu()}
+    if(op==='stories'||op==='outing'||op==='season'){season=op==='season';outing=op==='outing';return menu()}
     if(op==='log')return log();
-    if(op==='pick'){outing=['service','rescue','festival','derby'].includes(value);return playing()?room():pick(value)}
+    if(op==='pick'){season=R.games[5]?.items.some(x=>x.key===value);outing=['trail','service','rescue','festival','derby'].includes(value);return playing()?room():pick(value)}
     if(op==='solo'||op==='invite')return begin(value,op==='invite');
     if(!playing())return menu();
     if(op==='ask')return page('ask','Закончить дело?','<p>Команда вернётся в село. За незавершённое дело серебро не начисляется.</p>'+primary('deal','Остаться')+inset('deal:cancel','Закончить для всех'));
@@ -187,7 +188,7 @@ window.KubachiDeals=function(ui){
   }
   function dispose(peers){
     scene?.dispose();scene=loadedId=current=objective=null;
-    if(borrowed)ui.endTow();
+    if(borrowed)ui.endTow(borrowed);
     borrowed=false;
     lastStep=lastTalk=tip='';tipUntil=0;
     delete p.carriedHandle;
@@ -225,7 +226,7 @@ window.KubachiDeals=function(ui){
       loadedId=g.id;lastInvitation='';
       // Do not drag a returning player back to the start in the middle of a trip.
       if(solo||!g.arrived?.[me()])ui.start(g.starts[i],g.key,i);else close();
-      borrowed=g.key==='rescue'&&!i;
+      borrowed=g.key==='rescue'&&!i?7:g.key==='trail'?[3,7,3,7][i]:null;
       scene=m.scene(ui);
     }
     const players=participants(g,peers);
@@ -283,7 +284,7 @@ window.KubachiDeals=function(ui){
     }
     updateButtons(bar.lastChild,g);
   }
-  return {act,tick,hud,key:()=>active()?game().key:null,playing,active,onFoot:()=>active()&&['derby','festival','service','sofa','cake','herd'].includes(game().key),goal:()=>active()?objective:null,
+  return {act,tick,hud,loan:()=>active()&&borrowed?borrowed:null,key:()=>active()?game().key:null,playing,active,onFoot:()=>active()&&['derby','festival','service','sofa','cake','herd','ram','fridge','power','master'].includes(game().key),goal:()=>active()?objective:null,
     prompt:()=>playing()?inset('deal',R.live(game())?'Дело в пути · '+title(game()):'Сбор · '+title(game()),'main'):'',
     invite:()=>game()?.status==='invite'&&member(game())<0&&seenInvite!==game().id};
 };

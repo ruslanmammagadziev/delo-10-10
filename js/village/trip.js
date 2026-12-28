@@ -267,7 +267,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     if(player.hero)packet.hero=player.hero;
     if(player.hero&&player.heroName)packet.heroName=player.heroName;
     if(player.action==='dance'&&!player.duet)packet.dancePick=player.dancePick;
-    for(const key of ['duet','offer','pass','prank','reply'])if(player[key])packet[key]=player[key];
+    for(const key of ['duet','offer','pass','prank','reply','spark'])if(player[key])packet[key]=player[key];
     if(car>=0&&!inside&&!ride&&player.lift>.015){
       // Relative height is independent of origin changes between map sectors.
       packet.flight=[Math.min(150,player.lift),player.flightPitch||0,player.flightRoll||0];

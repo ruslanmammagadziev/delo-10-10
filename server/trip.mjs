@@ -281,6 +281,16 @@ export async function trip(sql,{id,name},q,check,nonce){
     }
     return {now,sent:Date.now(),poses,present};
   }
+  // Friendly games are a short-lived pair of voluntary gestures. Position,
+  // inventory and rewards are never set by the other player's invitation.
+  const sp=p.spark;
+  if(sp&&state.car<0&&!state.inside&&!state.ride&&token(sp.to)&&
+     Number.isSafeInteger(sp.at)&&sp.at>now-42000&&sp.at<now+1800&&
+     Number.isInteger(sp.kind)&&sp.kind>=0&&sp.kind<=4&&
+     Number.isInteger(sp.pick)&&sp.pick>=0&&sp.pick<=(sp.kind===4?9:sp.kind===3?0:2)&&
+     (!sp.go||Number.isSafeInteger(sp.go)&&sp.go>=sp.at&&sp.go<now+(sp.kind===4?4300:2200))){
+    state.spark={to:sp.to,at:sp.at,kind:sp.kind,pick:sp.pick,echo:sp.echo===true,no:sp.no===true,go:sp.go||0};
+  }
   // Invitations are transient poses, scoped to the outdoor wedding.
   // A client can only set its own half of a duet, never another player's.
   if(!state.inside&&!state.ride&&state.car<0&&Math.hypot(p.x+6,p.z+1)<4.3){
@@ -415,7 +425,7 @@ export async function trip(sql,{id,name},q,check,nonce){
         'vehicle','driveStart','rideVehicle','leftRide','cabin','frameLag','driveCue','street','ridePath',
         'velocity','rates','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
         'stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
-        'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','errand','visit',
+        'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','spark','errand','visit',
         'guestSeat','guestTray','guestSip','kinDrivers','links','rideError','rideCar','clock']) || ${raw}::jsonb ||
         CASE WHEN ${atWheel}::boolean AND (players->${id}::text->>'car')::int=${state.car} AND players->${id}::text ? 'vehicle'
           AND (players->${id}::text->>'driveStart') IS NOT DISTINCT FROM ${driveStart?String(driveStart):null}::text
@@ -523,6 +533,29 @@ export async function trip(sql,{id,name},q,check,nonce){
     else if(q.team&&!ongoing(visibleChase(row,now)))row=await coordinate(sql,row,id,q.team,now,nonce,actionSeq);
   }
   if(!row||seat&&row.players[id].pid!==seat)closed();
+  // Commit a loan to both seats under the same row lock. Neither player's
+  // next car pose can erase the other's receipt after a late response.
+  const offer=row.players[id]?.spark;
+  if(op==='tripSync'&&offer?.kind===4&&!offer.no&&offer.go&&now>=offer.go&&
+    now-offer.go<10000&&row.players[id].swapPass?.at!==offer.at){
+    const a=row.players[id],pair=Object.entries(row.players).find(([,v])=>v.pid===offer.to),b=pair?.[1],other=b?.spark;
+    if(other&&!other.no&&other.kind===4&&other.echo!==offer.echo&&other.to===a.pid&&other.at===offer.at&&
+      other.go===offer.go&&Math.hypot(a.x-b.x,a.z-b.z)<=6.2&&[a,b].every(v=>
+        v.car<0&&!v.inside&&!v.ride&&!v.reaction&&!v.action&&seen(v)>now-4200)){
+      const ready=now+450;
+      const receipt=v=>JSON.stringify({at:offer.at,ready,peer:v.pid,car:v.spark.pick});
+      const [committed]=await sql`UPDATE kb_trips SET players=jsonb_set(
+        jsonb_set(players,ARRAY[${id}::text,'swapPass'],${receipt(b)}::jsonb),
+        ARRAY[${pair[0]}::text,'swapPass'],${receipt(a)}::jsonb)
+        WHERE room=${row.room} AND expires>now()
+          AND players->${id}::text->'spark'=${JSON.stringify(offer)}::jsonb
+          AND players->${pair[0]}::text->'spark'=${JSON.stringify(other)}::jsonb
+          AND players->${id}::text->>'pid'=${a.pid} AND players->${pair[0]}::text->>'pid'=${b.pid}
+          AND players->${id}::text->'swapPass'->>'at' IS DISTINCT FROM ${String(offer.at)}
+        RETURNING *`;
+      if(committed)row=committed;
+    }
+  }
   const mine=row.owner===id,self=row.players[id],me=self.pid;
   const riding=seen(self)>now-18000?self.ride:'';
   stale||=!!state.seq&&state.seq<self.seq;
@@ -530,12 +563,12 @@ export async function trip(sql,{id,name},q,check,nonce){
   const ack=stale?undefined:state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
   const {ledger=[],...deal}=row.players[row.owner].deal||{};
   const dealMail=ledger.filter(e=>e.eligible.includes(me)).map(({eligible,credit,customer,...e})=>({...e,repair:customer===me}));
-  return {room:row.room,sent:Date.now(),mine,invite:mine?row.invite:undefined,me,ack,errand:self.errand,
+  return {room:row.room,sent:Date.now(),mine,swapPass:self.swapPass?.ready>now-12000?self.swapPass:undefined,invite:mine?row.invite:undefined,me,ack,errand:self.errand,
     seq:self.seq,stale:stale||undefined,dedup:dedup||undefined,vehicle:self.vehicle,ride:riding,
     rideVehicle:riding?self.rideVehicle:undefined,rideError:stale?undefined:self.rideError,
     yardRev:row.players[row.owner]?.yardRev||0,deal:deal.id?deal:undefined,dealMail:dealMail.length?dealMail:undefined,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&active.has(v.pid))
-      .map(([uid,{team,deal,chase,duel,yardRev,fm,bubble,pulse,ping,actionSeq,rideError,rideCar,leftRide,driveStart,links,departures,...v}])=>{
+      .map(([uid,{team,deal,chase,duel,yardRev,fm,bubble,pulse,ping,swapPass,actionSeq,rideError,rideCar,leftRide,driveStart,links,departures,...v}])=>{
         if(token(links?.[me]))v.direct=links[me];
         // Filter before serialization, including the preview. A recipient is
         // a room-specific random seat, never a client-supplied account ID.

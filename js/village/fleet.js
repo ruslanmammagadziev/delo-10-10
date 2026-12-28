@@ -17,7 +17,7 @@ window.KubachiFleet=function(h,p,save,toast){
     if(r.model!=null)r.wear=Math.min(100,value);
     else h.wear[i]=Math.min(100,value);
   }
-  const own=()=>p.car>=0&&!p.stolen&&!p.ride&&h.own.includes(p.car);
+  const own=()=>!p.marketDemo&&p.car>=0&&!p.stolen&&!p.ride&&h.own.includes(p.car);
   function log(r,key,amount=0){
     r.log.unshift([Math.round(r.m),key,amount,h.day,h.hero||0,Date.now()]);
     r.log.length=Math.min(28,r.log.length);
@@ -101,11 +101,14 @@ window.KubachiFleet=function(h,p,save,toast){
   const titles={trip:'Поездка',body:'Обслуживание и кузов',mile:'Пройден километр',front:'Удар спереди',rear:'Удар сзади',right:'Удар справа',left:'Удар слева',landing:'Жёсткое приземление',stop:'Отказ запуска',fuse:'Ремонт цепи питания',coolant:'Ремонт охлаждения',belt:'Ремонт привода',battery:'Ремонт аккумулятора'};
   function history(i){
     const r=data(i);
-    return '<div class="odo"><b>'+fmt(r.m)+'</b><small>Всего за рулём · '+fmt(Object.values(records).reduce((n,c)=>n+c.m,0))+'</small></div>'+
+    // Servicing changes the service interval, never ownership history.
+    const total=Object.values(records).reduce((n,c)=>n+Math.max(0,c.m-(c.initialMeters||0)),0);
+    return '<div class="odo"><b>'+fmt(r.m)+'</b><small>Всего за рулём · '+fmt(total)+'</small></div>'+
+      (r.initialMeters?'<p>При покупке · '+fmt(r.initialMeters)+'</p>':'')+
       '<p>Износ '+(h.wear[i]||0)+'% · Удары '+r.hits+' · Ремонты '+r.repairs+'</p>'+
       (r.log.map(([m,k,v,day,hero,stamp])=>'<div class="odoEvent"><span>'+titles[k]+(k==='trip'?' · '+Number(v)+' м':'')+'<small>'+new Date(stamp).toLocaleDateString('ru-RU')+' · День '+Number(day)+' · '+(window.KubachiHeroes?.[hero]?.name||'Кубачи')+'</small></span><b>'+fmt(m)+'</b></div>').join('')||'<p>Здесь появятся записи о поездках, ударах и ремонтах.</p>');
   }
   return {hit,data,history,service,step,fmt,borrow,
     broken:()=>p.car>=0&&!p.ride&&(own()||!!p.stolen)&&!!current().fault,
-    wear:()=>p.car<0?0:wear(p.car,current()),damage:i=>damage(i!=null?data(i):own()?data(p.car):p.stolen?p.loanDamage:null),scars:()=>own()?data(p.car).scars:p.stolen?p.loanDamage?.scars:null};
+    wear:()=>p.car<0||p.marketDemo?0:wear(p.car,current()),damage:i=>damage(i!=null?data(i):own()?data(p.car):p.stolen?p.loanDamage:null),scars:()=>own()?data(p.car).scars:p.stolen?p.loanDamage?.scars:null};
 };

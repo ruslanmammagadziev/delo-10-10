@@ -957,6 +957,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   }
   function step(dt,gas=0,steering=0,motor=0,wear=0,brake=false,peers=[]){
     if(!dt||p.inside)return 0;
+    // A club loan or seller's demonstration shares only its model number
+    // with an owned vehicle. Do not copy the owner's engine upgrades.
+    if(p.marketDemo&&!p.stolen)motor=0;
     let rolled=0;
     if(p.engineDead){gas=0;steering=0;brake=true}
     clock+=dt;scanIn-=dt;
@@ -1076,6 +1079,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         }
         const ox=p.x,oz=p.z,contact=!p.hover&&(p.airY==null||p.supported);
         if(p.engineDead&&contact){p.speed-=clamp(p.speed,-h*8,h*8);p.sway*=exp(-h*8)}
+        if(contact&&p.trailGrip&&!p.engineDead)p.trailGrip(h,gas);
         move(p,h,steering,gas,limits);
         for(const c of contacts){
           const b=c.body;

@@ -1,7 +1,7 @@
 // The same rules run locally for solo games and on the trip server for a group.
 // A player only supplies a named verb. The room owns time, poses, roles and rewards.
 globalThis.KubachiDealRules=(()=>{
-  const games=[globalThis.KubachiBigCases,globalThis.KubachiErrands,globalThis.KubachiRescue,globalThis.KubachiFestival,globalThis.KubachiServiceDeal];
+  const games=[globalThis.KubachiBigCases,globalThis.KubachiErrands,globalThis.KubachiRescue,globalThis.KubachiFestival,globalThis.KubachiServiceDeal,globalThis.KubachiClanStories,globalThis.KubachiTrail].filter(Boolean);
   const items=games.flatMap(m=>m.items);
   const item=k=>items.find(x=>x.key===k);
   const game=g=>games.find(m=>m.items.some(x=>x.key===g.key));

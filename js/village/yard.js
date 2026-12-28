@@ -29,7 +29,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
   const wait=t=>'<span data-wait="'+t+'">'+time(t)+' с</span>';
   const current=()=>doc&&room===state()?.room;
   const primary=(id,label,off=false)=>btn(id,label,'main',off);
-  const entry=()=>b('yd:open',icon('house',20)+'<span>Общий двор<small>'+(state()?'Дом компании · '+(state().peers.length+1)+'/4':'Строить и жить с друзьями')+'</small></span><i>›</i>','yd-entry');
+  const entry=()=>b('yd:open',icon('house',20)+'<span>В гостях<small>'+(state()?'Дом компании · '+(state().peers.length+1)+'/4':'Строить и жить с друзьями')+'</small></span><i>›</i>','yd-entry');
   function house(){
     const v=doc.project,w=doc.works,done=Object.keys(w).length;
     const about=head('Общий дом',done+' из 6')+primary('enter','Войти в дом');

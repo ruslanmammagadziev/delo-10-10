@@ -1,5 +1,7 @@
 import {trackSchema,personalTracks} from './my_tracks.mjs';
 import {yardSchema,yard} from './yard.mjs';
+import {clanSchema,clan} from './clans.mjs';
+import {marketSchema,marketTrade} from './market_trade.mjs';
 import {createTrips,trip} from './trip.mjs';
 import {createPublicKey, verify, randomBytes} from 'node:crypto';
 
@@ -33,6 +35,8 @@ export async function schema(sql){
   await raceBankSchema(sql);
   await trackSchema(sql);
   await createTrips(sql);
+  await clanSchema(sql);
+  await marketSchema(sql);
   await createDirect(sql);
   await yardSchema(sql);
   await sql`CREATE TABLE IF NOT EXISTS kb_silver (
@@ -70,6 +74,8 @@ export async function play(sql,{id,name},q){
   if(op==='tripLink')return rendezvous(sql,id,q,check);
   if(['tripOpen','tripJoin','tripSync','tripPulse','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='yard')return yard(sql,id,q,check);
+  if(op==='clan')return clan(sql,{id,name},q,check,nonce);
+  if(op==='marketTrade')return marketTrade(sql,{id,name},q,check,nonce);
   if(['trackList','trackSave','trackDelete','seriesSave','seriesDelete'].includes(op))return personalTracks(sql,id,q,check);
   if(op==='cupPay')return racePay(sql,id,q,check,nonce);
   if(op==='nightList')return nightList(sql,id);
@@ -88,8 +94,24 @@ export async function play(sql,{id,name},q){
     check(s&&Number.isSafeInteger(q.rev)&&q.rev>=0&&Number.isFinite(s.silver)&&s.silver>=0&&Array.isArray(s.bought)&&Array.isArray(s.wins));
     const text=JSON.stringify(s);
     check(Buffer.byteLength(text)<=120000&&!/"(?:__proto__|constructor|prototype)":/.test(text));
+    // A personal backup may not resurrect a sold car or manufacture a dealer
+    // passport. Registration and NPC resale can drop a project, never mint one.
+    const m=s.highland?.usedMarket;
+    if(m?.stamp||m?.project?.serial){
+      check(typeof m.stamp==='string'&&!(m.held&&m.project),409,'conflict');
+      const x=m.project;
+      if(x)check(typeof x.serial==='string'&&Number.isInteger(x.miles)&&x.miles>=12000000&&x.miles<=300000000&&
+        Number.isInteger(x.seen)&&x.seen>=0&&x.seen<=7&&typeof x.tested==='boolean',409,'conflict');
+    }
     const [p]=await sql`WITH saved AS (UPDATE kb_players SET rev=rev+1,changed=now(),state=${text}::jsonb
-      WHERE uid=${id} AND rev=${q.rev} RETURNING rev,uid,state),
+      WHERE uid=${id} AND rev=${q.rev}
+        AND state#>>'{highland,usedMarket,stamp}' IS NOT DISTINCT FROM ${m?.stamp??null}::text
+        AND state#>>'{highland,usedMarket,held}' IS NOT DISTINCT FROM ${m?.held??null}::text
+        AND (${!m?.project?.serial}::boolean OR (
+          (state#>'{highland,usedMarket,project}')-ARRAY['seen','tested','miles']=
+          ${JSON.stringify(m?.project||{})}::jsonb-ARRAY['seen','tested','miles']
+          AND (state#>>'{highland,usedMarket,project,miles}')::bigint<=${m?.project?.serial?m.project.miles:0}::bigint))
+      RETURNING rev,uid,state),
       collected AS (DELETE FROM kb_deal_mail m USING saved s WHERE m.uid=s.uid
         AND s.state->'highland'->'dealPaid' ? m.ref)
       SELECT rev FROM saved`;

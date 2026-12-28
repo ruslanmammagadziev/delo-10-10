@@ -729,7 +729,9 @@ window.KubachiHighland=async function(canvas){
     if(p.inside===10)coffeeRoom=KubachiCoffee.furniture(T,room);
   }
   const weddingNear=(x,z)=>hypot(x+6,z+1)<5;
+  let clanGround;
   function barrier(x,z,r,y){
+    if(typeof clanGround!=='undefined'&&clanGround?.barrier(x,z,0,r,r,y,y+.26))return true;
     return (estate&&Math.abs(x-plot.x)<27&&Math.abs(z-plot.z)<21&&estate.barrier(x,z,r,y))||
       KubachiSolids.check(tiles.values(),x,z,y+.05,y+.42,0,r,r)||
       KubachiSolids.check(focus,x,z,y+.05,y+.42,0,r,r);
@@ -836,6 +838,7 @@ window.KubachiHighland=async function(canvas){
     const l=dim?dim[1]/2000:radius,w=p.police==='tank'?1.23:dim?dim[2]/2000:radius;
     const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
+    if(typeof clanGround!=='undefined'&&clanGround?.barrier(x,z,p.a||0,l,w,low,high))return false;
     if(benches?.blocked(x,z,p.a,l,w,low,high))return false;
     for(const q of parkedCars){
       if(p===q||p.pid===q.pid&&p.parked||Math.abs(x-q.x)>7||Math.abs(z-q.z)>7)continue;
@@ -925,7 +928,7 @@ window.KubachiHighland=async function(canvas){
     if(parkedCars.length)peers=peers.concat(parkedCars);
     // A work order places the car directly in the bay, without a second
     // parked copy. Use the same body bounds as the player's parked car.
-    for(const c of peers)if(c.pid==='service-bay')parkedCars.push({...c,roadY:ground(c.x,c.z),roadPitch:0,roadRoll:0});
+    for(const c of peers)if(c.pid==='service-bay'||c.pid?.startsWith('market-car-'))parkedCars.push({...c,roadY:ground(c.x,c.z),roadPitch:0,roadRoll:0});
     // Preserve the live vehicle and its loose parts when ownership of the
     // camera moves between the driver and a pedestrian.
     if(p.park&&p.car<0&&actors.get('me')?.style?.startsWith('c')&&!actors.has('parked')){
@@ -1408,13 +1411,19 @@ window.KubachiHighland=async function(canvas){
     const shot=livery+'-'+kit+'-'+angle.toFixed(3);
     if(showroom.shot!==shot){
       const pose={pid:'display',preview:true,car,x:camera.position.x,z:camera.position.z,paint,livery,kit,parked:true,hour:13};
-      model.animate(.016,0,'',0,pose);
+      if(inside===3)pose.hood=true;
+      model.animate(inside===3?1:.016,0,'',0,pose);
       if(inside===2){studioScene.children[0].intensity=.56;studioScene.children[1].intensity=.52}
       const a=Math.cos(angle),b=Math.sin(angle),y=.414*H/1000+(KubachiTrim.get(kit,'wing')&&[1,3,5,6,7,8].includes(car)?(KubachiTrim.get(kit,'wing')===3?.16:.087):0);
       const d=Math.max(2.71*H+1.01*(L*Math.abs(a)+W*Math.abs(b)),1.32*L+.4*W,
         (L*Math.abs(b)+W*Math.abs(a))*2.84/view.aspect)/1000;
       view.position.set(d*a,y+d*.345,d*b);view.lookAt(0,y,0);
-      if(inside===1){
+      if(inside===3){
+        const cx=L*.0005-.69,cy=H*.00055;
+        view.position.set(cx+1.43,cy+1.32,.19);
+        view.lookAt(cx+.04,cy-.12,0);
+        view.fov=39;view.updateProjectionMatrix();
+      }else if(inside===1){
         model.cockpit(view,pose);
         view.rotateX(-.205);view.rotateY(Math.min(.55,Math.max(-.75,angle)));
       }else if(inside===2){
@@ -1465,6 +1474,6 @@ window.KubachiHighland=async function(canvas){
     renderer.compile(stage,camera);
     stage.clear();
   }
-  return {previewTrim,set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  return {previewTrim,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

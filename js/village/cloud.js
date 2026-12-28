@@ -106,7 +106,7 @@ window.KubachiCloud=(()=>{
   window.addEventListener('online',flush);
   window.addEventListener('pagehide',flush);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
-  async function transfer(op,args,state){
+  async function transfer(op,args,state,apply){
     if(!ready||writing||conflict)throw Error('wait');
     await flush();
     if(writing||conflict||pending)throw Error('wait');
@@ -119,12 +119,18 @@ window.KubachiCloud=(()=>{
       }catch(err){
         // A reply may be lost after the server committed the transfer.
         // Only reconcile the next revision with the expected exact debit.
-        if(op!=='cupPay'||err.message==='declined')throw err;
-        const latest=await api('load');
-        if(latest.rev!==rev+1||latest.state?.silver!==before-args.stake)throw err;
-        result={rev:latest.rev,delta:-args.stake};
+        if(op==='marketTrade'&&args.ref&&err.message!=='declined'){
+          // Market replies are idempotent on ref and the original revision.
+          result=await api(op,{...args,rev});
+        }else{
+          if(op!=='cupPay'||err.message==='declined')throw err;
+          const latest=await api('load');
+          if(latest.rev!==rev+1||latest.state?.silver!==before-args.stake)throw err;
+          result={rev:latest.rev,delta:-args.stake};
+        }
       }
       rev=result.rev;state.silver+=result.delta;
+      apply?.(result);
       queue(state);
     }finally{writing=false;if(pending)flush()}
   }

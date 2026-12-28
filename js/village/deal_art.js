@@ -1,6 +1,26 @@
 // Small illustrated covers. The palette and linework follow the village phone.
 window.KubachiDealCover=key=>{
+  const car=(x,y,k,c)=>`<g transform="translate(${x} ${y}) scale(${k})" stroke="#18162b" stroke-width="2.6" stroke-linejoin="round"><path d="M-39-5l11-20q28-6 54 0L39-5l5 8v22h-88V3Z" fill="${c}"/><path d="M-32-7l7-15q25-4 49 0L32-7Z" fill="#24324b"/><path d="M-15-20L-26-10h8l10-10m4 0L-14-10" fill="#fff" opacity=".22" stroke="none"/><path d="M-42-2h22l3 11h-25zm84 0H20L17 9h25z" fill="#ff543c"/><path d="M-35 22v9m70 0v-9" stroke-width="12"/><path d="M-12 9h24" stroke="#ffeab9" stroke-width="7"/><path d="M-40 19h80"/></g>`;
   const art={
+    fridge:`<g transform="translate(254 53) rotate(10)" stroke="#262336" stroke-width="3" stroke-linejoin="round">
+      <path d="M-35 31V-39h64v76h-70" fill="#9abeb7"/><rect x="-19" y="-40" width="50" height="76" rx="4" fill="#ffefc5"/>
+      <path d="M-36-14h67m-38-16v9m0 16v19" stroke-linecap="round"/><path d="M-34 18h65" stroke="#b84237" stroke-width="8"/>
+      <circle cx="13" cy="-27" r="6" fill="#e24f42"/><path d="M11-31l4-7 6 4" stroke="#497e66" fill="none"/>
+      <path d="M-49-33h9v73h74" fill="none" stroke="#ffb331" stroke-width="5"/><circle cx="-34" cy="38" r="9" fill="#20253b"/><circle cx="-34" cy="38" r="4" fill="#b3d2c1"/>
+      </g>`,
+    power:`<g transform="translate(255 49)" stroke="#241f3a" stroke-width="3.5"><circle r="43" fill="#e9b55b" opacity=".23"/>
+      <path d="M-12 26C-11 13-27 13-27-6a27 27 0 0 1 54 0c0 18-15 20-15 32z" fill="#ffdb72"/>
+      <path d="M-12 25h24v13L6 44H-6l-6-6z" fill="#c2d6d3"/><path d="M-9 33H9M3-23L-11 1H0l-4 17L11-6H1Z" fill="#f37443"/>
+      <path d="M-36-8h-12m96 0H36m-66-22-9-9m69 9 9-9m-72 49-10 6m77-6 10 6" stroke="#ffe89b" stroke-linecap="round"/></g>`,
+    setup:car(233,37,.79,'#eeefdb')+car(270,67,.94,'#e1e3cc'),
+    master:`<g transform="translate(250 56) rotate(-23)" stroke="#1b2036" stroke-width="3"><ellipse rx="48" ry="33" fill="#1e3b50"/><ellipse rx="44" ry="31" stroke="#e9e9d8" stroke-width="10" fill="none"/>
+      <path d="M-49 0Q0 57 49 0V15Q0 73-49 15Z" fill="#b6c8c8"/><g transform="translate(0 26)"><path d="M-25 0L0-27 25 0 0 24Z" fill="#e8e7d2"/>
+      <path d="M-15 0L0-16 15 0 0 14Z" fill="#2bb0ae"/><circle r="4" fill="#f5d276"/></g><path d="M8-40l6 10 11 1-10 5-2 12-6-10-10-2 9-5Z" fill="#fff2b0" stroke="none"/></g>`,
+    ram:`<g transform="translate(253 58)" stroke="#271e2c" stroke-width="3" stroke-linecap="round">
+      <path d="M-26-24Q0-45 26-24L13 28Q0 46-13 28Z" fill="#443044"/>
+      ${[-1,1].map(k=>`<g transform="scale(${k} 1)"><path d="M13-22Q23-42 41-30C66-9 37 23 23 6Q15-9 31-13" fill="none" stroke="#291f32" stroke-width="19"/><path d="M13-22Q23-42 41-30C66-9 37 23 23 6Q15-9 31-13" fill="none" stroke="#ffcf77" stroke-width="12"/><path d="M9-2l5-3" stroke="#fff1cd" stroke-width="5"/></g>`).join('')}
+      <path d="M-10 19Q0 14 10 19L0 28Z" fill="#d98777"/><path d="M-21-19C-28-29-20-39-12-36Q0-46 12-36C25-39 29-19 19-16Q14-8 7-14Q-2-5-9-14Q-18-9-21-19" fill="#fff0d4"/></g>`,
+    trail:'<path d="M154 108L330 45V110H154Z" fill="#764234"/><path d="M325 45L165 106" stroke="#cf8147" stroke-width="7"/><g transform="rotate(-21 255 61)">'+car(255,60,1.14,'#5e9477')+'<circle cx="255" cy="68" r="20" fill="#19182a"/><circle cx="255" cy="68" r="10" fill="#617580"/><circle cx="255" cy="68" r="6" fill="#26223a"/></g>',
     rescue:`<g transform="translate(255 60) rotate(-13)" stroke="#262336" stroke-width="2">
       <path d="M-41 -9l11-25h53l12 22 17 7v25h-98V-5z" fill="#df873a"/>
       <path d="M-32 -11l7-18H0v18zm39 0v-18h12l11 18z" fill="#2c485c"/>
@@ -52,7 +72,7 @@ window.KubachiDealCover=key=>{
       <g fill="#282137"><path d="M-27-15q-24-14-23 5 3 12 21 2m25-6q24-14 23 5-3 12-21 2"/><ellipse cx="-15" cy="-4" rx="17" ry="22"/></g>
       <path d="M-26-23q10-6 21 0" stroke="#fff9de" stroke-width="11"/><circle cx="-22" cy="-7" r="3" fill="white" stroke="none"/><circle cx="-9" cy="-7" r="3" fill="white" stroke="none"/></g>`
   };
-  const dusk=['case','signal','rush','festival','service'].includes(key);
+  const dusk=['case','signal','rush','festival','service','power','master','setup'].includes(key);
   return `<svg viewBox="0 0 330 110" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
     <rect width="330" height="110" fill="${dusk?'#46558a':'#76b4b1'}"/>
     <circle cx="261" cy="44" r="38" fill="${dusk?'#ffe9b7':'#ffe094'}"/>

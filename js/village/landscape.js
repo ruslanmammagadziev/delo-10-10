@@ -1222,6 +1222,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   let nextX=1e5,nextZ=1e5,wasDark=false;
   // Keep the authored square, school and hotel forecourts clear of procedural cover.
   function paved(x,z){
+    if(window.KubachiTrail?.clear(x,z))return true;
+    if(window.KubachiClanGround?.clear(x,z))return true;
     if(window.KubachiPlot?.clear(x,z)||window.KubachiCafe?.clear(x,z))return true;
     if(x<-1500){
       const u=x+1572,v=z-146.5;
@@ -2319,6 +2321,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     if(ox===-250&&oz===-850)upperLane(g,ox,oz);
   }
   function underRoof(x,z,gap){
+    if(window.KubachiTrail?.clear(x,z))return true;
+    if(window.KubachiClanGround?.clear(x,z))return true;
     if(onYardPath(x,z)||window.KubachiPlot?.clear(x,z))return true;
     const key=Math.floor(x/8)*1024+Math.floor(z/8);
     for(const plots of parcels.values()){

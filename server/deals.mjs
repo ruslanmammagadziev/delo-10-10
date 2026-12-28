@@ -4,6 +4,8 @@ import '../js/village/errands.js';
 import '../js/village/rescue_deal.js';
 import '../js/village/feast_deal.js';
 import '../js/village/service_deal.js';
+import '../js/village/clan_stories.js';
+import '../js/village/trail_deal.js';
 import '../js/village/deal_rules.js';
 globalThis.MayakTrack=MayakTrack;
 const R=globalThis.KubachiDealRules;
@@ -89,7 +91,7 @@ export async function playDeal(sql,row,id,event,now,nonce,seq){
     if(!g)return row;
     g.rev=prev+1;
     if(g.status==='done'){
-      const eligible=g.members.filter(pid=>g.arrived?.[pid]);
+      const eligible=g.members.filter(pid=>g.arrived?.[pid]&&(g.key!=='trail'||g.helpers?.[pid]));
       const credit=eligible.length<2||!g.end.reward?[]:eligible.filter(pid=>g.key!=='derby'||g.members.indexOf(pid)%2===g.winner);
       g.ledger=[...(g.ledger||[]),{id:g.id,key:g.key,end:g.end,eligible,credit,customer:g.customer,count:eligible.length}].slice(-5);
     }
