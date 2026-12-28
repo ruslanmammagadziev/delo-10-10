@@ -515,10 +515,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
         const inAir=player.hit||player.lift>.02||player.action==='jump'||state?.peers.some(p=>p.flight||p.reaction||p.walk?.[1]>.02);
         const close=state?.peers.some(u=>Math.hypot(u.x-player.x,u.z-player.z)<14);
         const driving=player.car>=0||state?.peers.some(u=>u.car>=0);
-        const interval=['grid','live'].includes(state?.duel?.phase)||state?.chase?.phase==='live'||inAir||driving&&motion?110:
+        const interval=['grid','live'].includes(state?.duel?.phase)||state?.deal?.status==='live'||state?.chase?.phase==='live'||inAir||driving&&motion?110:
           motion||close?145:state?.chase?.phase==='invite'?240:460;
         schedule(errors?Math.min(2200,100*2**Math.min(5,errors-1)):pending.length||kick?0:
-          (state?.peers.length||['grid','live'].includes(state?.duel?.phase))?Math.max(16,interval-(Date.now()-t)):1100);
+          (state?.peers.length||state?.deal?.status==='live'||['grid','live'].includes(state?.duel?.phase))?Math.max(16,interval-(Date.now()-t)):1100);
         kick=false;
       }
     }
@@ -1084,7 +1084,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
   function link(yard=false){return state?.invite?'https://t.me/delo1010_bot/delo?startapp='+(yard?'yard_':'trip_')+state.invite:''}
   function share(yard=false){
     if(!link())return;
-    const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:player.inside===22?'Мы у соседей за чаем в Кубачи. Заходи к нам!':player.inside===21?'Заходи в дом в Кубачи! Давай обустроим его вместе.':yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(state.duel.mode==='Custom'?(state.duel.series?'Кубок «'+state.duel.cupName+'» · этапов '+state.duel.series.length:'Гонка по моей трассе «'+state.duel.custom.name+'»')+(state.duel.stake?' · взнос '+state.duel.stake+' ✦':'')+'. Встречаемся в Кубачи!':state.duel.mode==='Grand'?'Кубок Кубачи! Четыре трассы, на старт можно выйти на разных машинах. Жду на старте.':!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
+    const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:state.deal?.status==='invite'?'Есть дело! «'+globalThis.KubachiDealRules.item(state.deal.key).title+'» · присоединяйся в Кубачи.':player.inside===22?'Мы у соседей за чаем в Кубачи. Заходи к нам!':player.inside===21?'Заходи в дом в Кубачи! Давай обустроим его вместе.':yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(state.duel.mode==='Custom'?(state.duel.series?'Кубок «'+state.duel.cupName+'» · этапов '+state.duel.series.length:'Гонка по моей трассе «'+state.duel.custom.name+'»')+(state.duel.stake?' · взнос '+state.duel.stake+' ✦':'')+'. Встречаемся в Кубачи!':state.duel.mode==='Grand'?'Кубок Кубачи! Четыре трассы, на старт можно выйти на разных машинах. Жду на старте.':!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
     if(window.Telegram?.WebApp?.openTelegramLink)window.Telegram.WebApp.openTelegramLink(url);
     else window.open(url,'_blank','noopener,noreferrer');
   }

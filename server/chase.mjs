@@ -141,6 +141,7 @@ export async function convoy(sql,row,id,event,now,nonce,actionSeq=0){
       jsonb_set(players,ARRAY[${id}::text,'actionSeq'],to_jsonb(${actionSeq}::bigint)) ELSE players END,
       ARRAY[owner,'chase'],${JSON.stringify(next)}::jsonb)
       WHERE room=${row.room}
+        AND coalesce(players->owner->'deal'->>'status','') NOT IN ('live','invite')
         AND coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','invite','live','pause') AND players ? ${id} AND expires>now()
         AND coalesce(players->owner->'team'->>'status','') NOT IN ('live','invite')
         AND players->${id}::text->>'pid'=${actor.pid}

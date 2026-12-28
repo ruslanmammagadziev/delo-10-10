@@ -176,6 +176,7 @@ export async function coordinate(sql,row,id,event,now,nonce,actionSeq=0){
       ARRAY[owner,'team'],${JSON.stringify(g)}::jsonb),
       step=${step},ending=${ending},cargo=${cargo}
       WHERE room=${row.room} AND players ? ${id} AND expires>now()
+        AND coalesce(players->owner->'deal'->>'status','') NOT IN ('live','invite')
         AND coalesce(players->owner->'duel'->>'phase','') NOT IN ('grid','invite','live','pause')
         AND coalesce(players->owner->'chase'->>'phase','') NOT IN ('invite','live')
         AND players->${id}::text->>'pid'=${actor.pid}

@@ -1,6 +1,7 @@
 import {busy,contest,visibleDuel,standings} from './duel.mjs';
 import {convoy,expireConvoy,roadPose,visibleChase,ongoing} from './chase.mjs';
 import {bulletins} from './fm.mjs';
+import {playDeal} from './deals.mjs';
 import {coordinate} from './crew.mjs';
 // Stable built-in station identifiers and upper bounds in milliseconds.
 const songs=new Map([['glaza',338901],['ridge',71769],['vkus',178784],
@@ -16,6 +17,9 @@ function seen(v){
 // The invitation is a bearer capability. Live snapshots never disclose Telegram IDs,
 // private saves, or the invitation itself. A trip lives at most two hours.
 export async function createTrips(sql){
+  await sql`CREATE TABLE IF NOT EXISTS kb_deal_mail(
+    uid text NOT NULL, ref text NOT NULL, receipt jsonb NOT NULL,
+    issued timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(uid,ref))`;
   await sql`CREATE TABLE IF NOT EXISTS kb_cup(
     uid text NOT NULL,season integer NOT NULL,mode text NOT NULL,wins integer NOT NULL,
     PRIMARY KEY(uid,season,mode))`;
@@ -390,7 +394,7 @@ export async function trip(sql,{id,name},q,check,nonce){
     const decision=state.errand?.[3]>=0?JSON.stringify(state.errand.slice(0,3)):null;
     const passenger=!!state.ride;
     const requested=p.rideVehicle==null||p.rideVehicle===''?'':token(p.rideVehicle)?p.rideVehicle:'invalid';
-    const simple=!!(actionSeq&&(q.stage||q.cargo)&&!q.team&&!q.duel&&!q.chase);
+    const simple=!!(actionSeq&&(q.stage||q.cargo)&&!q.deal&&!q.team&&!q.duel&&!q.chase);
     // Sequence numbers are scoped to one public seat. The UPDATE predicate
     // is rechecked under the row lock, including after a concurrent poll.
     // Compare-and-advance protects against stale clients, retries and simultaneous choices.
@@ -511,7 +515,10 @@ export async function trip(sql,{id,name},q,check,nonce){
   }
   if(row&&!stale&&!dedup)row=await expireConvoy(sql,row,id,now);
   if(row&&op==='tripSync'&&!stale&&!dedup&&(!state.seq||row.players[id].seq===state.seq)){
-    if(q.duel||busy(row.players[row.owner].duel))row=await contest(sql,row,id,q.duel,now,nonce,q.duel?actionSeq:0);
+    const deal=row.players[row.owner].deal;
+    if(q.deal||['live','invite'].includes(deal?.status)){
+      if(q.deal||deal?.status==='live')row=await playDeal(sql,row,id,q.deal,now,nonce,q.deal?actionSeq:0);
+    }else if(q.duel||busy(row.players[row.owner].duel))row=await contest(sql,row,id,q.duel,now,nonce,q.duel?actionSeq:0);
     else if(q.chase)row=await convoy(sql,row,id,q.chase,now,nonce,actionSeq);
     else if(q.team&&!ongoing(visibleChase(row,now)))row=await coordinate(sql,row,id,q.team,now,nonce,actionSeq);
   }
@@ -521,12 +528,14 @@ export async function trip(sql,{id,name},q,check,nonce){
   stale||=!!state.seq&&state.seq<self.seq;
   const active=new Set(Object.values(row.players).filter(v=>seen(v)>now-18000&&v.pid!==me).map(v=>v.pid));
   const ack=stale?undefined:state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
+  const {ledger=[],...deal}=row.players[row.owner].deal||{};
+  const dealMail=ledger.filter(e=>e.eligible.includes(me)).map(({eligible,credit,customer,...e})=>({...e,repair:customer===me}));
   return {room:row.room,sent:Date.now(),mine,invite:mine?row.invite:undefined,me,ack,errand:self.errand,
     seq:self.seq,stale:stale||undefined,dedup:dedup||undefined,vehicle:self.vehicle,ride:riding,
     rideVehicle:riding?self.rideVehicle:undefined,rideError:stale?undefined:self.rideError,
-    yardRev:row.players[row.owner]?.yardRev||0,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
+    yardRev:row.players[row.owner]?.yardRev||0,deal:deal.id?deal:undefined,dealMail:dealMail.length?dealMail:undefined,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&active.has(v.pid))
-      .map(([uid,{team,chase,duel,yardRev,fm,bubble,pulse,ping,actionSeq,rideError,rideCar,leftRide,driveStart,links,departures,...v}])=>{
+      .map(([uid,{team,deal,chase,duel,yardRev,fm,bubble,pulse,ping,actionSeq,rideError,rideCar,leftRide,driveStart,links,departures,...v}])=>{
         if(token(links?.[me]))v.direct=links[me];
         // Filter before serialization, including the preview. A recipient is
         // a room-specific random seat, never a client-supplied account ID.

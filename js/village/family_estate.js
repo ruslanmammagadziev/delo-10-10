@@ -1196,6 +1196,7 @@ window.KubachiEstate=(()=>{
     rod([0,0,0],[.015,.057,.008],.037,0x843718,5,.032);
     rod([0,-.059,0],[0,.004,0],.005,0xc3b297,4);
     let orchardLeaves,oldApples;
+    const canopyCut={value:1.73};
     const wellRig=new T.Group();
     wellRig.position.set(wx,0,wz);wellRig.rotation.y=PI/2;long.add(wellRig);
     // Each optional layer can be changed without rebuilding the house.
@@ -1288,14 +1289,15 @@ window.KubachiEstate=(()=>{
       for(const [name,data,d] of [['position',a,3],['normal',n,3],['color',rgb,3],['uv',uv,2]])leaves.setAttribute(name,new T.Float32BufferAttribute(data,d));
       leaves.setIndex(idx);
       const turf=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,alphaTest:.212,alphaToCoverage:true});
-      turf.customProgramCacheKey=()=>'estate-foliage-v4';
+      turf.customProgramCacheKey=()=>'estate-foliage-v5';
       turf.onBeforeCompile=s=>{
+        s.uniforms.canopyCut=canopyCut;
         // Keep foreground leaves away from the near plane while looking
         // back through the orchard. Ground cover uses the same atlas.
         s.vertexShader='varying float gardenDepth;\n'+s.vertexShader.replace('#include <project_vertex>',
           '#include <project_vertex>\n #ifdef USE_INSTANCING\n gardenDepth=-mvPosition.z;\n#else\n gardenDepth=10.;\n#endif\n');
-        s.fragmentShader='varying float gardenDepth;\n'+s.fragmentShader.replace('void main() {',
-          'void main() {\nif(gardenDepth<1.73)discard;\n');
+        s.fragmentShader='uniform float canopyCut; varying float gardenDepth;\n'+s.fragmentShader.replace('void main() {',
+          'void main() {\nif(gardenDepth<canopyCut)discard;\n');
         s.fragmentShader=s.fragmentShader
           .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;')
           .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb/=max(.876,diffuseColor.a);totalEmissiveRadiance=diffuseColor.rgb*.142;');
@@ -1463,7 +1465,7 @@ window.KubachiEstate=(()=>{
         o.visible=i<(g?.portions||0);
         if(o.visible)o.position.set(teaX+(i%2?.192:-.192),teaY+.825,teaZ+(i<2?.873:-.873));
       });
-      if(oldApples)oldApples.visible=!(g?.next>now);
+      if(oldApples)oldApples.visible=canopyCut.value<2&&!(g?.next>now);
       for(let i=0;i<3;i++){
         const [x,z,y]=sites[i],tree=g?.trees?.[i],stem=trunks[i];
         const k=!tree?0:tree.mature?1:.29+.71*(tree.ready?ramp(tree.watered,tree.ready,now):0);
@@ -1493,6 +1495,10 @@ window.KubachiEstate=(()=>{
     let farm={};
     function update(p,dt=1/60,peers=[]){
       farm=p.yardFarm||p.farm||{};
+      // Overhead carrying view: cut away only foliage between the lens
+      // and the playground. Keep the low cover, collision and shadows.
+      const lens=p.errandView;
+      canopyCut.value=lens?.eye&&lens.aim?Math.min(8.7,lens.eye.distanceTo(lens.aim)+.38):1.73;
       const range=hypot(p.x-X,p.z-Z);
       root.visible=!p.inside&&range<163;
       short.visible=range<41;

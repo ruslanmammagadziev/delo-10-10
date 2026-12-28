@@ -229,7 +229,8 @@ export async function contest(sql,row,id,req,now,nonce,actionSeq=0){
       AND (${!req}::boolean OR (SELECT jsonb_agg(v->'pid') FROM jsonb_each(players) f(uid,v))
         @> ${JSON.stringify(Object.values(row.players).map(v=>v.pid))}::jsonb)
       AND coalesce((players->owner->'duel'->>'rev')::int,0)=${prev?.rev||0}
-      AND coalesce(players->owner->'team'->>'status','') NOT IN ('live','invite')
+      AND coalesce(players->owner->'deal'->>'status','') NOT IN ('live','invite')
+        AND coalesce(players->owner->'team'->>'status','') NOT IN ('live','invite')
       AND coalesce(players->owner->'chase'->>'phase','') NOT IN ('live','invite')
       RETURNING *), ranked AS (
         INSERT INTO kb_cup(uid,season,mode,wins)

@@ -536,7 +536,7 @@ window.KubachiHighland=async function(canvas){
       // The sun still casts the real silhouette on the terrain.
       o.children[0].visible=!(p.lift>.025);
     }
-    const pose=p.chorePose||estate?.drawPose(p),drawing=pose?.bite?null:pose;
+    const pose=p.carriedHandle||p.chorePose||estate?.drawPose(p),drawing=pose?.bite?null:pose;
     if(drawing)p={...p,drawing};
     model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p.orchardSeat?{...p,sitting:true,sip:pose?.eat||p.teaLift}:p);
     if(pose?.bite&&model.limbs&&pose.show){
@@ -923,6 +923,9 @@ window.KubachiHighland=async function(canvas){
       }
     }
     if(parkedCars.length)peers=peers.concat(parkedCars);
+    // A work order places the car directly in the bay, without a second
+    // parked copy. Use the same body bounds as the player's parked car.
+    for(const c of peers)if(c.pid==='service-bay')parkedCars.push({...c,roadY:ground(c.x,c.z),roadPitch:0,roadRoll:0});
     // Preserve the live vehicle and its loose parts when ownership of the
     // camera moves between the driver and a pedestrian.
     if(p.park&&p.car<0&&actors.get('me')?.style?.startsWith('c')&&!actors.has('parked')){
@@ -964,7 +967,9 @@ window.KubachiHighland=async function(canvas){
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
     }else cam.walkY=null;
     const renderActor=q=>{
-      const shown=f?.poses.get(q)||household?.pose(q)||q;
+      let shown=f?.poses.get(q)||household?.pose(q)||q;
+      const grip=shown.carriedHandle;
+      if(Number.isFinite(grip?.x))shown={...shown,a:grip.a,x:grip.x,z:grip.z,supportY:grip.y};
       actor(shown,dt,shown.action==='dance'?danceClock:clock,interior);
     };
     if(cam.shot&&!cam.shot.waiting){
@@ -1320,6 +1325,12 @@ window.KubachiHighland=async function(canvas){
     if(!car&&!interior)KubachiTower.view(p,cam,camera,actors.get('me')?.o);
     scenery.stairOpen.value=p.climb?1:0;
     towerRig?.(p);
+    if(!interior&&(!car||p.errandView?.tow)&&!p.ride&&!cam.shot&&!cam.survey&&!p.hit&&p.errandView){
+      const q=p.errandView;
+      camera.position.copy(q.eye);camera.lookAt(q.aim);
+      if(q.fov){camera.fov=q.fov;camera.updateProjectionMatrix()}
+      if(actors.get('me'))actors.get('me').o.visible=!q.closeup;
+    }
     frameStage(cam.shot?.waiting?null:cam.shot,actors,camera,dt);
     if(cam.service&&p.park&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,p.park,dt,actors,atlas,ground);
     if(arrest?.active)arrest.view(camera);

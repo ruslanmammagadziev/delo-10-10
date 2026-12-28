@@ -46,7 +46,32 @@ window.KubachiBroadcast=function(profile){
   return {draw,remember,get mode(){return mode},set mode(v){mode=v;save()}};
 };
 
-window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>{},profile){
+// Written bulletin in the dashboard. Audio playback and the passenger clock
+// stay on the same station when a new story concludes.
+function villageBulletin(report){
+  const column={
+    'Копия для своих':'Школа получила первый фильм Камиля. Режиссёр попросил поставить табуретку в титры.',
+    'Кино под звёздами':'У школы закончился кинопоказ. На вторую серию уже продают семечки.',
+    'Башня снята с торгов':'Акайла-кала остаётся в селе. Торги отменены, подъём за красивым видом по-прежнему бесплатный.',
+    'Аншлаг у базара':'Школьный театр собрал полный базар. В первом ряду на двух стульях поместились семь зрителей.',
+    'Второй первый рейс':'У Мархарая заметили Газель. Просим водителей не сигналить, там свидание, которого ждали сорок лет.',
+    'Обратный адрес':'Письмо дошло через сорок лет. Обратный путь отправителю предложили пройти лично.',
+    'Летающий диван':'В Кубачи открылась воздушная линия «Двор — балкон». Первый пассажир — диван Гасана.',
+    'Вошёл с разворота':'По узкой лестнице прошёл диван. По просьбе Гасана в сводке указываем, что заняло это пять минут.',
+    'Праздник на высоте':'У Саиды накрыли стол. Верхний ярус торта первым увидели соседи со второго этажа.',
+    'Кусочек счастья':'В нижнем дворе торт разделили по-братски. Дети уже интересуются, где можно взять добавку.',
+    'Торт пониже':'В кондитерских объявлен новый фасон торта. Готовить его советуют на спуске.',
+    'Четыре из четырёх':'Четыре пропавшие овцы вернулись к хозяину. Яблони Зайнаб объявили день отдыха.',
+    'Овечья знаменитость':'Фото овцы облетело Кубачи. Первые три поклонника уже объявили себя её хозяевами.',
+    'На чай с чуду':'Ниву вытащили. На повороте снова сухо, у Шамиля на кухне очередь за омлетом.',
+    'Яичная биржа':'На базаре разобрали яйца из спасённой Нивы. За рассказ с подробностями доплачивали отдельно.',
+    'Ключ нашёлся':'Прекращаем поиски ключа на десять. Всем постам можно расходиться. Ахмед наконец проверил карманы.',
+    'Салют над Кубачи':'Над школой отгремел салют. Утром пальтар обещал показать медленно, как повторить его движения.',
+    'Всё село в такт':'На празднике у школы повторили все шесть движений пальтара. Теперь он сам просит урок танцев.'
+  };
+  return report.key==='derby'?'С поля у школы. '+report.title+'. Пока вратари идут за мячом, дворы договариваются о реванше.':column[report.title]||report.text;
+}
+window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>{},profile,dispatch=()=>null){
   const tracks=[
     ['glaza','Чёрные глаза','Айдамир Мугу'],
     ['ridge','Над перевалом','Кубачи · Инструментал'],
@@ -84,6 +109,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   }
   const btn=(id,title,k=id)=>'<button type="button" data-fm="'+id+'" aria-label="'+title+'">'+ico(k)+'</button>';
   pane.innerHTML='<div class="fm-info">'+btn('up','Назад')+'<div aria-live="polite"><strong></strong><small></small></div>'+btn('close','Закрыть радио')+'</div>'+
+    '<details class="fm-local" hidden><summary></summary><p></p></details>'+
     '<div class="fm-modes" role="group" aria-label="Режим радио">'+
     '<button data-fm="air">Эфир</button><button data-fm="news">Новости</button><button data-fm="music">Музыка</button></div>'+
     '<div class="fm-row">'+btn('library','Плейлист')+btn('back','Предыдущая песня','prev')+btn('toggle','Слушать','play')+
@@ -100,6 +126,15 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(b){b.setAttribute('aria-expanded',String(open));b.classList.toggle('tuned',playing&&!isMuted())}
     if(!open)return;
     const song=tracks[index],main=page==='main',list=page==='library';
+    const local=dispatch(),story=find('.fm-local');
+    if(story){
+      story.hidden=!main||!local||broadcast.mode==='music';
+      if(local&&!story.hidden&&story.dataset.ref!==local.id){
+        story.dataset.ref=local.id;
+        story.querySelector('summary').textContent='Коротко · '+local.title;
+        story.querySelector('p').textContent=villageBulletin(local);
+      }
+    }
     pane.dataset.page=page;pane.toggleAttribute('data-listener',!!remote);
     find('.fm-modes').hidden=!main||!!remote;
     for(const k of ['air','news','music'])find('[data-fm='+k+']').setAttribute('aria-pressed',String(broadcast.mode===k));

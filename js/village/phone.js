@@ -7,7 +7,7 @@ window.KubachiPhone=function(ui){
     ['phBank','Серебро','#9b7938','M2 9l10-6 10 6H2zm3 3v6m5-6v6m4-6v6m5-6v6M3 21h18'],
     ['phAuto','Кубачи Авто','#924340','M3 11l2-6h14l2 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2'],
     ['phCab','Такси','#a26723','M12 22S4 14 4 10a8 8 0 0 1 16 0c0 4-8 12-8 12zm3-12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
-    ['phJobs','Работа','#326785','M3 7h18v13H3zM8 7V3h8v4M3 12q9 4 18 0M12 13v3'],
+    ['deal','Есть дело','#bc6c32','M4 3h4l2 5-2 2c1 3 3 5 6 6l2-2 5 2v4C12 23 1 12 4 3zm10 0a7 7 0 0 1 7 7m-7-3a3 3 0 0 1 3 3'],
     ['phRank','Репутация','#735486','M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
     ['friends','С друзьями','#3e7651','M2 20v-2a6 5 0 0 1 12 0v2M12 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0m4-4a4 4 0 0 1 0 8m1 2q5 1 5 7']
   ];
@@ -33,7 +33,7 @@ window.KubachiPhone=function(ui){
     page('phone','','<div class="ph-status"><div>'+time(h.hour)+'</div><span>День '+h.day+'　·　'+data.silver+' ✦</span></div>'+
       b('phFeed',label(count?'Сельский чат · новое　'+count:'Сельский чат')+'<strong>'+(first?news.describe(first).line:'Патимат зовёт на лавочку. Говорит, разговор на минутку…')+'</strong>','ph-story')+
       '<div class="ph-apps">'+apps.map(([id,text,color,path])=>{
-        const n=id==='phFeed'?count:id==='phMessages'?unread:0;
+        const n=id==='phFeed'?count:id==='phMessages'?unread:id==='deal'&&ui.dealInvite?.()?1:0;
         return b(id,'<i style="--tint:'+color+'">'+icon(path)+(n?'<em>'+n+'</em>':'')+'</i>'+text);
       }).join('')+'</div>');
   }
@@ -86,7 +86,8 @@ window.KubachiPhone=function(ui){
         list(b('phHonest'+o.seq,words[3]),b('phJoke'+o.seq,words[4])))+(news.book.posts.find(x=>x.kind===o.kind)===o?leadLink(news.leadFor(o)):'')+'</article>';
     }).join('');
     news.read();
-    page('phFeed','Сельский чат',b('lifeBook','По соседству　›','ph-lead')+(items||'<article><h3>У лавочки</h3>'+para('Патимат　Вай, Зайнаб! Где все?')+para('Зайнаб　На базаре танцуют. Сходи в круг, к вечеру уже весь двор будет обсуждать.')+b('travel16','На свадьбу','main')+'</article>')+
+    const d=news.book.deal;
+    page('phFeed','Сельский чат',(d?'<article>'+label('Обсуждают на лавочке · День '+d.day)+'<h3>'+html(d.title)+'</h3>'+news.gossip(d).map((text,i)=>para('<b>'+(i?'Зайнаб':'Патимат')+'</b>　'+html(text))).join('')+(d.answer?para('<b>Ты</b>　'+html(d.answer))+para(d.answer==='За чаем расскажу'?'Зайнаб　Договорились. Завтра к чаю ждём!':'Патимат　Вай, ещё половину тебе не рассказали!'):row(b('phDealTea','За чаем расскажу'),b('phDealSmile','Всё-то вы знаете!')))+b('deal:log','Мои истории ›','ph-lead')+'</article>':'')+b('lifeBook','По соседству　›','ph-lead')+(items||(!d?'<article><h3>У лавочки</h3>'+para('Патимат　Вай, Зайнаб! Где все?')+para('Зайнаб　На базаре танцуют. Сходи в круг, к вечеру уже весь двор будет обсуждать.')+b('travel16','На свадьбу','main')+'</article>':''))+
       (news.book.finished?b('phArchive','Чем всё кончилось'):'')+row(b('benchAt0','К лавочке'),b('phRank','Репутация')));
   }
   async function cup(){
@@ -100,12 +101,12 @@ window.KubachiPhone=function(ui){
       const d=new Date(until+10800000),date=[d.getUTCDate(),d.getUTCMonth()+1].map(v=>String(v).padStart(2,'0')).join('.');
       const all=scores.map((q,i)=>{
         const me=q.pid===trip.state.me,place=1+scores.findIndex(u=>u.points===q.points);
-        const details=Object.keys(q.results).map(k=>'<div><span>'+ui.mode(k)+'</span><b>'+Math.min(3,q.results[k])+' / 3</b></div>').join('');
+        const details=Object.keys(q.results).map(k=>'<div><span>'+(globalThis.KubachiDealRules?.item(k.replace(/^village_/,''))?.title||ui.mode(k))+'</span><b>'+Math.min(3,q.results[k])+' / 3</b></div>').join('');
         return '<article class="cup-entry">'+label((place===1&&q.points?'★ ':'')+place+' место'+(me?' · ты':''))+
-          '<h3>'+html(q.nick)+'<b>'+q.points+' / 42</b></h3>'+(details?'<div class="vs-grid">'+details+'</div>':'')+'</article>';
+          '<h3>'+html(q.nick)+'<b>'+q.points+' очк.</b></h3>'+(details?'<div class="vs-grid">'+details+'</div>':'')+'</article>';
       }).join('');
       page('phCup','Кубок недели',label('Твоя компания · до '+date+'　00:00 мск')+
-        para('В каждом режиме первые три победы за неделю дают по очку. За совместную победу очко получают оба. Тренировки и выход соперника не засчитываются.')+
+        para('В каждом режиме первые три победы за неделю дают по очку. В «Есть дело» нужна команда от двух человек. В футболе очко получает победивший двор. Тренировки и выход соперника не засчитываются.')+
         all+row(b('company1','К играм','main'),b('phCup','Обновить'))+para('Считаются твои победы во всех компаниях. Таблицу видят только участники этой поездки.'));
     }catch{if(epoch===pos&&ui.opened==='phone')page('phCup','Кубок недели',para('Не удалось получить результаты.')+b('phCup','Повторить'))}
   }
@@ -345,6 +346,14 @@ window.KubachiPhone=function(ui){
       const text=notes[n]?.text===responses[n]?'В сельском чате уже всё написали. '+(news.book.posts.length?news.describe(news.book.posts[0]).line:'Приходи на чай!'):responses[n];
       notes[n]={n:0,text,day:h.day};save();return talk(n);
     }
+    if(id==='phDealTea'||id==='phDealSmile'){
+      const d=news.book.deal;
+      if(d&&!d.answer){
+        d.answer=id==='phDealTea'?'За чаем расскажу':'Всё-то вы знаете!';
+        save();
+      }
+      return feed();
+    }
     if(/^ph(Honest|Joke)/.test(id)){
       const joke=id.startsWith('phJoke');
       news.answer(n,+joke);feed();toast(joke?'Молодёжь +1 · известность +1':'Старшие +1 · Патимат запомнит ответ');return;
@@ -382,7 +391,7 @@ window.KubachiPhone=function(ui){
     }else danced=0;
     collect();
     const btn=document.querySelector('#look [data-go=phone]')||document.getElementById('tamga');
-    if(btn)btn.classList.toggle('ph-new',!!(news.unseen()+unread));
+    if(btn)btn.classList.toggle('ph-new',!!(ui.dealInvite?.()||news.unseen()+unread));
     const quick=document.querySelector('#play [data-go=openChat]');
     if(quick&&quick.dataset.unread!==String(unread)){
       quick.classList.toggle('ph-new',!!unread);
@@ -400,5 +409,5 @@ window.KubachiPhone=function(ui){
   }
   window.visualViewport?.addEventListener('resize',fitKeyboard);
   window.visualViewport?.addEventListener('scroll',fitKeyboard);
-  return {act,tick,capture,openChat};
+  return {act,tick,capture,openChat,page};
 };

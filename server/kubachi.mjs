@@ -75,20 +75,24 @@ export async function play(sql,{id,name},q){
   if(op==='nightList')return nightList(sql,id);
   if(op==='load'||op==='bank')await raceRefunds(sql,id);
   if(op==='load'){
-    const [[p],prizes]=await Promise.all([
+    const [[p],prizes,mail]=await Promise.all([
       sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})
         ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING rev,state`,
-      nightList(sql,id)
+      nightList(sql,id),
+      sql`SELECT receipt FROM kb_deal_mail WHERE uid=${id} ORDER BY issued LIMIT 80`
     ]);
-    return {...p,name,profile:id,...prizes};
+    return {...p,name,profile:id,...prizes,...(mail.length?{dealMail:mail.map(x=>x.receipt)}:{})};
   }
   if(op==='save'){
     const s=q.state;
     check(s&&Number.isSafeInteger(q.rev)&&q.rev>=0&&Number.isFinite(s.silver)&&s.silver>=0&&Array.isArray(s.bought)&&Array.isArray(s.wins));
     const text=JSON.stringify(s);
     check(Buffer.byteLength(text)<=120000&&!/"(?:__proto__|constructor|prototype)":/.test(text));
-    const [p]=await sql`UPDATE kb_players SET rev=rev+1,changed=now(),state=${text}::jsonb
-      WHERE uid=${id} AND rev=${q.rev} RETURNING rev`;
+    const [p]=await sql`WITH saved AS (UPDATE kb_players SET rev=rev+1,changed=now(),state=${text}::jsonb
+      WHERE uid=${id} AND rev=${q.rev} RETURNING rev,uid,state),
+      collected AS (DELETE FROM kb_deal_mail m USING saved s WHERE m.uid=s.uid
+        AND s.state->'highland'->'dealPaid' ? m.ref)
+      SELECT rev FROM saved`;
     check(p,409,'conflict');return p;
   }
   if(op==='bank'){
