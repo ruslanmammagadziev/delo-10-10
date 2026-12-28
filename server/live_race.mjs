@@ -1,0 +1,242 @@
+// Casual public heats use only visit handles. They never enter the private
+// trip, wallet, prize, social invitation or radio protocols.
+import {RaceSpec} from './race_spec.mjs';
+import {CupRoutes} from './cup_routes.mjs';
+import {MayakTrack} from './mayak_track.mjs';
+import {alias} from './live.mjs';
+
+const courses=RaceSpec.tracks(CupRoutes,MayakTrack);
+const handle=v=>typeof v==='string'&&/^[\w-]{24}$/.test(v);
+const idle=20000,countdown=8000,display=45000;
+const gridM=i=>3+Math.floor(i/2)*7.2;
+const gridSide=i=>i%2?1.48:-1.48;
+const {max,min,abs,hypot}=Math;
+
+export async function liveRaceSchema(sql){
+  // One bounded record per pool. Each driver writes only their own one of
+  // 12 lap records. A roster change advances the shared revision, a position
+  // tick does not invalidate simultaneous ticks received from other drivers.
+  await sql`CREATE TABLE IF NOT EXISTS kb_live_race(
+    pool integer PRIMARY KEY,rev bigint NOT NULL,race jsonb,laps jsonb NOT NULL)`;
+}
+
+export function raceSummary(race,seat,peers,now){
+  if(!race||(['lobby','done'].includes(race.phase)&&race.until<=now))return null;
+  const visible=race.members.filter(p=>p.pid===seat||peers.some(v=>v.pid===p.pid));
+  const joined=visible.some(v=>v.pid===seat);
+  // A blocked spectator shouldn't be invited to a heat they cannot open.
+  if(!joined&&visible.length!==race.members.length)return null;
+  const count=visible.length+(race.results||[]).filter(p=>!visible.some(v=>v.pid===p.pid)).length;
+  if(!count)return null;
+  let phase=race.phase==='grid'&&race.startAt&&now>=race.startAt?'live':race.phase;
+  if(phase==='live'&&now>=race.until){
+    if(now>=race.until+display)return null;
+    phase='done';
+  }
+  return {id:race.id,route:race.route,phase,count,joined};
+}
+
+const getLap=(ctx,member)=>ctx.laps[member.key];
+function visible(ctx){
+  const r=ctx.race;
+  if(!r||r.members.some(p=>ctx.hidden.has(p.pid)))return null;
+  const members=r.members.map(p=>{
+    const u=getLap(ctx,p);
+    return {pid:p.pid,name:alias(p.pid,p.key),car:p.car,slot:p.slot,
+      m:u.m??gridM(p.slot),back:u.back||0,finish:u.finish||0,ready:!!r.grid&&u.ready===r.grid};
+  });
+  let winner=r.winner||null;
+  // An immutable finish survives leaving the race. Once a player is no
+  // longer publicly visible, unlink the result from their old visit handle.
+  for(const s of r.results||[]){
+    if(members.some(p=>p.pid===s.pid))continue;
+    const anonymous=ctx.hidden.has(s.pid)||!ctx.active.has(s.pid);
+    const pid=anonymous?s.ref:s.pid;
+    if(winner===s.pid)winner=pid;
+    members.push({pid,name:anonymous?'Участник №'+(s.slot+1):alias(s.pid,s.key),
+      car:s.car,slot:s.slot,m:courses[r.route].length,finish:s.finish,back:s.back,ready:true,left:true});
+  }
+  return {id:r.id,route:r.route,host:r.host,phase:r.phase,startAt:r.startAt,until:r.until,members,winner};
+}
+
+function end(r,now,winner){
+  r.phase='done';r.until=now+display;r.winner=winner||null;
+}
+function settle(ctx,now){
+  const r=ctx.race;if(!r)return;
+  for(const p of r.members){
+    const u=getLap(ctx,p);
+    if(u?.pid!==p.pid||!u.finish||r.results?.some(v=>v.pid===p.pid))continue;
+    (r.results??=[]).push({...p,finish:u.finish,back:u.back||0,at:u.at,ref:ctx.nonce()});
+    r.results.sort((x,y)=>x.finish-y.finish||x.slot-y.slot);
+  }
+  // The person requesting a block exits a shared heat. A spectator cannot
+  // cancel someone else's race by blocking its organiser.
+  const gone=new Set(ctx.blocks.filter(([a,b])=>r.members.some(p=>p.pid===b)).map(([a])=>a));
+  r.members=r.members.filter(p=>{
+    const u=getLap(ctx,p);
+    return u?.pid===p.pid&&ctx.active.has(p.pid)&&!gone.has(p.pid)&&
+      (r.phase==='done'||u.finish||u.at>now-idle);
+  });
+  if((!r.members.length&&!r.results?.length)||(['done','lobby'].includes(r.phase)&&now>=r.until)){
+    ctx.race=null;return;
+  }
+  const first=()=>{if(!r.members.some(p=>p.pid===r.host))r.host=r.members[0]?.pid||null};
+  first();
+  if(r.phase==='done'){
+    if(!r.members.some(p=>p.pid===r.winner)&&!r.results?.some(p=>p.pid===r.winner))r.winner=null;
+    return;
+  }
+  if(r.phase==='grid'){
+    const ready=r.members.filter(p=>getLap(ctx,p).ready===r.grid);
+    if(r.members.length<2||(!r.startAt&&now>=r.until&&ready.length<2)){
+      r.phase='lobby';r.startAt=r.grid=0;r.until=now+180000;
+    }else if(!r.startAt&&(ready.length===r.members.length||now>=r.until)){
+      r.members=ready;first();
+      r.startAt=now+countdown;r.until=r.startAt+courses[r.route].limit;
+    }else if(r.startAt&&now>=r.startAt)r.phase='live';
+  }
+  if(r.phase==='live'){
+    const results=r.results||[];
+    const remaining=r.members.filter(p=>!getLap(ctx,p).finish);
+    if(results.length)r.until=min(r.until,results[0].finish+30000);
+    if(!remaining.length||now>=r.until||remaining.length+results.length<2){
+      end(r,min(now,r.until),results[0]?.pid||(r.members.length===1?r.members[0].pid:null));
+      if(now>=r.until)ctx.race=null;
+    }
+  }
+}
+
+function progress(r,p,u,pose,manual,now,check){
+  if(u.finish||now<(u.freeze||0))return;
+  const road=courses[r.route],prev=u.m??gridM(p.slot);
+  const [X,Z,at]=u.sample||[...road.at(prev,gridSide(p.slot)).slice(0,2),r.startAt];
+  const reset=()=>{
+    u.back=(u.back||0)+1;u.m=prev;u.freeze=now+1000;
+    u.sample=[...road.at(prev).slice(0,2),u.freeze];delete u.off;
+  };
+  if(manual)return reset();
+  if(!pose)return;
+  check([pose.x,pose.z,pose.a,pose.speed].every(Number.isFinite));
+  check(pose.car===p.car,409,'car');
+  const {x,z}=pose,{m,gap}=road.project(x,z,prev);
+  const dt=max(0,now-at),delta=m-prev,distance=hypot(x-X,z-Z);
+  // Interpolate the entire reported chord, not just the two endpoints. A
+  // nearby switchback can be well within the width of another road.
+  // Same physical envelope as the private cup (24.45 m/s maximum).
+  // Carry unused tolerance across packets instead of granting 3 m per tick.
+  const allowance=min(48,(u.credit??3)+dt*.025);
+  let bad=gap>road.edge||m<0||abs(delta)>allowance||distance>dt*.027+3;
+  for(let k=2;!bad&&k<distance;k+=2){
+    const f=k/distance,expected=prev+delta*f;
+    const q=road.project(X+(x-X)*f,Z+(z-Z)*f,expected,18);
+    if(q.gap>road.edge||abs(q.m-expected)>7)bad=true;
+  }
+  if(u.off&&now-u.off>=900)return reset();
+  if(bad){u.off||=now;return}
+  delete u.off;
+  u.sample=[x,z,now];u.m=m;u.credit=min(3,allowance-abs(delta));
+  if(delta>0&&m>=road.length-.01){
+    const offset=min(250,dt*max(0,m-road.length)/delta);
+    u.finish=Math.round(now-offset);u.m=road.length;
+  }
+}
+
+function update(ctx,q,now,check,nonce){
+  const {seat,action,seq}=q,{key}=ctx;
+  const previous=ctx.laps[key];
+  const r=ctx.race;
+  if(action!=='create'&&r?.id!==q.id)ctx.obsolete=true;
+  if(previous?.pid===seat&&seq<=previous.seq)return;
+  const member=r?.members.find(v=>v.pid===seat);
+  const save=u=>{ctx.laps[key]=ctx.patch={...u,pid:seat,seq,at:now}};
+  const join=()=>{
+    check(courses[ctx.race.route].models.includes(q.car),400,'car');
+    if(member&&r===ctx.race)member.car=q.car;
+    else{
+      check(ctx.race.members.length<12,409,'busy');
+      const slot=Array.from({length:12},(_,i)=>i).find(i=>!ctx.race.members.some(p=>p.slot===i));
+      ctx.race.members.push({pid:seat,key,car:q.car,slot});
+    }
+    save({});
+  };
+  if(action==='create'){
+    check(Number.isInteger(q.route)&&q.route>=0&&q.route<4);
+    check(!r||r.phase==='done',409,'already');
+    ctx.race={id:nonce(),route:q.route,host:seat,phase:'lobby',startAt:0,until:now+180000,members:[]};
+    return join();
+  }
+  if(!r||r.id!==q.id){
+    if(action==='sync'||action==='leave'){ctx.obsolete=true;return}
+    check(false,409,'expired');
+  }
+  if(r.members.some(p=>ctx.hidden.has(p.pid))){
+    if(action==='sync'||action==='leave')return;
+    check(false,409,'private');
+  }
+  if(action==='leave'){
+    r.members=r.members.filter(p=>p.pid!==seat);save({});return;
+  }
+  if(action==='join'){
+    check(r.phase==='lobby',409,'started');return join();
+  }
+  if(action==='start'){
+    check(r.host===seat,403,'host');check(r.phase==='lobby',409,'started');
+    check(r.members.length>=2,409,'few');
+    const slots=r.members.map((_,i)=>i);
+    for(const p of r.members)p.slot=slots.splice(Math.floor(Math.random()*slots.length),1)[0];
+    r.phase='grid';r.grid=nonce();r.startAt=0;r.until=now+45000;
+    save({});return;
+  }
+  if(!member){check(action==='sync',409,'expired');return}
+  const u={...previous};
+  if(action==='reset')check(r.phase==='live',409,'started');
+  if(r.phase==='grid'&&q.ready===true)u.ready=r.grid;
+  if(r.phase==='live')progress(r,member,u,q.pose,action==='reset',now,check);
+  save(u);
+}
+
+export async function liveRace(sql,{id},q,check,nonce){
+  const {seat,seq,action}=q;
+  check(['create','join','start','sync','reset','leave'].includes(action)&&handle(seat));
+  check(Number.isSafeInteger(seq)&&seq>0&&(action==='create'||handle(q.id)));
+  // Use the original receive time on a contention retry. A simultaneous
+  // finish must not cost a driver a trip to PostgreSQL on the stopwatch.
+  const now=Date.now();
+  for(let retry=0;retry<16;retry++){
+    const [rec]=await sql`WITH me AS (
+        SELECT l.slot FROM kb_live l JOIN kb_social s ON l.uid=s.uid
+        WHERE l.uid=${id} AND l.seat=${seat} AND l.slot IS NOT NULL AND l.seen>${now-12000}
+          AND s.policy IN ('ask','open')
+      ), people AS (
+        SELECT l.uid,l.seat FROM me JOIN kb_live l ON l.slot BETWEEN me.slot/12*12 AND me.slot/12*12+11
+          JOIN kb_social s ON s.uid=l.uid WHERE l.seen>${now-idle} AND s.policy IN ('ask','open')
+      ) SELECT me.slot,r.rev,r.race,r.laps,(SELECT jsonb_agg(seat) FROM people) AS active,
+        (SELECT jsonb_agg(jsonb_build_array(x.seat,y.seat)) FROM people x
+          JOIN kb_live_blocks b ON x.uid=b.actor JOIN people y ON y.uid=b.subject) AS blocks
+      FROM me LEFT JOIN kb_live_race r ON r.pool=me.slot/12`;
+    check(rec,409,'closed');
+    const key=rec.slot%12,pool=Math.floor(rec.slot/12),blocks=rec.blocks||[];
+    const hidden=new Set(blocks.filter(pair=>pair.includes(seat)).flat().filter(pid=>pid!==seat));
+    const ctx={race:rec.race,laps:rec.laps||{},key,active:new Set(rec.active),blocks,hidden,nonce};
+    const before=JSON.stringify(rec.race),previous=ctx.laps[key];
+    settle(ctx,now);update(ctx,q,now,check,nonce);settle(ctx,now);
+    const control=before!==JSON.stringify(ctx.race);
+    if(control||ctx.patch){
+      const patch=ctx.patch?{[key]:ctx.patch}:{};
+      const [saved]=await sql`INSERT INTO kb_live_race AS old(pool,rev,race,laps)
+        SELECT ${pool},1,${ctx.race?JSON.stringify(ctx.race):null}::jsonb,${JSON.stringify(patch)}::jsonb
+        WHERE EXISTS(SELECT 1 FROM kb_live WHERE uid=${id} AND seat=${seat} AND slot=${rec.slot})
+        ON CONFLICT(pool) DO UPDATE SET
+          race=CASE WHEN ${control}::boolean THEN excluded.race ELSE old.race END,
+          rev=old.rev+${control?1:0}::int,laps=old.laps||excluded.laps
+        WHERE old.rev=${rec.rev??0} AND (NOT ${!!ctx.patch}::boolean OR
+          old.laps->${String(key)}::text IS NOT DISTINCT FROM ${previous?JSON.stringify(previous):null}::jsonb)
+        RETURNING laps`;
+      if(!saved)continue;
+      ctx.laps=saved.laps;
+    }
+    return {now,race:ctx.obsolete?null:visible(ctx)};
+  }
+  check(false,409,'busy');
+}

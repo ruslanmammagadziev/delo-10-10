@@ -1,9 +1,11 @@
 // Public village presence is independent of private trips. A slot belongs to
 // exactly one account and a public seat is random for each explicit visit.
+import {liveRaceSchema,raceSummary} from './live_race.mjs';
+import {festival,festivalSchema} from './festival.mjs';
 const token=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s);
 const fresh=12000,reserve=60000,requestLife=120000;
 const names=['Сокол','Искра','Алмаз','Кремень','Бирюза','Маяк','Гранат','Рубин','Хрусталь','Родник','Янтарь','Жемчуг'];
-function alias(seat,slot){
+export function alias(seat,slot){
   const n=Array.from(seat).reduce((a,c)=>(a*31+c.charCodeAt(0))%1000003,0);
   return names[slot%12]+' '+(10+n%90);
 }
@@ -22,6 +24,8 @@ export async function liveSchema(sql){
   await sql`CREATE TABLE IF NOT EXISTS kb_live_blocks(
     actor text NOT NULL,subject text NOT NULL,alias text NOT NULL,
     ref text NOT NULL,stamp bigint NOT NULL,PRIMARY KEY(actor,subject))`;
+  await liveRaceSchema(sql);
+  await festivalSchema(sql);
 }
 export async function exitLive(sql,id,room){
   // Only after admission. A failed or obsolete private join must be harmless.
@@ -36,11 +40,12 @@ function publicPose(p,now,check){
   const bounded=(n,lo,hi)=>Number.isFinite(n)?Math.round(100*Math.min(hi,Math.max(lo,n)))/100:0;
   const index=(n,max,other=0)=>Number.isInteger(n)&&n>=0&&n<=max?n:other;
   const inside=p.inside||0,car=inside?-1:index(p.car,11,-1);
-  const gesture=['wave','tea','ride','race','photo','tower','fire'].includes(p.gesture)&&Number.isSafeInteger(p.gestureAt)&&
+  const gesture=['wave','tea','ride','race','photo','tower','fire','show','horn'].includes(p.gesture)&&Number.isSafeInteger(p.gestureAt)&&
     p.gestureAt>now-8000&&p.gestureAt<=now+2000?p.gesture:'';
   const sitting=inside===10&&p.sitting===true;
   return {x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
     car,paint:index(p.paint,6),look:index(p.look,5),hero:index(p.hero,5),inside,
+    kit:car>=0?index(p.kit,2**48-1):0,livery:car>=0?index(p.livery,3):0,
     ix:inside?bounded(p.ix,-5,5):0,iz:inside?bounded(p.iz,-6,6):0,sitting,
     run:!sitting&&!!p.run,speed:sitting?0:car>=0?bounded(p.speed,-22,48):bounded(p.speed,-14,14),
     lift:inside?0:bounded(p.lift,0,car>=0?150:6),action:car<0&&!sitting&&p.action==='dance'?'dance':'',
@@ -211,6 +216,7 @@ export async function live(sql,user,q,check,nonce){
       SELECT slot,seq,${send}::boolean FROM kb_live WHERE uid=${id} AND seat=${seat} AND slot IS NOT NULL
         AND seen>${now-reserve} AND NOT EXISTS(SELECT 1 FROM changed)
     ) SELECT me.slot,me.seq,me.stale,s.policy,
+    (SELECT race FROM kb_live_race WHERE pool=me.slot/12) AS race,
     (SELECT jsonb_agg(jsonb_build_object('pid',v.seat,'slot',v.slot,'at',v.seen,'p',v.pose,
         'friendCode',CASE WHEN f.status='friend' THEN u.code END,
         'relation',CASE WHEN f.status='friend' THEN 'friend'
@@ -232,5 +238,8 @@ export async function live(sql,user,q,check,nonce){
     pid,at,name:alias(pid,slot),...(relation?{relation}:{}),...(friendCode?{friendCode}:{})
   }));
   const blocked=(r.blocked||[]).map(u=>({pid:u.ref,name:u.alias}));
-  return {seat,seq:Number(r.seq),now,name:alias(seat,r.slot),peers,count:1+peers.length,blocked,...(r.stale?{stale:true}:{})};
+  const race=raceSummary(r.race,seat,peers,now);
+  const event=q.festival&&!r.stale?await festival(sql,id,seat,now,q.festival,check):null;
+  return {seat,slot:r.slot%12,seq:Number(r.seq),now,name:alias(seat,r.slot),peers,count:1+peers.length,
+    blocked,race,event,...(r.stale?{stale:true}:{})};
 }

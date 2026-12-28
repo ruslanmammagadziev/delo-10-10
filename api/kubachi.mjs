@@ -12,7 +12,7 @@ export default async function handler(req,res){
     sql??=neon(process.env.DATABASE_URL);
     // Admission already created its tables. Do not put the entire schema
     // bootstrap on the critical path when a movement poll hits a cold worker.
-    const movement=q.op==='tripPulse'||q.op==='tripSync'||q.op==='live'&&q.action==='sync';
+    const movement=q.op==='tripPulse'||q.op==='tripSync'||(q.op==='live'||q.op==='liveRace')&&q.action==='sync';
     if(!movement){
       ready??=schema(sql).catch(e=>{ready=null;throw e});
       await ready;

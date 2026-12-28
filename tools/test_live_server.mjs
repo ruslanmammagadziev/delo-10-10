@@ -30,7 +30,8 @@ const roomState=async h=>(await sql`SELECT owner,players FROM kb_trips WHERE roo
 const reject=(p,msg)=>assert.rejects(p,{message:msg});
 const peer=(s,h)=>s.peers.find(v=>v.pid===h.seat);
 const privateFields=(data,...forbidden)=>{
-  const text=JSON.stringify(data);
+  assert(Number.isInteger(data.slot)&&data.slot>=0&&data.slot<12);
+  const text=JSON.stringify({...data,slot:undefined});
   for(const secret of ['7852210','PrivateAccount','personalName','secretSound','"room"','"invite"','"uid"','"slot"','"pass"','"bubble"','"radioKey"','"links"',...forbidden])
     assert(!text.includes(secret),'leaked field '+secret);
 };
@@ -58,7 +59,7 @@ test('Opt-in, bounded world pose, neutral identity, DDL-free single-query heartb
 });
 test('All supported gestures, dance, and no arbitrary messages or future timestamps',async()=>{
   now+=70000;const A=await enter(10),B=await enter(11);
-  for(const gesture of ['wave','ride','race','tea','photo','tower','fire']){
+  for(const gesture of ['wave','ride','race','tea','photo','tower','fire','show','horn']){
     await send(10,A,{gesture,gestureAt:now,action:'dance'});
     const p=peer(await send(11,B),A);assert.equal(p.gesture,gesture);assert.equal(p.action,'dance');
   }

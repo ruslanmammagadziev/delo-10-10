@@ -2118,6 +2118,8 @@
     if(g?.page==='yd:open'&&marker==null&&within(g)&&p.car<0&&!p.action)return ['yd:open',g.title];
     if(invitation&&!p.inside&&!p.ride&&p.car<0)return invitation;
     if(atCafe()&&live.active)return ['enter1','В Мархарай'];
+    const gathering=live.active&&!run&&!law.rank()&&live.festival.prompt();
+    if(gathering)return gathering;
     const visitor=!run&&!law.rank()&&!nearCircle(p)&&live.prompt();
     if(visitor)return visitor;
     const driver=nearCar();
@@ -2202,7 +2204,7 @@
       out.push(['heroes','Сменить героя','hero'],['settings','Настройки','tune']);
       return out;
     }});
-  const races=KubachiRaces({play,b,html,sheet,trip,cloud,data,go:id=>act(id),photo:i=>carPhoto(i)});
+  const races=KubachiRaces({play,b,icon,html,sheet,trip,cloud,data,go:id=>act(id),photo:i=>carPhoto(i)});
   const dismiss=()=>ring.hide();
   // One round button speaks for whoever or whatever is closest. The caption is
   // a name or a short verb, the icon tells people, doors and cars apart.
@@ -2254,7 +2256,8 @@
     const routed=story?guided:!!(run||marker!=null||crewCar||testDrive||g);
     const marketAction=!deals.active()&&usedMarket?.near(),demo=drive&&marketAction?.[0]==='um:home';
     play.classList.toggle('clan-area',!!(marketAction||clans?.near()));
-    races.tick(!marketAction&&!clans?.near()&&!testDrive&&!drive&&!routed&&!deals?.playing()&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!roadside.choosing&&!keep.roof(p)&&!nearCircle(p)&&!carryRoute()&&!benchLine);
+    races.tick(!marketAction&&!clans?.near()&&!testDrive&&!drive&&!routed&&!deals?.playing()&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!roadside.choosing&&!keep.roof(p)&&!nearCircle(p)&&!carryRoute()&&!benchLine,
+      loaded?!tg.param&&!r&&!live.active&&!ring.open&&!touchX&&!touchY&&Math.abs(p.speed||0)<.2&&!p.lift&&!drive&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!deals.playing()&&!roadside.choosing&&!benchLine:null);
     const target=routed?targetOf(g):null,arrived=routed&&!run&&marker==null&&within(g);
     const page=crewCar?'convoy':run?'runPanel':marker!=null?'stop'+marker:story?'map':g?.page||(chaseDemo?'demoMenu':testDrive?'teslaHelp':'board');
     const task=run?.tasks[run.leg];
@@ -2434,7 +2437,7 @@
         tag.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tag.click()}};
       }
       const xy=u.publicGuest?projected.get(u)?.slice():world.label(fun.label(u));tag.hidden=!xy||p.inside!==u.inside||p.inside===22&&p.visit!==u.visit||p.ride===u.pid||dist(u.x,u.z)>62||!!u.ride;
-      if(yard&&world.floorFrame?.joke)tag.hidden=true;
+      if(yard&&world.floorFrame?.joke||u.publicGuest&&cam.festivalArch>0)tag.hidden=true;
       if(!tag.hidden){
         const label=u.publicGuest?u.name+(u.relation==='incoming'?' · заявка':u.gesture?' · '+live.caption(u):''):(u.heroName||u.name)+(u.stale?' · ждём связь':u.disabled?' · заглох':u.park?.hood?' · у капота':u.action==='dance'?' · ♫':'');
         if(tag.textContent!==label){
@@ -2583,6 +2586,9 @@
     if(!e.repeat&&deals.active()&&/^Digit[123]$/.test(e.code)){
       const key=play.querySelectorAll('.ed-keys button')[+e.code.at(-1)-1];
       if(key){e.preventDefault();return act(key.dataset.go)}
+    }
+    if(live.festival?.driving&&['KeyQ','Escape','KeyR','KeyV','KeyE'].includes(e.code)){
+      e.preventDefault();if(!e.repeat)act(e.code==='KeyR'?'lf:reset':e.code==='KeyV'?'face':'lf:quit');return;
     }
     if(e.code==='KeyQ'&&!e.repeat&&play.classList.contains('ringed')){e.preventDefault();return ring.show()}
     if(e.code==='Space'&&p.car>=0&&!p.hover&&!(testDrive&&p.car===11)){e.preventDefault();keys.add(e.code);return}
@@ -2780,6 +2786,12 @@
   }
 
   function update(dt){
+    if(live.festival.driving){
+      street=[];life.clear();
+      live.festival.step(dt,touchY+down('w','Up')-down('s','Down'),touchX+down('d','Right')-down('a','Left'),
+        driveKeys.has('h')||keys.has('Space')||keys.has('ShiftLeft')||keys.has('ShiftRight'));
+      return;
+    }
     if(duel.active()){
       life.clear();
       street=duel.step(dt,touchY+down('w','Up')-down('s','Down'),touchX+down('d','Right')-down('a','Left'),
@@ -3052,7 +3064,7 @@
     const dx=driver.x-p.x,dz=driver.z-p.z,d=hypot(dx,dz);
     if(d>50||p.inside||driver.car<0||driver.inside||driver.ride||driver.stale)return;
     EngineSound.horn(driver,driver.pid&&driver.pid===p.ride?0:d,(dz*cos(cam.yaw)-dx*sin(cam.yaw))/(d+1));
-    if(duel.active())return;
+    if(duel.active()||live.festival.driving)return;
     const people=street.filter(u=>u.car<0);
     for(const u of people)pedestrians.notice(u,driver);
     motion.honk(driver,people);
@@ -3067,6 +3079,8 @@
   }
   function act(id){
     if(custody.active)return;
+    if(id?.startsWith('lf:'))return live.festival.act(id);
+    if(live.festival.driving&&id!=='face'&&id!=='horn'&&id!=='close')return;
     if(id==='liveWorld'||id?.startsWith('lv:'))return live.act(id);
     if(id?.startsWith('so:'))return social.act(id);
     if(id?.startsWith('cl:'))return clans.act(id);
@@ -3522,7 +3536,7 @@
       peers.push(homeGuest);
     }else if(!p.inside){homeGuest=null;delete h.guest}
     if(p.ride&&!world.ready(p.x,p.z))update(0);
-    if(!duel.active()&&(p.climb||cam.survey||opened||p.ride&&!world.ready(p.x,p.z)))street=village(0);
+    if(!duel.active()&&!live.festival.driving&&(p.climb||cam.survey||opened||p.ride&&!world.ready(p.x,p.z)))street=village(0);
     const needsYard=!p.inside&&dist(-6,-1)<19&&!world.party;
     const loading=!world.ready(p.x,p.z)||needsYard;
     const cover=$('arrival');
@@ -3573,10 +3587,10 @@
       if(opened==='film')film.frame(t,dt);
       const presentPeers=peers.filter(u=>!u.stale||u.pid===p.ride);
       const visiblePeers=pedestrians.friends(p,presentPeers,oldSweep===p.sweepFrom?0:dt);
-      const actors=duel.active()?presentPeers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):visiblePeers.concat(street,benches.people());
+      const actors=live.festival.driving?[]:duel.active()?presentPeers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):visiblePeers.concat(street,benches.people());
       dealCars=addition.filter(u=>u.peer&&u.car>=0);
       // Public visitors can never participate in the private physics or task simulation.
-      const visitors=live.active?live.nearby():[];
+      const visitors=live.active?live.festival.render(live.nearby()):[];
       actors.push(...addition,...visitors);
       if(loaded)actors.push(...clans.tick(dt,peers),...(deals.active()?[]:usedMarket.tick(dt)));
       if(loaded)EngineSound.scene(p,actors,dt,cam.yaw,weddingLevel,cam.driver);
@@ -3584,7 +3598,7 @@
       world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
       afterPlay?.();
       phone.capture();
-      if(!opened){if(duel.active())duel.hud(peers);else {hud(g,visitors.length?visiblePeers.concat(visitors):visiblePeers);deals.hud(play)}}
+      if(!opened){if(live.festival.driving)live.festival.hud();else if(duel.active())duel.hud(peers);else {hud(g,visitors.length?visiblePeers.concat(visitors):visiblePeers);deals.hud(play)}}
     }
     // Keep streaming the starting district until the first playable frame.
     // Then suspend the simulation and GPU while the viewer finishes the intro.
@@ -3632,7 +3646,11 @@
         !(friend.car>=0&&(inFlight(friend)||movingCar(friend))))return meet(friend,true);
       friends();toast('Вы вместе · выбери, где встретиться');
     }});
-  const live=KubachiLiveWorld({cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
+  const live=KubachiLiveWorld({ui:{world,T,h,cam,carPhoto,drive:motion,road:duel.publicRoad,travel,play,hold,round,
+      clearHUD(){lastHUD='';checkParking=false;play.className='';play.innerHTML='';$('tags').replaceChildren();dismiss();reset()},
+      clearTraffic(){for(const c of motion.traffic().slice())motion.remove(c);street=[]},
+      canMove:()=>!p.stolen&&!law.rank()&&!p.ride&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&!trip.state,
+      drag:()=>drag,playHorn},cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
     blocked:()=>testDrive||!!(duel.active()||run||custody.active||p.ride||p.drawStep||p.drawAt||cam.shot||p.climb||p.court||S.circle)});
   function startGame(){
   play.hidden=false;

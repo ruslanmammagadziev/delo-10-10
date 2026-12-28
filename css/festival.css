@@ -1,0 +1,110 @@
+/* A short programme, shared by every visitor in the current village. */
+#lv-pane .lf-games{grid-row:2}
+#day #lv-pane .lf-game{display:flex;align-items:flex-start;justify-content:flex-end;flex-direction:column;gap:4px;text-align:left;min-height:84px;border:1px solid #fff3;box-shadow:none;padding:10px 12px;color:#fff;text-shadow:0 2px 6px #000;overflow:hidden}
+#day #lv-pane .lf-speed{background:linear-gradient(20deg,#111d1c 4%,#19261fb5 38%,transparent 70%),url(highland/race-alfa.webp) right 2px top 6px/43% auto no-repeat,url(highland/race-day.webp) 62% 56% /cover}
+#day #lv-pane .lf-cars{background:linear-gradient(20deg,#271a14 4%,#281b1395 38%,transparent 70%),url(highland/race-gold.webp) right 1px top 3px/37% auto no-repeat,url(highland/race-night.webp) center /cover}
+#lv-pane .lf-game strong{font:800 clamp(21px,5vw,25px)/.95 'Sofia XC',Nunito,sans-serif}
+#lv-pane .lf-game small{font:800 12px/1.1 Nunito;color:#fff4d8}
+#day #lv-pane .lf-event{grid-row:3;padding:8px 11px;background:#a2e8c60b;border-color:#94bfa951;box-shadow:none}
+#lv-pane .lf-event i{background:#86eab516;color:#9beec7}
+.lf-cover{display:grid;align-content:end;gap:6px;min-height:108px;padding:14px;border:1px solid #ffffff32;border-radius:17px;background:linear-gradient(10deg,#111919fd 3%,#10181785 47%,#1c1d2405),url(highland/race-day.webp) 55% 54% /cover;text-shadow:0 2px 7px #000}
+#lv-pane:has(.lf-paths) .lf-cover{background:linear-gradient(65deg,#101917f5,#161d1d38 64%,transparent),url(highland/race-alfa.webp) right 3px bottom -3px / 29% auto no-repeat,url(highland/race-gold.webp) right 18% bottom 48% / 20% auto no-repeat,url(highland/race-day.webp) center/cover}
+.lf-cover[class*=lf-spot]{background-image:linear-gradient(10deg,#121a17,#151d194f),url(highland/kubachi-start-v2.webp)}
+.lf-cover strong{font:800 clamp(26px,7vw,35px)/1 'Sofia XC',Nunito,sans-serif;color:#fff9e8}
+.lf-cover small{font:900 11px/1.15 Nunito,sans-serif;letter-spacing:.065em;text-transform:uppercase;color:#ffdd9c}
+.lf-paths,.lf-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:stretch}
+#day #lv-pane .lf-paths button{align-items:flex-start;flex-direction:column;padding:10px;gap:4px;text-align:left}
+#day #lv-pane .lf-paths .lf-pick{background:#ffcf7615;border:1px solid #ffcf76;color:#ffe1a0}
+.lf-paths small,.lf-row small{color:#c3cecc;font-size:12px;line-height:1.16;font-weight:650}
+.lf-choice{grid-template-columns:46px minmax(0,1fr) 46px;align-items:center;text-align:center;padding:0 4px 5px}
+#day #lv-pane .lf-choice button{font:400 32px/.7 Nunito;border-radius:50%;height:46px;padding:0 0 4px}
+.lf-choice img{display:block;width:auto;max-width:100%;height:clamp(67px,12dvh,99px);object-fit:contain;border-radius:12px;margin:0 auto 3px}
+.lf-choice strong{display:block;font-size:14px;line-height:1.14}
+.lf-row img{border-radius:8px}
+#day #lv-pane [data-go="lf:start"]:disabled{opacity:1;background:#312c24;color:#ffda93;border:1px solid #f2bd6545;box-shadow:none}
+#lv-pane .lf-cover.lf-show{background:linear-gradient(60deg,#110e17f5,#1b161f53 54%,transparent),url(highland/race-gold.webp) right 5px bottom -9px / 36% auto no-repeat,url(highland/race-night.webp) center/cover}
+#lv-pane .lf-cover.lf-show strong{max-width:74%}
+#lv-pane .lf-show.lf-winner{position:relative;isolation:isolate;overflow:hidden;background:#181820}
+#lv-pane .lf-show.lf-winner::before{
+  content:"";position:absolute;inset:0 0 0 47%;z-index:-1;
+  background:linear-gradient(94deg,#181820 1%,#181820a8 17%,transparent 47%),var(--winner) center/cover no-repeat;
+}
+#lv-pane .lf-show.lf-winner strong{max-width:64%;overflow-wrap:anywhere}
+.lf-row{border-bottom:1px solid #ffffff18;padding:7px 0;display:flex;align-items:center;gap:9px;min-height:56px}
+.lf-row span{display:grid;gap:3px;flex:auto;min-width:0}
+.lf-row strong,.lf-row b{font:850 15px/1.17 Nunito}
+.lf-row b{color:#ffdc95;flex:none}
+.lf-row img{width:24%;max-width:83px;height:46px;object-fit:contain}
+#day #lv-pane .lf-vote{flex:none;color:#ffd69a;width:auto;min-width:57px}
+#day #lv-pane .lf-vote:disabled{opacity:.83;background:#ffffff0b}
+.lf-count{display:grid;gap:8px;grid-template-columns:1fr auto;padding:5px 1px;color:#adf2d3}
+.lf-count i{grid-column:1/-1;background:linear-gradient(to right,#89e4ba var(--pct),#ffffff16 var(--pct));height:5px;border-radius:18px}
+#play #vs-top:has(#lf-time){left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right))}
+#play #vs-top .vs-card:has(#lf-time){min-width:0;flex:1 1 0;max-width:240px}
+#play #lf-position{display:block;white-space:nowrap;font:800 27px/1 'Sofia XC',Nunito;color:#fff1ca}
+#play #lf-time{display:block;white-space:normal;font:850 13px/1.3 Nunito;margin-top:3px;font-variant-numeric:tabular-nums}
+@media(max-width:374px){
+  #play #vs-top:has(#lf-time){gap:5px}
+  #play #vs-top:has(#lf-time) [data-go="lf:quit"]{padding:0 8px}
+  #play #lf-position{font-size:22px}
+  #play #lf-time{font-size:12px}
+}
+#play #vs-count:has(#lf-count){font:800 48px/1 'Sofia XC',Nunito,sans-serif;pointer-events:none}
+#play #vs-count.lf-notice:has(#lf-count){font:850 16px/1.2 Nunito,sans-serif;max-width:92vw;white-space:normal;text-align:center}
+#play #vs-count[hidden]{display:none}
+@media(max-width:360px),(max-height:620px){
+  #day #lv-pane .lf-game{min-height:66px;padding:8px}
+  #lv-pane .lf-game small{font-size:11.5px}
+  #day #lv-pane .lf-paths button{padding:8px;font-size:13px}
+  #lv-pane .lf-paths small{font-size:11px}
+  .lf-cover{min-height:66px;padding:9px 10px}
+  .lf-row strong{font-size:14px}
+}
+/* Use one title row in short WebViews. Keep the close target pinned while
+   scrolling a long list of drivers. */
+@media(max-height:680px){
+  #day .sheet:has(#lv-pane :is(.lf-cover,.lf-games)){
+    display:grid;grid-template-columns:minmax(0,1fr) 46px;grid-template-rows:auto max-content;align-items:start;
+    align-content:start;padding-bottom:14px;
+  }
+  #day .sheet:has(#lv-pane :is(.lf-cover,.lf-games)) .bar{
+    grid-area:1/1/2/-1;justify-content:flex-end;position:sticky;top:-14px;z-index:3;
+    margin:-14px -18px 0;padding:8px 14px;background:#191d1f;
+  }
+  #day .sheet:has(#lv-pane :is(.lf-cover,.lf-games)) .bar .over{display:none}
+  #day .sheet:has(#lv-pane :is(.lf-cover,.lf-games)) h2{
+    grid-area:1/1;position:sticky;top:-6px;z-index:4;align-self:start;
+    margin:-6px 0 0;display:flex;align-items:center;min-height:44px;font-size:28px;pointer-events:none;
+  }
+  #lv-pane:has(.lf-games,.lf-cover){grid-area:2/1/3/-1}
+}
+@media(orientation:landscape) and (min-width:560px) and (max-height:510px){
+  #lv-pane:has(.lf-games){grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:12px}
+  #lv-pane .lf-games{grid-column:1;grid-row:2}
+  #lv-pane:has(.lf-games) .lv-self{grid-column:1/-1}
+  #day #lv-pane .lf-event{grid-column:2;grid-row:2}
+  #lv-pane:has(.lf-games) .lv-commands{grid-column:1/-1}
+  #lv-pane:has(.lf-games) h3,#lv-pane:has(.lf-games) .lv-note{grid-column:1/-1}
+  #lv-pane .lf-game strong{font-size:19px}
+  #play #vs-count:has(#lf-count){top:25%;font-size:32px}
+  .lf-cover{min-height:64px}
+  .lf-cover strong{font-size:27px}
+  #lv-pane:has(.lf-paths){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #lv-pane:has(.lf-paths) .lf-paths{grid-column:1;grid-row:2/4}
+  #lv-pane:has(.lf-paths) .lf-choice{grid-row:1/3;grid-column:2}
+  #lv-pane:has(.lf-paths) .lv-note{grid-column:1/-1}
+  #lv-pane:has(.lf-count,.lf-list,.lf-show){
+    grid-template-columns:repeat(2,minmax(0,1fr));column-gap:13px;grid-auto-flow:row dense;align-items:center;
+  }
+  #lv-pane:has(.lf-count,.lf-list,.lf-show)>:is(.lf-cover,.lf-count,.lv-note){grid-column:1}
+  #lv-pane:has(.lf-count,.lf-list,.lf-show)>:is(button,.lv-duo,.lf-choice){grid-column:2}
+  #lv-pane:has(.lf-count,.lf-list,.lf-show)>.lf-list{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;order:2}
+  #day #lv-pane:has(.lf-cover)>.lv-note{margin:1px;line-height:1.28}
+  #day #lv-pane:has(.lf-show,.lf-count) .lv-duo button{padding:6px;font-size:13px}
+}
+@media(orientation:landscape) and (min-width:560px) and (max-height:350px){
+  #day #lv-pane:has(.lf-paths){gap:4px 10px}
+  #day #lv-pane:has(.lf-paths) .lf-cover{min-height:54px;padding:6px 10px;gap:2px}
+  #day #lv-pane .lf-paths button{padding:5px 6px;gap:2px;font-size:12.5px}
+  #day #lv-pane:has(.lf-paths)>.lv-note{font-size:12px}
+}

@@ -321,5 +321,12 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
       bind(way.lastChild,(d.cop?(cop?'ВАЗ':'УАЗ')+' · ':'')+m+' м');
     }
   }
-  return {menu,panel,active,act,step,hud,receive,mode:k=>title({mode:k,cop:k==='chase'})};
+  // Public challenges use the same physical road, gantries and overtaking feedback.
+  // They never create or modify a private trip.
+  const publicRoad={
+    pack,begin(path){sprint.course(path,false);pack.reset()},
+    draw(m){sprint.signs(m,mark,{grid:{},mode:'Village'})},
+    clear(){if(gate)gate.visible=false;sprint.clear();sprint.course(window.MayakTrack,false)}
+  };
+  return {publicRoad,menu,panel,active,act,step,hud,receive,mode:k=>title({mode:k,cop:k==='chase'})};
 };

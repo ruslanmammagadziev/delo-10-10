@@ -1,3 +1,56 @@
+/* A short launch poster, outside the HUD so rerendering the controls never
+   interrupts a tap. All four destinations are immediately available. */
+#rc-welcome{
+  --edge:max(10px,env(safe-area-inset-left),env(safe-area-inset-right));
+  position:absolute;left:var(--edge);right:var(--edge);top:calc(var(--top) + 2px);margin:auto;
+  max-width:422px;border-radius:23px;overflow:hidden;isolation:isolate;
+  background:linear-gradient(#161e20,#111819) padding-box,var(--rimmed) border-box;
+  border:1px solid transparent;box-shadow:0 6px 22px #070b0f61;
+}
+#play:is([hidden],:not(.ringed))~#rc-welcome,#play:has(#duets,#jest,#road-talk,#quick,#wanted:not([hidden]))~#rc-welcome,
+body:has(#ring.open,#day:not([hidden]),.so-alert:not([hidden]),#notify:not([hidden])) #rc-welcome{display:none}
+#play:has(#task:not([hidden]))~#rc-welcome{top:calc(var(--top) + 55px)}
+#rc-welcome button{min-height:44px;padding:0;margin:0;box-shadow:none;background:none;border:0;border-radius:0;touch-action:manipulation}
+#rc-welcome .rc-poster{
+  display:flex;position:relative;isolation:isolate;overflow:hidden;align-items:flex-start;justify-content:center;
+  flex-direction:column;gap:5px;text-align:left;min-height:112px;width:100%;padding:11px 16px;
+  background:linear-gradient(100deg,#0d171cf5 2%,#10232bdc 33%,#1d3a450a 83%),
+             linear-gradient(0deg,#0e181c91,#25344204 65%),url(highland/race-day.webp?v=1) center/cover;
+}
+#rc-welcome .rc-poster img{position:absolute;z-index:-1;right:10px;bottom:-11px;width:49%;pointer-events:none;filter:drop-shadow(0 6px 5px #21140777)}
+#rc-welcome .rc-poster small{display:flex;align-items:center;gap:8px;font:800 11px/1.2 Nunito,sans-serif;color:#ffdb8f;text-transform:uppercase;letter-spacing:.07em}
+#rc-welcome .rc-poster i{width:23px;height:12px;transform:skewX(-12deg);background:repeating-conic-gradient(#ffdb8f 0 25%,transparent 0 50%) 0 0/8px 8px}
+#rc-welcome .rc-poster strong{color:#fffaf1;font:800 clamp(31px,9.3vw,39px)/1.08 'Sofia XC',Nunito,sans-serif;text-shadow:0 2px 6px #0005}
+#rc-welcome .rc-poster span{display:flex;align-items:center;padding:5px 12px;border-radius:14px;background:linear-gradient(#ffe4a5,#ffcd68);color:#261d11;font:800 13px/1.25 Nunito,sans-serif}
+#rc-welcome .rc-skip{position:absolute;right:1px;top:0;width:44px;height:44px;background:radial-gradient(circle,#091318be 14px,transparent 15px);font:22px/1 system-ui;color:#fff}
+#rc-welcome .rc-links{display:grid;grid-template-columns:1.15fr .83fr 1.15fr;gap:0;border-top:1px solid #ffffff20}
+#rc-welcome .rc-links button{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-width:0;min-height:55px;color:#fcf7ec;font:800 13px/1.25 Nunito,sans-serif}
+#rc-welcome .rc-links svg{color:#ffda96}
+#rc-welcome .rc-links button+button::before{content:"";position:absolute;width:1px;height:24px;left:0;background:#ffffff25}
+#rc-welcome button:is(:active,:focus-visible){filter:brightness(1.25)}
+#rc-welcome .rc-links button:is(:active,:focus-visible){background:#ffffff12}
+@media(prefers-reduced-motion:no-preference){
+  #rc-welcome{animation:rc-welcome .38s cubic-bezier(.2,.82,.24,1) both}
+  #rc-welcome .rc-poster img{animation:rc-arrive .56s cubic-bezier(.19,.94,.25,1) both}
+}
+@keyframes rc-welcome{from{opacity:0;transform:translateY(-9px)}}
+@keyframes rc-arrive{from{opacity:0;transform:translate(-24px,-8px) scale(.87)}}
+@media(max-width:359px),(max-height:600px){
+  #rc-welcome .rc-poster{min-height:98px;gap:4px;padding:9px 12px}
+  #rc-welcome .rc-poster img{right:4px;bottom:-4px}
+  #rc-welcome .rc-poster small{font-size:10.5px}
+  #rc-welcome .rc-poster span{font-size:12px}
+  #rc-welcome .rc-links button{font-size:12px;min-height:50px}
+}
+@media(min-width:520px) and (max-height:510px){
+  #rc-welcome{max-width:390px}
+  #rc-welcome .rc-poster{min-height:71px;padding:8px 14px}
+  #rc-welcome .rc-poster img{width:37%;bottom:-10px;right:30px}
+  #rc-welcome .rc-poster strong{font-size:29px}
+  #rc-welcome .rc-poster span{position:absolute;left:40%;bottom:14px;padding:0;width:26px;height:26px;justify-content:center;font-size:0}
+  #rc-welcome .rc-poster span:after{content:'›';font:23px/1 Georgia,serif;margin-top:-4px}
+  #rc-welcome .rc-links button{flex-direction:row;min-height:44px;gap:6px}
+}
 /* Race invites only appear when a member of this company opens a grid. */
 #race-call.rc-challenge{display:flex;align-items:center;gap:2px;top:calc(var(--top) + 6px);height:auto;max-width:364px;padding:4px 5px;background:linear-gradient(115deg,#172629f7,#111719f7);border:1px solid #e3c58696;border-radius:22px;box-shadow:0 4px 16px #0004}
 #race-call.rc-challenge .rc-open{position:static;min-width:0;min-height:48px;display:grid;grid-template-columns:36px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;align-items:center;gap:1px 8px;flex:1;padding:3px 4px}
@@ -6,6 +59,11 @@
 #race-call.rc-challenge .rc-open strong{font:800 15px/1.25 Nunito,sans-serif}
 #race-call.rc-challenge .rc-open span{font:800 12px/1.25 Nunito,sans-serif;color:#ffda8a}
 #race-call.rc-challenge .rc-close{position:static;flex:none;background:none;color:#d2ddde}
+#play:has([data-go=openChat])~#race-call.rc-challenge{left:max(70px,calc(58px + env(safe-area-inset-left)))}
+#play:has(#task:not([hidden]))~#race-call.rc-challenge{top:calc(var(--top) + 55px)}
+@media(max-height:510px){
+  body:has(#race-call.rc-challenge:not([hidden])) #ptt{top:calc(var(--top) + 74px)}
+}
 body:has(#race-call.rc-challenge:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var(--top) + 72px)}
 #rc-root .rc-hero{min-height:164px;padding:62px 17px 13px;background-position:center 46%;background-image:linear-gradient(90deg,#101719d9,#10171944 56%,transparent),linear-gradient(0deg,#15181a,transparent 90%),url(highland/race-call.webp)}
 #rc-root .rc-hero small{font-size:12px;text-transform:uppercase;letter-spacing:.1em}
@@ -38,6 +96,7 @@ body:has(#race-call.rc-challenge:not([hidden])):has(#play:not([hidden])) #notify
 #rc-root details .rc-entry img{width:72px;object-fit:contain;background:#14181a}
 #rc-root .rc-more{margin-top:3px}
 #rc-root .rc-more button{min-height:45px;padding:8px;font-size:14px;border-radius:14px}
+#rc-root .rc-more .rc-village{grid-column:1/-1;color:#a6efcf;background:#193532;border-color:#81dcad44}
 @media(max-width:359px){
   #rc-root .rc-main .rc-entry{padding-left:11px}
   #rc-root .rc-main .rc-entry small{font-size:12px}
@@ -49,7 +108,11 @@ body:has(#race-call.rc-challenge:not([hidden])):has(#play:not([hidden])) #notify
 @media(max-height:655px){
   #rc-root .rc-hero{min-height:112px;padding-top:29px}
   #rc-root .rc-hero h2{font-size:33px!important}
-  #rc-root .rc-main .rc-entry{height:69px}
+  #rc-root .rc-main .rc-entry{height:67px}
+  #rc-root:has(.rc-village) .rc-start{margin-bottom:7px}
+  #rc-root:has(.rc-village) .rc-one{min-height:53px;padding-top:6px;padding-bottom:6px}
+  #rc-root:has(.rc-village) details{margin-top:5px}
+  #rc-root:has(.rc-village) .rc-more{gap:6px}
 }
 @media(min-width:520px) and (max-height:510px){
   #rc-root .rc-hero{min-height:88px;padding:10px 18px 7px;background-position:center 52%}
@@ -63,4 +126,6 @@ body:has(#race-call.rc-challenge:not([hidden])):has(#play:not([hidden])) #notify
   #rc-root .rc-main .rc-entry small{font-size:12px}
   #rc-root details{margin-top:2px}
   #rc-root .rc-more:has(:nth-child(3)){grid-template-columns:repeat(4,minmax(0,1fr))}
+  #rc-root .rc-more:has(.rc-village){grid-template-columns:.95fr .72fr 1fr 1.15fr 1.25fr;gap:6px}
+  #rc-root .rc-more:has(.rc-village) button{grid-column:auto;font-size:12px;padding:5px;line-height:1.22}
 }

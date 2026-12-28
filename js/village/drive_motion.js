@@ -965,6 +965,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     clock+=dt;scanIn-=dt;
     if(p.peerTouch&&(p.peerTouch.ttl-=dt)<=0)p.peerTouch=null;
     if(!p.duelling&&scanIn<=0){scanIn=.42;scan()}
+    // Leave the two rows of the public car show clear of ambient traffic.
+    if(p.liveMeet)for(let i=active.length-1;i>=0;i--){
+      const u=active[i];if(!u.police&&!u.kin&&Math.abs(u.x+1572)<24&&Math.abs(u.z-119)<6.6)remove(u);
+    }
     if(gate.length)for(const c of active)if(c.police)patrolLane(c);
     think-=dt;if(think<=0){think=.1;plan()}
     const driver=p.car>=0&&!p.ride;

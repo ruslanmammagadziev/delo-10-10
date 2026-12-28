@@ -8,9 +8,9 @@ window.KubachiPace={
     if(el.lastChild.textContent!==unit)el.lastChild.textContent=unit;
   }
 };
-// Only a real invitation can interrupt a free ride. All other races live in the menu.
-window.KubachiRaces=({play,b,sheet,trip,cloud,data,go,photo})=>{
-  let refused,shown;
+// A single welcome per launch. A challenge from a friend is independent of it.
+window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo})=>{
+  let refused,shown,welcome,pending=true;
   const root=document.createElement('aside');
   root.id='race-call';root.className='rc-challenge';root.hidden=true;
   root.setAttribute('aria-label','Приглашение на гонку');
@@ -20,7 +20,31 @@ window.KubachiRaces=({play,b,sheet,trip,cloud,data,go,photo})=>{
   const title=root.querySelector('strong');
   root.querySelector('.rc-open').onclick=()=>{root.hidden=true;go('duelLobby')};
   root.querySelector('.rc-close').onclick=()=>{refused=shown;root.hidden=true};
-  function tick(calm){
+  function dismiss(){
+    pending=false;
+    if(!welcome)return;
+    play.removeEventListener('pointerdown',dismiss,true);
+    welcome.remove();welcome=null;
+  }
+  function offer(){
+    welcome=document.createElement('aside');
+    welcome.id='rc-welcome';
+    welcome.setAttribute('aria-label','Чем заняться в Кубачи');
+    const link=(id,label,ic)=>b(id,icon(ic,18)+'<span>'+label+'</span>');
+    welcome.innerHTML=b('races','<img alt="" src="highland/race-alfa.webp?v=1">'+
+      '<small><i aria-hidden="true"></i>Отель → Маяк</small><strong>Гонки Кубачи</strong><span>Выбрать заезд　›</span>','rc-poster')+
+      '<button class="rc-skip" aria-label="Скрыть до следующего входа">×</button>'+
+      '<div class="rc-links">'+link('liveWorld','Живые Кубачи','people')+link('deal','Есть дело','jobs')+link('cl:home','Дворы Кубачи','house')+'</div>';
+    welcome.onclick=e=>{
+      const button=e.target.closest('button');
+      if(!button)return;
+      dismiss();
+      if(button.dataset.go)go(button.dataset.go);
+    };
+    root.after(welcome);
+    play.addEventListener('pointerdown',dismiss,true);
+  }
+  function tick(calm,opening=null){
     const r=trip.state,d=r?.duel;
     const show=!!(calm&&d?.phase==='invite'&&!d.members.includes(r.me)&&d.id!==refused);
     if(show&&shown!==d.id){
@@ -28,6 +52,12 @@ window.KubachiRaces=({play,b,sheet,trip,cloud,data,go,photo})=>{
       title.textContent='Гонка · '+(d.names?.[d.host]||'Друг');
     }
     if(root.hidden===show)root.hidden=!show;
+    // Loading frames have no player input. A route may already be selected,
+    // so only use the strict calm condition for incoming race invitations.
+    if(pending&&opening!=null){
+      if(!opening||r)dismiss();
+      else if(!welcome)offer();
+    }
   }
   const entry=(id,title,detail,src)=>b(id,'<img src="'+src+'" alt="" loading="lazy"><span><strong>'+title+'</strong><small>'+detail+'</small></span><i aria-hidden="true">›</i>','rc-entry');
   function page(){
@@ -50,7 +80,8 @@ window.KubachiRaces=({play,b,sheet,trip,cloud,data,go,photo})=>{
       '<div class="rc-main">'+main+'</div>'+
       '<details><summary>Все режимы</summary><h3>С соперниками</h3>'+more+
       '<h3>Можно одному</h3>'+solo+(cloud.ready?cargo:'')+'</details>'+
-      '<div class="rc-more">'+b('rtList','Мои трассы')+b('garage','Гараж')+(cloud.ready?b('phCup','Кубок недели')+b('company1','Игры с друзьями'):'')+'</div></div>','races','Гонки Кубачи  /  '+Number(data.silver).toLocaleString('ru-RU')+' ✦');
+      '<div class="rc-more">'+b('rtList','Мои трассы')+b('garage','Гараж')+(cloud.ready?b('phCup','Кубок недели')+b('company1','Игры с друзьями')+
+      (!trip.state?b('lf:race','Заезд с игроками села','rc-village'):''):'')+'</div></div>','races','Гонки Кубачи  /  '+Number(data.silver).toLocaleString('ru-RU')+' ✦');
     const details=document.querySelector('#rc-root details');
     details?.addEventListener('toggle',()=>{
       if(details.open)details.querySelector('summary').scrollIntoView({block:'start'});

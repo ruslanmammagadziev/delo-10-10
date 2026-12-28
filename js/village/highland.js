@@ -1347,6 +1347,22 @@ window.KubachiHighland=async function(canvas){
       if(q.fov){camera.fov=q.fov;camera.updateProjectionMatrix()}
       if(actors.get('me'))actors.get('me').o.visible=!q.closeup;
     }
+    if(cam.festivalArch&&!car&&!interior){
+      const blend=Math.min(1,cam.festivalArch*1.65),old=camera.quaternion.clone();
+      camera.position.lerp(v(-9.24,3.04,14.57),blend);camera.lookAt(-13.5,1.53,23.3);
+      camera.quaternion.slerp(old,1-blend);
+    }
+    // Show both rows after checking in at the hotel. A camera drag or the
+    // first pedal returns control to the normal driving rig.
+    if(cam.meetView&&car&&!interior&&!cam.driver&&!p.ride&&!p.duelling){
+      const blend=cam.meetView*cam.meetView*(3-2*cam.meetView);
+      const old=camera.quaternion.clone();
+      const base=ground(-1588,119)??y;
+      const back=clamp(7.5/camera.aspect,11,18);
+      camera.position.lerp(v(-1588-back,base+9.65,119),blend);
+      camera.lookAt(-1583,base+.46,119);
+      camera.quaternion.slerp(old,1-blend);
+    }
     frameStage(cam.shot?.waiting?null:cam.shot,actors,camera,dt);
     if(cam.service&&p.park&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,p.park,dt,actors,atlas,ground);
     if(arrest?.active)arrest.view(camera);

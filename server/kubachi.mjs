@@ -1,3 +1,4 @@
+import {liveRace} from './live_race.mjs';
 import {liveSchema,live,exitLive} from './live.mjs';
 import {trackSchema,personalTracks} from './my_tracks.mjs';
 import {yardSchema,yard} from './yard.mjs';
@@ -75,6 +76,7 @@ function pose(p,name){
 export async function play(sql,{id,name},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
+  if(op==='liveRace')return liveRace(sql,{id,name},q,check,nonce);
   if(op==='live')return live(sql,{id,name},q,check,nonce);
   if(op==='tripOpen')await sql`DELETE FROM kb_direct WHERE expires<=now()`;
   if(op==='social')return social(sql,{id,name},q,check,nonce);

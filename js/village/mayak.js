@@ -251,5 +251,5 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     night.clear();pack.clear();opponents?.clear();trip.course?.(null);play.classList.remove('rd-burst');
     lastStrip=-1;progress=freeze=wake=0;warning=false;
   }
-  return {night,tip:pack.tip,closeFinish,step,fire,hud,panel,banner,clear,edit,preview,course,colors,names,stripe};
+  return {night,tip:pack.tip,closeFinish,step,fire,hud,panel,banner,clear,edit,preview,course,signs,colors,names,stripe};
 };

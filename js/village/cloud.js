@@ -16,7 +16,9 @@ window.KubachiCloud=(()=>{
     for(const el of document.querySelectorAll('[data-cloud]'))el.textContent=text;
   }
   async function api(op,args={},keepalive=false){
-    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),op==='live'&&args.action==='sync'?3000:op==='tripPulse'?1600:op==='tripSync'&&!args.chase&&!args.team&&!args.deal&&!args.stage&&!args.cargo?2400:10000);
+    // A one-shot action may include a large scene/vehicle load on mobile.
+    const action=op==='live'&&args.action==='sync'&&args.festival?.op&&args.festival.op!=='view';
+    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),action?12000:(op==='live'||op==='liveRace')&&args.action==='sync'?3000:op==='tripPulse'?1600:op==='tripSync'&&!args.chase&&!args.team&&!args.deal&&!args.stage&&!args.cargo?2400:10000);
     try{
       const r=await fetch('/api/kubachi',{method:'POST',cache:'no-store',credentials:'omit',keepalive,
         signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({...args,op,init:launch()})});
