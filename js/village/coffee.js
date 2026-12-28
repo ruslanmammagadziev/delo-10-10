@@ -39,7 +39,7 @@ window.KubachiCoffee=(()=>{
       seat(u,others.filter(v=>id(v)<id(u)).length);
     }
   }
-  function game({p,h,voice,data,trip,residents,b,html,row,list,para,sheet,close,toast,save,friend,ping,cam,el}){
+  function game({publicWorld=()=>null,p,h,voice,data,trip,residents,b,html,row,list,para,sheet,close,toast,save,friend,ping,cam,el}){
     let served=0,returnYaw=0,next=0,announced=0,storyTime=0;
     const seen=new Map();
     const now=()=>trip.songTime()??Date.now()/1000;
@@ -52,23 +52,55 @@ window.KubachiCoffee=(()=>{
       served=announced=0;next=performance.now()+8500;
     }
     function leave(){delete p.cafe;delete p.sitting;delete p.sip;served=0;seen.clear()}
+    // Public tables share only the four physical chairs. No names, orders,
+    // payments or story choices enter the private company's protocol.
+    function publicSeats(table){
+      return (publicWorld()?.people||[]).filter(({net:u})=>u.inside===10&&u.sitting&&(u.iz>0?1:2)===table);
+    }
+    function chooseChair(table){
+      const live=publicWorld(),occupied=publicSeats(table);
+      if(!live)return 0;
+      const chosen=occupied.map(({pid,net:u})=>({pid,index:seats.findIndex(([dx,dz])=>
+        hypot(u.ix+.1-dx,u.iz-center(table)-dz)<.55)}));
+      // Existing sitters keep their chair. Only a simultaneous claim needs a tie-break.
+      if(p.sitting&&p.cafe.table===table&&p.cafe.chair!=null&&
+        !chosen.some(k=>k.index===p.cafe.chair&&k.pid<live.seat))return p.cafe.chair;
+      const from=[live.seat,...live.people.map(u=>u.pid)].sort().indexOf(live.seat)%4;
+      return [0,1,2,3].map(i=>(i+from)%4).find(i=>!chosen.some(k=>k.index===i))??-1;
+    }
+    function arrangeHere(peers){
+      if(!publicWorld())return arrange(p,peers,trip.state?.me||'');
+      if(!p.cafe.table)return;
+      const chair=chooseChair(p.cafe.table);
+      if(chair===-1){
+        p.cafe.table=0;p.sitting=false;delete p.cafe.chair;p.ix=-.1;p.iz=0;
+        cam.yaw=returnYaw;toast('Все места заняты. Попробуй другой столик');return;
+      }
+      p.cafe.chair=chair;seat(p,chair);
+    }
     function sit(table){
       if(p.cafe.sip){close();return}
+      if(publicWorld()&&chooseChair(table)<0)return toast('Все места заняты. Попробуй другой столик');
+      delete p.cafe.chair;
       if(!p.cafe.table)returnYaw=cam.yaw;
       p.cafe.table=table;p.cafe.reply=p.cafe.round=0;delete p.cafe.seen;
       p.speed=0;cam.yaw=0;cam.pitch=.015;
-      arrange(p,trip.state?.peers.map(u=>({...u}))||[],trip.state?.me||'');
+      arrangeHere(trip.state?.peers.map(u=>({...u}))||[]);
       next=performance.now()+6000;announced=0;send();
     }
     function stand(){
       if(p.cafe.sip){close();return}
       const side=Math.sign(center(p.cafe.table));
       p.ix=-.1;p.iz=side*1.13;p.a=cam.yaw=returnYaw;
-      p.cafe.table=p.cafe.reply=p.cafe.round=0;p.sitting=false;send();
+      p.cafe.table=p.cafe.reply=p.cafe.round=0;p.sitting=false;delete p.cafe.chair;send();
     }
     function menu(){
       const {table,drink}=p.cafe;
       const tableButton=i=>{
+        if(publicWorld()){
+          const n=publicSeats(i).length+(table===i?1:0);
+          return b('cafeSit'+i,(table===i?'Вы за столиком ':n>=4?'Занят · столик ':'Сесть · столик ')+i+'　'+n+' / 4','',table===i||n>=4);
+        }
         const names=company().filter(u=>u.cafe.table===i).map(name);
         return b('cafeSit'+i,(table===i?'Вы за столиком ':names.length?'К друзьям · столик ':'Сесть · столик ')+i+
           (names.length?'<b>'+names.join(', ')+'</b>':''),names.length?'main':'',table===i);
@@ -192,7 +224,7 @@ window.KubachiCoffee=(()=>{
     function frame(t,peers,opened){
       if(p.inside!==10){if(p.cafe)leave();return}
       if(!p.cafe)enter();
-      arrange(p,peers,trip.state?.me||'');
+      arrangeHere(peers);
       const time=now();
       for(const u of [p,...peers]){
         if(u.inside!==10)continue;

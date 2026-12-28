@@ -315,5 +315,5 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
     window.addEventListener('online',refresh);window.addEventListener('pageshow',refresh);
     poll();
   }
-  return {act,start,refresh,draw,open,profilePage,tick,rally,get inviting(){return view==='invite'}};
+  return {act,start,refresh,draw,open,profilePage,tick,rally,get policy(){return book?.policy},get pendingReturn(){return !!book?.resume},get inviting(){return view==='invite'}};
 };

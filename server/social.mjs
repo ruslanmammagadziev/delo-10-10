@@ -1,3 +1,4 @@
+import {exitLive} from './live.mjs';
 // Friend codes identify players, never grant entry. Only signed clients can
 // change either half of a relationship. A company is independent of a game.
 const valid=x=>typeof x==='string'&&/^[\w-]{24}$/.test(x);
@@ -67,6 +68,7 @@ export async function social(sql,{id,name},q,check,nonce){
   if(action==='policy'){
     check(['open','ask','solo','hidden'].includes(q.policy));
     await sql`UPDATE kb_social SET policy=${q.policy} WHERE uid=${id}`;
+    if(['hidden','solo'].includes(q.policy))await exitLive(sql,id);
     if(['hidden','solo'].includes(q.policy))await sql`UPDATE kb_trips SET invite=${nonce()} WHERE owner=${id} AND social`;
     await sql`DELETE FROM kb_calls WHERE (sender=${id} OR recipient=${id}) AND
       (${!['open','ask'].includes(q.policy)}::boolean OR kind='auto')`;

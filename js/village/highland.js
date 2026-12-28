@@ -538,7 +538,7 @@ window.KubachiHighland=async function(canvas){
     }
     const pose=p.carriedHandle||p.chorePose||estate?.drawPose(p),drawing=pose?.bite?null:pose;
     if(drawing)p={...p,drawing};
-    model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.action,t,p.orchardSeat?{...p,sitting:true,sip:pose?.eat||p.teaLift}:p);
+    model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.liveWave?'wave':p.action,t,p.orchardSeat?{...p,sitting:true,sip:pose?.eat||p.teaLift}:p);
     if(pose?.bite&&model.limbs&&pose.show){
       const arm=model.limbs.find(l=>l.d===1),piece=pose.bite;
       piece.visible=true;
@@ -1147,12 +1147,25 @@ window.KubachiHighland=async function(canvas){
     }
     // Keep the sign in frame on the angled approach from the bazaar road.
     const cafePan=sin(KubachiCafe.approach[2]-yaw);
-    const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02);
+    // Frame a pair side by side at the coffeehouse entrance on narrow phones.
+    // Ease out of the wider shot as soon as either player walks to a table.
+    if(interior===10&&!p.sitting&&camera.aspect<.8){
+      let left=0,right=0;
+      for(const u of peers)if(u.publicGuest&&u.inside===10&&!u.sitting){
+        const offset=(u.iz-z)*dx-(u.ix-x)*dz;
+        const side=offset*clamp((1.65-hypot(u.ix-x,u.iz-z))/.72,0,1);
+        left=Math.min(left,side);right=Math.max(right,side);
+      }
+      const frame=clamp((.8-camera.aspect)/.3,0,1),ease=1-Math.exp(-dt*6);
+      cam.cafeShift=(cam.cafeShift||0)+(frame*(right+left)*.55-(cam.cafeShift||0))*ease;
+      cam.cafeWide=(cam.cafeWide||0)+(frame*clamp(right-left,0,1)*14-(cam.cafeWide||0))*ease;
+    }else cam.cafeShift=cam.cafeWide=0;
+    const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02)+cam.cafeShift;
     camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
     const rush=car&&!cam.driver&&!chase?clamp((abs(p.speed||0)-5)/19,0,1):0;
     cam.rush=car?(cam.rush||0)+(rush-(cam.rush||0))*(1-Math.exp(-dt*2.4)):0;
     if(car&&p.duelling&&!cam.driver&&cam.packRoll)camera.rotateZ(cam.packRoll);
-    camera.fov=(p.duelling&&!cam.driver?(cam.packRush||0)*3:0)+(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+cam.rush*5+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
+    camera.fov=cam.cafeWide+(p.duelling&&!cam.driver?(cam.packRush||0)*3:0)+(camera.aspect<1?(stage?76:69):58)+(chase?12:0)+cam.rush*5+scenic*(9+portrait*7)+shrine*16+arcade*9;camera.updateProjectionMatrix();
     if(!car&&!interior&&estate&&hypot(x-plot.x,z-plot.z)<19){
       const proximity=([u,v])=>clamp(1-hypot(x-u,z-v)/1.75,0,1);
       const deck=proximity(plot.points.terrace);

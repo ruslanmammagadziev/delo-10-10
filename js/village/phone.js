@@ -1,16 +1,15 @@
 window.KubachiPhone=function(ui){
   const {p,h,data,trip,cloud,news,canvas,cam,html,el,save,toast,close,panel,b,list,row,para,cars,price,carImage,names,spots}=ui;
-  const apps=[
-    ['phFeed','Село','#bf693c','M3 3h18v15H9l-6 4V3zm4 5h10M7 13h7'],
-    ['phMessages','Чаты','#22796f','M3 15a9 8 0 1 1 6 4l-6 2 1-5zM8 11h.2M12 11h.2M16 11h.2'],
-    ['phCamera','Камера','#526582','M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0'],
-    ['phBank','Серебро','#9b7938','M2 9l10-6 10 6H2zm3 3v6m5-6v6m4-6v6m5-6v6M3 21h18'],
-    ['phAuto','Кубачи Авто','#924340','M3 11l2-6h14l2 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2'],
-    ['phCab','Такси','#a26723','M12 22S4 14 4 10a8 8 0 0 1 16 0c0 4-8 12-8 12zm3-12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
-    ['deal','Есть дело','#bc6c32','M4 3h4l2 5-2 2c1 3 3 5 6 6l2-2 5 2v4C12 23 1 12 4 3zm10 0a7 7 0 0 1 7 7m-7-3a3 3 0 0 1 3 3'],
-    ['phRank','Репутация','#735486','M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
-    ['friends','С друзьями','#3e7651','M2 20v-2a6 5 0 0 1 12 0v2M12 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0m4-4a4 4 0 0 1 0 8m1 2q5 1 5 7']
-  ];
+  const apps={
+    phFeed:['Сельский чат','M3 3h18v15H9l-6 4V3zm4 5h10M7 13h7'],
+    phMessages:['Сообщения','M3 15a9 8 0 1 1 6 4l-6 2 1-5zM8 11h.2M12 11h.2M16 11h.2'],
+    phCamera:['Камера','M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0'],
+    phAuto:['Авто','M3 11l2-6h14l2 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2'],
+    phCab:['Такси','M12 22S4 14 4 10a8 8 0 0 1 16 0c0 4-8 12-8 12zm3-12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
+    deal:['Есть дело','M4 3h4l2 5-2 2c1 3 3 5 6 6l2-2 5 2v4C12 23 1 12 4 3zm10 0a7 7 0 0 1 7 7m-7-3a3 3 0 0 1 3 3'],
+    phRank:['Репутация','M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
+    friends:['Друзья','M2 20v-2a6 5 0 0 1 12 0v2M12 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0m4-4a4 4 0 0 1 0 8m1 2q5 1 5 7']
+  };
   const storage='kubachi.photos.'+(cloud.profile||'local');
   let album=[];
   try{album=JSON.parse(localStorage.getItem(storage)||'[]').filter(u=>/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(u)).slice(0,6)}catch{}
@@ -18,11 +17,11 @@ window.KubachiPhone=function(ui){
   const time=n=>[Math.floor(n)%24,Math.floor(n*60)%60].map(v=>String(v).padStart(2,'0')).join(':');
   const icon=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
   let screen='',pendingShot=false,flip=false,transfer=false,epoch=0,unread=0,chat=[],room='',seen={},outbox=[],danced=0;
-  const page=(name,title,body,back='phone')=>{
+  const page=(name,title,body,back='phone',header='')=>{
     const pos=++epoch;screen=name;
     document.getElementById('notify').hidden=true;
     panel('phone','<section class="ph-shell '+(title?'':'ph-start')+'"><div class="ph-head">'+
-      (title?b(back,'‹','ph-icon'):'<strong>Кубачи</strong>')+'<strong>'+title+'</strong>'+b('close','×','ph-icon')+'</div><div class="ph-body">'+body+'</div></section>');
+      (title?b(back,'‹','ph-icon')+'<strong>'+title+'</strong>':header)+b('close','×','ph-icon')+'</div><div class="ph-body">'+body+'</div></section>');
     el.dataset.mode='phone';
     el.querySelector('.ph-head button:last-child').ariaLabel='Закрыть телефон';
     if(title)el.querySelector('.ph-head button').ariaLabel='Назад';
@@ -30,13 +29,17 @@ window.KubachiPhone=function(ui){
   };
   function home(){
     const first=news.book.posts[0],count=news.unseen();
-    page('phone','','<div class="ph-status"><div>'+time(h.hour)+'</div><span>День '+h.day+'　·　'+data.silver+' ✦</span></div>'+
-      b('phFeed',label(count?'Сельский чат · новое　'+count:'Сельский чат')+'<strong>'+(first?news.describe(first).line:'Патимат зовёт на лавочку. Говорит, разговор на минутку…')+'</strong>','ph-story')+
-      (ui.clanButton?.()||'')+
-      '<div class="ph-apps">'+apps.map(([id,text,color,path])=>{
-        const n=id==='phFeed'?count:id==='phMessages'?unread:id==='deal'&&ui.dealInvite?.()?1:0;
-        return b(id,'<i style="--tint:'+color+'">'+icon(path)+(n?'<em>'+n+'</em>':'')+'</i>'+text);
-      }).join('')+'</div>');
+    const badge=n=>n?'<em class="ph-count">'+(n>99?'99+':n)+'</em>':'';
+    const tile=(id,n=0)=>b(id,'<i>'+icon(apps[id][1])+badge(n)+'</i><span>'+apps[id][0]+'</span>');
+    const thread=(id,n,hint='')=>b(id,icon(apps[id][1])+'<span>'+apps[id][0]+
+      (hint?'<small>'+html(hint)+'</small>':'')+'</span>'+badge(n)+'<i aria-hidden="true">›</i>');
+    const balance=b('phBank','<span>'+Number(data.silver).toLocaleString('ru-RU')+'</span> ✦','ph-balance');
+    const clock='<span class="ph-clock">'+time(h.hour)+' · День '+h.day+'</span>';
+    page('phone','','<div class="ph-desk">'+(ui.liveButton?.()||'')+
+      '<div class="ph-fast">'+tile('friends')+tile('deal',ui.dealInvite?.()?1:0)+(ui.clanButton?.()||'')+'</div>'+
+      '<div class="ph-threads">'+thread('phMessages',unread)+thread('phFeed',count,first?news.describe(first).line:'Новости и слухи')+'</div>'+
+      '<div class="ph-tools">'+['phCamera','phAuto','phCab','phRank'].map(id=>tile(id)).join('')+'</div></div>','phone',clock+balance);
+    el.querySelector('.ph-balance').ariaLabel='Банк · '+data.silver+' серебра';
   }
   const leadLink=i=>{
     if(i==null||news.book.finished?.[i]||news.book.lead&&news.book.lead.i!==i)return '';
@@ -178,7 +181,7 @@ window.KubachiPhone=function(ui){
     const log=chat.filter(o=>o.key===selected);
     body.innerHTML=log.map(o=>'<p class="'+(o.own?'ph-mine':'')+'"><b>'+html(o.by)+'</b><span>'+html(o.text)+'</span>'+
       (o.own?'<small>'+(o.failed?'Не все в сети':o.sent?'Отправлено':'Отправляем…')+'</small>':'')+'</p>').join('')||
-      '<div class="ph-empty">'+icon(apps[1][3])+'<strong>'+html(groupName(selected))+'</strong>'+
+      '<div class="ph-empty">'+icon(apps.phMessages[1])+'<strong>'+html(groupName(selected))+'</strong>'+
       (selected?'Сообщения увидят только выбранные друзья.':'Выбери одно или несколько имён для отдельного разговора.')+'</div>';
     if(scroll||nearBottom)body.scrollTop=body.scrollHeight;
   }

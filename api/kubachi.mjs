@@ -10,9 +10,10 @@ export default async function handler(req,res){
     if(Number(req.headers['content-length'])>144000)throw new GameError(413,'large');
     const q=req.body, player=identity(q?.init);
     sql??=neon(process.env.DATABASE_URL);
-    // A joined room already has its tables. Do not put the entire schema
+    // Admission already created its tables. Do not put the entire schema
     // bootstrap on the critical path when a movement poll hits a cold worker.
-    if(q.op!=='tripPulse'&&q.op!=='tripSync'){
+    const movement=q.op==='tripPulse'||q.op==='tripSync'||q.op==='live'&&q.action==='sync';
+    if(!movement){
       ready??=schema(sql).catch(e=>{ready=null;throw e});
       await ready;
     }

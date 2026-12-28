@@ -1,0 +1,66 @@
+/* Race invites only appear when a member of this company opens a grid. */
+#race-call.rc-challenge{display:flex;align-items:center;gap:2px;top:calc(var(--top) + 6px);height:auto;max-width:364px;padding:4px 5px;background:linear-gradient(115deg,#172629f7,#111719f7);border:1px solid #e3c58696;border-radius:22px;box-shadow:0 4px 16px #0004}
+#race-call.rc-challenge .rc-open{position:static;min-width:0;min-height:48px;display:grid;grid-template-columns:36px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;align-items:center;gap:1px 8px;flex:1;padding:3px 4px}
+#race-call.rc-challenge .rc-open svg{grid-row:1/3;width:34px;height:34px;padding:7px;border-radius:50%;color:#352a13;background:#ffda8a}
+#race-call.rc-challenge .rc-open strong,#race-call.rc-challenge .rc-open span{display:block;min-width:0;max-width:none;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;padding:0;text-shadow:none}
+#race-call.rc-challenge .rc-open strong{font:800 15px/1.25 Nunito,sans-serif}
+#race-call.rc-challenge .rc-open span{font:800 12px/1.25 Nunito,sans-serif;color:#ffda8a}
+#race-call.rc-challenge .rc-close{position:static;flex:none;background:none;color:#d2ddde}
+body:has(#race-call.rc-challenge:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var(--top) + 72px)}
+#rc-root .rc-hero{min-height:164px;padding:62px 17px 13px;background-position:center 46%;background-image:linear-gradient(90deg,#101719d9,#10171944 56%,transparent),linear-gradient(0deg,#15181a,transparent 90%),url(highland/race-call.webp)}
+#rc-root .rc-hero small{font-size:12px;text-transform:uppercase;letter-spacing:.1em}
+#rc-root .rc-hero h2{font-size:37px!important}
+#rc-root .rc-hero p{font-size:13px;color:#e1e7e7}
+#rc-root .rc-start{margin:0 0 13px}
+#rc-root .rc-guest{grid-template-columns:1fr}
+#rc-root .rc-guest .rc-entry{margin:0}
+#rc-root .rc-one{padding:10px 12px;min-height:61px;border-radius:15px}
+#rc-root .rc-one strong{font-size:24px}
+#rc-root .rc-one small{font-size:12px;line-height:1.25}
+#rc-root .rc-main{display:grid;gap:8px}
+#rc-root .rc-main .rc-entry{height:78px;margin:0;position:relative;isolation:isolate;padding:11px 12px 11px 15px;overflow:hidden;background:linear-gradient(110deg,#1b302f,#233837);border:1px solid #71969270}
+#rc-root .rc-main .rc-entry:first-child{background:linear-gradient(110deg,#231f35,#463756);border-color:#917da96b}
+#rc-root .rc-main .rc-entry span{flex:auto;display:block;min-width:0;max-width:68%}
+#rc-root .rc-main .rc-entry strong{font:800 24px/1.12 'Sofia XC','Arial Narrow',Nunito,sans-serif;color:#fff}
+#rc-root .rc-main .rc-entry small{font-size:13px;color:#e1e6e6}
+#rc-root .rc-main .rc-entry img{position:absolute;right:3px;bottom:4px;width:38%;height:85%;object-fit:contain;object-position:right bottom;z-index:-1}
+#rc-root .rc-main .rc-entry i{display:none}
+#rc-root details{margin-top:11px;border-top:1px solid var(--line)}
+#rc-root details:not([open])>:not(summary){display:none}
+.sheet:has(#rc-root details[open]) .bar{position:sticky;top:-14px;margin:-14px -18px 0;background:#191d1f;pointer-events:auto}
+.sheet:has(#rc-root details[open]) .over{display:block}
+#rc-root details[open] summary{scroll-margin-top:63px}
+#rc-root summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:48px;touch-action:manipulation;color:var(--sun)}
+#rc-root summary::-webkit-details-marker{display:none}
+#rc-root summary:after{content:'';flex:none;margin:0 6px 5px auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+#rc-root details[open] summary:after{transform:rotate(225deg);margin-bottom:-4px}
+#rc-root details h3{margin:4px 0 9px}
+#rc-root details .rc-entry img{width:72px;object-fit:contain;background:#14181a}
+#rc-root .rc-more{margin-top:3px}
+#rc-root .rc-more button{min-height:45px;padding:8px;font-size:14px;border-radius:14px}
+@media(max-width:359px){
+  #rc-root .rc-main .rc-entry{padding-left:11px}
+  #rc-root .rc-main .rc-entry small{font-size:12px}
+  #rc-root details .rc-entry{gap:8px;padding-right:8px}
+  #rc-root details .rc-entry img{width:60px}
+  #rc-root .rc-one{padding:8px 9px}
+  #rc-root .rc-more button{font-size:13px}
+}
+@media(max-height:655px){
+  #rc-root .rc-hero{min-height:112px;padding-top:29px}
+  #rc-root .rc-hero h2{font-size:33px!important}
+  #rc-root .rc-main .rc-entry{height:69px}
+}
+@media(min-width:520px) and (max-height:510px){
+  #rc-root .rc-hero{min-height:88px;padding:10px 18px 7px;background-position:center 52%}
+  #rc-root .rc-start{margin-bottom:8px}
+  #rc-root .rc-guest{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #rc-root .rc-guest .rc-entry{min-height:51px;padding:3px 8px;gap:8px}
+  #rc-root .rc-guest img{width:62px;height:43px}
+  #rc-root .rc-one{min-height:52px;padding:6px 10px}
+  #rc-root .rc-main{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #rc-root .rc-main .rc-entry{height:63px;padding:8px 10px}
+  #rc-root .rc-main .rc-entry small{font-size:12px}
+  #rc-root details{margin-top:2px}
+  #rc-root .rc-more:has(:nth-child(3)){grid-template-columns:repeat(4,minmax(0,1fr))}
+}

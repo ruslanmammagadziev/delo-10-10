@@ -1,3 +1,4 @@
+import {liveSchema,live,exitLive} from './live.mjs';
 import {trackSchema,personalTracks} from './my_tracks.mjs';
 import {yardSchema,yard} from './yard.mjs';
 import {clanSchema,clan,storeItem} from './clans.mjs';
@@ -37,6 +38,7 @@ export async function schema(sql){
   await trackSchema(sql);
   await createTrips(sql);
   await socialSchema(sql);
+  await liveSchema(sql);
   await clanSchema(sql);
   await marketSchema(sql);
   await createDirect(sql);
@@ -73,12 +75,18 @@ function pose(p,name){
 export async function play(sql,{id,name},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
+  if(op==='live')return live(sql,{id,name},q,check,nonce);
   if(op==='tripOpen')await sql`DELETE FROM kb_direct WHERE expires<=now()`;
   if(op==='social')return social(sql,{id,name},q,check,nonce);
-  if(op==='tripLeave'||(q.social||q.friend)&&['tripOpen','tripJoin'].includes(op))
-    return party(sql,{id,name},q,check,nonce,(packet,other,ref)=>trip(sql,{id,name},packet,check,nonce,other,ref));
+  if(op==='tripLeave'||op==='tripOpen'||op==='tripJoin'){
+    const r=op==='tripLeave'||q.social||q.friend?
+      await party(sql,{id,name},q,check,nonce,(packet,other,ref)=>trip(sql,{id,name},packet,check,nonce,other,ref)):
+      await trip(sql,{id,name},q,check,nonce);
+    if(op!=='tripLeave'&&r?.room)await exitLive(sql,id,r.room);
+    return r;
+  }
   if(op==='tripLink'||op==='tripVoice')return rendezvous(sql,id,q,check);
-  if(['tripOpen','tripJoin','tripSync','tripPulse','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
+  if(['tripSync','tripPulse','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='yard')return yard(sql,id,q,check);
   if(op==='supply')return storeItem(sql,{id,name},q,check);
   if(op==='clan')return clan(sql,{id,name},q,check,nonce);

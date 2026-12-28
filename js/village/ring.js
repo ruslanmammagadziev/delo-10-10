@@ -19,7 +19,15 @@ window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
   const find=s=>root.querySelector(s),hub=find('#tamga'),wheel=find('.ring-wheel'),mid=find('.ring-mid'),tip=find('.ring-tip');
   const marks=[...root.querySelectorAll('path')],keys=[...root.querySelectorAll('[data-sector]')];
   let list=[],picked=-1,extra=null,press=null,open=false;
-  tip.hidden=!!seen();
+  let hinted=!!seen(),until=0;
+  tip.hidden=true;
+  function hint(allowed){
+    if(hinted)return;
+    if(allowed&&!until)until=performance.now()+7200;
+    if(until&&performance.now()>until)hinted=true;
+    const hidden=hinted||!allowed;
+    if(tip.hidden!==hidden)tip.hidden=hidden;
+  }
   function pick(k,chip=null){
     picked=k;extra=chip;
     marks.forEach((e,i)=>e.classList.toggle('on',i===k));keys.forEach((e,i)=>e.classList.toggle('on',i===k));
@@ -33,7 +41,7 @@ window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
     keys.forEach((e,k)=>{e.innerHTML=icon(list[k][2],28)+list[k][1];e.classList.toggle('ph-new',!!list[k][4])});
     find('.ring-extra').innerHTML=extras().map(([id,label,ico])=>'<button role="menuitem" tabindex="-1" data-extra="'+id+'">'+icon(ico,18)+label+'</button>').join('');
     pick(-1);root.classList.add('open');hub.setAttribute('aria-expanded','true');find('.ring-veil').setAttribute('aria-hidden','false');
-    if(!tip.hidden){tip.hidden=true;seen(true)}
+    tip.hidden=true;hinted=true;seen(true);
     back(hide);
   }
   function hide(){
@@ -87,5 +95,5 @@ window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
     else return;
     e.preventDefault();
   }
-  return {show,hide,key,get open(){return open}};
+  return {show,hide,key,hint,get open(){return open}};
 };

@@ -1,0 +1,236 @@
+// Public village presence is independent of private trips. A slot belongs to
+// exactly one account and a public seat is random for each explicit visit.
+const token=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{24}$/.test(s);
+const fresh=12000,reserve=60000,requestLife=120000;
+const names=['Сокол','Искра','Алмаз','Кремень','Бирюза','Маяк','Гранат','Рубин','Хрусталь','Родник','Янтарь','Жемчуг'];
+function alias(seat,slot){
+  const n=Array.from(seat).reduce((a,c)=>(a*31+c.charCodeAt(0))%1000003,0);
+  return names[slot%12]+' '+(10+n%90);
+}
+export async function liveSchema(sql){
+  await sql`CREATE TABLE IF NOT EXISTS kb_live(
+    uid text PRIMARY KEY, seat text UNIQUE NOT NULL, slot integer UNIQUE CHECK(slot>=0),
+    seq bigint NOT NULL, seen bigint NOT NULL, pose jsonb)`;
+  // A public request is local to two particular seats. Unlike a request,
+  // blocking outlives both visits and the other player cannot undo it.
+  await sql`CREATE TABLE IF NOT EXISTS kb_live_edges(
+    a text NOT NULL,b text NOT NULL, actor text NOT NULL, status text NOT NULL,
+    origin text NOT NULL,target text NOT NULL,stamp bigint NOT NULL,
+    ref text NOT NULL,PRIMARY KEY(a,b))`;
+  await sql`CREATE INDEX IF NOT EXISTS kb_live_actor ON kb_live_edges(actor,status,stamp)`;
+  // Independent choices in each direction, even on simultaneous blocks.
+  await sql`CREATE TABLE IF NOT EXISTS kb_live_blocks(
+    actor text NOT NULL,subject text NOT NULL,alias text NOT NULL,
+    ref text NOT NULL,stamp bigint NOT NULL,PRIMARY KEY(actor,subject))`;
+}
+export async function exitLive(sql,id,room){
+  // Only after admission. A failed or obsolete private join must be harmless.
+  await sql`UPDATE kb_live SET slot=NULL,seen=0,pose=NULL WHERE uid=${id} AND slot IS NOT NULL
+    AND CASE WHEN ${!!room}::boolean THEN EXISTS(SELECT 1 FROM kb_trips
+      WHERE room=${room||''} AND expires>now() AND players ? ${id})
+    ELSE EXISTS(SELECT 1 FROM kb_social WHERE uid=${id} AND policy IN ('solo','hidden')) END`;
+}
+function publicPose(p,now,check){
+  check([p?.x,p?.z,p?.a].every(Number.isFinite)&&p.x>=-2200&&p.x<=1400&&p.z>=-2200&&p.z<=1200);
+  check(p.inside==null||p.inside===0||p.inside===10);
+  const bounded=(n,lo,hi)=>Number.isFinite(n)?Math.round(100*Math.min(hi,Math.max(lo,n)))/100:0;
+  const index=(n,max,other=0)=>Number.isInteger(n)&&n>=0&&n<=max?n:other;
+  const inside=p.inside||0,car=inside?-1:index(p.car,11,-1);
+  const gesture=['wave','tea','ride','race','photo','tower','fire'].includes(p.gesture)&&Number.isSafeInteger(p.gestureAt)&&
+    p.gestureAt>now-8000&&p.gestureAt<=now+2000?p.gesture:'';
+  const sitting=inside===10&&p.sitting===true;
+  return {x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
+    car,paint:index(p.paint,6),look:index(p.look,5),hero:index(p.hero,5),inside,
+    ix:inside?bounded(p.ix,-5,5):0,iz:inside?bounded(p.iz,-6,6):0,sitting,
+    run:!sitting&&!!p.run,speed:sitting?0:car>=0?bounded(p.speed,-22,48):bounded(p.speed,-14,14),
+    lift:inside?0:bounded(p.lift,0,car>=0?150:6),action:car<0&&!sitting&&p.action==='dance'?'dance':'',
+    gesture,gestureAt:gesture?p.gestureAt:0};
+}
+async function releaseOldTrips(sql,id,now,check,nonce){
+  const {depart,last,grace}=await import('./social.mjs');
+  const staleAt=now-grace;
+  const trips=await sql`SELECT room,owner,players,social FROM kb_trips WHERE expires>now() AND players ? ${id}`;
+  for(const t of trips){
+    const duel=t.players[t.owner]?.duel;
+    check(last(t.players[id])<=staleAt&&!(duel?.stake>0&&['grid','live','pause'].includes(duel.phase)),409,'already');
+    // A legacy host cannot be transferred. Never close an active guest's room.
+    if(!t.social&&t.owner===id)check(Object.values(t.players).every(p=>last(p)<=staleAt),409,'already');
+  }
+  for(const t of trips){
+    if(t.social){
+      // The normal departure protocol checks freshness again and transfers
+      // leadership without transferring wallets, profiles or private chat.
+      await depart(sql,t,id,nonce,0,staleAt);
+    }else if(t.owner===id){
+      await sql`DELETE FROM kb_trips WHERE room=${t.room} AND owner=${id} AND NOT social
+        AND players=${JSON.stringify(t.players)}::jsonb`;
+    }else{
+      const {trip}=await import('./trip.mjs');
+      const p=t.players[id];
+      // A newer packet wins against the stale guest's conditional departure.
+      const seq=Math.max(p.seq||0,p.ping?.seq||0,p.pulse?.seq||0)+1;
+      await trip(sql,{id},{op:'tripLeave',room:t.room,seat:p.pid,seq},check,nonce);
+    }
+  }
+}
+async function admit(sql,{id,name},pose,seq,now,check,nonce){
+  // Create social profile if necessary, without announcing the user online
+  // or changing their existing policy. Public packets never read this nick.
+  const [profile]=await sql`INSERT INTO kb_social(uid,nick,code,pass)
+    VALUES(${id},${name},${nonce()},${nonce()})
+    ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING policy,
+      EXISTS(SELECT 1 FROM kb_trips WHERE expires>now() AND players ? ${id}) AS occupied,
+      EXISTS(SELECT 1 FROM kb_live WHERE uid=${id} AND seq>=${seq}) AS replay`;
+  check(['open','ask'].includes(profile.policy),409,'private');
+  if(profile.occupied&&!profile.replay)await releaseOldTrips(sql,id,now,check,nonce);
+  await sql`UPDATE kb_live SET slot=NULL,seen=0,pose=NULL
+    WHERE slot IS NOT NULL AND seen<=${now-reserve}`;
+  // Instance N consists only of slots 12*N through 12*N+11. The UNIQUE
+  // constraint, rather than a read followed by a count, enforces capacity.
+  // If two PostgreSQL sessions pick the same gap, retry in a new snapshot.
+  const seat=nonce();
+  for(let attempt=0;attempt<32;attempt++){
+    try{
+      const [r]=await sql`WITH free AS (
+        SELECT i FROM generate_series(0,(SELECT count(*)::integer FROM kb_live WHERE slot IS NOT NULL)) i
+        WHERE NOT EXISTS(SELECT 1 FROM kb_live l WHERE l.slot=i) ORDER BY i LIMIT 1
+      ) INSERT INTO kb_live(uid,seat,slot,seq,seen,pose)
+        SELECT ${id},${seat},i,${seq},${now},${JSON.stringify(pose)}::jsonb FROM free
+        WHERE EXISTS(SELECT 1 FROM kb_social WHERE uid=${id} AND policy IN ('open','ask'))
+          AND NOT EXISTS(SELECT 1 FROM kb_trips WHERE expires>now() AND players ? ${id})
+        ON CONFLICT(uid) DO UPDATE SET
+          seat=CASE WHEN kb_live.slot IS NULL THEN excluded.seat ELSE kb_live.seat END,
+          slot=coalesce(kb_live.slot,excluded.slot),seen=greatest(kb_live.seen,excluded.seen),
+          seq=excluded.seq,pose=excluded.pose
+        WHERE kb_live.seq<excluded.seq RETURNING seat`;
+      // A concurrent trip/policy change can commit while the INSERT is
+      // running. Recheck after commit, before returning the public handle.
+      const [current]=await sql`SELECT s.policy,l.seat,
+          (SELECT room FROM kb_trips WHERE expires>now() AND players ? ${id} LIMIT 1) AS trip
+        FROM kb_social s LEFT JOIN kb_live l ON s.uid=l.uid AND l.slot IS NOT NULL AND l.seq=${seq}
+        WHERE s.uid=${id}`;
+      const open=['open','ask'].includes(current?.policy);
+      if(current?.trip||!open){
+        await exitLive(sql,id,current?.trip);
+        check(false,409,open?'already':'private');
+      }
+      check(current.seat&&(!r||r.seat===current.seat),409,'closed');
+      return current.seat;
+    }catch(e){
+      if(e.code!=='23505'||e.constraint!=='kb_live_slot_key')throw e;
+      if(attempt>0)await new Promise(done=>setTimeout(done,1+Math.floor(Math.random()*20)));
+    }
+  }
+  check(false,409,'busy');
+}
+async function interact(sql,id,seat,peer,action,now,check,nonce){
+  check(token(peer)&&peer!==seat);
+  if(action==='unblock'){
+    await sql`DELETE FROM kb_live_blocks WHERE actor=${id} AND ref=${peer}
+      AND EXISTS(SELECT 1 FROM kb_live WHERE uid=${id} AND seat=${seat} AND slot IS NOT NULL AND seen>${now-fresh})`;
+    return;
+  }
+  const [pair]=await sql`SELECT v.uid,v.slot FROM kb_live u JOIN kb_live v ON u.slot/12=v.slot/12
+    JOIN kb_social a ON a.uid=u.uid JOIN kb_social b ON b.uid=v.uid
+    WHERE u.uid=${id} AND u.seat=${seat} AND v.seat=${peer} AND u.uid<>v.uid
+      AND least(u.seen,v.seen)>${now-fresh} AND a.policy IN ('open','ask') AND b.policy IN ('open','ask')`;
+  check(pair,409,'expired');
+  const uid=pair.uid;
+  // Lock both seats in canonical order for a social command. No interaction
+  // on a departed or recycled seat can attach to its next occupant.
+  const [changed]=await sql`WITH participants AS (
+      SELECT uid FROM kb_live WHERE seen>${now-fresh} AND slot IS NOT NULL AND
+        ((uid=${id} AND seat=${seat}) OR (uid=${uid} AND seat=${peer})) ORDER BY uid FOR UPDATE
+    ), edge AS (
+      INSERT INTO kb_live_edges AS before(a,b,actor,status,origin,target,stamp,ref)
+      SELECT least(${id}::text,${uid}::text),greatest(${id}::text,${uid}::text),${id},
+        'request',${seat},${peer},${now},${nonce()}
+      WHERE (SELECT count(*) FROM participants)=2 AND ${action==='request'}::boolean
+        AND NOT EXISTS(SELECT 1 FROM kb_live_blocks WHERE (actor=${id} AND subject=${uid}) OR (actor=${uid} AND subject=${id}))
+        AND (SELECT count(*) FROM kb_live_edges WHERE actor=${id} AND status='request' AND stamp>${now-60000})<10
+        AND NOT EXISTS(SELECT 1 FROM kb_pals WHERE a=least(${id}::text,${uid}::text)
+          AND b=greatest(${id}::text,${uid}::text) AND status='friend')
+      ON CONFLICT(a,b) DO UPDATE SET actor=excluded.actor,status=excluded.status,origin=excluded.origin,
+        target=excluded.target,stamp=excluded.stamp,ref=excluded.ref
+      WHERE before.stamp<=${now-requestLife} OR before.status='request' AND
+        (before.origin NOT IN (excluded.origin,excluded.target) OR before.target NOT IN (excluded.origin,excluded.target))
+      RETURNING a
+    ), blocked AS (
+      INSERT INTO kb_live_blocks(actor,subject,alias,ref,stamp)
+      SELECT ${id},${uid},${alias(peer,pair.slot)},${nonce()},${now}
+      WHERE (SELECT count(*) FROM participants)=2 AND ${action==='block'}::boolean
+      ON CONFLICT(actor,subject) DO UPDATE SET alias=kb_live_blocks.alias RETURNING actor
+    ), cancel AS (
+      DELETE FROM kb_live_edges WHERE EXISTS(SELECT 1 FROM blocked)
+        AND a=least(${id}::text,${uid}::text) AND b=greatest(${id}::text,${uid}::text)
+    ), response AS (
+      UPDATE kb_live_edges SET status=${action==='accept'?'accepted':'dismissed'},stamp=${now}
+      WHERE (SELECT count(*) FROM participants)=2 AND ${['accept','dismiss'].includes(action)}::boolean
+        AND NOT EXISTS(SELECT 1 FROM kb_live_blocks WHERE (actor=${id} AND subject=${uid}) OR (actor=${uid} AND subject=${id}))
+        AND a=least(${id}::text,${uid}::text) AND b=greatest(${id}::text,${uid}::text)
+        AND status='request' AND stamp>${now-requestLife}
+        AND ((actor=${uid} AND origin=${peer} AND target=${seat}) OR
+          (${action==='dismiss'}::boolean AND actor=${id} AND origin=${seat} AND target=${peer}))
+      RETURNING a,b
+    ), friends AS (
+      INSERT INTO kb_pals(a,b,sender,status,stamp)
+      SELECT a,b,${id},'friend',${now} FROM response WHERE ${action==='accept'}::boolean
+      ON CONFLICT(a,b) DO UPDATE SET status='friend',sender=excluded.sender,stamp=excluded.stamp
+        WHERE kb_pals.status<>'friend'
+    ) SELECT a FROM edge UNION ALL SELECT a FROM response UNION ALL SELECT actor FROM blocked`;
+  check(changed,action==='request'?429:409,action==='request'?'later':'expired');
+}
+export async function live(sql,user,q,check,nonce){
+  const {id}=user,{action,seq,peer}=q,now=Date.now();
+  let seat=q.seat;
+  const enter=action==='enter',send=action==='sync';
+  check(enter||token(seat));
+  if(enter||send||action==='leave')check(Number.isSafeInteger(seq)&&seq>0);
+  if(action==='leave'){
+    await sql`UPDATE kb_live SET slot=NULL,pose=NULL,seen=0,seq=${seq}
+      WHERE uid=${id} AND seat=${seat} AND seq<${seq} AND slot IS NOT NULL`;
+    return {left:true};
+  }
+  if(enter){
+    check(q.consent===true,403,'consent');
+    seat=await admit(sql,user,publicPose(q.pose,now,check),seq,now,check,nonce);
+  }else if(!send){
+    check(['request','accept','dismiss','block','unblock'].includes(action));
+    await interact(sql,id,seat,peer,action,now,check,nonce);
+  }
+  const body=send?JSON.stringify(publicPose(q.pose,now,check)):null;
+  // A whole motion tick is a single statement. At most 11 public peers
+  // are considered. Neither private player profiles nor trips are returned.
+  const [r]=await sql`WITH changed AS (
+      UPDATE kb_live SET pose=${body}::jsonb,seq=${send?seq:0},seen=greatest(seen,${now})
+      WHERE ${send}::boolean AND uid=${id} AND seat=${seat} AND slot IS NOT NULL AND seen>${now-reserve}
+        AND seq<${send?seq:0} AND EXISTS(SELECT 1 FROM kb_social WHERE uid=${id} AND policy IN ('open','ask'))
+      RETURNING slot,seq
+    ), me AS (
+      SELECT slot,seq,false AS stale FROM changed UNION ALL
+      SELECT slot,seq,${send}::boolean FROM kb_live WHERE uid=${id} AND seat=${seat} AND slot IS NOT NULL
+        AND seen>${now-reserve} AND NOT EXISTS(SELECT 1 FROM changed)
+    ) SELECT me.slot,me.seq,me.stale,s.policy,
+    (SELECT jsonb_agg(jsonb_build_object('pid',v.seat,'slot',v.slot,'at',v.seen,'p',v.pose,
+        'friendCode',CASE WHEN f.status='friend' THEN u.code END,
+        'relation',CASE WHEN f.status='friend' THEN 'friend'
+             WHEN e.status='request' AND e.stamp>${now-requestLife} THEN
+               CASE WHEN e.origin=${seat} AND e.target=v.seat THEN 'sent'
+                    WHEN e.target=${seat} AND e.origin=v.seat THEN 'incoming' END END) ORDER BY v.slot)
+      FROM kb_live v JOIN kb_social u ON u.uid=v.uid
+      LEFT JOIN kb_live_edges e ON e.a=least(v.uid,${id}::text) AND e.b=greatest(v.uid,${id}::text)
+      LEFT JOIN kb_pals f ON f.a=least(v.uid,${id}::text) AND f.b=greatest(v.uid,${id}::text)
+      WHERE v.slot BETWEEN me.slot/12*12 AND me.slot/12*12+11 AND v.uid<>${id} AND v.seen>${now-fresh}
+        AND u.policy IN ('open','ask') AND NOT EXISTS(SELECT 1 FROM kb_live_blocks
+          WHERE (actor=${id} AND subject=v.uid) OR (actor=v.uid AND subject=${id}))) AS peers,
+    (SELECT jsonb_agg(b) FROM (SELECT ref,alias FROM kb_live_blocks WHERE actor=${id}
+      ORDER BY stamp DESC LIMIT 40) b) AS blocked
+    FROM me JOIN kb_social s ON s.uid=${id}`;
+  check(r,409,'closed');check(['open','ask'].includes(r.policy),409,'private');
+  const peers=(r.peers||[]).map(({pid,slot,p,at,relation,friendCode})=>({
+    ...p,...(p.gestureAt<=now-8000?{gesture:'',gestureAt:0}:{}),
+    pid,at,name:alias(pid,slot),...(relation?{relation}:{}),...(friendCode?{friendCode}:{})
+  }));
+  const blocked=(r.blocked||[]).map(u=>({pid:u.ref,name:u.alias}));
+  return {seat,seq:Number(r.seq),now,name:alias(seat,r.slot),peers,count:1+peers.length,blocked,...(r.stale?{stale:true}:{})};
+}
