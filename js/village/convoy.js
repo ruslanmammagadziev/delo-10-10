@@ -84,7 +84,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
       list(waiting&&!member()?b('convoyJoin','Пассажир · ложный след','main'):'',
         waiting&&!member()?b('convoyOwn','Прикрыть на своей · '+ui.model()):'',
         waiting&&member()?b('convoyBack','Вернуться к машине'):'',
-        waiting&&r.mine?b('share','Пригласить в Telegram',g.members.length===1?'main':''):'',
+        waiting?b('share','Позвать друзей',g.members.length===1?'main':''):'',
         waiting&&leader()&&g.members.length>1?b('convoyGo','Угнать вместе','main',!canStart()):'',
         guest()?b('convoyDecoy',decoyLabel(),'main',!started()||!!cooldown()):'',
         !waiting?b('close','К погоне','main'):'',

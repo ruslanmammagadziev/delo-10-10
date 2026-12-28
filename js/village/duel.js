@@ -64,7 +64,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     sheet(mine||!full?(night(d.mode)?title(d):'Твоя роль · '+seat):'Места заняты',para(rules)+wheels+board+(night(d.mode)?ui.record(d):'')+
       list(!mine&&!full?b('duelJoin','Участвовать','main'):'',
         host?b('duelGo',solo?'Тренировка · без Кубка':d.members.length<2?'Ждём друзей':'На старт','main',!solo&&d.members.length<2):mine?para('Даёт старт · '+html(d.names[d.host])):'',
-        !full&&trip.state.mine?row(b('share','Пригласить',d.members.length<2&&!solo?'main':''),b('copy','Ссылка')):'',
+        !full?b('share','Позвать друзей',d.members.length<2&&!solo?'main':''):'',
         mine?b('duelQuit',host?'Отменить матч':'Покинуть состав'):b('duelBack','В село')),'duel',over);
   }
   function act(id){

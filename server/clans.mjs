@@ -108,13 +108,14 @@ async function change(sql,id,name,q,check,nonce){
   check(c,409,'closed');
   check(c.rev===q.rev,409,'conflict');
   const {action,sku}=q,chief=c.chief===id,doc=c.doc;
-  if(!['leave','meet','unmeet'].includes(action))check(chief,403,'chief');
+  if(!['leave','meet','unmeet','park','unpark'].includes(action))check(chief,403,'chief');
   const other=token(q.ref)&&c.roster[q.ref];
   if(action==='kick'||action==='promote')check(other&&other.uid!==id);
   if(action==='leave'||action==='kick'){
     check(!chief||action==='kick'||c.size===1,409,'chief');
     const who=action==='kick'?other:c.roster[c.ref];
     if(doc.meeting?.uid===who.uid)delete doc.meeting;
+    if(doc.loans)delete doc.loans[action==='kick'?q.ref:c.ref];
     note(doc,who.nick+' покидает двор');
     // Keep an empty tombstone for a dissolved club so that history (in
     // particular last week's podium) cannot move when a rival disbands.
@@ -128,8 +129,22 @@ async function change(sql,id,name,q,check,nonce){
     check(gone,409,'conflict');
     return;
   }
-  let meeting='';
-  if(action==='buy'){
+  let meeting='',parkRev=null;
+  if(action==='park'||action==='unpark'){
+    doc.loans||={};
+    if(action==='park'){
+      const [profile]=await sql`SELECT rev,state->'highland' AS garage FROM kb_players WHERE uid=${id}`;
+      const model=profile?.garage?.auto;
+      check(Number.isInteger(model)&&model>=0&&model<12&&model===q.model&&Array.isArray(profile.garage.own)&&profile.garage.own.includes(model),409,'wait');
+      parkRev=profile.rev;
+      const paint=profile.garage.paint?.[model];
+      doc.loans[c.ref]={car:model,paint:Number.isInteger(paint)&&paint>=0&&paint<7?paint:0};
+      note(doc,name+' оставляет ключи в гараже');
+    }else{
+      check(doc.loans[c.ref],409,'conflict');
+      delete doc.loans[c.ref];note(doc,name+' забирает ключи');
+    }
+  }else if(action==='buy'){
     check(typeof sku==='string'&&Object.hasOwn(prices,sku));
     check(!doc.owned.includes(sku)&&c.income-doc.spent>=prices[sku],409,'declined');
     doc.owned.push(sku);doc.spent+=prices[sku];
@@ -149,7 +164,9 @@ async function change(sql,id,name,q,check,nonce){
     delete doc.meeting;note(doc,name+' завершает сбор');
   }else check(false);
   const [updated]=await sql`UPDATE kb_clans SET rev=rev+1,code=${c.code},chief=${c.chief},doc=${JSON.stringify(doc)}::jsonb
-    WHERE id=${q.id} AND rev=${q.rev} AND (${!meeting}::boolean OR NOT EXISTS(
+    WHERE id=${q.id} AND rev=${q.rev} AND (${parkRev===null}::boolean OR EXISTS(
+      SELECT 1 FROM kb_players WHERE uid=${id} AND rev=${parkRev??-1}))
+    AND (${!meeting}::boolean OR NOT EXISTS(
       SELECT 1 FROM kb_trips live WHERE live.owner=kb_clans.doc->'meeting'->>'uid'
         AND live.owner<>${id} AND live.room=kb_clans.doc->'meeting'->>'room'
         AND live.expires>now() AND greatest((live.players->live.owner->>'at')::bigint,
@@ -184,7 +201,7 @@ async function view(sql,id,code,check){
         FROM board b JOIN kb_clans c ON c.id=b.id JOIN kb_clan_members m ON m.uid=c.chief
         WHERE c.code=${code||''}) preview,
       (SELECT to_jsonb(b)||jsonb_build_object(
-        'rev',c.rev,'lastRank',prev.rank,'owned',c.doc->'owned','log',c.doc->'log',
+        'rev',c.rev,'lastRank',prev.rank,'loans',coalesce(c.doc->'loans','{}'::jsonb),'stores',coalesce(c.doc->'stores','{}'::jsonb),'owned',c.doc->'owned','log',c.doc->'log',
         'sunday',coalesce((SELECT jsonb_agg(DISTINCT a.mode ORDER BY a.mode) FROM kb_clan_credits a
           WHERE a.clan=c.id AND a.mode=(ARRAY['village_festival','village_derby','village_rescue','village_case'])[1+mod(a.season+1,4)]
             AND a.earned>=to_timestamp((a.season::bigint+1)*604800+248400)
@@ -213,4 +230,35 @@ export async function clan(sql,{id,name},q,check,nonce){
   else if(action==='join')await join(sql,id,name,code,check,nonce);
   else if(!['get','standings'].includes(action))await change(sql,id,name,q,check,nonce);
   return view(sql,id,action==='preview'?code:null,check);
+}
+
+// The cupboard and personal inventory change together. Replaying a lost
+// response returns the same receipt and cannot give away a second item.
+export async function storeItem(sql,{id,name},q,check){
+  const {item,amount,rev,clan,version}=q;
+  check(token(clan)&&Number.isSafeInteger(version)&&version>0&&Number.isSafeInteger(rev)&&rev>=0&&
+    ['veg','metal'].includes(item)&&[1,-1].includes(amount));
+  const root=item==='veg'?'farm':'highland',key=JSON.stringify({clan,version,item,amount,rev});
+  const [changed]=await sql`WITH source AS (
+    SELECT c.id,c.rev,c.doc,coalesce((c.doc->'stores'->>${item}::text)::int,0) stock
+    FROM kb_clans c JOIN kb_clan_members m ON c.id=m.clan
+    WHERE c.id=${clan} AND m.uid=${id} AND c.rev=${version} FOR UPDATE OF c
+  ), person AS (
+    SELECT p.uid,p.state,coalesce((p.state->${root}::text->>${item}::text)::int,0) qty
+    FROM kb_players p,source s WHERE p.uid=${id} AND p.rev=${rev} AND p.state IS NOT NULL AND COALESCE(jsonb_typeof(p.state->${root}::text),'object')='object'
+      AND s.stock+${amount}::int BETWEEN 0 AND 1000000 FOR UPDATE OF p
+  ), given AS (
+    UPDATE kb_players p SET state=jsonb_set(p.state,ARRAY[${root}::text],
+      coalesce(p.state->${root}::text,'{}'::jsonb)||jsonb_build_object(${item}::text,v.qty-${amount}::int)),
+      rev=p.rev+1,last_supply=${key} FROM person v WHERE p.uid=v.uid AND p.rev=${rev} AND v.qty>=${amount}
+      RETURNING p.rev,v.qty-${amount}::int AS balance
+  ), stored AS (
+    UPDATE kb_clans c SET doc=jsonb_set(c.doc,'{stores}',coalesce(c.doc->'stores','{}'::jsonb)||
+      jsonb_build_object(${item}::text,s.stock+${amount}::int)),rev=c.rev+1
+      FROM source s,given WHERE c.id=s.id RETURNING c.id
+  ) SELECT given.* FROM given,stored`;
+  if(changed)return {...changed,delta:0};
+  const [receipt]=await sql`SELECT rev,(state->${root}::text->>${item}::text)::int AS balance
+    FROM kb_players WHERE uid=${id} AND rev=${rev+1} AND last_supply=${key}`;
+  check(receipt,409,'conflict');return {...receipt,delta:0};
 }

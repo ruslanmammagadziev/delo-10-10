@@ -41,7 +41,7 @@ window.KubachiClanGround=(()=>{
     }
     function update(value){
       if(disposed)return;
-      const next=value?JSON.stringify([value.name,value.badge,value.lastRank===1,value.sunday?.length||0,[...(value.owned||[])].sort()]):'';
+      const next=value?JSON.stringify([value.name,value.badge,value.lastRank===1,value.sunday?.length||0,[...(value.owned||[])].sort(),value.loans]):'';
       if(next!==signature){release();signature=next;if(!value)photo(false);}
       clan=value;
     }
@@ -149,6 +149,13 @@ window.KubachiClanGround=(()=>{
       // moves to the next empty bay as larger cars are bought.
       const vacant=[1,2,0,3].find(i=>models[i]===null);
       if(owns('starter')&&vacant!=null)models[vacant]=0;
+      // Show keyholders' cars in free spaces without replacing purchased cars.
+      const colors={};
+      for(const loan of Object.values(clan.loans||{})){
+        const idx=models.indexOf(null);
+        if(idx<0)break;
+        if(!models.includes(loan.car)){models[idx]=loan.car;colors[idx]=loan.paint}
+      }
       models.forEach((car,i)=>{
         const x=(i-1.5)*4.43;
         wood(x,2.02,-9.72,3.96,2.85,.13,0x7d6856);
@@ -156,7 +163,7 @@ window.KubachiClanGround=(()=>{
         if(car==null)return;
         const [u,v,a]=point(x,-6.55,PI/2),spec=world.atlas?.garage?.[car];
         const dim=k=>spec?.[k]/1e3;
-        parked.push({pid:'clan-car'+car,car,x:u,z:v,a,look:1,profile:2,inside:0,parked:true,speed:0,paint:car===0?2:i%3});
+        parked.push({pid:'clan-car'+car,car,x:u,z:v,a,look:1,profile:2,inside:0,parked:true,speed:0,paint:colors[i]??(car===0?2:i%3)});
         solid(x,-6.55,dim(2)||1.85,dim(1)||4.5,elevation(x,-6.55)+(dim(3)||1.7));
       });
 

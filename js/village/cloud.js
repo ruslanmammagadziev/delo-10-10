@@ -119,8 +119,8 @@ window.KubachiCloud=(()=>{
       }catch(err){
         // A reply may be lost after the server committed the transfer.
         // Only reconcile the next revision with the expected exact debit.
-        if(op==='marketTrade'&&args.ref&&err.message!=='declined'){
-          // Market replies are idempotent on ref and the original revision.
+        if((op==='marketTrade'&&args.ref||op==='supply')&&err.message!=='declined'&&err.message!=='conflict'){
+          // Replies are idempotent on the transaction reference and original revision.
           result=await api(op,{...args,rev});
         }else{
           if(op!=='cupPay'||err.message==='declined')throw err;

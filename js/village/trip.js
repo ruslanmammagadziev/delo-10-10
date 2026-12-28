@@ -13,10 +13,35 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
       localStorage.setItem(storage,JSON.stringify({room,seat,...place}));
     }catch{}
   }
-  async function resume(place){
-    const prev=remembered();
+  async function resume(place,source){
+    const prev=source||remembered();
     if(!prev||room||busy||![prev.x,prev.z,prev.a].every(Number.isFinite))return;
-    room=prev.room;savedSeat=prev.seat;place(prev.x,prev.z,prev.a,prev.surface);clearTimeout(timer);await sync();
+    const run=++serial,t=Date.now();
+    sequence=Math.max(sequence,prev.seq||0);
+    busy=true;
+    try{
+      // Do not move the hero or attach a passenger until the seat and the
+      // exact vehicle have both been checked under the room's row lock.
+      const packet={seq:nextSample(),x:prev.x,z:prev.z,a:prev.a,look:player.look,hero:player.hero,
+        heroName:player.heroName,car:-1,inside:0,ride:prev.ride||'',rideVehicle:prev.rideVehicle};
+      const wheel=prev.wheel&&player.canRestoreCar?.(prev.wheel.car)?prev.wheel:null;
+      if(wheel)Object.assign(packet,wheel);
+      const r=await cloud.api('tripSync',{room:prev.room,seat:prev.seat,pose:packet,retake:wheel?.vehicle});
+      if(wheel&&(r.stale||r.vehicle!==wheel.vehicle))throw Error('changed');
+      if(run!==serial)return;
+      const driver=r.ride&&r.ride===prev.ride&&r.rideVehicle===prev.rideVehicle&&
+        r.peers.find(u=>u.pid===r.ride&&u.vehicle===r.rideVehicle);
+      player.car=wheel?.car??-1;
+      if(wheel){
+        driving=true;driveStart=wheel.driveStart;
+        Object.assign(player,{paint:wheel.paint,kit:wheel.kit||0,livery:wheel.livery||0,stolen:false,marketDemo:false,flatMask:0});
+      }
+      place(prev.x,prev.z,prev.a,prev.surface);
+      if(driver)Object.assign(player,{ride:r.ride,rideConfirmed:true,rideVehicle:r.rideVehicle,
+        rideOrigin:{x:prev.x,z:prev.z,a:prev.a},x:driver.x,z:driver.z,a:driver.a});
+      accept(r,t);schedule(0);kick=false;return r;
+    }catch(e){if(e.message==='closed')remember();throw e}
+    finally{if(run===serial)busy=false}
   }
   let room,state,busy=false,timer,offset=0,errors=0,serial=0,kick=false,savedSeat,lastAuth,lastAck,hiddenAt;
   const pending=[];
@@ -215,6 +240,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={seq:nextSample(),x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
     if(ride&&player.rideVehicle)packet.rideVehicle=player.rideVehicle;
+    if(player.rally?.[1]>Date.now()+offset-180000)packet.rally=player.rally;
+    if(player.radioKey)packet.radioKey=player.radioKey;
     if(fast?.size)packet.links=fast.links();
     if(!ride){
       packet.velocity=[speed||0,car>=0?player.sway||0:0].map(v=>Math.round(v*100)/100);
@@ -450,7 +477,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     // A spectator's menu must stay mounted while other drivers bank points.
     const spectator=r.duel?.phase==='live'&&previous?.duel?.phase==='live'&&r.duel.id===previous.duel.id&&
       !r.duel.members.includes(r.me)&&!previous.duel.members.includes(r.me)&&r.duel.members.length===previous.duel.members.length;
-    if(!previous||r.rideError||(!spectator&&r.duel?.rev!==previous.duel?.rev)||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
+    if(!previous||r.hostSeat!==previous.hostSeat||r.mine!==previous.mine||r.rideError||(!spectator&&r.duel?.rev!==previous.duel?.rev)||r.chase?.rev!==previous.chase?.rev||r.chase?.phase!==previous.chase?.phase||
       r.chase?.members.length!==previous.chase?.members.length||r.team?.rev!==previous.team?.rev||r.stage!==previous.stage||r.ending!==previous.ending||r.cargo!==previous.cargo||r.peers.length!==previous.peers.length||
       r.peers.some(u=>!previous.peers.some(v=>v.pid===u.pid)))onChange(r,previous);
   }
@@ -458,7 +485,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     const old=room,previous=state;
     clearTimeout(retryPulse);braking=false;lastBrakePulse=lastImpactPulse=-Infinity;
     serial++;clearTimeout(timer);clearTimeout(probeTimer);probes=0;track=null;driving=false;
-    fast?.clear();pending.length=0;anchors.clear();presence.clear();trail.length=ridePath.length=0;
+    player.rally=null;fast?.clear();pending.length=0;anchors.clear();presence.clear();trail.length=ridePath.length=0;
     state=room=savedSeat=null;view.clear();busy=kick=false;movingUntil=0;errors=0;
     remember();if(old)onChange(null,previous);
     player.ride='';player.rideConfirmed=false;player.rideVehicle=null;player.passengers=null;
@@ -618,19 +645,27 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     if(camera)camera.publishDrive=publishDrive;
     else publishDrive();
   }
-  async function enter(invite){
+  async function enter(invite,friend,ref){
     if(!cloud.ready||room||busy)return;
     const run=++serial,t=Date.now();
     busy=true;
     try{
-      const r=await cloud.api(invite?'tripJoin':'tripOpen',{invite,pose:pose()});
+      const r=await cloud.api(invite||friend?'tripJoin':'tripOpen',{invite,friend,ref,social:true,pose:pose()});
       if(run!==serial)return;
       accept(r,t);schedule(kick||pending.length?0:500);kick=false;return r;
     }finally{if(run===serial)busy=false}
   }
+  async function forget(source){
+    const v=source||remembered();if(!v||room)return;
+    sequence=Math.max(sequence,v.seq||0);
+    await cloud.api('tripLeave',{room:v.room,seat:v.seat,seq:nextSample()});
+    remember();
+  }
   function leave(){
     const seat=state?.me||savedSeat;
-    const old=cancel();if(old)cloud.api('tripLeave',{room:old,seat,seq:nextSample()},true).catch(()=>{});
+    const old=cancel();if(!old)return;
+    const packet={room:old,seat,seq:nextSample()};
+    return cloud.api('tripLeave',packet,true).catch(()=>cloud.api('tripLeave',packet,true)).catch(()=>toast('Проверь связь · выход ещё не подтверждён'));
   }
   let prevDrive,liveRates;
   function observe(dt){
@@ -1115,5 +1150,5 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     if(!fast?.toggle(pid))return false;
     send();return true;
   }
-  return {radioNow,linkState,impact,afterDrive,direct:pid=>fast?.status(pid)||'unavailable',toggleDirect,course:path=>track=path,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,remembered,get state(){return state},get pendingDeal(){return pending.find(e=>e.value.deal)?.value.deal},get waiting(){return errors>0&&linkState()!=='ok'}};
+  return {radioNow,linkState,impact,afterDrive,direct:pid=>fast?.status(pid)||'unavailable',toggleDirect,course:path=>track=path,now:()=>Date.now()+offset,enter,leave,frame,send,clock,songTime,link,share,resume,forget,remembered,get state(){return state},get pendingDeal(){return pending.find(e=>e.value.deal)?.value.deal},get waiting(){return errors>0&&linkState()!=='ok'}};
 };

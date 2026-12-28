@@ -1,0 +1,74 @@
+/* Вместе */
+.so-controls,.so-actions,.so-person,.so-alert,.so-warning{display:flex;align-items:center;gap:8px}
+.so-controls{justify-content:space-between;margin-bottom:8px}
+#day :is(.so-controls,.so-page,.so-actions,.so-person,.so-warning) button{font:800 14px/1.2 Nunito,sans-serif;min-height:44px;min-width:0;margin:0;padding:9px 13px;border-radius:15px;justify-content:center;gap:7px;overflow-wrap:anywhere}
+#day .so-controls button{padding:7px 10px;color:#d9e1e0;font-size:13px;border-radius:22px}
+.so-controls svg,.so-person>svg{color:#f5cf94}
+.so-person{line-height:1.2;min-height:46px}
+#day .so-person button.so-id{background:none;border:0;box-shadow:none;padding:0;flex:1;justify-content:flex-start;text-align:left;gap:11px}
+.so-page>.so-person{margin:10px 0}
+.so-card,.so-zero{padding:13px;border:1px solid #ffffff20;background:linear-gradient(135deg,#243232,#1d2226 85%);border-radius:20px;margin-bottom:9px}
+.so-card.idle{background:none;border-color:#ffffff14;padding:8px 12px}
+.so-who{display:block;min-width:0;flex:1}
+.so-who strong,.so-who small,.so-card>small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.so-who strong{font:800 17px/1.3 Nunito,sans-serif;color:#f6f7f7}
+#day .so-who small,#day .so-resume small{font-size:13px;font-weight:650;color:#c5d6d2;margin-top:3px}
+.so-avatar{flex:none;display:grid;place-items:center;position:relative;width:42px;height:42px;border-radius:50%;font:800 20px/1 Nunito,sans-serif;color:#ffe5bd;background:linear-gradient(140deg,#a46539,#483435);box-shadow:inset 0 0 0 1px #fff3}
+.so-avatar.a1{background:linear-gradient(140deg,#38726b,#233840)}
+.so-avatar.a2{background:linear-gradient(140deg,#91545c,#462b37)}
+.so-avatar.a3{background:linear-gradient(140deg,#54728c,#233243)}
+.so-avatar.a4{background:linear-gradient(140deg,#725f93,#433455)}
+.so-avatar.live:after{content:"";position:absolute;bottom:-1px;right:-1px;background:#8ce4a6;width:10px;height:10px;border:3px solid #21302e;border-radius:50%}
+.so-actions{margin:8px 0}
+.so-card .so-actions{margin:12px 0 0}
+.so-actions>button{flex:1}
+.so-actions>button.main{flex:1.55}
+.so-page{padding-bottom:4px}
+#day .so-option{display:flex;width:100%;margin-bottom:8px;text-align:left}
+.so-option span{flex:1}
+#day .so-option small{display:block;margin:4px 0 0;white-space:normal;font-size:13px}
+#day .so-option.chosen{color:#ffdc95;border-color:#f5c46e;background:#342e20}
+#day .so-back{background:none;border:none}
+.so-warning,.so-wait{color:#e2d5b9;font-size:14px;padding:8px 0 14px}
+.so-zero{overflow:hidden;padding:0 16px 14px}
+.so-zero strong,.so-zero small{display:block}
+.so-view{margin:0 -16px 12px;height:88px;background:linear-gradient(165deg,#38556a,#fcbf83 85%)}
+.so-zero strong{font:800 23px/1.1 'Sofia XC',Nunito,sans-serif}
+#day .so-zero small{font-size:14px;line-height:1.35;color:#c6d0ce;margin:5px 0 0}
+.so-alert{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top,15px) + 77px);z-index:39;max-width:min(91%,390px);width:max-content;border-radius:22px;border:1px solid #efcc9477;background:#162325f2;color:#fff4d8;box-shadow:0 5px 14px #0004}
+.so-alert[hidden],body:has(#day:not([hidden])) .so-alert{display:none}
+.so-alert button{min-height:44px;min-width:44px;padding:8px 11px;background:none;border:0;font:800 14px/1.25 Nunito,sans-serif;color:inherit;white-space:normal;overflow-wrap:anywhere;box-shadow:none}
+.so-alert .so-ping{min-width:0;padding-left:16px}
+.so-alert button[data-skip]{font-size:20px;color:#ccc}
+@media(max-width:359px){#day .so-controls button,#day .so-actions button{font-size:13px;padding:7px 8px;gap:5px}.so-card{padding:10px}.so-view{height:65px}}
+.so-view svg{display:block;width:100%;height:100%}
+#day .so-page .so-option+.so-option{margin-top:8px}
+.so-page .so-who small,.so-page .so-who strong{white-space:normal;overflow-wrap:anywhere}
+@media(max-height:510px){.so-view,.so-zero small{display:none}.so-zero{padding:10px 12px}.so-zero strong{font-size:20px}}
+@media(max-width:359px){
+ #day .so-person:has(>button:not(.so-id)){display:grid;grid-template-columns:42px minmax(0,1fr)}
+ #day .so-person>button:not(.so-id){grid-column:1/-1;width:100%}
+ #day .so-person+.so-person{margin-top:12px}
+ #day .so-person:has(>button:not(.so-id)) .so-who :is(strong,small){overflow-wrap:anywhere;white-space:normal}
+}
+@media(max-height:510px){.so-card{padding:7px}.so-card .so-actions{margin-top:5px}#so-book>.so-actions:first-child{margin:0 0 4px}}
+body:has(.so-alert:not([hidden])) #race-call,body:has(#notify:not([hidden])) .so-alert{display:none}
+#day .so-card .so-person>span.so-who small{white-space:normal}
+#day .so-page .so-date{display:block;width:100%;margin:12px 0;padding:12px;min-height:44px;background:#282f32;color:#fff4d8;font:inherit;border:1px solid #ffffff36;border-radius:12px;color-scheme:dark;box-sizing:border-box}
+.so-stat{display:flex;justify-content:space-between;gap:12px}
+.so-stat b{color:#ffdc95}
+#map-party{display:grid;gap:6px;margin:6px 0}
+#map-party button{min-height:44px;font-size:14px;overflow-wrap:anywhere}
+#ptt{position:fixed;top:calc(var(--top,15px) + 125px);right:var(--edge,14px);border:1px solid #fff5;width:48px;height:48px;display:grid;place-items:center;z-index:34;background:#132224dd;color:#ffdc95;border-radius:50%;touch-action:none;padding:0;-webkit-touch-callout:none;user-select:none}
+#ptt small{position:absolute;bottom:-4px;right:-4px;padding:2px 6px;border-radius:20px;background:#1f3131;border:1px solid #fff5;color:#ffdc95}
+#ptt.live{background:#ffcf6b;color:#222;box-shadow:0 0 0 5px #ffcf6b44}
+#ptt[hidden],body:has(#day:not([hidden])) #ptt{display:none}
+@media(max-height:510px){#ptt{top:calc(var(--top,15px) + 55px);right:calc(var(--edge,14px) + 63px)}}
+#day #map{display:block;width:100%;height:auto;max-height:none}
+.so-plan strong,.so-plan span{display:block;overflow-wrap:anywhere}
+.so-plan span{color:#d9e3dd;font-size:14px;margin-top:3px}
+@media(min-height:511px){
+ body:has(.so-alert:not([hidden])) #ptt,body:has(#race-call:not([hidden])) #ptt{top:calc(var(--top,15px) + 171px)}
+}
+.clans article .cl-grid{margin-top:8px}
+.clans [data-go^="cl:borrow:"] img{object-fit:contain;background:#121719}

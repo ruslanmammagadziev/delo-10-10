@@ -310,6 +310,7 @@ export async function yard(sql,id,q,check){
     FROM kb_trips t LEFT JOIN kb_yards y ON y.owner=t.owner
     WHERE t.room=${room} AND t.players ? ${id} AND t.expires>now()`;
   check(r,409,'closed');
+  if(q.hostSeat)check(q.hostSeat===r.players[r.owner].pid,409,'changed');
   const me=r.players[id],host=r.players[r.owner],now=Date.now(),y=r.doc||fresh();
   if(y.session?.room!==room)y.session={room};
   const show=(error)=>view(y,me.pid,r.rev,now,host.heroName||host.name,error);
@@ -321,7 +322,7 @@ export async function yard(sql,id,q,check){
   // Lock the active room before accepting any spending. Old invites and
   // another tap on an earlier revision cannot transact on the household.
   const [ok]=await sql`WITH allowed AS (
-    SELECT owner FROM kb_trips WHERE room=${room} AND expires>now() AND players ? ${id} FOR UPDATE
+    SELECT owner FROM kb_trips WHERE room=${room} AND owner=${r.owner} AND expires>now() AND players ? ${id} FOR UPDATE
   ), stored AS (
     INSERT INTO kb_yards(owner,rev,doc) SELECT owner,${rev+1},${JSON.stringify(next)}::jsonb FROM allowed
     ON CONFLICT(owner) DO UPDATE SET rev=excluded.rev,doc=excluded.doc

@@ -1,6 +1,6 @@
 // One shared homestead per organizer. The personal save is never used as
 // a temporary copy of somebody else's belongings.
-window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,place,travel,enter,opened,blocked,ping,spots}){
+window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,place,travel,enter,opened,blocked,ping,spots,invite}){
   let back='build',doc,room,page='build',choice='',pet=0,blue=false,busy=null,nextRead=0,active=false;
   let clockOffset=0,lastMoment=0,message='',seen=0,slot=0,spot='',inspect=false,selected=-1;
   const state=()=>trip.state,now=()=>Date.now()+clockOffset;
@@ -263,7 +263,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     busy=request;nextRead=Date.now()+330;
     if(show())el.setAttribute('aria-busy','true');
     try{
-      const y=await cloud.api('yard',{room:token,cmd,arg,rev:doc?.rev});
+      const y=await cloud.api('yard',{room:token,hostSeat:state()?.hostSeat,cmd,arg,rev:doc?.rev});
       if(busy!==request||state()?.room!==token)return;
       room=token;
       const before=doc;
@@ -342,7 +342,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     const game=doc.game;
     if(cmd==='tab'){if(!tabs.includes(key)&&!['store','log'].includes(key))return;if(key==='store')back=page;page=key;choice='';selected=-1;position()}
     else if(cmd==='view'){el.classList.toggle('yd-wide');measure();return}
-    else if(cmd==='invite')return trip.share(true);
+    else if(cmd==='invite')return invite();
     else if(cmd==='choose')choice=key;
     else if(cmd==='shade')blue=!!i;
     else if(cmd==='animal'){pet=i;position()}
@@ -398,5 +398,10 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
       }
     }
   }
-  return {entry,act,tick,hide,clear,open,goal,inside,closest,fill:start=>submit('fill',{start}),fruit:arg=>arg.op==='water'?submit('fruit',arg):read('fruit',arg),orchard:(i,on)=>read('orchard',{i,on}),furnish:(i,value)=>read('furnish',{i,value})};
+  function migrate(){
+    busy=null;room=null;doc=null;nextRead=0;
+    if(show())close();
+    clear();
+  }
+  return {entry,act,tick,hide,clear,migrate,open,goal,inside,closest,fill:start=>submit('fill',{start}),fruit:arg=>arg.op==='water'?submit('fruit',arg):read('fruit',arg),orchard:(i,on)=>read('orchard',{i,on}),furnish:(i,value)=>read('furnish',{i,value})};
 };

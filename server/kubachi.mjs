@@ -1,7 +1,8 @@
 import {trackSchema,personalTracks} from './my_tracks.mjs';
 import {yardSchema,yard} from './yard.mjs';
-import {clanSchema,clan} from './clans.mjs';
+import {clanSchema,clan,storeItem} from './clans.mjs';
 import {marketSchema,marketTrade} from './market_trade.mjs';
+import {socialSchema,social,party} from './social.mjs';
 import {createTrips,trip} from './trip.mjs';
 import {createPublicKey, verify, randomBytes} from 'node:crypto';
 
@@ -35,6 +36,7 @@ export async function schema(sql){
   await raceBankSchema(sql);
   await trackSchema(sql);
   await createTrips(sql);
+  await socialSchema(sql);
   await clanSchema(sql);
   await marketSchema(sql);
   await createDirect(sql);
@@ -46,6 +48,7 @@ export async function schema(sql){
   await sql`CREATE TABLE IF NOT EXISTS kb_players (
     uid text PRIMARY KEY, nick text NOT NULL, rev integer NOT NULL DEFAULT 0,
     state jsonb, changed timestamptz NOT NULL DEFAULT now())`;
+  await sql`ALTER TABLE kb_players ADD COLUMN IF NOT EXISTS last_supply text`;
   await sql`CREATE TABLE IF NOT EXISTS kb_bonds (
     a text NOT NULL, b text NOT NULL, since timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(a,b))`;
   await sql`CREATE TABLE IF NOT EXISTS kb_rooms (
@@ -71,9 +74,13 @@ export async function play(sql,{id,name},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
   if(op==='tripOpen')await sql`DELETE FROM kb_direct WHERE expires<=now()`;
-  if(op==='tripLink')return rendezvous(sql,id,q,check);
+  if(op==='social')return social(sql,{id,name},q,check,nonce);
+  if(op==='tripLeave'||(q.social||q.friend)&&['tripOpen','tripJoin'].includes(op))
+    return party(sql,{id,name},q,check,nonce,(packet,other,ref)=>trip(sql,{id,name},packet,check,nonce,other,ref));
+  if(op==='tripLink'||op==='tripVoice')return rendezvous(sql,id,q,check);
   if(['tripOpen','tripJoin','tripSync','tripPulse','tripLeave','tripCup'].includes(op))return trip(sql,{id,name},q,check,nonce);
   if(op==='yard')return yard(sql,id,q,check);
+  if(op==='supply')return storeItem(sql,{id,name},q,check);
   if(op==='clan')return clan(sql,{id,name},q,check,nonce);
   if(op==='marketTrade')return marketTrade(sql,{id,name},q,check,nonce);
   if(['trackList','trackSave','trackDelete','seriesSave','seriesDelete'].includes(op))return personalTracks(sql,id,q,check);

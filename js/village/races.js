@@ -49,7 +49,7 @@ window.KubachiRaces=({play,b,html,sheet,trip,cloud,data,go,photo})=>{
   function page(){
     const d=trip.state?.duel,busy=d&&d.phase!=='done',wins=(data.records||[]).filter(Boolean).length;
     const start=busy?b('duelLobby','Вернуться к заезду','main rc-one'):
-      cloud.ready?b('duelSolo','<strong>Один</strong><small>Против трёх ботов</small>','main rc-one')+b('duelPair','<strong>С другом</strong><small>Позвать по ссылке</small>','rc-one'):
+      cloud.ready?b('duelSolo','<strong>Один</strong><small>Против трёх ботов</small>','main rc-one')+b('duelPair','<strong>С другом</strong><small>Выбрать друзей</small>','rc-one'):
       b('telegram','<strong>Открыть в Telegram</strong><small>Там ждут соперники, боты и друзья</small>','main rc-one');
     const night=b('duelOutlaw','<span class="nr-emblem"><svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 3a12 12 0 1 0 9 18A13 13 0 0 1 20 3Z"/><path d="M23 6v8m-4-4h8M6 22h14m-11 4h9"/></svg></span><span><strong>Ночной заезд</strong><small>За ключи · друзья и боты</small></span><i>›</i>','nr-entry rc-entry');
     const big='<h3>Большие заезды</h3>'+night+entry('duelGrand','Кубок Кубачи','4 трассы, общий зачёт',10)+entry('duelDerby','Последний на колёсах','Таран на Нивах · 2–4 игрока',3)+entry('duelMatch','Дуэль на серебро','Весь банк победителю',4)+

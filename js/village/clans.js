@@ -75,6 +75,7 @@ window.KubachiClans=function(ui){
       (elsewhere?copy(meet?'Ты уже в другой компании. Для смены выезда сначала выйди из неё.':'Позвать двор может ведущий вашей поездки.')+b('friends','Моя компания','main'):
         meet?.count>=4&&!joined?copy('Все 4 места заняты'):primary('gather',joined?'Моя компания':meet?'Присоединиться к выезду':trip.state?.mine?'Позвать двор в поездку':'Собрать компанию'))+
       grid(action('visit','Во двор'),action('roster','Участники · '+c.members.length),action('garage','Общий гараж'),action('build','Обустройство'))+
+      grid(action('keys','Ключи друзей'),action('store','Кладовая'))+
       (ground.near()?grid(action('photo','Общее фото　◎'),...(c.owned.includes('tea')?[action('tea','Чайная')]:[]),...(c.owned.includes('shop')?[action('work','Верстак')]:[])):'')+
       b('deal:season','Приключения двора　›','cl-feature')+
       grid(action('rank','Таблица недели'),action('ledger','Казна и события'))+
@@ -131,6 +132,35 @@ window.KubachiClans=function(ui){
       (need?copy('Убрать вмятины, починить мотор и обслужить кузов. В мастерской двора работа вдвое дешевле. Платишь из своего кошелька.')+
         primary('fix:'+key,data.silver<price?'Не хватает '+(price-data.silver)+' ✦':'Отремонтировать · '+price+' ✦',data.silver<price||ui.blocked()||p.car>=0):copy('Всё исправно. Возьми первый заказ для односельчан.'))+b('deal:pick:service','Заказ в мастерской')+b('garage','Мой гараж'));
   }
+  function loans(){
+    const c=own(),mine=c.loans?.[me().ref],list=c.members.filter(m=>!m.me&&c.loans?.[m.ref]);
+    page('Ключи друзей',copy('Ключи хранятся во дворе, пока хозяин не заберёт их. Прокат на одну поездку.')+
+      (mine?action('unpark','Забрать ключи · '+cars[mine.car]):primary('lend','Оставить ключи · '+cars[ui.h.auto]))+
+      list.map(m=>{
+        const loan=c.loans[m.ref];
+        return action('borrow:'+m.ref,ui.carImage(loan.car)+'<span>'+html(cars[loan.car])+'<small>'+html(m.name)+' · Выехать</small></span><b>›</b>','cl-row cl-product',ui.blocked());
+      }).join('')+(!list.length?copy('Друзья пока не оставили машины.'):''));
+  }
+  function pantry(){
+    const c=own();
+    page('Кладовая',copy('Здесь можно оставить вещи для друзей или забрать их, пока остальные не в сети.')+
+      ['veg','metal'].map(k=>{
+        const count=c.stores?.[k]||0,personal=(k==='veg'?ui.data.farm:ui.h)[k]||0;
+        return '<article>'+head(k==='veg'?'Овощи':'Заготовки серебра')+copy('В кладовой · '+count+'　У тебя · '+personal)+
+          grid(action('deposit:'+k,'Оставить','',!personal),action('take:'+k,'Забрать','',!count))+'</article>';
+      }).join('')+action('refreshStore','Обновить'));
+  }
+  async function supply(item,amount){
+    if(busy)return;
+    const c=own(),bag=item==='veg'?ui.data.farm:ui.h;
+    busy=true;
+    try{
+      await cloud.transfer('supply',{clan:c.id,version:c.rev,item,amount},ui.data,r=>{bag[item]=r.balance});
+      toast(amount>0?'Оставлено в кладовой':'Вещь у тебя');
+    }catch{toast('Проверь сохранение и наличие вещей')}
+    finally{busy=false}
+    return request('get',{},pantry);
+  }
   function showShop(type){
     const c=own(),garage=type==='garage',list=garage?['starter','car3','car7','car4','car10']:['awning','lights','tea','shop'];
     page(garage?'Общий гараж':'Обустройство',head('Казна · '+c.balance+' ✦')+
@@ -186,13 +216,13 @@ window.KubachiClans=function(ui){
       busy=false;
     }
   }
-  function visit(model){
+  function visit(model,paint){
     if(ui.blocked())return toast('Сначала заверши задание и выйди на улицу');
     const crew=trip.state,peers=crew?.peers||[];
     const index=crew?[crew.me,...peers.map(u=>u.pid)].sort().indexOf(crew.me):0;
     const atGate=ground.arrive(model!=null,index,peers);
     if(!atGate)return toast('Освободите въезд и попробуйте ещё раз');
-    ui.visit(atGate,model);
+    ui.visit(atGate,model,paint);
     if(model==null){ground.photo(true);photo=true;at=performance.now()+2650;}
     toast(model==null?own().name+' · собрались во дворе':cars[model]+' · прокат без личного износа');
   }
@@ -218,7 +248,7 @@ window.KubachiClans=function(ui){
     if(!trip.state?.mine)return;
     await request('meet',{room:trip.state.room},()=>{home();toast('Сбор открыт. Участники могут войти через двор.')});
   }
-  function act(id){
+  async function act(id){
     const [,op,x]=id.split(':');
     if(busy)return;
     if(!op||op==='home')return request('get');
@@ -230,6 +260,29 @@ window.KubachiClans=function(ui){
     if(op==='join')return request('join',{code});
     if(op==='sunday')return sunday();
     const c=own();if(!c)return intro();
+    if(op==='keys')return loans();
+    if(op==='store')return pantry();
+    if(op==='refreshStore')return request('get',{},pantry);
+    if(op==='lend')return ask('Оставить ключи?',cars[ui.h.auto]+' останется в твоём гараже. Друзья из двора смогут ездить на ней, даже если ты не в сети. Личный пробег и износ не изменятся.','park','Оставить','cl:keys');
+    if(op==='park'||op==='unpark'){
+      if(op==='park'){await cloud.flush();if(!cloud.saved)return toast('Дождись сохранения игры')}
+      return request(op,{model:ui.h.auto},loans);
+    }
+    if(op==='borrow'){
+      const loan=c.loans?.[x];if(!loan||x===me()?.ref)return;
+      return request('get',{},()=>{
+        const latest=own()?.loans?.[x];
+        if(!latest||x===me()?.ref||latest.car!==loan.car){home();return toast('Ключи больше недоступны')}
+        visit(latest.car,latest.paint);
+      });
+    }
+    if(op==='deposit'||op==='take'){
+      const item=x==='veg'?'овощи':'заготовку';
+      return ask(op==='deposit'?'В кладовую':'Забрать из кладовой',
+        op==='deposit'?'Оставить '+item+' для любого участника двора? Вклад останется у двора и после выхода.':'Забрать '+item+' себе?',
+        (op==='deposit'?'put:':'get:')+x,(op==='deposit'?'Оставить 1 ':'Забрать 1 ')+(x==='veg'?'овощ':'заготовку'),'cl:store');
+    }
+    if(op==='put'||op==='get')return supply(x,op==='put'?1:-1);
     if(op==='roster')return roster();
     if(op==='ledger')return ledger();
     if(op==='link')return invite();

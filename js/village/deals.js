@@ -79,7 +79,7 @@ window.KubachiDeals=function(ui){
         (i<0?primary('deal:join','Присоединиться'):
         (lead?primary('deal:start',g.members.length>1?'Начать вместе':'Начать одному'):label('Старт даёт '+name(g.lead)))+
         (g.members.length>1&&g.key!=='service'?inset('deal:swap','Поменяться ролями'):'')+
-        (host&&r.peers.length<3?two(inset('share','Позвать друзей'),inset('copy','Ссылка')):'')+
+        (r.peers.length<3?inset('share','Позвать друзей'):'')+
         (!lead?inset('deal:leave','Выйти из команды'):'')+(absent?inset('deal:recover','Убрать выбывших'):'') )+
         (lead||host?inset('deal:ask','Отменить сбор','ed-link'):'')+
         label('Можно закрыть телефон. Сбор останется открыт.'),'phone');

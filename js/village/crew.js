@@ -268,7 +268,7 @@ window.KubachiCrew=function({trip,p,h,data,q,html,para,list,row,b,card,badge,she
     const lead=g.lead===me;
     const actions=g.status==='done'?report(g):(!joined&&active?para('Команда на маршруте. Дождись нового приглашения или следующего задания.')+b('close','В село'):!joined?list(b('crewJoin','Я участвую','main'),b('close','Пока пропущу')):
       active?content(g):list(lead?b('crewStart','Начать вместе','main',g.members.length<2||need):para('Ждём старта от '+player(g.lead)+'.'),
-        r().mine?b('share','Пригласить в Telegram'):''))+
+        b('share','Позвать друзей')))+
       ((joined||r().mine)&&need?row(b('crewRecover','Перераспределить роли'))+para('После 25 секунд без связи. Пройденные этапы сохранятся.'):'')+
       row(joined?b('crewLeave','Выйти из задания'):'',lead||r().mine?b('crewCancel','Отменить для всех'):'');
     const conflict=new Set(Object.values(g.votes)).size>1;
