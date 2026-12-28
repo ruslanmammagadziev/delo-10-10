@@ -4,8 +4,33 @@ window.KubachiPace={
   set(p){
     const el=document.getElementById('pace');if(!el)return;
     const v=String(Math.round(Math.abs(p.speed||0)*3.6)),unit='км/ч'+(p.hover?' · ↑ '+Math.round(p.lift)+' м':'');
+    const brake=document.querySelector?.('#ride [data-hold=s]');
+    if(brake){
+      const text=(p.speed||0)>.25?'Стоп':'Назад';
+      if(brake.textContent!==text){
+        brake.textContent=text;
+        brake.setAttribute('aria-label',text==='Стоп'?'Тормоз':'Задний ход');
+      }
+    }
     if(el.firstChild.textContent!==v)el.firstChild.textContent=v;
     if(el.lastChild.textContent!==unit)el.lastChild.textContent=unit;
+  }
+};
+// Keep the boost control in the same spot during a burst, cooldown and refill.
+window.KubachiNitro={
+  draw(btn,play,p,fuel,now,allow){
+    if(!btn)return;
+    const {active,left,wait,fraction}=RaceGarage.gauge(fuel,p.raceSetup.nitro,now);
+    const spent=active?RaceGarage.duration-(now-fuel.at):wait;
+    const seconds=active?(Math.ceil(spent/100)/10).toFixed(1).replace('.',','):Math.ceil(spent/1000);
+    const label=active?'⚡ '+seconds+' с':wait?'Нитро · '+seconds+' с':left>1?'Нитро ×'+left:'Нитро';
+    if(btn.textContent!==label)btn.textContent=label;
+    btn.disabled=!allow||!!wait||p.speed<=2;
+    btn.classList.toggle('rd-on',active);
+    btn.classList.toggle('rd-wait',!active&&!!wait);
+    btn.style.setProperty('--tank',Math.round(100*fraction)+'%');
+    btn.setAttribute('aria-label',active?'Нитро включено, осталось '+seconds+' с':wait?'Нитро через '+seconds+' с':'Нитро · N · доступно зарядов '+left);
+    play.classList.toggle('rd-burst',active&&allow&&p.speed>2&&!p.handbrake);
   }
 };
 // A single welcome per launch. A challenge from a friend is independent of it.
@@ -33,15 +58,18 @@ window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo})=>{
     const link=(id,label,ic)=>b(id,icon(ic,18)+'<span>'+label+'</span>');
     welcome.innerHTML=b('races','<img alt="" src="highland/race-alfa.webp?v=1">'+
       '<small><i aria-hidden="true"></i>Отель → Маяк</small><strong>Гонки Кубачи</strong><span>Выбрать заезд　›</span>','rc-poster')+
+      '<button class="rc-full" aria-label="На весь экран" hidden><svg width="20" height="20" viewBox="0 0 24 24"><path/></svg></button>'+
       '<button class="rc-skip" aria-label="Скрыть до следующего входа">×</button>'+
       '<div class="rc-links">'+link('liveWorld','Живые Кубачи','people')+link('deal','Есть дело','jobs')+link('cl:home','Дворы Кубачи','house')+'</div>';
     welcome.onclick=e=>{
       const button=e.target.closest('button');
       if(!button)return;
+      if(button.classList.contains('rc-full')){window.KubachiTG?.toggleFull?.();return}
       dismiss();
       if(button.dataset.go)go(button.dataset.go);
     };
     root.after(welcome);
+    window.KubachiTG?.syncFull?.();
     play.addEventListener('pointerdown',dismiss,true);
   }
   function tick(calm,opening=null){

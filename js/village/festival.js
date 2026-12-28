@@ -127,7 +127,7 @@ window.KubachiFestival=function(ui){
       if(op==='race')redirect='race';
       return show('start');
     }
-    if(run.driving)return ['reset','quit'].includes(op)?run.act(op):undefined;
+    if(run.driving)return ['reset','quit','nitro'].includes(op)?run.act(op):undefined;
     if(op==='back')return show();
     if(op==='return')return close();
     if(op==='event'||op==='meet'){last=0;wake();return show(op)}

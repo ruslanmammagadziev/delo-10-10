@@ -1,0 +1,57 @@
+/* Passenger seat, pedals and boost share the safe edges of the view. */
+#play.ringed:has(.ride-strip,.ride-crew) #hudbot{left:var(--edge);right:var(--edge);bottom:calc(var(--bottom) + 82px);justify-content:center}
+#play.village-hud .ride-strip button,#play.village-hud .ride-crew button{gap:6px;min-height:48px;padding:7px 12px;white-space:nowrap}
+#play.village-hud .ride-strip .ride-cabin,#play.village-hud .ride-crew .ride-cabin{color:var(--sun);flex:none}
+#play.village-hud .ride-strip :is([data-go=friends],[data-go=rideLink]){flex:1;justify-content:flex-start}
+#play .ride-strip button svg{flex-shrink:0}
+@media(max-width:380px){
+ #play.village-hud .ride-strip,#play.village-hud .ride-crew{gap:5px}
+ #play.village-hud .ride-strip button,#play.village-hud .ride-crew button{gap:4px;padding:6px 9px;font-size:13px}
+ #play .ride-strip button:has(#ride-driver) svg{display:none}
+}
+@media(min-width:840px) and (max-height:520px){
+ #play.ringed:has(.ride-strip,.ride-crew) #hudbot{right:calc(50% + 46px);bottom:var(--bottom);justify-content:flex-start}
+}
+#play:has(#ride){--pw:clamp(48px,calc((100vw - 2 * var(--edge,12px) - 94px) / 4),83px)}
+#play #ride [data-hold][data-hold]:active,#play #ride .rack [data-hold].held.held{transform:none}
+#play:has(#ride) #wheel#wheel button.rd-nitro{position:relative;order:7;isolation:isolate;overflow:hidden;width:104px;min-width:104px;padding:0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#play:has(#ride) #wheel#wheel button.rd-nitro.rd-wait{opacity:1;color:#d2e8ef;background:#101a21ce}
+#play:has(#ride) #wheel#wheel button.rd-nitro.rd-on{opacity:1;background:#a6eeff;color:#06242d}
+#play:has(#ride) #wheel#wheel button.rd-nitro::after{content:"";position:absolute;background:#63d9ff;height:3px;border-radius:4px;inset:auto auto 4px 14%;width:calc(.72 * var(--tank,0%));pointer-events:none}
+#play:has(#ride) #wheel#wheel button.rd-on::after{background:#006b88}
+#rc-welcome .rc-full{position:absolute;right:53px;top:0;width:44px;height:44px;display:grid;place-items:center;background:radial-gradient(circle,#091318d9 15px,transparent 16px);color:#fff}
+#rc-welcome .rc-skip{right:3px}
+#rc-welcome .rc-full[hidden]{display:none}
+#rc-welcome .rc-full svg{stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+#play #ride .rack [data-hold=s][data-hold]{font-size:clamp(13px,3.82vw,16px)}
+@media(max-width:360px){
+ #play.ringed:has(#ride) #wheel#wheel [data-go=exit]{position:fixed;right:var(--edge);top:calc(var(--top) + 53px)}
+}
+@media(min-width:680px) and (max-height:520px){
+ #play.ringed:has(#ride) #wheel#wheel [data-go=convoy]{position:fixed;left:calc(var(--edge) + 116px);bottom:var(--row)}
+ #play:has(#ride)~#ring #tamga{--hub:60px;left:calc(max(12px,env(safe-area-inset-left)) + 188px);margin-left:0}
+}
+@media(max-height:410px){
+ #play:has(#ride)~#ring #tamga{--hub:54px;background-size:48px 48px}
+}
+@media(max-width:359px){#play:has(#ride) #wheel#wheel button.rd-nitro{font-size:13px;min-width:92px;width:92px;padding:0 4px}}
+#bonnet header [data-part=hint]{margin-left:auto;color:#ffda94;font:800 22px/1 Nunito,sans-serif}
+#bonnet header [data-part=hint][aria-expanded=true]{background:#ffda94;color:#211709}
+#bonnet header button:last-child{margin-left:0}
+#bonnet header button{flex-shrink:0}
+#bonnet header div{min-width:0}
+#bonnet header :is(small,b){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#bn-hint{position:absolute;top:calc(var(--top,12px) + 51px);left:50%;transform:translateX(-50%);z-index:2;width:max-content;max-width:min(92vw,360px);padding:8px 13px;border:1px solid #ffd78859;border-radius:15px;background:#131b1ef5;color:#fff3d9;font:700 15px/1.28 Nunito,sans-serif;text-align:center;pointer-events:none}
+@media(max-width:400px){
+ #bonnet header{gap:6px;padding-inline:10px}
+ #bonnet header b{font-size:16px}
+ #bonnet header small{letter-spacing:.04em}
+}
+@media(max-height:520px) and (min-aspect-ratio:1/1){
+ #bonnet header,#bonnet footer{padding-inline:0;gap:5px;left:max(9px,env(safe-area-inset-left))}
+ #bonnet header{display:flex;flex-wrap:wrap;width:24vw}
+ #bonnet header div{order:-1;width:100%}
+ #bonnet header [data-part=hint]{margin-left:0}
+ #bonnet footer{left:auto;right:max(12px,env(safe-area-inset-right))}
+ #bn-hint{top:auto;bottom:var(--bottom);left:max(9px,env(safe-area-inset-left));transform:none;max-width:22vw;padding:7px;font-size:13px;text-align:left}
+}

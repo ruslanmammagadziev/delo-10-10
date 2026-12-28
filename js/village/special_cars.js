@@ -396,7 +396,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
   for(const d of [-1,1]){
     const y=ev?.964:1.086;
     ell(leather,-.43,y-.104,d*.341,.109,.258,.235);
-    box(leather,-.2,y-.31,d*.341,.42,.103,.42,-.08,ev&&d<0?seatPad:shell);
+    box(leather,-.2,y-.513,d*.341,.42,.103,.42,-.08,ev&&d<0?seatPad:shell);
     for(const s of [-1,1])ell(leather,-.39,y-.083,d*.341+s*.182,.106,.226,.062);
     ell(ev?leather:black,-.494,y+.112,.341*d,.102,.104,.144);
     if(!ev)ell(trim,-1.093,.996,.38*d,.091,.094,.128);
@@ -740,6 +740,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
         item.root.scale.multiplyScalar(ev?.88:i?.92:.948);
         shell.add(item.root);
       }
+      fitDriver.restore?.(item);item.root.visible=true;
       const head=item.head?.root||item.head;
       if(head?.rotation)head.rotation.set(.018*sin(t*1.73+i),.093*sin(t*.86+i)-turn*.15,-.04);
     }
@@ -760,7 +761,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     shutLines.visible=!p.hood;
     crash.update(p);hood?.update(p,dt);bumpers?.update(p,dt);
     if(driver){
-      driver.root.visible=!p.parked;
+      fitDriver?.restore?.(driver);driver.root.visible=!p.parked;
       if(!steerHands){
         driver.root.position.y=(ev?.501:.621)-seatDrop(p.hero);
         steerHands=fitDriver?.(driver,column,.163,.02);
@@ -781,7 +782,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
       hub.position.y=D;
       if(p.chassis&&ground){
         contact.set(hub.position.x,0,hub.position.z).applyMatrix4(root.matrixWorld);
-        const {x,y,z}=contact,h=ground(x,z)??y,reach=p.chassis.travel;
+        const {x,y,z}=contact,h=ground(x,z)??y,reach=p.chassis.travel??(ev?.099:.091);
         // A wide, low-profile tyre touches a bank at its shoulder. Solve
         // for the necessary translation along the local suspension axis.
         tyreNormal.set((ground(x-.13,z)??h)-(ground(x+.13,z)??h),.26,
@@ -804,19 +805,26 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     }
     stop.emissive.setHex(speed<-.4||p.braking?0xff2121:0xcb0710);
   }
-  function cockpit(camera,p){
-
-    for(const item of hidden)item.visible=false;
-    seatPad.visible=false;inSeat.value=1;glass.opacity=.065;
+  function cockpit(camera,p,guest){
+    if(!guest)for(const item of hidden)item.visible=false;
+    seatPad.visible=!!guest;inSeat.value=1;glass.opacity=.065;
     const y=column.position.y+.236,x=column.position.x-.413;
     instruments??=fitDriver?.cabin?.(n,shell,column,x,y,.163,.02,fit);
     instruments?.refresh(speedBefore,p.hour??12,step,(p.turn||0)*.91,p);
     shell.updateWorldMatrix(true,false);
-    const tallEV=ev&&camera.aspect<1;
-    camera.position.set(x-(tallEV?.136:.091),y+(tallEV?-.002:.024),tallEV?-.277:-.332).applyMatrix4(shell.matrixWorld);
-    camera.lookAt(V(x+3.6,y-(tallEV?.83:camera.aspect<1?.6:.829),(tallEV?.108:-.03)+.16*(p.turn||0)).applyMatrix4(shell.matrixWorld));
-    camera.fov=tallEV?89:camera.aspect<1?85:74;camera.updateProjectionMatrix();
-    bracket.position.z=camera.aspect<1?-.148:0;
+    if(guest){
+      const {i}=guest;
+      driver?.atWheel?.(step,p.turn||0,speedBefore,max(0,-(guest.s.ax||0)*.1));
+      fitDriver?.interior?.(driver);
+      for(let j=0;j<guests.length;j++)fitDriver?.interior?.(guests[j],j===i,max(0,-(guest.s.ax||0)*.1));
+      KubachiRideCabin.view(camera,p,shell,i?-.526:x-.015,y-(i?.13:ev?.05:.036),i?(i===1?-.033:.033):.379,guest,step);
+    }else{
+      const tallEV=ev&&camera.aspect<1;
+      camera.position.set(x-(tallEV?.136:.091),y+(tallEV?-.002:.024),tallEV?-.277:-.332).applyMatrix4(shell.matrixWorld);
+      camera.lookAt(V(x+3.6,y-(tallEV?.83:camera.aspect<1?.6:.829),(tallEV?.108:-.03)+.16*(p.turn||0)).applyMatrix4(shell.matrixWorld));
+      camera.fov=tallEV?89:camera.aspect<1?85:74;camera.updateProjectionMatrix();
+      bracket.position.z=camera.aspect<1?-.148:0;
+    }
     if(rearView&&!p.preview){
       rearGlass.material.map=rearView(camera,abs(speedBefore)>.21);rearGlass.visible=true;
       for(const lens of sideLenses)lens.visible=true;

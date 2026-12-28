@@ -4,9 +4,9 @@ import {NightRoad as N} from './night_road.mjs';
 // advance an isolated copy between snapshots without awarding places or fuel.
 export const RaceSim=(()=>{
   function use(d,id,now,shot){
-    const old=d.fuel[id],used=old?.used||0;
-    if(shot!==used+1||used>=(d.builds[id]?.[d.stage||0]?.[3]||0)||old&&now-old.at<R.cool)return;
-    d.fuel[id]={used:shot,at:now};
+    const fired=R.fire(d.fuel[id],d.builds[id]?.[d.stage||0]?.[3]||0,now,shot);
+    if(!fired)return;
+    d.fuel[id]=fired;
     return d;
   }
   // The room clock is the sole time source. Each tenth of a second is consumed

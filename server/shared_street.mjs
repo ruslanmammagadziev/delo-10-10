@@ -1,0 +1,26 @@
+// Private trip only. A compact, numeric street sample cannot set another
+// player's wallet, garage, steering, wanted level or passenger entitlement.
+export function readDistrict(packet, state, now){
+  const area=packet.district;
+  if(!area||packet.inside||state.ride||!Array.isArray(area.rows))return;
+  const ids=new Set(),rows=[];
+  for(const row of area.rows.slice(0,16)){
+    if(!Array.isArray(row)||(row.length!==11&&row.length!==13&&row.length!==18)||!row.every(Number.isFinite))continue;
+    const [id,x,z,a,car,v,paint,look,hero,turn,sway,police,active,door,signal,exit,throwing,fall]=row;
+    const code=(n,top)=>Number.isInteger(n)&&n>=0&&n<=top;
+    if(!code(id,1000000000)||ids.has(id)||Math.hypot(x-state.x,z-state.z)>105||
+       Math.abs(a)>3.15||Math.abs(v)>50||!code(paint,6)||!code(look,5)||!code(hero,5)||
+       Math.abs(turn)>1||Math.abs(sway)>24)continue;
+    if(row.length!==18){
+      if(!code(car,11)||row.length===13&&(Math.abs(row[11])>1||!code(row[12],1)))continue;
+    }else if(!((police===1&&car===7)||(police===2&&car===-1))||
+      !code(active,1)||Math.abs(door)>1||[signal,exit,throwing].some(q=>q<0||q>1)||fall<0||fall>4)continue;
+    rows.push(row.map(n=>Math.round(n*1000)/1000));
+    ids.add(id);
+  }
+  const sample={at:now,rows};
+  const cut=area.stop;
+  if(Array.isArray(cut)&&cut.length===3&&cut.every(Number.isInteger)&&cut[0]>=0&&cut[0]<=13100&&
+     Math.abs(cut[1])===1&&cut[2]>=0&&cut[2]<=3800)sample.stop=cut;
+  return sample;
+}

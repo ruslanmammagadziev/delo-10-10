@@ -1,6 +1,22 @@
 // Shared by the race steward, the driving simulation and the paddock.
 export const RaceGarage=(()=>{
-  const prices=[[0,2,4,6],[0,2,2,3],[0,2,2,3],[0,2,3,5]],budget=10,cool=6000,duration=2600;
+  const prices=[[0,2,4,6],[0,2,2,3],[0,2,2,3],[0,2,3,5]],budget=10,cool=6000,duration=4600,refill=14000;
+  // A small bank of independent cells. Only timestamps from the race server
+  // count. The sequence number protects against replay, it is not a capacity.
+  function gauge(fuel,capacity,now){
+    const at=fuel?.at??-Infinity,elapsed=now-at;
+    const cells=(fuel?.cells||Array(Math.min(capacity,fuel?.used||0)).fill(at)).filter(t=>now<t+refill);
+    const left=Math.max(0,capacity-cells.length);
+    const wait=Math.max(0,cool-elapsed,left?0:(cells[0]??at)+refill-now);
+    const active=elapsed>=0&&elapsed<duration;
+    return {active,left,wait,cells,used:fuel?.used||0,
+      fraction:active?1-elapsed/duration:wait?Math.max(0,1-wait/(left?cool:refill)):1};
+  }
+  function fire(fuel,capacity,now,shot){
+    const g=gauge(fuel,capacity,now);
+    if(!g.left||g.wait||shot!==g.used+1)return;
+    return {used:shot,at:now,cells:[...g.cells,now]};
+  }
   const presets=[[2,1,2,1],[3,2,0,1],[1,3,3,1],[1,0,3,3]];
   const stages=d=>d.series?.length||(d.mode==='Grand'?4:1);
   const cost=b=>b.reduce((n,v,i)=>n+prices[i][v],0);
@@ -52,5 +68,5 @@ export const RaceGarage=(()=>{
       lean:base.lean*[1,1.06,.58,.72][i],travel:base.travel*[1,1.5,.8,1.26][i],
       spring:m.spring*[1,.79,1.28,.92][i],damping:m.damping*[1,1.15,.96,1.29][i]};
   }
-  return {profiles,size,prices,budget,cost,stages,valid,presets,setup,plan,top,pull,chassis,cool,duration};
+  return {profiles,size,prices,budget,cost,stages,valid,presets,setup,plan,top,pull,chassis,cool,duration,refill,gauge,fire};
 })();

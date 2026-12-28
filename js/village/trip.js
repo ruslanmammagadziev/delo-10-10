@@ -301,6 +301,10 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     }
     if(car<0&&!inside&&!ride&&player.footY!=null)
       packet.walk=[player.footY,player.lift||0];
+    // The full private room snapshot owns ambient traffic. Neither the
+    // compact motion channel nor public presence carries it.
+    const district=player.readDistrict?.();
+    if(district)packet.district=district;
     sendRates(packet);
     return packet;
   }
@@ -538,7 +542,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     }finally{
       if(run===serial){
         busy=false;
-        const motion=player.speed||player.ride||player.action||state?.peers.some(p=>p.run||p.action);
+        const motion=player.speed||player.ride||player.action||player.detained||
+          state?.peers.some(p=>p.run||p.action||p.district?.stop);
         const inAir=player.hit||player.lift>.02||player.action==='jump'||state?.peers.some(p=>p.flight||p.reaction||p.walk?.[1]>.02);
         const close=state?.peers.some(u=>Math.hypot(u.x-player.x,u.z-player.z)<14);
         const driving=player.car>=0||state?.peers.some(u=>u.car>=0);

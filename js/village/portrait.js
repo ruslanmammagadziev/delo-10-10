@@ -1831,8 +1831,34 @@ window.KubachiPortraits=function(T,library,loader){
         l.hand.rotateZ(f*1.26);l.wrist.rotateY(l.d*f*1.14);l.tailor();
       }
     }
+    // Lightweight seated pose. A passenger sees eye movements before
+    // the chin follows. Look towards them only while parked. No walk rig,
+    // garment simulation or further draw calls while driving.
+    let driveTime=0,attention=0,brace=0;
+    function atWheel(dt,steering,velocity,braking){
+      const h=clamp(dt||0,0,.1),t=driveTime+=h;
+      const stopped=1-ease(.25,1.8,Math.abs(velocity));
+      const phase=t%(8.9+i*.361+family*.077);
+      const glance=ease(.53,.87,phase)*(1-ease(1.82,2.25,phase))*stopped;
+      const mirror=ease(4.01,4.23,phase)*(1-ease(4.56,4.83,phase))*(1-stopped)*(1-Math.abs(steering));
+      const check=(1-stopped)*ease(6.32,6.52,phase)*(1-ease(6.68,6.91,phase));
+      const breath=sin(t*1.78+.65*i);
+      const turn=.258*steering+.70*glance+.162*mirror;
+      attention+=(turn-attention)*(1-Math.exp(-h*7.9));
+      brace+=(braking-brace)*(1-Math.exp(-h*8));
+      const beat=t%(3.87+.139*i+.042*family)-1.96;
+      const blink=ease(-.076,0,beat)*(1-ease(.018,.138,beat));
+      const e=face.expression;
+      e.gx=.026*Math.tanh(5*sin(t*1.67))+.071*steering+.142*glance+.105*mirror;
+      e.gy=.017*breath+.063*mirror-.089*check;
+      e.blink=blink;e.smile=.084+.073*breath+.358*glance-.176*brace;
+      face.iris.position.x=-.0038*blink;face.iris.visible=blink<.92;
+      skull.rotation.set(.013*breath+.041*steering,
+        -.028-.023*sin(t*1.04)-attention,
+        -.055+.014*breath+.019*glance+.042*mirror-.082*check-.058*brace);
+    }
     animate(0);
-    return {root,body,perform,react(f,laugh){face.expression.smile+=(laugh?.88:.24)*f;face.expression.gy+=.105*f;face.expression.talk.z+=.47*f},head:skull,limbs,gown,animate,dance,dispose(){hem?.o.geometry.dispose();gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
+    return {root,body,perform,atWheel,react(f,laugh){face.expression.smile+=(laugh?.88:.24)*f;face.expression.gy+=.105*f;face.expression.talk.z+=.47*f},head:skull,limbs,gown,animate,dance,dispose(){hem?.o.geometry.dispose();gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
   }
   // Only the head rotates. Keep the bottom of the veil anchored to the
   // shoulders of the instanced guests, with different timing in each seat.

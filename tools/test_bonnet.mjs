@@ -54,7 +54,9 @@ function open(fault,seed=13,car=0){
     const k=393/740;
     press(196.5+(x-370)*k,354+(y-510)*k);
   }
-  return {inspect,press,start,results,close:api.close};
+  const hint=nodes['[data-part=hint]'],tip=nodes['#bn-hint'];
+  assert.equal(tip.hidden,true);
+  return {inspect,press,start,results,hint,tip,close:api.close};
 }
 
 for(const seed of [0,1,291491307,45103137,103,4567,291491303,6434130,2147483647,4294967295]){
@@ -91,8 +93,11 @@ for(let n=0;n<12;n++){
 
 for(let car=0;car<12;car++)for(const fault of ['fuse','belt','battery','coolant']){
   if(car===11&&fault==='belt')continue;
-  const {inspect,press,start,results,close}=open(fault,13,car);
+  const {inspect,press,start,results,hint,tip,close}=open(fault,13,car);
+  hint.onclick();assert.match(tip.textContent,/Проверь/);
+  hint.onclick();assert.ok(tip.hidden);
   inspect(fault);
+  hint.onclick();assert.match(tip.textContent,({battery:/клемму/,belt:/ремня/,fuse:/нить/,coolant:/крышку/})[fault]);
   switch(fault){
     case 'fuse':
       press(232,293);
@@ -113,6 +118,7 @@ for(let car=0;car<12;car++)for(const fault of ['fuse','belt','battery','coolant'
       start();assert.deepEqual(results,[]);
       press(233,233);break;
   }
+  assert.match(tip.textContent,/START/);
   start();close();
   assert.deepEqual(results,['fixed'],car+' '+fault);
 }

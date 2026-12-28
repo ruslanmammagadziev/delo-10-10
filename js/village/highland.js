@@ -106,6 +106,10 @@ window.KubachiHighland=async function(canvas){
     }
     return terrain(x,z);
   }
+  function tyreGround(x,z){
+    const y=ground(x,z);
+    return y==null?null:y+scenery.tyreRise(x,z,ground);
+  }
   function terrain(x,z){
     const list=tiles.get(keyAt(x,z))?.grid.get(bucket(x,z));
     if(list)for(const f of list){
@@ -137,13 +141,20 @@ window.KubachiHighland=async function(canvas){
   }
   let atlas,decorMeshes,avatar,rooms;
   async function loadDecor(key,entry){
+    if(entry.loadingDecor||decor.has(key)||entry.retryDecor>Date.now())return;
+    entry.loadingDecor=true;
     try{
       const rows=await fetchData('p'+key,true);
-      if(tiles.get(key)===entry){decor.set(key,rows);lastDecorX=1e5;}
-    }catch{}
+      if(tiles.get(key)===entry){decor.set(key,rows);entry.retryDecor=0;lastDecorX=1e5;}
+    }catch{entry.retryDecor=Date.now()+3200}
+    finally{entry.loadingDecor=false}
   }
   let lastDecorX=1e5,lastDecorZ=1e5;
   const batches=new Map();
+  function skipPlant(X,Z,extra){
+    return plot.clear(X,Z)||extra&&scenery.paved(X,Z)||
+      Math.abs(.898794*(X+6)+.438371*(Z+1))<9.5&&Math.abs(.438371*(X+6)-.898794*(Z+1))<9;
+  }
   function dress(x,z){
     if(!decorMeshes||hypot(x-lastDecorX,z-lastDecorZ)<6)return;
     lastDecorX=x;lastDecorZ=z;
@@ -154,14 +165,29 @@ window.KubachiHighland=async function(canvas){
       }
       batches.get(id).count=0;
     }
-    for(const entries of decor.values())for(const [i,X,Y,Z,a,s=1,t=1,h=1] of entries){
-      if(plot.clear(X,Z)||Math.abs(.898794*(X+6)+.438371*(Z+1))<9.5&&Math.abs(.438371*(X+6)-.898794*(Z+1))<9)continue;
+    // Never let network arrival order allocate the instance budget.
+    // Nearest props win even on the first frame across a tile boundary.
+    const lists=new Map();
+    function consider(row){
+      const [i,X,,Z]=row,d=(x-X)**2+(z-Z)**2;
+      if(d>(i===1?10000:i===2?3600:i<5?1936:10000)||!batches.has(i)||skipPlant(X,Z))return;
+      if(i===1&&scenery.underRoof(X,Z,2.49)){skyline.reject(X,Z);return}
+      if(!lists.has(i))lists.set(i,[]);
+      lists.get(i).push({row,d});
+    }
+    for(const entries of decor.values())for(const row of entries)consider(row);
+    skyline.nearby(x,z,ground,consider,(u,v)=>scenery.underRoof(u,v,2.49));
+    for(const [i,rows] of lists){
       const m=batches.get(i);
-      if(!m||m.count>=(i===1?37:160)||hypot(x-X,z-Z)>(i===1?82:i<5?25:58))continue;
-      o.position.set(X,Y,Z);o.rotation.y=-a*PI/180;o.scale.set(s,h,t);o.updateMatrix();m.setMatrixAt(m.count++,o.matrix);
+      rows.sort((a,b)=>a.d-b.d||a.row[1]-b.row[1]||a.row[3]-b.row[3]);
+      for(const {row:[,X,Y,Z,a,s=1,t=1,h=1]} of rows){
+        if(m.count>=(i===1?56:i===2?120:160))break;
+        o.position.set(X,Y,Z);o.rotation.y=-a*PI/180;o.scale.set(s,h,t);o.updateMatrix();m.setMatrixAt(m.count++,o.matrix);
+      }
     }
     for(const m of batches.values())m.instanceMatrix.needsUpdate=true;
     scenery.dressed?.(batches,x,z);
+    skyline.match(batches.get(1));
   }
   const crowdContacts=[];
   let wedding,showDance,watchGuests,performanceFrame,performanceBeat=0;
@@ -503,7 +529,7 @@ window.KubachiHighland=async function(canvas){
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,ground):coach(p.car,p.paint,badge==='uaz')):simple?p.laneArt.distant(p):person(p.look,p.profile,p.hero,p.knitter),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,tyreGround):coach(p.car,p.paint,badge==='uaz')):simple?p.laneArt.distant(p):person(p.look,p.profile,p.hero,p.knitter),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
       if(badge)item.patrol=patrolArt.decorate(o,model,{...p,police:badge});
@@ -514,7 +540,7 @@ window.KubachiHighland=async function(canvas){
     const {x,z,a}=p,y=inside?-500:car?floorY(x,z):p.supportY??scenery.rockSurface(x,z,floorY(x,z));
     o.position.set(inside?p.ix||0:x,y,inside?p.iz||0:z);o.rotation.set(0,-a,0,'YXZ');
     if(ready){
-      const U=cos(a),V=sin(a),h=(u,w)=>ground(x+u*U-w*V,z+u*V+w*U)??y;
+      const U=cos(a),V=sin(a),h=(u,w)=>tyreGround(x+u*U-w*V,z+u*V+w*U)??y;
       const flying=p.lift>0;
       const pose=p.chassis;
       if(pose&&pose.car===p.car){
@@ -660,6 +686,7 @@ window.KubachiHighland=async function(canvas){
       if(p.laneArt)p.laneArt.pose(model,o,p,dt,reachTo);
     }
     if(arrest?.active)arrest.pose(p,model,o,dt);
+    p.stopPose?.(model,o);
   }
   // Reach the actual moving shoulder of a particular partner. Solve in
   // upper-body space so different avatar scales, headings and breathing
@@ -867,7 +894,7 @@ window.KubachiHighland=async function(canvas){
       const d=n?(l-w*.54)*(2*j/n-1):0,X=x+c*d,Z=z+s*d;
       if(scenery.blocksTree?.(X,Z,w)&&h<base+4.3)return false;
       if(typeof laneLife!=='undefined'&&laneLife?.blocked(p,X,Z,w,h))return false;
-      if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground,base))return false;
+      if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground,base,p.car,x-p.x,z-p.z))return false;
       if(estate&&abs(X-plot.x)<27&&abs(Z-plot.z)<21&&estate.barrier(X,Z,w,h))return false;
     }
     // The feet straddle adjacent treads. Keep shins free on the descent
@@ -885,9 +912,13 @@ window.KubachiHighland=async function(canvas){
     for(let j=Math.max(0,cz-1);j<=Math.min(11,cz+1);j++){
       if(hypot(Math.max(0,abs(x-i*300+2050)-150),Math.max(0,abs(z-j*300+2050)-150))<193)request(i+'_'+j);
     }
-    for(const [key,{g}] of tiles){
+    for(const [key,entry] of tiles){
+      const {g}=entry;
       if(hypot(x-g.position.x,z-g.position.z)>577){
-        g.removeFromParent();for(const o of g.children)o.geometry.dispose();tiles.delete(key);decor.delete(key);
+        g.removeFromParent();for(const o of g.children)o.geometry?.dispose();tiles.delete(key);decor.delete(key);
+        lastDecorX=1e5;
+      }else if(entry.retryDecor&&Date.now()>=entry.retryDecor){
+        loadDecor(key,entry);
       }
     }
     dress(x,z);
@@ -1063,7 +1094,10 @@ window.KubachiHighland=async function(canvas){
     }else{
       cam.boom=null;cam.liftTail=cam.tailVan=cam.pursuit=0;
     }
-    const dist=car?6.29+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
+    // Leave room above the pedals for a long van's rear doors in portrait.
+    // The full extension goes through the same obstruction sweep as the boom.
+    const extraArm=car&&!cam.driver?clamp((atlas.garage[subject.car]?.[1]||0)*.001-4.45,0,1.1)*1.62*portrait:0;
+    const dist=car?6.29+extraArm+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
     if(!interior&&!stage){
@@ -1326,6 +1360,12 @@ window.KubachiHighland=async function(canvas){
         if(depth<arm-1.04&&abs(lateral)<1.36)actor.o.visible=false;
       }
     }
+    if(car&&cam.driver&&parked&&subject!==p){
+      const guest=KubachiRideCabin.seat(cam,subject),vehicle=actors.get(p.ride);
+      if(guest&&vehicle?.model.cockpit){
+        vehicle.o.visible=true;vehicle.model.cockpit(camera,subject,guest);
+      }
+    }
     if(car&&cam.driver&&!p.ride){
       actors.get('me')?.model.cockpit?.(camera,p);
       // Let the driver's gaze absorb quick pitch changes without adding
@@ -1397,14 +1437,17 @@ window.KubachiHighland=async function(canvas){
     scenery.prepareRidge?.(geo.get(1));
     const mountains=mesh(geo.get(1),scenery.ridge);mountains.castShadow=mountains.receiveShadow=false;
   }).catch(()=>{});
-  const skyline=KubachiSkyline(T,scene,tiles,scenery.ridge);
-  fetchData('skyline','bytes').then(skyline.build).catch(e=>console.warn(e.message));
-  const start=await Promise.all([fetchData('atlas',true),fetchData('people'),fetchData('rooms'),request('7_7'),landmark('square')]);
+  const skyline=KubachiSkyline(T,scene,tiles,scenery.ridge,scenery.windTime);
+  const atlasData=fetchData('atlas',true);
+  Promise.all([fetchData('skyline','bytes'),atlasData]).then(([bytes,data])=>{
+    skyline.build(bytes,data,skipPlant);lastDecorX=1e5;
+  }).catch(e=>console.warn(e.message));
+  const start=await Promise.all([atlasData,fetchData('people'),fetchData('rooms'),request('7_7'),landmark('square')]);
   [atlas,avatar,rooms]=start;
   plot.registerRoad(atlas);
   atlas.garage.push(...KubachiSport.specs);
   const studio=KubachiPortraits(T,avatar,loader);
-  const coach=window.KubachiCoachwork(T,atlas,cars,{ground,renderer,scene,camera,person:studio.person});
+  const coach=window.KubachiCoachwork(T,atlas,cars,{ground:tyreGround,renderer,scene,camera,person:studio.person});
   // One small, on-demand studio shot of the actual chassis, sharing the game
   // renderer and streamed meshes. Dispose the temporary trim after each shot.
   let showroom,releasePreview;
@@ -1478,7 +1521,10 @@ window.KubachiHighland=async function(canvas){
   }
   if(!tiles.has('7_7'))throw Error('Участок площади не загрузился');
   loadDecor('7_7',tiles.get('7_7'));orderCar(0);
-  fetchData('detail').then(g=>{decorMeshes=g;lastDecorX=1e5}).catch(()=>{});
+  function loadProps(){
+    fetchData('detail').then(g=>{decorMeshes=g;lastDecorX=1e5}).catch(()=>setTimeout(loadProps,4500));
+  }
+  loadProps();
   let towerRig,towerRequest;
   function loadTower(){
     return towerRequest??=landmark('tower').catch(e=>{towerRequest=null;throw e});

@@ -1,3 +1,65 @@
+// A passenger looks around the driver's rendered vehicle. Never assign this
+// local eye or its inertia to the network pose, chassis or steering inputs.
+window.KubachiRideCabin=(()=>{
+  const {min,max,sin,cos,abs,atan2,exp}=Math;
+  const clamp=(n,lo,hi)=>max(lo,min(hi,n));
+  function toggle(cam,p,id){
+    cam.driver=!cam.driver;cam.show=false;cam.carArm=null;
+    cam.yaw=p.a;cam.pitch=.015;
+    cam.cabin=cam.driver?{id,ride:p.ride,yaw:-.80,pitch:.20,pan:0,tilt:0}:null;
+  }
+  function drag(cam,dx,dy){
+    const c=cam.cabin;if(!c)return;
+    const gain=clamp(2.48/(window.innerWidth||640),.0038,.0076);
+    c.pan=clamp(c.pan-dx*gain,-1.92,2.52);
+    c.tilt=clamp(c.tilt+dy*gain*.73,-.69,.75);
+  }
+  function seat(cam,driver){
+    const s=cam.cabin;
+    if(!s||s.ride!==driver.pid)return null;
+    const i=driver.passengers?.findIndex(u=>u?.pid===s.id)??-1;
+    return {i:max(0,i),s};
+  }
+  function view(camera,p,shell,x,y,z,info,dt){
+    const {s,i}=info;
+    const rear=i>0,portrait=clamp((1.12-camera.aspect)*1.6,0,1);
+    const base=rear?(i===1?.16:-.16):-.96+.28*portrait;
+    const fresh=s.slot!==i||s.car!==p.car;
+    const smooth=(key,to,rate)=>{
+      const h=clamp(dt||0,0,.1);
+      return s[key]=(fresh||s[key]==null)?to:s[key]+(to-s[key])*(1-exp(-h*rate));
+    };
+    // The high bolsters in the sport buckets block the view straight
+    // over a shoulder. Stop before the lens touches a restraint.
+    const left=!rear&&p.car>=10?-2.02:-2.36;
+    const yaw=smooth('yaw',clamp(base+s.pan,left,1.79),20);
+    const pitch=smooth('pitch',clamp((rear?.10:.189+.045*portrait)+s.tilt,-.52,.96),20);
+    // Keep eyes inside the cabin during lurches. Only a few cm of neck
+    // motion in body space. Dampen high-frequency pitch without letting the
+    // dashboard slide away from the eye on steep descents.
+    const delta=atan2(sin(p.a-(s.previous??p.a)),cos(p.a-(s.previous??p.a)));
+    const rate=smooth('rate',fresh||!dt?0:clamp(delta/dt,-1.6,1.6),7);
+    const ax=smooth('ax',fresh||!dt?0:clamp(((p.speed||0)-s.speed)/dt,-10,8),8);
+    const bank=smooth('bank',clamp(p.chassis?.roll??p.roadRoll??0,-.52,.52),7.2);
+    const tilt=(p.chassis?.pitch??p.roadPitch??0)+(p.chassis?.nod||0);
+    const compensation=clamp(smooth('grade',tilt,9)-tilt,-.08,.08)*.67;
+    const dx=x-.003*ax+.046*cos(yaw)+.049*sin(pitch),dz=z+.046*sin(yaw)-.019*rate;
+    const angle=yaw+.03*rate,look=pitch-compensation*cos(yaw);
+    shell.updateWorldMatrix(true,false);
+    camera.position.set(dx,y-abs(rate)*.009,dz).applyMatrix4(shell.matrixWorld);
+    const target=s.point??=camera.position.clone();
+    target.set(dx+cos(angle)*cos(look),y-abs(rate)*.009-sin(look),dz+sin(angle)*cos(look)).applyMatrix4(shell.matrixWorld);
+    camera.lookAt(target);
+    camera.rotateZ(.24*bank*cos(angle)-.016*rate);
+    // Cap horizontal field of view on wide screens. A constant vertical
+    // field would stretch the driver's head at the left edge.
+    camera.fov=min(72+21*portrait,360/Math.PI*Math.atan(1.46/camera.aspect));
+    camera.updateProjectionMatrix();
+    s.slot=i;s.car=p.car;s.previous=p.a;s.speed=p.speed||0;
+  }
+  return {toggle,drag,seat,view};
+})();
+
 // Render the confirmed trip on the driver's clock. Good links keep the
 // low-latency prediction. For a jittery uplink we can afford to show the
 // actual bend a little later, instead of guessing a second of steering.

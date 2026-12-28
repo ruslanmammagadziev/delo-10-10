@@ -903,10 +903,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     float press=1.-smoothstep(-.04,.47,max(span.x,span.y));
     transformed.y*=1.-.95*press*clearance.z;
   `;
-  function botanicalMaterial(id){
-    if(plantShaders.has(id))return plantShaders.get(id);
+  function botanicalMaterial(id,streamed=false){
+    const key=streamed?'stream'+id:id;
+    if(plantShaders.has(key))return plantShaders.get(key);
     const mat=new T.MeshLambertMaterial({side:T.DoubleSide,alphaToCoverage:true});
-    mat.customProgramCacheKey=()=>'leaves40-'+id;
+    mat.customProgramCacheKey=()=>'leaves41-'+key;
     const vary='varying vec2 sproutUV;varying vec3 fieldPoint,variation;\n';
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{windTime:clock,atlasLeaf:herbarium,trunkMap:bark,axle,clearance});
@@ -924,8 +925,26 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             totalEmissiveRadiance=diffuseColor.rgb*.132;
           }
         `).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;');
+      if(streamed){
+        // Keep real branches behind the fading skyline card.
+        // Fixed gardens share the wind but never participate in streaming.
+        const paired=id===1;
+        s.vertexShader='varying float lodCut;'+(paired?'attribute float lodPair;':'')+'\n'+s.vertexShader.replace('#include <project_vertex>',`
+          float rootRange=length((modelViewMatrix*vec4(basePos,1.)).xyz);
+          lodCut=${paired?'lodPair>.5?smoothstep(58.,77.,rootRange):smoothstep(66.,88.,rootRange)':id===2?'smoothstep(28.,45.,rootRange)':'smoothstep(18.,30.,rootRange)'};
+          #include <project_vertex>
+        `);
+        s.fragmentShader='varying float lodCut;\n'+s.fragmentShader.replace('if(sproutUV.x<-.1){',`
+          if(lodCut>0.){
+            vec3 grain=fract(gl_FragCoord.xyx*vec3(.1031,.1030,.0973));
+            grain+=dot(grain,grain.yzx+33.33);
+            if(lodCut>fract((grain.x+grain.y)*grain.z))discard;
+          }
+          if(sproutUV.x<-.1){
+        `);
+      }
     };
-    plantShaders.set(id,mat);return mat;
+    plantShaders.set(key,mat);return mat;
   }
   let shadowLeaves;
   function canopyDepth(){
@@ -946,7 +965,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   function plantMaterial(id,geo,planted=false){
     if(id>4)return matte;
     if(!planted){
-      geo.copy(botanicalShape(id));return botanicalMaterial(id);
+      geo.copy(botanicalShape(id));
+      if(id===1)geo.setAttribute('lodPair',new T.InstancedBufferAttribute(new Float32Array(160),1));
+      return botanicalMaterial(id,true);
     }
     // The separately planted garden hedge already carries its sprout UVs.
     const mat=new T.MeshLambertMaterial({side:T.DoubleSide,alphaToCoverage:true});
@@ -1270,7 +1291,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
           const groupTone=seed(Math.floor(L*.32),Math.floor(M*.32)),dry=seed(Math.floor(L*.17),Math.floor(M*.17));
           const vitality=.63+.294*Math.sin(.64*L+.4*M)+.24*Math.cos(.43*M-.52*L)+.28*(groupTone-.5);
           const lean=Math.max(.193,1.-grade*.673);
-          const density=ds<65?12.72:ds<231?3.63:ds<451?1.271:.52;
+          const density=.5+12.22/(1+ds*ds*.00014);
           const pop=Math.min(34,Math.floor(Math.abs(det)*.5*density*(.31+vitality)*lean+seed(k,99)));
           for(let slot=0;slot<pop&&count<blades.instanceMatrix.count;slot++){
             let u=seed(k+71,slot*37),v=seed(1203+k,821+slot);
@@ -1293,7 +1314,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             // Short, spreading turf grows between taller tufts and close to dry edges.
             const growth=seed(k-355,slot+974);
             const matting=!flower&&!cut&&(fringe||growth<.484);
-            const w=(cut?.236:ds<65?.546:ds<231?.715:.892)*size*(matting?1.188:.755+.38*dryHay);
+            const w=(cut?.236:.541+.35*ds/(ds+106))*size*(matting?1.188:.755+.38*dryHay);
             const h=(cut?.112:flower?.337:matting?.142+.096*growth:.182+.177*growth)*size;
             const a0=31*seed(k+24,slot-37),sn=w*Math.sin(a0),cs=w*Math.cos(a0);
             const l=count*16;
@@ -2002,14 +2023,56 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     }
     return soil;
   }
-  function blocksRock(x,z,c,s,w,air,ground,base){
+  // A tyre rolls up the shoulder of a stone before its centre reaches
+  // the top. Cache the rounded support envelope on a 25 cm grid. Never
+  // add it to ground(): walking, tree roots and airborne clearance all
+  // need the true terrain below the stone.
+  const rockCells=new Set(),riseField=new Map(),rawField=new Map();
+  function riseAt(i,j,ground){
+    const key=i*16384+j,known=rawField.get(key);
+    if(known!==undefined)return known;
+    const x=i*.25,z=j*.25,top=rockSurface(x,z,-Infinity);
+    const y=top===-Infinity?0:Math.min(.71,Math.max(0,top-(ground(x,z)??top)));
+    rawField.set(key,y);return y;
+  }
+  function roundedRise(i,j,ground){
+    const key=i*16384+j,known=riseField.get(key);
+    if(known!==undefined)return known;
+    let height=0;
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+      const d=a*a+b*b;
+      if(d<=5)height=Math.max(height,riseAt(i+a,j+b,ground)-d*.08);
+    }
+    riseField.set(key,height);return height;
+  }
+  function tyreRise(x,z,ground){
+    if(!rockCells.has(Math.floor(x)*4096+Math.floor(z)))return 0;
+    const i=Math.floor(x*4),j=Math.floor(z*4),u=x*4-i,v=z*4-j;
+    return (1-v)*((1-u)*roundedRise(i,j,ground)+u*roundedRise(i+1,j,ground))+
+              v*((1-u)*roundedRise(i,j+1,ground)+u*roundedRise(i+1,j+1,ground));
+  }
+  function blocksRock(x,z,c,s,w,air,ground,base,car,dx=0,dz=0){
     if(!outcrops.size)return false;
+    const step=(car===3||car===5||car===7)?.76:(car===6||car===8)?.65:.55;
+    const clearance=Math.max(step,(air??base)-base+.17);
     for(let j=-1;j<=1;j++){
       const X=x-s*j*w*.84,Z=z+c*j*w*.84;
       const top=rockSurface(X,Z,-Infinity);
       // Measure the step relative to the terrain under this tyre. On a
       // bank a low stone on the uphill side can sit above the car centre.
-      if(top!==-Infinity&&top>ground(X,Z)+.27+Math.max(0,(air??base)-base))return true;
+      // A grounded tyre may climb a step. An airborne bumper may clear
+      // the same step. Adding both allowances lets a stationary car
+      // ratchet itself up a vertical boulder in centimetre increments.
+      if(top===-Infinity)continue;
+      const rise=top-ground(X,Z);
+      if(rise<=clearance)continue;
+      // A late tile can put a corner inside a rock. Permit a real
+      // substep only when this same point was deeper in the rock.
+      if(air==null&&dx*dx+dz*dz<.16&&(dx||dz)){
+        const before=rockSurface(X-dx,Z-dz,-Infinity);
+        if(before!==-Infinity&&before-ground(X-dx,Z-dz)>rise+1e-7)continue;
+      }
+      return true;
     }
     return false;
   }
@@ -2028,7 +2091,10 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       for(let x=Math.floor(Math.min(a.x,b.x,c.x));x<=Math.floor(Math.max(a.x,b.x,c.x));x++)
       for(let z=Math.floor(Math.min(a.z,b.z,c.z));z<=Math.floor(Math.max(a.z,b.z,c.z));z++){
         const id=x*4096+z;
-        if(!outcrops.has(id))outcrops.set(id,[]);
+        if(!outcrops.has(id)){
+          outcrops.set(id,[]);
+          for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++)rockCells.add(id+di*4096+dj);
+        }
         outcrops.get(id).push(f);
       }
     }
@@ -2037,13 +2103,13 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     const trees=batches.get(1),shrubs=batches.get(2);
     if(!trees||!shrubs)return;
     if(!scree)scree=stonePool();
-    scree.count=0;outcrops.clear();
+    scree.count=0;outcrops.clear();rockCells.clear();riseField.clear();rawField.clear();
     const bx=Math.floor(x*.125),bz=Math.floor(z*.125);
     const candidates=[];
     for(const [g,tile] of beds){
       if(g.parent&&Math.abs(x-tile.x)<252&&Math.abs(z-tile.z)<252)candidates.push(tile);
     }
-    const marker=new T.Object3D();
+    const marker=new T.Object3D(),planned=[];
     for(const [dx,dz,d2] of ringCells){
       const ix=bx+dx,iz=bz+dz,kid=ix*1024+iz;
       for(const {lookup,pos,col,idx,x:ox,z:oz} of candidates){
@@ -2063,7 +2129,14 @@ window.KubachiLandscape=function(T,scene,matte,loader){
           const gx=(sy*tz-ty*sz)/det,gz=(sx*ty-tx*sy)/det,grade=Math.sqrt(gx*gx+gz*gz);
           const r=seed(kid,404+it*12),s=seed(kid,289+it*211);
           if(underRoof(u,v,.432))continue;
-          if(grade>.229&&d2<30&&r<Math.min(.808,(grade-.094)*1.656)&&scree.count<122){
+          // Select a species from terrain and a stable seed, before any
+          // viewer-dependent draw budget. A tree cannot become a boulder.
+          const green=grade>.076&&grade<.82&&col[a+1]-col[a]>7&&Math.min(col[b+1]-col[b],col[c+1]-col[c])>7;
+          if(it===0&&green&&r<.162&&grade<.642){
+            if(underRoof(u,v,2.83)||visibleTrees.some(([p,q])=>(u-p)**2+(v-q)**2<21))continue;
+            planned.push({u,v,y,s,r,f,d:(x-u)**2+(z-v)**2});
+          }else if(grade>.229&&r<Math.min(.808,(grade-.094)*1.656)){
+            if(d2>=30||scree.count>=122)continue;
             if((u-52.29)**2+(v-47.21)**2<542||underRoof(u,v,1.61))continue;
             const outer=grade>.375&&!underRoof(u,v,2.81);
             const scale=(.371+s*s*1.435)*(outer?1.:.55);
@@ -2073,24 +2146,25 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             scree.setMatrixAt(scree.count++,marker.matrix);
             if(d2<12&&scale>.46)outcrop(marker.matrix);
             rootPoints.push([u,v,scale*1.267]);
-          }else if(grade>.076&&grade<.82&&col[a+1]-col[a]>7&&
-                   Math.min(col[b+1]-col[b],col[c+1]-col[c])>7){
-            if(it===0&&d2<137&&r<.162&&grade<.642&&trees.count<62){
-              const scale=.571+.901*s;
-              if(underRoof(u,v,2.83)||visibleTrees.some(([p,q])=>(u-p)**2+(v-q)**2<21))continue;
-              marker.position.set(u,y-.121*scale,v);marker.rotation.set(0,r*38.,.03-f*.056);
-              marker.scale.set(scale,scale*(.872+.351*f),scale);marker.updateMatrix();
-              trees.setMatrixAt(trees.count++,marker.matrix);visibleTrees.push([u,v,.145*scale]);
-              rootPoints.push([u,v,scale*2.37]);
-            }else if(d2<38&&r<.263&&shrubs.count<150){
-              const scale=.414+.674*s;
-              marker.position.set(u,y-.06,v);marker.rotation.set(0,23.*f,0);
-              marker.scale.set(scale,scale*(.697+.24*f),scale);marker.updateMatrix();
-              shrubs.setMatrixAt(shrubs.count++,marker.matrix);rootPoints.push([u,v,scale*.922]);
-            }
+          }else if(green&&d2<46&&r<.263&&shrubs.count<160){
+            const scale=.414+.674*s;
+            marker.position.set(u,y-.06,v);marker.rotation.set(0,23.*f,0);
+            marker.scale.set(scale,scale*(.697+.24*f),scale);marker.updateMatrix();
+            shrubs.setMatrixAt(shrubs.count++,marker.matrix);rootPoints.push([u,v,scale*.922]);
           }
         }
       }
+    }
+    // Neighbours decide priority by seed, independent of approach direction.
+    planned.sort((a,b)=>a.d-b.d||a.u-b.u||a.v-b.v);
+    for(const {u,v,y,s,r,f} of planned){
+      if(trees.count>=88)break;
+      if(planned.some(b=>b.f<f&&(b.u-u)**2+(b.v-v)**2<21))continue;
+      const scale=.571+.901*s;
+      marker.position.set(u,y-.121*scale,v);marker.rotation.set(0,r*38.,.03-f*.056);
+      marker.scale.set(scale,scale*(.872+.351*f),scale);marker.updateMatrix();
+      trees.setMatrixAt(trees.count++,marker.matrix);visibleTrees.push([u,v,.145*scale]);
+      rootPoints.push([u,v,scale*2.37]);
     }
     scree.instanceMatrix.needsUpdate=true;
   }
@@ -3058,5 +3132,5 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       });
     }
   }
-  return {woven,stairOpen,mats,decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,prepareRidge,prepareTile,relief};
+  return {woven,stairOpen,mats,decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,tyreRise,paved,underRoof,windTime:clock,prepareRidge,prepareTile,relief};
 };

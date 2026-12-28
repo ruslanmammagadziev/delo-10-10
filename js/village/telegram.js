@@ -17,6 +17,37 @@ window.KubachiTG = (() => {
       document.documentElement.style.setProperty('--kubachi-'+side,n+'px');
     }
   }
+  let refused=false;
+  const webFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+  const nativeFull=()=>!refused&&support('8.0')&&!!app.requestFullscreen;
+  const fullscreen=()=>!!(native&&app.isFullscreen)||webFull();
+  const canFull=()=>!!(nativeFull()||document.fullscreenEnabled||document.webkitFullscreenEnabled||fullscreen());
+  function syncFull(){
+    if(native)insets();
+    for(const button of document.querySelectorAll?.('.rc-full,[data-go="fullscreen"]')||[]){
+      const exit=fullscreen(),label=exit?'Выйти из полного экрана':'На весь экран';
+      button.hidden=!canFull();
+      button.setAttribute('aria-label',label);
+      button.title=label;
+      if(button.dataset.go)button.textContent=label;
+      else button.querySelector('path')?.setAttribute('d',exit?'M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6':'M9 4H4v5m11-5h5v5m0 6v5h-5M4 15v5h5');
+    }
+  }
+  async function toggleFull(){
+    try{
+      const el=document.documentElement;
+      if(webFull())await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+      else if(native&&app.isFullscreen)app.exitFullscreen();
+      else if(nativeFull())app.requestFullscreen();
+      else if(canFull())await (el.requestFullscreen||el.webkitRequestFullscreen).call(el);
+      else return false;
+      syncFull();return true;
+    }catch{return false}
+  }
+  if(typeof document!=='undefined'){
+    document.addEventListener?.('fullscreenchange',syncFull);
+    document.addEventListener?.('webkitfullscreenchange',syncFull);
+  }
   // Медленная загрузка SDK не должна задерживать первый кадр игры.
   function attach(){
     if(native)return;
@@ -30,6 +61,11 @@ window.KubachiTG = (() => {
       insets();
       app.onEvent('safeAreaChanged',insets);
       app.onEvent('contentSafeAreaChanged',insets);
+      app.onEvent('fullscreenChanged',syncFull);
+      app.onEvent('fullscreenFailed',e=>{if(e?.error==='UNSUPPORTED')refused=true;syncFull()});
+      if(app.isOrientationLocked)app.unlockOrientation?.();
+      if(nativeFull()&&!fullscreen())toggleFull();
+      syncFull();
     }
     if(support('6.1'))app.BackButton.onClick(()=>onBack?.());
     back(onBack);
@@ -48,5 +84,5 @@ window.KubachiTG = (() => {
   }
   function pulse(){if(support('6.1'))app.HapticFeedback.impactOccurred('light');}
   attach();
-  return {param,goal,testDrive:param==='tesla'||param==='drive'||param==='gate'||param==='chase',chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach};
+  return {param,goal,testDrive:param==='tesla'||param==='drive'||param==='gate'||param==='chase',chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach,canFull,syncFull,toggleFull,fullscreen};
 })();

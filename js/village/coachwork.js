@@ -177,6 +177,16 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       if((n===5||n===6)&&abs(z)>W*.5+.015&&abs(X-sx/sc)<.15&&abs(y-(ymin+ymax)*.5)<.10){
         p.setY(i,y+.044);
       }
+      // On the 2170 and RX the roof liner export drops the last row
+      // either side of the mirror by 72 mm. Match it to its neighbouring
+      // course, preserving the mirror stalk and windscreen glass.
+      if((n===2||n===6)&&k===6&&abs(z)>.124&&abs(z)<.14&&y>H-.25){
+        for(let j=Math.max(0,i-12);j<Math.min(p.count,i+13);j++){
+          if(coach.getX(j)===6&&abs(p.getX(j)-X)<.003&&abs(p.getZ(j))<.12&&abs(p.getY(j)-y-.072)<.002){
+            p.setY(i,y+.072);break;
+          }
+        }
+      }
       // Top-hung 469 arms park against the windscreen header.
       if(n===7&&k===1&&X-seat>.41&&X-seat<.475&&y-eye>.107&&y-eye<.306&&abs(z)<.47){
         p.setY(i,eye+.283+(y-eye-.283)*.35);
@@ -220,7 +230,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         uniform vec2 wings,dashMount;
         uniform vec4 mirrorBox;
         uniform vec3 paintColor;
-        uniform float livery, repaint, inside, brake, dark, reverseOn, signalL, signalR;
+        uniform float livery, repaint, inside, passengerSeat, brake, dark, reverseOn, signalL, signalR;
         ${window.KubachiTrim?.glsl||''}
         uniform vec4 arches;
         float dust(vec2 st){return fract(52.982*fract(dot(st,vec2(.06711,.00583))));}
@@ -230,6 +240,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         #include <lights_phong_fragment>
         float kind=floor(part+.5);
         vec2 fitting=hardpoint.xy-dashMount;
+        if(passengerSeat>.5&&(kind==6.||kind==2.)&&abs(hardpoint.z)>.119&&abs(hardpoint.z)<.64&&
+          fitting.y<.132&&((fitting.x>-.39&&fitting.x<.354&&fitting.y>-.747)||
+          (model!=7.&&model!=8.&&fitting.x> -1.17&&fitting.x<-.79&&fitting.y>-.214)))discard;
         // Replace only the baked dashboard, original door inserts, selector
         // and steering shafts. Keep the body, glass and pedals continuous.
         if(model!=7. && (kind==6.||kind==7.||kind==2.)){
@@ -783,7 +796,10 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     if(!uaz){
       if(n===4){
         mould(black,z+4,118,4,-166,149,250,149,164,199,80,344,63,362,-55,323,-117,295);
-        line(metal,5,[half,193,492],[268,143,417],[176,183,407],[101,287,402],[67,371,361]);
+        // Seat the bright sweep in a padded return to the glovebox.
+        mould(trim,459,98,5,158,192,257,139,half-12,189,half-12,231,245,206,132,278);
+        line(trim,13,[half,198,495],[268,150,454],[177,185,441],[109,286,421],[74,371,392]);
+        line(metal,3,[half,193,484],[268,143,444],[176,183,429],[101,287,411],[67,371,382]);
       }else if(alfa){
         mould(black,z+4,100,5,-180,108,53,123,146,147,187,219,123,256,-115,256);
       }else if(rx){
@@ -888,6 +904,69 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     }
     return {dash,rim:bake(),z,h,w};
   }
+  // One cached seat casting per model. The regular fleet keeps the low
+  // detail seats in exterior views. The close camera shares the dashboard
+  // shader, trim settings and lighting, including a single draw for both
+  // front seats, headrests, bolsters, posts and edge piping.
+  function seatCasting(n){
+    const p=[],detail=[],rgb=[],idx=[];
+    const width=n===7?.188:n===5||n===8?.244:.216;
+    const leather=[0x4d3021,0x353942,0x303743,0x242528,0x785243,0x92755a,0x4d201c,0x323825,0x31404c,0x583929][n];
+    const classic=n===0||n===7||n===9;
+    const drop=n===5?.065:0,recline=n===7?.026:n===2||n===6?.079:.057;
+    const pow=(x,q)=>Math.sign(x)*Math.pow(abs(x),q);
+    // Cross-sections are joined into a softly rolled shoulder and lumbar
+    // support, with a recessed centre and a stitched return on both wings.
+    function skin(z,rows,post=false){
+      const samples=post?9:32,origin=p.length/3;
+      for(let j=0;j<rows.length;j++){
+        const [y,x,r,w,lift=0,light=1]=rows[j];
+        for(let i=0;i<samples;i++){
+          const a=2*PI*i/samples,face=post?cos(a):pow(cos(a),classic?.63:.54),side=post?sin(a):pow(sin(a),.73);
+          const edge=abs(side),roll=Math.exp(-((edge-.85)**2)*59);
+          const bulge=lift*roll*Math.max(0,face);
+          p.push(x+r*face+bulge,y,z+w*side);
+          const zone=post?0:5,shade=light*(.74+.23*roll+.13*(face+1)-.13*edge);
+          detail.push(zone,shade);
+          const c=post?0xb3adb0:leather;
+          rgb.push((c>>16)/255*shade,(c>>8&255)/255*shade,(c&255)/255*shade);
+          if(j){
+            const u=origin+j*samples,v=u+i,k=u+(i+1)%samples;
+            idx.push(v-samples,k-samples,v,k-samples,k,v);
+          }
+        }
+      }
+    }
+    for(const d of [-1,1]){
+      const z=.39*d;
+      // Cushion, backrest, chrome posts and a separately rolled headrest.
+      skin(z,[[-.759+drop,.084,.183,width*.81,0,.61],[-.743+drop,.088,.236,width*.97,0,.79],
+        [-.704+drop,.093,.254,width,0,.88],[-.661+drop,.105,.224,width*.92],[-.643+drop,.101,.001,.002]]);
+      const back=-.152-recline;
+      skin(z,[[-.698+drop,-.109,.054,width*.94,0,.56],[-.623+drop,-.096,.076,width,.038,.82],
+        [-.544+drop,-.132,.101,width,.058,.86],[-.451+drop,-.136,.092,width*.972,.086,.93],
+        [-.347+drop,-.151,.076,width,.083],[-.281+drop,-.157,.068,width,.059,.97],
+        [-.236+drop,back+.023,.069,width*.974,.047],[-.212+drop,back+.014,.067,width*.904,.035],
+        [-.184+drop,back+.007,.058,width*.772,.017],[-.169+drop,back,.041,width*.56],[-.166+drop,back,.001,.001]]);
+      for(const sign of [-1,1])skin(z+sign*.071,[[-.22+drop,back,.007,.007],[-.074+drop,back-.015,.007,.007]],true);
+      if(n!==7&&n!==8){
+        for(const sign of [-1,1])skin(z+sign*.057,[[-.248,-1.013,.007,.007],[-.121,-1.031,.007,.007]],true);
+        skin(z,[[-.157,-1.032,.001,.001],[-.151,-1.03,.044,.104],[-.119,-1.035,.059,.127],
+          [-.046,-1.044,.061,.125],[-.017,-1.041,.048,.099],[-.006,-1.043,.001,.001]]);
+      }
+      const x=back-.021;
+      skin(z,[[-.135+drop,x+.01,.001,.001],[-.129+drop,x+.01,.047,.097],
+        [-.116+drop,x+.006,.062,.123],[-.094+drop,x,.067,.135],[-.025+drop,x-.004,.071,.138],
+        [.012+drop,x-.007,.065,.132],[.039+drop,x-.011,.049,.107],[.051+drop,x-.012,.028,.074],
+        [.054+drop,x-.013,.001,.001]]);
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+    g.setAttribute('detail',new T.Float32BufferAttribute(detail,2));
+    g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    g.setIndex(idx);g.computeVertexNormals();
+    return g;
+  }
   function casting(n,shell,column,seat,eye,size,tube){
     let data=fittings.get(n);
     if(!data){
@@ -927,9 +1006,24 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             cloth<2.5?abs(fract(st.x)-.5):abs(fract(st.y)-.5);
           outgoingLight*=.62+.38*smoothstep(.01,.11,t);
         }
-        if(area>3.5&&seamDye.a>.5){
+        if(area>3.5&&area<4.5&&seamDye.a>.5){
           float band=1.-smoothstep(.006,.008,abs(localPt.z));
           outgoingLight=mix(outgoingLight,seamDye.rgb,band*step(.112,localPt.y));
+        }
+        if(area>4.5){
+          outgoingLight=mix(vColor.rgb,seatDye.rgb*zone.y,seatDye.a);
+          vec2 uv=vec2(abs(localPt.z)-.39,localPt.y);
+          float seam=abs(uv.x)-.139+.019*smoothstep(-.32,-.17,uv.y);
+          float trim=1.-smoothstep(.001,.003,abs(seam));
+          float edgePipe=1.-smoothstep(.002,.006,abs(uv.y+.085));
+          float cord=uv.y<-.166?trim:edgePipe;
+          vec2 st=uv*17.;
+          float fold=cloth>.5&&cloth<1.5?min(abs(fract(st.x+st.y)-.5),abs(fract(st.x-st.y)-.5)):
+             cloth>2.5?abs(fract(st.y)-.5):abs(fract(st.x)-.5);
+          float tufts=(1.-smoothstep(.01,.15,fold))*step(uv.y,-.228)*step(seam,-.01);
+          outgoingLight*=1.-cord*.61-tufts*(cloth>.5?.52:.19);
+          float punch=.32+.68*step(.32,fract((uv.y<-.166?uv.y:uv.x)*118.));
+          outgoingLight+=mix(vec3(.146),seamDye.rgb,seamDye.a)*punch*cord;
         }
         outgoingLight=(outgoingLight*(.79+.33*dot(nn,key)+.094*grain)+(.11*spec+.073*edge+.039*refl)*vec3(.93,.965,1.))*daylight;
         if(area>2.5&&area<3.5)outgoingLight+=lightDye.rgb*lightDye.a*(.15+.51*(1.-daylight));
@@ -938,7 +1032,15 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const dash=new T.Mesh(data.dash,mat),rim=new T.Mesh(data.rim,mat);
     dash.position.set(seat,eye,0);shell.add(dash);column.add(rim);
     dash.name='Fascia '+n;rim.name='Steering '+n;
-    return {...data,update(angle,day,near,kit=0){
+    let closeSeats;
+    return {...data,passenger(){
+      if(!closeSeats){
+        closeSeats=new T.Mesh(data.closeSeats??=seatCasting(n),mat);
+        closeSeats.name='Upholstery '+n;closeSeats.position.set(seat,eye,0);shell.add(closeSeats);
+      }
+      closeSeats.visible=true;
+    },update(angle,day,near,kit=0){
+      if(closeSeats)closeSeats.visible=false;
       if(kit!==recipe&&window.KubachiTrim){
         recipe=kit;
         const {get,fabrics,decor,glow}=window.KubachiTrim;
@@ -951,7 +1053,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       }
       rim.rotation.x=angle;daylight.value=.34+.66*day;
       dash.visible=rim.visible=near;
-    },dispose(){dash.removeFromParent();rim.removeFromParent();mat.dispose()}};
+    },dispose(){closeSeats?.removeFromParent();dash.removeFromParent();rim.removeFromParent();mat.dispose()}};
   }
   fitDriver.casting=casting;
   function navigatorPanel(n,panel,w,h,y,depth,front,offset){
@@ -1712,6 +1814,14 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       // below -.5, although the fabric itself is above the lap.
       if(o.userData.wind&&head){
         head.add(o);o.position.set(0,0,0);o.scale.divide(head.scale);
+        // Keep the loose end tucked between blouse and seat back, even
+        // when the head turns. The cloth buffer belongs to this sitter.
+        const cloth=o.geometry.attributes.position;
+        for(let i=0;i<cloth.count;i++){
+          const fold=clamp((-cloth.getY(i)-.219)*7,0,1);
+          cloth.setX(i,Math.max(cloth.getX(i),-.284+fold*.14));
+        }
+        cloth.needsUpdate=true;o.geometry.computeVertexNormals();
         continue;
       }
       if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
@@ -1719,14 +1829,73 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     }
     const belt=seatBelt(sport);belt.scale.z=-side;body.add(belt);
   };
+  // A passenger can now look below the dash. Bend each character's own
+  // clothes over the lap. This is the private garment clone, never the walk
+  // mesh in the studio cache. Only the local head has to leave the view.
+  function sitDress(gown){
+    if(gown.userData.onSeat)return;
+    const g=gown.geometry,pos=g.attributes.position;
+    const folds=[
+      // hem to waist: length, centre, radii, section tilt
+      [0,.45,-.27,.086,.18,.12],
+      [.25,.425,-.041,.087,.19,.12],
+      [.37,.371,.008,.088,.181,.94],
+      [.63,.198,.018,.104,.177,1.56],
+      [.79,.079,.023,.121,.159,1.15],
+      [.91,.015,.068,.107,.145,.38],
+      [1,0,.132,.099,.128,0]
+    ];
+    for(let i=0;i<pos.count;i++){
+      const v=clamp((pos.getY(i)+.724)/.856,0,1);
+      const row=folds.findIndex(r=>r[0]>=v);
+      const a=folds[Math.max(0,row-1)],b=folds[Math.max(1,row)],k=(v-a[0])/(b[0]-a[0]);
+      const at=j=>a[j]+(b[j]-a[j])*k;
+      const theta=atan2(pos.getZ(i),1.29*(pos.getX(i)+.018*(1-v)));
+      const r=at(3)*cos(theta)*(1+.036*sin(15*theta));
+      pos.setXYZ(i,at(1)+r*cos(at(5)),at(2)+r*sin(at(5)),at(4)*sin(theta));
+    }
+    pos.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
+    gown.userData.onSeat=true;
+  }
+  fitDriver.interior=(item,self=false,bracing=0)=>{
+    if(!item?.limbs)return;
+    const head=item.head?.root||item.head;
+    item.cabinPose=true;
+    if(self){
+      if(head)head.visible=false;
+      for(const {wrist,d,palm} of item.limbs){
+        wrist.rotation.y=(1.19-.11*bracing)*d;
+        if(palm?.morphTargetInfluences)palm.morphTargetInfluences[1]=.76-.32*bracing;
+      }
+      item.neck??=item.body.children.filter(o=>o.isMesh&&o.visible&&o.geometry.boundingBox?.max.y>.46);
+      for(const piece of item.neck)piece.visible=false;
+    }
+    if(item.gown){
+      sitDress(item.gown);item.gown.visible=true;
+    }else for(const {thigh,shin} of item.limbs){
+      if(!thigh||!shin)continue;
+      thigh.rotation.z=1.647;shin.rotation.z=-1.047;
+      thigh.visible=shin.visible=true;
+    }
+  };
+  fitDriver.restore=item=>{
+    if(!item?.cabinPose)return;
+    item.cabinPose=false;
+    const head=item.head?.root||item.head;
+    if(head)head.visible=true;
+    if(item.neck)for(const piece of item.neck)piece.visible=true;
+    if(item.gown)item.gown.visible=false;
+    else for(const {thigh,shin} of item.limbs)if(thigh&&shin)thigh.visible=shin.visible=false;
+  };
   fitDriver.passenger=(u,side,tilt=.025,sport=false)=>{
     const item=person?.(u.look||0,0,u.hero||0);
     if(!item?.body||!item.limbs){item?.dispose?.();return null}
     fitDriver.seated(item,side,tilt,sport);
-    for(const {d,arm,hand,wrist,thigh,shin,foot,tailor} of item.limbs){
+    for(const {d,arm,hand,wrist,thigh,shin,foot,tailor,palm} of item.limbs){
       if(thigh&&shin&&foot)thigh.visible=shin.visible=foot.visible=false;
-      arm.rotation.set(-.105*d,0,.22);
-      hand.rotation.set(0,.21*d,1.19);wrist.rotation.set(0,.22*d,-.27);tailor?.();
+      arm.rotation.set(-.032*d,0,.248);
+      hand.rotation.set(0,.26*d,1.402);wrist.rotation.set(0,1.19*d,-.177,'ZYX');tailor?.();
+      if(palm?.morphTargetInfluences)palm.morphTargetInfluences[1]=.76;
     }
     return item;
   };
@@ -1746,7 +1915,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       dashMount:{value:new T.Vector2(seat,eye)},crash:KubachiCrash(T,n,L,W,H),panels:KubachiPanels(T,L,W),markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
       mirrorBox:{value:new T.Vector4(mount.y,mount.sideY,W*.5+.085,mount.h)},remount:{value:V()},pivot:{value:V(mount.x,mount.y,0)},
       livery:{value:0},paintColor:{value:new T.Color(parseInt(finish[paint]||'ffffff',16))},repaint:{value:paint>0?1:0},
-      brake:{value:0},dark:{value:0},inside:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
+      brake:{value:0},dark:{value:0},inside:{value:0},passengerSeat:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
       arches:{value:new T.Vector4(front,rear,r,width)}
     };
     const gloss=finishMaterial(uniforms),glass=finishMaterial(uniforms,true);
@@ -1829,7 +1998,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           shell.add(item.root);
         }
         if(item){
-          item.root.visible=near;
+          fitDriver.restore(item);item.root.visible=near;
           const head=item.head?.root||item.head;
           if(near&&head?.rotation)head.rotation.set(.018*sin(t*1.73+i),.093*sin(t*.86+i)-turn*.15,-.04);
         }
@@ -1858,6 +2027,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       sit(id,hero);
       if(!rider)return;
       for(const o of hidden)o.visible=true;
+      fitDriver.restore(rider);
       if(head?.rotation)head.rotation.set(.013*sin(t*1.7),-.21*turn,.025*sin(3.22*t)-.048);
       steerHands(steeringWheel.rotation.x,turn,t);
     }
@@ -1870,7 +2040,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         uniforms.paintColor.value.setHex(window.KubachiTrim.hex(paint,p.kit));
         uniforms.repaint.value=window.KubachiTrim.paint(paint,p.kit)>0?1:0;
       }
-      uniforms.inside.value=0;uniforms.rearImage.value=uniforms.leftImage.value=uniforms.rightImage.value=sky;
+      uniforms.passengerSeat.value=uniforms.inside.value=0;uniforms.rearImage.value=uniforms.leftImage.value=uniforms.rightImage.value=sky;
       step=dt;instrumentsPanel?.hide();steeringWheel.visible=pin.visible=!distant;
       const own=!p.pid;
       if(own||p.ride||oldX===1e6)street(p.x,p.z,performance.now(),hypot(p.x-oldX,p.z-oldZ)>90);
@@ -1899,7 +2069,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       steeringWheel.rotation.x=turn*.91;
       pin.position.x=seat+.603-.101;
       pin.rotation.x=-2.1991+4.3982*clamp(abs(speed)*.0225,0,1);
-      const distance=own||!camera?0:hypot(p.x-camera.position.x,p.z-camera.position.z);
+      const distance=own||!camera||p.cabinMotion?0:hypot(p.x-camera.position.x,p.z-camera.position.z);
       const far=!p.hood&&!p.damage?.front&&distance>(distant?19:23);
       if(far!==distant){
         distant=far;
@@ -1959,14 +2129,26 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       shell.position.y+=bumpStop;
     }
     const eyePoint=V(),target=V();
-    function cockpit(cam,p){
+    function cockpit(cam,p,guest){
       uniforms.inside.value=1;
       if(!instrumentsPanel)instrumentsPanel=cabin(n,shell,column,seat,eye,size,tube,fit);
       instrumentsPanel.refresh(speedBefore,p.hour??12,step,steeringWheel.rotation.x,p);
       pin.visible=steeringWheel.visible=false;
-      for(const o of hidden)o.visible=false;
+      if(!guest)for(const o of hidden)o.visible=false;
       root.updateWorldMatrix(true,false);
       if(root.parent)root.parent.visible=true;
+      if(guest){
+        const {i}=guest;
+        uniforms.passengerSeat.value=1;fit.passenger();
+        rider?.atWheel?.(step,turn,speedBefore,Math.max(0,-(guest.s.ax||0)*.1));
+        fitDriver.interior(rider);
+        for(let j=0;j<occupants.length;j++)fitDriver.interior(occupants[j],j===i,Math.max(0,-(guest.s.ax||0)*.1));
+        uniforms.remount.value.set(0,0,0);
+        instrumentsPanel.mountMirror(mount,uniforms.remount.value);
+        KubachiRideCabin.view(cam,p,shell,seat-(i?.68:.014),eye+(i?-.018:.008),i?(i===1?-.105:.105):.393,guest,step);
+        if(!p.preview)capture(root,L,W,eye,abs(speedBefore)>.21,mount,cam,uniforms);
+        return;
+      }
       const portrait=clamp((.94-cam.aspect)*2,0,1);
       const dx=mount.x-seat+.091;
       // Keep the physical bezel inside a narrow phone viewport.

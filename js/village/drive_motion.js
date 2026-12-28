@@ -33,12 +33,23 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   function surface(c){
     const {x,z,a}=c,m=models[c.car],u=cos(a),v=sin(a),mid=world.ground(x,z);
     if(mid==null)return null;
-    const at=(along,side)=>world.ground(x+u*along-v*side,z+v*along+u*side)??mid;
+    const rise=world.scenery?.tyreRise;
+    const centre=rise?rise(x,z,world.ground):0;
+    let stone=centre;
+    const at=(along,side)=>{
+      const X=x+u*along-v*side,Z=z+v*along+u*side;
+      const up=rise?rise(X,Z,world.ground):0;
+      stone=max(stone,up);
+      return (world.ground(X,Z)??mid)+up;
+    };
     const fl=at(m.front,-m.trackF),fr=at(m.front,m.trackF);
     const rl=at(m.rear,-m.trackR),rr=at(m.rear,m.trackR);
     const front=(fl+fr)*.5,rear=(rl+rr)*.5,slope=(front-rear)/m.wheelbase;
-    const height=clamp(rear-slope*m.rear,mid-.16,mid+.59);
-    return {height,pitch:clamp(Math.atan(slope),-.77,.77),
+    // A ridge between the wheels can touch the belly of a low car.
+    // Let long-travel axles articulate before they lift the chassis.
+    const belly=centre>0?max(0,centre-.08-.64*m.travel):-.16;
+    const height=clamp(rear-slope*m.rear,mid+belly,mid+.59+stone*.55);
+    return {height,stone,pitch:clamp(Math.atan(slope),-.77,.77),
       roll:clamp(atan2(fl+rl-fr-rr,2*(m.trackF+m.trackR)),-.58,.58)};
   }
   function groundCar(c){
@@ -202,7 +213,8 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     // Release when the surface recedes faster than free fall. Tiny changes in
     // slope and paving seams are taken up by suspension travel.
     const airborne=c.airY!=null;
-    const release=!airborne&&abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height&&
+    // The local contact patch is suspension travel, not a launch ramp.
+    const release=!airborne&&!r.stone&&abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height&&
       (c!==p||leavingRoad(c,r,h));
     const fall=(airborne||release)&&nextY>r.height;
     // Horizontal motion is tested at the previous altitude. Test the vertical
@@ -274,6 +286,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         if(landing>6.3)strike(c,landing-3.8,'landing');
       }
       c.airY=undefined;c.lift=0;c.airTime=0;
+      if(r.stone)c.speed*=exp(-h*r.stone*.89);
       // Reject one-frame terrain discontinuities as launch ramps.
       const limit=abs(c.speed)*.87;
       const grade=c.speed*Math.tan(r.pitch)-(c.sway||0)*Math.tan(r.roll);
@@ -1131,6 +1144,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         else if(c.hitDelay>0)c.hitDelay=max(0,c.hitDelay-h);
       }
       for(let j=0;j<active.length;j++){
+        if(p.hiddenTraffic?.(active[j]))continue;
         if(driver){
           const other=active[j],dx=other.x-p.x,dz=other.z-p.z;
           const approach=p.speed*(dx*cos(p.a)+dz*sin(p.a));
@@ -1139,6 +1153,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           if(hit>2)p.ramDelay=.75;
         }
         for(let k=0;k<j;k++){
+          if(p.hiddenTraffic?.(active[k]))continue;
           const a=active[j],b=active[k],closing=impact(a,b);
           if(closing>0&&a.lane&&b.lane&&!a.police&&!b.police&&!a.dispute&&!b.dispute)onCrash(a,b,closing);
         }

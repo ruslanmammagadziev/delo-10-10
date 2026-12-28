@@ -3,6 +3,7 @@ import {convoy,expireConvoy,roadPose,visibleChase,ongoing} from './chase.mjs';
 import {bulletins} from './fm.mjs';
 import {playDeal} from './deals.mjs';
 import {coordinate} from './crew.mjs';
+import {readDistrict} from './shared_street.mjs';
 // Stable built-in station identifiers and upper bounds in milliseconds.
 const songs=new Map([['glaza',338901],['ridge',71769],['vkus',178784],
   ['valley',77727],['night',80952],['dargin2',169019]]);
@@ -284,6 +285,8 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
     }
     return {now,sent:Date.now(),poses,present};
   }
+  const district=readDistrict(p,state,now);
+  if(district)state.district=district;
   // Friendly games are a short-lived pair of voluntary gestures. Position,
   // inventory and rewards are never set by the other player's invitation.
   const sp=p.spark;
@@ -438,7 +441,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
             AND d->'pulse'->'car'=d->'car' THEN d->'pulse' ELSE d END last
            FROM (SELECT players->${id}::text d) seated) previous)
         ELSE players END,ARRAY[${id}::text],((players->${id}::text) - ARRAY[
-        'vehicle','driveStart','rideVehicle','leftRide','cabin','frameLag','driveCue','street','ridePath',
+        'vehicle','driveStart','rideVehicle','leftRide','cabin','frameLag','driveCue','street','ridePath','district',
         'velocity','rates','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
         'stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
         'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','spark','errand','visit',
@@ -614,6 +617,11 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
           }
         }
         if(riding!==v.pid){delete v.cabin;delete v.driveCue;delete v.frameLag;delete v.street;delete v.ridePath}
+        if(v.district){
+          const eye=riding?Object.values(row.players).find(u=>u.pid===riding)||self:self;
+          if(v.inside||v.ride||self.inside||now-v.district.at>3500||
+             Math.hypot(eye.x-v.x,eye.z-v.z)>150)delete v.district;
+        }
         const at=seen(row.players[uid]);
         if(at>v.at)v.seenAt=at;
         return {...v,host:row.owner===uid};

@@ -62,7 +62,7 @@ window.KubachiLiveRun=function(ui){
     original=Object.fromEntries('x z a car paint kit livery park stolen patrolRide damage scars disabled engineDead flatMask loanDamage footY marketDemo raceSetup nitro'.split(' ').map(k=>[k,p[k]]));
     close();clearTraffic();clearHUD();track=routes[race.route];road.begin(track);
     back=0;warning=false;confirm=previous=recovery=0;ended=false;
-    Object.assign(p,{duelling:true,raceSetup:RaceGarage.setup([2,0,1,0],u.car),nitro:false,patrolRide:false,stolen:false,
+    Object.assign(p,{duelling:true,raceSetup:RaceGarage.setup([2,0,1,1],u.car),nitro:false,patrolRide:false,stolen:false,
       damage:null,scars:[],flatMask:0,disabled:false,engineDead:false,loanDamage:null,marketDemo:false,
       paint:h.paint?.[u.car]||0,livery:h.livery?.[u.car]||0,kit:h.kits?.[u.car]||0});
     for(const v of race.members)world.orderCar(v.car);
@@ -104,7 +104,7 @@ window.KubachiLiveRun=function(ui){
     const ready=!!original&&world.ready(p.x,p.z);
     const pose=ready?{x:p.x,z:p.z,a:p.a,speed:p.speed||0,car:p.car}:undefined;
     try{
-      const data=await cloud.api('liveRace',{action,id,seat:seat(),seq:sequence,route,car:selected,pose,ready});
+      const data=await cloud.api('liveRace',{action,id,seat:seat(),seq:sequence,route,car:selected,pose,ready,shot:action==='nitro'?(member()?.fuel?.used||0)+1:undefined});
       if(epoch!==session||token!==request)return;
       lastReply=performance.now();failed=0;
       read(data.race);
@@ -158,6 +158,12 @@ window.KubachiLiveRun=function(ui){
       route=race?.route??1;finishedId=race?.id;request++;busy=pending=false;
       summary=following;following=race=null;next=0;show('race');ui.wake();return;
     }
+    if(op==='nitro'){
+      const u=member();
+      if(!original||!u||u.finish||race.phase!=='live'||p.speed<=2||warning||now()<recovery||
+         RaceGarage.gauge(u.fuel,1,now()).wait)return;
+      return send('nitro');
+    }
     if(op==='quit'){
       if(now()>confirm){confirm=now()+2600;return}
       return send('leave');
@@ -169,6 +175,7 @@ window.KubachiLiveRun=function(ui){
   const racers=()=>roster().filter(v=>v.car>=0&&!v.inside&&race.members.some(m=>m.pid===v.pid&&m.car===v.car));
   function step(dt,gas,steer,brake){
     const u=member(),t=now();
+    p.nitro=!!u.fuel&&t-u.fuel.at<RaceGarage.duration;
     const meter=track.project(p.x,p.z,u.m);
     warning=meter.gap>track.edge||meter.m<0;
     progress=warning?u.m:meter.m;road.draw(progress);
@@ -183,7 +190,7 @@ window.KubachiLiveRun=function(ui){
     // can push someone off course or damage a car they do not own.
     drive.step(dt,gas,steer,wake,0,brake,[]);
     pack.after(dt);
-    EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:RaceGarage.top(p.raceSetup,wake,false,p.passRush),throttle:abs(gas),braking:brake||gas*p.speed<0},dt);
+    EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:RaceGarage.top(p.raceSetup,wake,p.nitro,p.passRush),throttle:abs(gas),braking:brake||gas*p.speed<0},dt);
     if(!ui.drag())cam.yaw+=atan2(sin(p.a-cam.yaw),cos(p.a-cam.yaw))*min(1,dt*5);
   }
   function hud(){
@@ -191,11 +198,12 @@ window.KubachiLiveRun=function(ui){
       play.className='circuit';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="lf-position"></strong><span id="lf-time"></span><div id="vs-line"><i></i></div></div>'+
         round('face','Камера','look')+b('lf:quit','Выйти')+'</div><div id="vs-count"><span id="lf-count"></span></div>'+KubachiPace.html+pack.html+
-        '<div id="wheel">'+round('lf:reset','На трассу','rescue')+'<button data-hold="h">Дрифт</button></div>'+
+        '<div id="wheel">'+round('lf:reset','На трассу','rescue')+b('lf:nitro','Нитро','rd-nitro')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
         round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
     }
     const me=member(),r=race,t=now(),until=r.startAt-t,pause=performance.now()-lastReply>2300;
+    KubachiNitro.draw(play.querySelector('.rd-nitro'),play,p,me.fuel,t,r.phase==='live'&&!pause&&!me.finish&&!warning&&t>=recovery&&t<r.until);
     const place=rank(r).indexOf(me)+1;
     const message=t<confirm?'Ещё раз для выхода':pause?'Ждём связь':me.finish?'Финиш · '+time(me.finish-r.startAt):
       !r.startAt?'На старте '+r.members.filter(m=>m.ready).length+' / '+r.members.length:

@@ -71,7 +71,11 @@ window.KubachiRaceMotion=function(){
       if(d.out?.[pid])continue;
       const [velocity,lane,aim=lane]=sim.ai[pid],stop=d.finish[pid];
       const v=time===end?0:velocity;
-      const target=stop?path.length+6+6*d.order.indexOf(pid):sim.meters[pid]+fraction*v;
+      // A 100 ms decision interval can otherwise put a boosted nose up to
+      // 2.45 m ahead of its collision sample. Keep a quarter tick in reserve
+      // on both sides of the boundary, without freezing the first frames.
+      const lead=sim.tick?fraction-.025:fraction;
+      const target=stop?path.length+6+6*d.order.indexOf(pid):sim.meters[pid]+lead*v;
       const last=vehicles.get(pid);
       const smooth=last&&last.reset===d.recovery[pid]&&abs(last.s-target)<24;
       let s=target;

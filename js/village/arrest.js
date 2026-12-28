@@ -227,8 +227,8 @@ window.KubachiArrest=function(T,world,player,voice){
     }
   }
   let take=0;
-  function start(stars,fine,stolen,done,spectator=false,subject=player,demo=false){
-    if(s)return;
+  function start(stars,fine,stolen,done,spectator=false,subject=player,demo=false,replica=null){
+    if(s&&!replica)return;
     const {x,z,a,car,hero,look,profile}=subject;
     const spec=world.atlas.garage[car],driving=car>=0&&!!spec;
     const seat=driving?(car>=10?-.227:spec[13]/1000):0;
@@ -257,9 +257,15 @@ window.KubachiArrest=function(T,world,player,voice){
       }
       return {side,v,score:score+dist,dist};
     }
-    const left=grade(-1),right=grade(1),lane=right.score>left.score+4?right:left;
+    const left=!replica&&grade(-1),right=!replica&&grade(1);
+    const lane=replica?{side:replica[1],v:driving?replica[1]*(width+.791):0,dist:replica[2]/1000}:
+      right.score>left.score+4?right:left;
     const officer={pid:'stopPolice',a,x,z,inside:0,speed:0,look:2,profile:2,police:'officer',car:-1};
     const heroActor={pid:'stopHero',a,x,z,inside:0,speed:0,look,hero,profile,car:-1};
+    if(replica){
+      officer.pid+='-'+subject.pid;heroActor.pid+='-'+subject.pid;
+      return {subject,driving,seat,width,height,mark,origin,a,startU,...lane,officer,heroActor,t:replica[0]/1000};
+    }
     const el=document.createElement('section');
     el.id='arrest';el.lang='ru';
     el.innerHTML='<div class="stop-head"><span>Задержание</span><button type="button">Пропустить ›</button></div>'+
@@ -313,7 +319,7 @@ window.KubachiArrest=function(T,world,player,voice){
     // Slow the end of the shot while the speaker finishes; the body and
     // camera continue moving even when a longer take overruns the edit.
     s.t+=dt*((speech?.busy==='arrest'||voice?.speaking)?Math.min(1,(edge-s.t)*2.8):1);
-    const {t,a,side,mark,v,startU,heroActor:h,officer:c,driving}=s;
+    const {t,heroActor:h}=s;
     if(t>=13.1)return skip();
     const line=s.dialogue.filter(d=>d[0]<=t).at(-1);
     if(s.line!==line){
@@ -332,6 +338,10 @@ window.KubachiArrest=function(T,world,player,voice){
         s.button.textContent='Продолжить ›';
       }
     }
+    stage(s,dt);
+  }
+  function stage(s,dt){
+    const {t,a,side,mark,v,startU,heroActor:h,officer:c,driving}=s;
     const opened=driving?smooth(.71,1.57,t)*(1-smooth(2.74,3.32,t)):0;
     s.opened=opened;
     const exit=driving?smooth(1.569,2.524,t):1;
@@ -360,7 +370,40 @@ window.KubachiArrest=function(T,world,player,voice){
     if(s.jack)return [...(s.sit<1?[s.heroActor]:[]),...(s.t>.9?[s.owner]:[])];
     return s.exit>0?[s.heroActor,s.officer]:[s.officer];
   }
-  function pose(actor,m,o){
+  // Only the owner runs the dialogue, camera and transaction. Nearby peers
+  // follow the actual cut (including holds for speech), even if they join late.
+  function snapshot(){
+    if(!s||s.jack||s.spectator||s.subject!==player)return;
+    return [Math.round(s.t*1000),s.side,Math.round(s.dist*1000)];
+  }
+  function mirror(peer,sample){
+    const car={...peer,speed:0,sway:0,run:false,detained:true};
+    const cut=start(0,0,false,null,true,car,false,sample);
+    for(const q of [car,cut.heroActor,cut.officer])q.stopPose=(m,o)=>poseAt(cut,q,m,o);
+    return {
+      car:car.car,
+      advance(ms,age,dt){
+        const target=min(13.099,ms/1000+min(.24,age));
+        // Never swing the door or walk backwards on jittery arrivals.
+        cut.t=max(cut.t,min(target,cut.t+dt*1.35));
+        if(target-cut.t>.65)cut.t=target;
+        stage(cut,dt);
+      },
+      actors(){
+        const list=cut.driving?[car]:[];
+        if(cut.exit>0)list.push(cut.heroActor);
+        list.push(cut.officer);
+        return list;
+      },
+      nameplate:()=>cut.exit>.55?cut.heroActor:car,
+      remove(){
+        cut.door?.remove();cut.cuffs?.remove();
+        if(cut.source)cut.source.visible=true;
+      }
+    };
+  }
+  function pose(actor,m,o){poseAt(s,actor,m,o)}
+  function poseAt(s,actor,m,o){
     if(!s)return;
     const {subject,driving,exit,seat,width,height,side,t,opened}=s;
     if(actor===subject){
@@ -460,5 +503,5 @@ window.KubachiArrest=function(T,world,player,voice){
     camera.position.copy(lens);camera.lookAt(focus);
     camera.fov=fov;camera.updateProjectionMatrix();camera.updateMatrixWorld();
   }
-  return {start,seize,step,hingedDoor,get taking(){return !!s?.jack},get active(){return !!s},actors,pose,view,skip};
+  return {start,seize,step,hingedDoor,snapshot,mirror,get taking(){return !!s?.jack},get active(){return !!s},actors,pose,view,skip};
 };

@@ -240,6 +240,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;hold=0;recent.length=0;nearest='';p.chopper=null;
   }
   function canTake(c){
+    if(c&&p.hiddenTraffic?.(c))return false;
     if(!c||c.parked||c.door||c.police&&!(c.police==='uaz'&&(beat.includes(c)||units.includes(c)))||c.dispute||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
        c.lift>.16||abs(c.speed)>6.7||!motion.traffic().includes(c))return false;
     const dx=p.x-c.x,dz=p.z-c.z,car=world.atlas.garage[c.car];

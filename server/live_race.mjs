@@ -1,5 +1,6 @@
 // Casual public heats use only visit handles. They never enter the private
 // trip, wallet, prize, social invitation or radio protocols.
+import {RaceGarage} from './race_garage.mjs';
 import {RaceSpec} from './race_spec.mjs';
 import {CupRoutes} from './cup_routes.mjs';
 import {MayakTrack} from './mayak_track.mjs';
@@ -43,7 +44,7 @@ function visible(ctx){
   const members=r.members.map(p=>{
     const u=getLap(ctx,p);
     return {pid:p.pid,name:alias(p.pid,p.key),car:p.car,slot:p.slot,
-      m:u.m??gridM(p.slot),back:u.back||0,finish:u.finish||0,ready:!!r.grid&&u.ready===r.grid};
+      ...(p.key===ctx.key&&u.fuel?{fuel:u.fuel}:{}),m:u.m??gridM(p.slot),back:u.back||0,finish:u.finish||0,ready:!!r.grid&&u.ready===r.grid};
   });
   let winner=r.winner||null;
   // An immutable finish survives leaving the race. Once a player is no
@@ -192,13 +193,19 @@ function update(ctx,q,now,check,nonce){
   const u={...previous};
   if(action==='reset')check(r.phase==='live',409,'started');
   if(r.phase==='grid'&&q.ready===true)u.ready=r.grid;
-  if(r.phase==='live')progress(r,member,u,q.pose,action==='reset',now,check);
+  if(r.phase==='live'){
+    progress(r,member,u,q.pose,action==='reset',now,check);
+    if(action==='nitro'&&!u.off&&!u.finish&&now>=(u.freeze||0)&&q.pose?.speed>2&&q.pose.car===member.car){
+      const fired=RaceGarage.fire(u.fuel,1,now,q.shot);
+      if(fired)u.fuel=fired;
+    }
+  }
   save(u);
 }
 
 export async function liveRace(sql,{id},q,check,nonce){
   const {seat,seq,action}=q;
-  check(['create','join','start','sync','reset','leave'].includes(action)&&handle(seat));
+  check(['create','join','start','sync','reset','nitro','leave'].includes(action)&&handle(seat));
   check(Number.isSafeInteger(seq)&&seq>0&&(action==='create'||handle(q.id)));
   // Use the original receive time on a contention retry. A simultaneous
   // finish must not cost a driver a trip to PostgreSQL on the stopwatch.

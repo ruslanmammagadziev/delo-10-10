@@ -206,7 +206,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
       const k=Math.hypot(x-u.x,z-u.z)>15?1:1-Math.exp(-dt*12);
       u.x+=(x-u.x)*k;u.z+=(z-u.z)*k;u.a+=Math.atan2(Math.sin(a-u.a),Math.cos(a-u.a))*k;
       u.speed=speed;u.door=i===2?snapshot.door||0:0;
-      if(escort()&&i&&dt>0){u.sway=u.spin=0;motion.impact(p,u)}
+      if(escort()&&i&&dt>0&&world.orderCar?.(u.car)!==false){u.sway=u.spin=0;motion.impact(p,u)}
       u.hit=hit>=0?{age:hit,fall:true,side:1}:null;
       updated.add(i);tracks.set(i,u);
     }

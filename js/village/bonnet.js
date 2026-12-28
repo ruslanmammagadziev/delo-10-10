@@ -25,13 +25,38 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
   const solved=()=>!unplugged&&turns===3&&!slack&&level>=.8&&sealed&&removed===-1&&(blown<0||used!==-1);
   const shell=document.createElement('section');
   shell.id='bonnet';shell.setAttribute('role','dialog');shell.setAttribute('aria-modal','true');shell.setAttribute('aria-label','Под капотом');
-  shell.innerHTML='<canvas></canvas><header><button data-part="back" aria-label="Общий план" hidden><svg viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><div><small>Под капотом</small><b></b></div><button data-part="close" aria-label="Закрыть капот"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>'+
+  shell.innerHTML='<canvas></canvas><header><button data-part="back" aria-label="Общий план" hidden><svg viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><div><small>Под капотом</small><b></b></div><button data-part="hint" aria-expanded="false" aria-label="Подсказка" aria-controls="bn-hint">?</button><button data-part="close" aria-label="Закрыть капот"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header><aside id="bn-hint" role="status" hidden></aside>'+
     '<footer><div class="bn-warn"><svg viewBox="0 0 38 24"><path d="M6 9h4l3-4h12l2 4h4v4h3V9h2v11h-3v-3h-2v4H16l-5-5H6zM2 9v9m0-5h4m9-11h7m-3 0v3"/></svg></div><button data-part="start" aria-label="Запустить двигатель">START<br>STOP</button><div class="bn-meter"><small>VOLT</small><output></output></div></footer>';
   const $=s=>shell.querySelector(s);
   $('b').textContent=models[car]||'Кубачи';
   $('small').textContent=layout.name;
   const display=$('output'),screen=$('canvas'),ctx=screen.getContext('2d',{alpha:false});
   const back=$('[data-part=back]'),start=$('[data-part=start]');
+  const help=$('[data-part=hint]'),tip=$('#bn-hint');
+  const parts={fuse:'блок предохранителей',battery:'аккумулятор',belt:'ремень',coolant:'бачок с жидкостью'};
+  function clue(){
+    if(solved())return 'Всё на месте. Нажми START.';
+    const part=removed>=0?'fuse':!sealed||level<.8?'coolant':fault;
+    if(focus&&focus!==part)return 'Вернись стрелкой назад. Проверь '+parts[part]+'.';
+    if(!focus){
+      const point=anchors[part];
+      if(!point)return 'Коснись узла, чтобы рассмотреть его ближе.';
+      const [x,y]=point;
+      return 'Проверь '+parts[part]+' '+(x<293?'слева':x>447?'справа':'по центру')+(y<415?' вверху':y>604?' внизу':'')+'.';
+    }
+    if(part==='battery')return unplugged?'Перетащи свободную клемму на контакт.':'Нажми на гайку ещё '+(3-turns)+' '+(turns===2?'раз.':'раза.');
+    if(part==='belt')return 'Потяни середину ремня к свободному ролику.';
+    if(part==='coolant')return fill?'Дождись, пока бачок наполнится.':sealed?'Нажми на крышку бачка.':level<.8?'Коснись канистры, чтобы долить жидкость.':'Закрой крышку бачка.';
+    if(removed!==-1&&removed!==blown)return selected<0?'Коснись пустого гнезда, чтобы вернуть деталь.':'Сними выделение с запасного предохранителя.';
+    if(selected>=0)return selected!==slots[blown]?'Подбери запасной с таким же числом.':removed===-1?'Нажми на перегоревший предохранитель.':'Коснись пустого гнезда.';
+    return removed<0?'Найди разорванную нить в верхнем ряду.':'Выбери снизу запасной с тем же числом.';
+  }
+  tip.hidden=true;
+  help.onclick=()=>{
+    tip.hidden=!tip.hidden;
+    help.setAttribute('aria-expanded',String(!tip.hidden));
+    if(!tip.hidden)tip.textContent=clue();
+  };
   document.body.append(shell);
   const layer=document.createElement('canvas');layer.width=1520;layer.height=2200;
   let g=layer.getContext('2d');
@@ -522,6 +547,10 @@ window.KubachiBonnet=function({fault,seed,car,paint,onFixed,onClose}){
     const shade=g.createRadialGradient(x,y,33,x,y,focus?269:519);
     shade.addColorStop(.12,'#ffdbc009');shade.addColorStop(.73,'#0000000c');shade.addColorStop(1,'#04050880');
     g.fillStyle=shade;g.fillRect(-10,-40,760,1100);g.restore();
+    if(!tip.hidden){
+      if(won)help.onclick();
+      else{const text=clue();if(tip.textContent!==text)tip.textContent=text}
+    }
     display.textContent=won?'14.2':run?'9.7':unplugged?'0.0':'12.4';
     shell.classList.toggle('cranking',!!run);shell.classList.toggle('running',won);
     if(run||fill||shake||transition)draw();

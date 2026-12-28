@@ -1,6 +1,6 @@
 // A single low-detail packet covers the whole village. Hide only the exact
 // sectors whose full geometry has reached the scene, never pending requests.
-window.KubachiSkyline=function(T,scene,tiles,ridge){
+window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
   const sectors=[],root=new T.Group();root.name='Kubachi · дальний план';
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   material.customProgramCacheKey=()=>'kubachi-skyline-1';
@@ -37,7 +37,60 @@ window.KubachiSkyline=function(T,scene,tiles,ridge){
     const m=new T.Mesh(geo,material);m.position.set(x,0,z);
     root.add(m);sectors.push({key,m});
   }
-  function build(bytes){
+  // Match the packet's decimetre coordinates to full-size trees. A
+  // billboard stays visible until *its own* detailed tree is in a batch.
+  const cards=new Map(),extras=new Map(),active=new Set();
+  const keyOf=(x,z)=>Math.round(x*10)*65536+Math.round(z*10);
+  const cell=(x,z)=>Math.floor(x/100)*4096+Math.floor(z/100);
+  function refresh(tree,mode,X,Y,Z){
+    const {mesh,index}=tree,p=mesh.attributes.position,o=mesh.attributes.offsetTree;
+    if(X!=null&&(!tree.aligned||tree.y!==Y)){
+      tree.aligned=true;tree.y=Y;
+      for(let j=index;j<index+6;j++)p.setXYZ(j,X,Y,Z);
+      p.needsUpdate=true;
+    }
+    if(mode===tree.mode)return;
+    for(let j=index;j<index+6;j++)o.setZ(j,mode);
+    o.needsUpdate=true;tree.mode=mode;
+  }
+  function nearby(x,z,ground,plant,blocked){
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const rows=extras.get(cell(x,z)+4096*i+j);
+      if(!rows)continue;
+      for(const row of rows){
+        const [,X,,Z]=row;
+        if((x-X)**2+(z-Z)**2>10000)continue;
+        const Y=ground(X,Z);if(Y==null)continue;
+        const tree=cards.get(keyOf(X,Z));
+        if(blocked(X,Z)){
+          refresh(tree,-1);continue;
+        }
+        row[2]=Y-.09;
+        if(tree.mode<0)refresh(tree,0);
+        plant(row);
+      }
+    }
+  }
+  function match(batch){
+    if(!batch)return;
+    const pair=batch.geometry.attributes.lodPair;if(!pair)return;
+    const a=batch.instanceMatrix.array,next=new Set();
+    for(let i=0;i<batch.count;i++){
+      const x=a[16*i+12],y=a[16*i+13],z=a[16*i+14];
+      let tree=cards.get(keyOf(x,z));
+      // Exporters round .05 differently. Accept only the adjacent tenth.
+      if(!tree){
+        for(const dx of [-.006,0,.006])for(const dz of [-.006,0,.006])
+          tree??=cards.get(keyOf(x+dx,z+dz));
+      }
+      pair.setX(i,tree?1:0);
+      if(tree){refresh(tree,1,x,y,z);next.add(tree)}
+    }
+    pair.needsUpdate=true;
+    for(const tree of active)if(!next.has(tree)&&tree.mode===1)refresh(tree,0);
+    active.clear();for(const tree of next)active.add(tree);
+  }
+  function build(bytes,atlas,clear){
     const d=new DataView(bytes),b=new Uint8Array(bytes);
     if(d.getUint32(0)!==0x4b534c32)throw Error('Bad skyline packet');
     // The mountain backdrop is lowered under the high-detail streets by
@@ -89,29 +142,64 @@ window.KubachiSkyline=function(T,scene,tiles,ridge){
       sector(X+'_'+Z,pos,colors,X*300-2050,Z*300-2050);
     }
     // Low-poly orchard crowns keep the slopes alive between loaded streets.
-    const woods=new Map();
+    const woods=new Map(),roads=new Map(),walls=new Map(),occupied=new Map(),seen=new Set();
+    const plot=(x,z)=>Math.floor(x/8)*4096+Math.floor(z/8);
+    function reserve(grid,x,z,X,Z,pad,entry){
+      for(let i=Math.floor((x-pad)/8);i<=Math.floor((X+pad)/8);i++)
+      for(let j=Math.floor((z-pad)/8);j<=Math.floor((Z+pad)/8);j++){
+        const key=i*4096+j;
+        if(!grid.has(key))grid.set(key,[]);
+        grid.get(key).push(entry);
+      }
+    }
+    // Old distant-only trees were sprinkled around houses, sometimes in
+    // the middle of a road. Promote only clear sites to solid orchard trees.
+    for(const [x,z,X,Z] of atlas?.roads||[])
+      reserve(roads,Math.min(x,X),Math.min(z,Z),Math.max(x,X),Math.max(z,Z),5.2,[x,z,X-x,Z-z]);
+    for(const ring of atlas?.buildings||[]){
+      const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+      const bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
+      reserve(walls,...bounds,2.7,bounds);
+    }
+    function free(x,z){
+      const key=plot(x,z);
+      for(const [a,b,c,d] of roads.get(key)||[]){
+        const t=Math.max(0,Math.min(1,((x-a)*c+(z-b)*d)/(c*c+d*d||1)));
+        if((x-a-t*c)**2+(z-b-t*d)**2<27)return false;
+      }
+      for(const [a,b,c,d] of walls.get(key)||[])
+        if(x>a-2.7&&z>b-2.7&&x<c+2.7&&z<d+2.7)return false;
+      return !occupied.get(key)?.some(([a,b])=>(x-a)**2+(z-b)**2<21);
+    }
     function plant(x,y,z,r,far=false){
+      if(clear?.(x,z,far)||far&&!free(x,z)||seen.has(keyOf(x,z)))return;
+      seen.add(keyOf(x,z));
+      reserve(occupied,x,z,x,z,4.6,[x,z]);
+      if(far){
+        const id=cell(x,z);
+        if(!extras.has(id))extras.set(id,[]);
+        extras.get(id).push([1,x,y,z,91*x+17*z,r,r,r]);
+      }
       const id=Math.floor(x/550)*32+Math.floor(z/550);
       if(!woods.has(id))woods.set(id,{pos:[],col:[],uv:[],anchor:[]});
       const {pos,col,uv,anchor}=woods.get(id);
       const t=.84+.19*Math.sin(121*x+z),s=Math.sin(3.9*x+9*z);
       for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-        pos.push(x,y,z);uv.push(u,v);
-        anchor.push((u-.5)*r*(4.79+1.07*s),r*(5.75*v-1.08),far?1:0);
-        col.push((.28+.14*v)*t,(.37+.18*v)*t,(.272+.091*v)*t);
+        pos.push(x,y,z);uv.push(((t>.84?1:0)+(s<0?1-u:u))*.5,v);
+        anchor.push((u-.5)*r*(5.36+.84*s),r*(6.21*v-.09),0);
+        col.push((.19+.23*v)*t,(.22+.29*v)*t,(.157+.12*v)*t);
       }
     }
     for(;p+8<=bytes.byteLength;p+=8){
       plant(d.getInt16(p,true)/10,d.getInt16(p+2,true)/10,d.getInt16(p+4,true)/10,(d.getUint16(p+6,true)&32767)/100,d.getUint16(p+6,true)>=32768);
     }
-    // Small fruit groves on the downhill side of outer plots. These are
-    // distant dressing only, never obstacles in the playable streets.
     for(const {pos,col,uv,anchor} of woods.values()){
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
       geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
       geo.setAttribute('offsetTree',new T.Float32BufferAttribute(anchor,3));
+      for(let i=0;i<pos.length;i+=18)cards.set(keyOf(pos[i],pos[i+2]),{mesh:geo,index:i/3,mode:0});
       geo.computeBoundingSphere();geo.boundingSphere.radius+=21;
       root.add(new T.Mesh(geo,leaves));
     }
@@ -119,32 +207,70 @@ window.KubachiSkyline=function(T,scene,tiles,ridge){
   }
   // Irregular, daylight-filtered crowns. The card is seen from the front
   // at every azimuth and fades out where full 3D foliage takes over.
-  const bark=document.createElement('canvas');bark.width=bark.height=192;
-  const g=bark.getContext('2d');g.fillStyle='#4e4737';g.fillRect(91,101,9,100);
+  const bark=document.createElement('canvas');bark.width=384;bark.height=192;
+  const g=bark.getContext('2d');
   let seed=18;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  for(let i=0;i<92;i++){
-    const a=2*Math.PI*random(),r=67*Math.sqrt(random()),x=96+r*Math.cos(a),y=83+.91*r*Math.sin(a);
-    for(let j=0;j<84;j++){
-      const dx=random()*2-1,dy=random()*2-1,c=Math.floor(181-y*.49+random()*77-45*dy);
+  // Mirror the trunk, elbow and twig arrangement of the full pear. Gaps
+  // between the lower limbs matter more at distance than individual leaves.
+  function limb(x,y,u,v,r){
+    g.strokeStyle='#4b4438';g.lineCap='round';g.lineWidth=r;
+    g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke();
+  }
+  for(const centre of [96,288]){
+    const crown=[];
+    let a=centre,b=192;
+    for(let i=0;i<9;i++){
+      const x=centre+4*Math.sin(i*1.38)+i*.42,y=185-i*15;
+      limb(a,b,x,y,10-i);a=x;b=y;
+      if(i<2)continue;
+      for(const side of [-1,1]){
+        const spread=(43+random()*26)*(1-.57*((i-2)/6)**2);
+        const ex=x+.52*spread*side,ey=y-11-random()*12;
+        limb(x,y,ex,ey,4);limb(ex,ey,x+spread*side,y-37,2);
+        for(let j=0;j<6;j++){
+          const t=.25+.145*j,u=x+t*spread*side,v=y-t*34-random()*7;
+          const p=u+(random()-.34)*side*18,q=v-6-random()*12;
+          limb(u,v,p,q,1.3);
+          crown.push([p,q]);
+        }
+      }
+    }
+    for(const [x,y] of crown)for(let j=0;j<39;j++){
+      const dx=random()*2-1,dy=random()*2-1;
       if(dx*dx+dy*dy>1)continue;
+      const c=Math.floor(177-y*.56+random()*103-35*dy);
       g.fillStyle='rgb('+c+','+c+','+c+')';
-      g.beginPath();g.arc(x+dx*23,y+dy*22,1+random()*4,0,6.29);g.fill();
+      g.beginPath();g.arc(x+dx*14,y+dy*12,.91+random()*2.9,0,6.29);g.fill();
     }
   }
-  const leaves=new T.MeshBasicMaterial({map:new T.CanvasTexture(bark),vertexColors:true,alphaTest:.41,side:T.DoubleSide});
+  const leaves=new T.MeshBasicMaterial({map:new T.CanvasTexture(bark),vertexColors:true,alphaTest:.29,transparent:true,depthWrite:false,side:T.FrontSide});
   leaves.onBeforeCompile=s=>{
-    s.vertexShader='attribute vec3 offsetTree;\n'+s.vertexShader;
+    s.uniforms.windTime=windTime;
+    s.vertexShader='uniform float windTime; attribute vec3 offsetTree; varying float treeCoverage;\n'+s.vertexShader;
     material.onBeforeCompile(s);
     s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float d=length((modelViewMatrix*vec4(position,1.)).xyz);
-      float a=mix(smoothstep(81.,131.,d),smoothstep(237.,335.,d),offsetTree.z);
+      treeCoverage=offsetTree.z<-.5?0.:offsetTree.z>.5?smoothstep(47.,72.,d):1.;
       vec3 across=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
-      transformed+=a*(across*offsetTree.x+vec3(0.,offsetTree.y,0.));
+      transformed+=across*offsetTree.x+vec3(0.,offsetTree.y,0.);
+      float phase=dot(position.xz,vec2(.387,-.563));
+      float gust=.82*sin(windTime*1.172+phase)+.44*sin(windTime*2.368+.69*phase+.979*offsetTree.y);
+      transformed.xz+=.073*vec2(.71,.391)*gust*smoothstep(.12,5.,offsetTree.y);
+    `);
+    s.fragmentShader='varying float treeCoverage;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      if(treeCoverage<=0.)discard;
+      #include <color_fragment>
+    `).replace('#include <alphatest_fragment>',`
+      #include <alphatest_fragment>
+      diffuseColor.a*=treeCoverage;
     `);
   };
-  return {build,show(outside){
+  function reject(x,z){
+    const tree=cards.get(keyOf(x,z));if(tree)refresh(tree,-1);
+  }
+  return {build,nearby,match,reject,show(outside){
     root.visible=outside;
     if(outside)for(const {m,key} of sectors)m.visible=!key||!tiles.has(key);
   }};

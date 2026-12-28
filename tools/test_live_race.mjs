@@ -231,3 +231,22 @@ test('The clock closes a timed-out race without inventing a winner. An inactive 
   const x=await race(a,'create',null,{car:1,route:0});
   await advance(20500,a,b);assert.equal(await sync(b,x),null);
 });
+test('Public boost is per-seat, rechargeable, sequenced and blocked during a reset',async()=>{
+  const {a,b,r}=await started();
+  const fire=(shot,speed=10)=>race(a,'nitro',r.id,{pose:{...poseAt(r,4),speed},shot}).then(x=>member(x,a).fuel);
+  await advance(300,a,b);
+  assert.equal(await fire(1,0),undefined);
+  const f=await fire(1);assert.equal(f.used,1);assert.equal(f.at,now);
+  assert.equal(member(await sync(b,r),a).fuel,undefined);
+  await advance(7500,a,b);await sync(b,r);
+  assert.deepEqual(await fire(2),f);
+  await advance(6500,a,b);await sync(b,r);
+  assert.deepEqual(await fire(1),f);
+  assert.deepEqual(await fire(3),f);
+  assert.equal((await fire(2)).used,2);
+  for(let i=0;i<2;i++){await advance(7100,a,b);await sync(b,r);await sync(a,r)}
+  await race(a,'reset',r.id);
+  assert.equal((await fire(3)).used,2);
+  await advance(1200,a,b);
+  assert.equal((await fire(3)).used,3);
+});

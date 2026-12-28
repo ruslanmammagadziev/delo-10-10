@@ -165,7 +165,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
   function fire(d){
     const me=trip.state.me,now=trip.now(),fuel=d.fuel?.[me],used=fuel?.used||0;
     if(!p.raceSetup?.nitro||d.out?.[me]||d.finish[me]||p.speed<=2||warning||
-      now-(d.recovery[me]||0)<path.freeze||used>=p.raceSetup.nitro||fuel&&now-fuel.at<RaceGarage.cool)return;
+      now-(d.recovery[me]||0)<path.freeze||RaceGarage.gauge(fuel,p.raceSetup.nitro,now).wait)return;
     trip.send({duel:{id:d.id,stage:d.stage||0,action:'nitro',shot:used+1}});
   }
   function step(d,dt,f,u,brake,peers,mark){
@@ -226,14 +226,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     controls.hidden=$('hudbot').hidden=!!finished||!!d.out?.[me];
     controls.firstChild.disabled=!live||reset>0||now-(d.recovery[me]||0)<3000;
     const boost=controls.querySelector('.rd-nitro');
-    if(boost){
-      const fuel=d.fuel?.[me],left=p.raceSetup.nitro-(fuel?.used||0);
-      const delay=fuel?RaceGarage.cool+fuel.at-now:0;
-      boost.disabled=!live||delay>0||!left||reset>0||p.speed<=2||warning;
-      boost.classList.toggle('rd-on',p.nitro);
-      play.classList.toggle('rd-burst',p.nitro&&!finished&&p.speed>2);
-      text(boost,p.nitro?'Нитро ⚡':!left?'Пусто':delay>0?'Ещё '+ceil(delay/1000)+' с':'Нитро ×'+left);
-    }
+    if(boost)KubachiNitro.draw(boost,play,p,d.fuel?.[me],now,live&&!finished&&!d.out?.[me]&&reset<=0&&!warning);
     text($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
     // The road, its posts and arrows already show every bend. Words appear
     // only when something is wrong.

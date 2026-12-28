@@ -25,6 +25,18 @@ swipes=0;
 for(const s of ['','dance_8','home_abc','maps','map<script>']){
   assert.equal(load('?tgWebAppStartParam='+s).KubachiTG.openMap,false);
 }
+{
+  const app={...WebApp,isOrientationLocked:true,requests:0,
+    requestFullscreen(){this.requests++;this.isFullscreen=true},
+    exitFullscreen(){this.isFullscreen=false},unlockOrientation(){this.isOrientationLocked=false}};
+  const client=load('','',{Telegram:{WebApp:app}}).KubachiTG;
+  assert.ok(client.canFull()&&client.fullscreen());assert.equal(app.isOrientationLocked,false);
+  client.attach();assert.equal(app.requests,1);await client.toggleFull();
+  assert.equal(client.fullscreen(),false);client.attach();assert.equal(app.requests,1);
+  const older={...app,isVersionAtLeast:()=>false};
+  assert.equal(load('','',{Telegram:{WebApp:older}}).KubachiTG.canFull(),false);
+  assert.equal(older.requests,1);swipes=0;
+}
 const browser=load('?tgWebAppStartParam=dance_12');
 const tg=browser.KubachiTG;
 assert.equal(tg.goal,12);

@@ -186,7 +186,7 @@ test('AI only runs when racing; repeated polls at one timestamp do not push it f
   }
 });
 
-test('Nitro before lights, wrong stage, idle car, duplicate, 6s cooldown, reconnect, final charge',async()=>{
+test('Nitro before lights, wrong stage, idle car, duplicate, cooldown, reconnect and repeated refill',async()=>{
   await launch('Mayak',1,1,1,1);
   const who=users.a,start=d.start,used=()=>d.fuel[who]?.used||0;
   const boost=(ms,shot,v=12,segment=0)=>{now=start+ms;return sync('a','nitro',{shot,stage:segment},roll(MayakTrack,0,v))};
@@ -203,7 +203,10 @@ test('Nitro before lights, wrong stage, idle car, duplicate, 6s cooldown, reconn
   const saved=await call('a','tripSync',{room,pose:seat('a')});
   assert.equal(saved.duel.fuel[who].used,2);
   await boost(12800,3);assert.equal(used(),3);
-  await boost(18900,4);await boost(19100,1);assert.equal(used(),3);
+  await boost(18799,4);assert.equal(used(),3);
+  await boost(18900,4);await boost(19100,1);assert.equal(used(),4);
+  await boost(24900,5);assert.equal(used(),5);
+  assert.equal(d.fuel[who].cells.length,3);
   await noPrizes();
 });
 
