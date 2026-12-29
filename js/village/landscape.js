@@ -37,7 +37,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   ];
   // Sample once per 10 cm. Blend the outer handspan into the existing
   // gravel shader, directly on the terrain triangles (no hovering ribbon).
-  const laneBytes=new Uint8Array(480*400);
+  const laneBytes=new Uint8Array(480*400*2);
   for(const [route,points] of yardRoutes.entries()){
     for(let i=1;i<points.length-2;i++){
       const [a,b]=points[i-1],[x,z]=points[i],u=x-a,v=z-b;
@@ -47,16 +47,18 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         const dx=(col+.5)*.1-40-a,dz=(row+.5)*.1+2-b;
         const t=Math.max(0,Math.min(1,(dx*u+dz*v)/(u*u+v*v)));
         const w=128+168*(r-Math.hypot(dx-u*t,dz-v*t));
-        const k=row*480+col;laneBytes[k]=Math.max(laneBytes[k],Math.min(255,w));
+        const k=2*(row*480+col);laneBytes[k]=Math.max(laneBytes[k],Math.min(255,w));
       }
     }
   }
-  const laneMask=new T.DataTexture(laneBytes,480,400,T.RedFormat);
+  // Red holds the bazaar lanes, green the school trail in its own bounds.
+  window.KubachiBurialPath?.paint(laneBytes,480,400);
+  const laneMask=new T.DataTexture(laneBytes,480,400,T.RGFormat);
   laneMask.minFilter=laneMask.magFilter=T.LinearFilter;laneMask.needsUpdate=true;
   function onYardPath(x,z){
     if(window.KubachiFestivalYard?.clear(x,z))return true;
     if(x<=-40||x>=8||z<=2||z>=42)return false;
-    return laneBytes[Math.floor((z-2)*10)*480+Math.floor((x+40)*10)]>110;
+    return laneBytes[2*(Math.floor((z-2)*10)*480+Math.floor((x+40)*10))]>110;
   }
   const project=`
     varying vec3 scapeV,scapeN,scapeLocal;
@@ -300,6 +302,14 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       float wearOut=(1.-smoothstep(.0,.63,edge+patchB.g*.47))*.68;
       tone=mix(tone,pathTint*(.22+1.53*grit),wearOut);
       tone*=.65+.35*smoothstep(.0,.22,edge);
+    }
+    if(P.x>-124.&&P.x< -24.&&P.z>30.&&P.z<134.){
+      float trail=texture2D(weddingLane,(P.xz-vec2(-124.,30.))/vec2(100.,104.)).g;
+      float worn=smoothstep(.24,.79,trail+.26*patchB.g+.18*patchA.b+.12*(scrub.r-.5));
+      vec3 clay=vec3(.52,.414,.302)*(.43+.83*scrub.r+.25*scrub.g+.17*grains.r+.23*patchB.b+.14*patchA.g);
+      tone=mix(tone,clay,worn);
+      bumpXY=mix(bumpXY,(scrubN.xy-.5)*1.24,worn);
+      grassy*=1.-worn;
     }
     float damp=villageClimate.x;
     float wetStone=smoothstep(-.12,.22,patchA.x+patchB.y*.63+.36*(grit.x-.5))*damp*(1.-grassy);

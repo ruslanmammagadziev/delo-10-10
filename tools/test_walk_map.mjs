@@ -605,9 +605,18 @@ function replay(tag,route,speed=6.1){
       assert(blocked((a+c)/2,(b+d)/2,.18,false),'Gap in cemetery enclosure');
     }
   }
-  for(const [x,z] of [[-90,78],[-71,82]]){
-    assert(!helpers.footPass(person(x,z),x,z,ground(x,z)+1.47),'Jumped inside cemetery');
+  assert.equal(plots.length,1,'Only the east side has a burial ground');
+  assert(!helpers.footPass(person(-71,82),-71,82,ground(-71,82)+1.47),'Jumped inside cemetery');
+  for(const i of [14,15,16,17]){
+    const [x,z]=path[i],[a,b]=path[i-1],[c,d]=path[i+1],L=hypot(c-a,d-b);
+    const at=r=>({x:x+r*(d-b)/L,z:z-r*(c-a)/L});
+    for(const r of [-4,-2,-.76,.76,2.75]){
+      const p=at(r);
+      assert(!blocked(p.x,p.z,.25,false),'Fence too close to dirt path '+[i,r]);
+    }
+    for(const speed of [2.05,6.1])replay('School meadow '+i,[at(2),at(0),at(-4)],speed);
   }
+  replay('Former west plot',[{x:-90,z:78},{x:-84,z:83}]);
 }
 for(const [i,points] of scenery.yardRoutes.entries()){
   // Initialise at the left end so that the deck is climbed without a height hint.
