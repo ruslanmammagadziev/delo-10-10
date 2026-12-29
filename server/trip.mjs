@@ -173,7 +173,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
     for(const entry of p.links){
       if(!Array.isArray(entry)||entry.length!==2||!entry.every(token)||links.has(entry[0]))continue;
       links.set(entry[0],entry[1]);
-      if(links.size===3)break;
+      if(links.size===9)break;
     }
     if(links.size)state.links=Object.fromEntries(links);
   }
@@ -333,7 +333,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
       // A malformed private envelope must never fall back to a broadcast.
       if(!text||recent.some(item=>item.id===msg.id))continue;
       if(Object.hasOwn(msg,'to')){
-        if(!Array.isArray(msg.to)||!msg.to.length||msg.to.length>3||!msg.to.every(token))continue;
+        if(!Array.isArray(msg.to)||!msg.to.length||msg.to.length>9||!msg.to.every(token))continue;
         recent.push({text,id:msg.id,to:[...new Set(msg.to)],group:msg.group===true});
       }else recent.push({text,id:msg.id}); // Legacy room broadcasts.
     }
@@ -351,8 +351,8 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
   if(op==='tripOpen'){
     const roster=JSON.stringify({[id]:{...state,pid:nonce()}});
     await sql`DELETE FROM kb_trips WHERE expires<now()`;
-    [row]=await sql`INSERT INTO kb_trips(owner,room,invite,players,social) VALUES(${id},${nonce()},${nonce()},${roster}::jsonb,${!!q.social})
-      ON CONFLICT(owner) DO UPDATE SET social=excluded.social,room=excluded.room,invite=excluded.invite,players=excluded.players,
+    [row]=await sql`INSERT INTO kb_trips(owner,room,invite,players,social,village) VALUES(${id},${nonce()},${nonce()},${roster}::jsonb,${!!q.social},${!!q.social&&q.village===true})
+      ON CONFLICT(owner) DO UPDATE SET social=excluded.social,village=excluded.village,room=excluded.room,invite=excluded.invite,players=excluded.players,
       started=now(),expires=excluded.expires,step=0,ending=NULL,cargo=0
       WHERE (NOT kb_trips.social OR kb_trips.expires<now()) AND (${!state.seq}::boolean OR greatest(COALESCE((kb_trips.players->kb_trips.owner->>'seq')::bigint,0),
           (kb_trips.players->kb_trips.owner->'pulse'->>'seq')::bigint,
@@ -396,7 +396,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
         AND (${!state.seq}::boolean OR greatest(COALESCE((players->${id}::text->>'seq')::bigint,0),
           (players->${id}::text->'pulse'->>'seq')::bigint,
           (players->${id}::text->'ping'->>'seq')::bigint)<${state.seq||0}::bigint)
-        AND (players ? ${id} OR (SELECT count(*) FROM jsonb_object_keys(t.players))<4)
+        AND (players ? ${id} OR (SELECT count(*) FROM jsonb_object_keys(t.players))<CASE WHEN t.social THEN 10 ELSE 4 END)
         RETURNING *), bond AS (
           INSERT INTO kb_bonds(a,b) SELECT least(owner,${id}),greatest(owner,${id}) FROM admitted ON CONFLICT DO NOTHING
         ) SELECT * FROM admitted`;
@@ -583,7 +583,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
   const ack=stale?undefined:state.bubble?.recent.map(m=>({id:m.id,ok:!m.to||m.to.every(pid=>active.has(pid))}));
   const {ledger=[],...deal}=row.players[row.owner].deal||{};
   const dealMail=ledger.filter(e=>e.eligible.includes(me)).map(({eligible,credit,customer,...e})=>({...e,repair:customer===me}));
-  return {room:row.room,sent:Date.now(),mine,hostSeat:row.players[row.owner].pid,swapPass:self.swapPass?.ready>now-12000?self.swapPass:undefined,invite:mine?row.invite:undefined,me,ack,errand:self.errand,
+  return {room:row.room,village:!!row.village,sent:Date.now(),mine,hostSeat:row.players[row.owner].pid,swapPass:self.swapPass?.ready>now-12000?self.swapPass:undefined,invite:mine?row.invite:undefined,me,ack,errand:self.errand,
     seq:self.seq,stale:stale||undefined,dedup:dedup||undefined,vehicle:self.vehicle,ride:riding,
     rideVehicle:riding?self.rideVehicle:undefined,rideError:stale?undefined:self.rideError,
     yardRev:row.players[row.owner]?.yardRev||0,deal:deal.id?deal:undefined,dealMail:dealMail.length?dealMail:undefined,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,

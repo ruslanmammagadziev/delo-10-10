@@ -1,5 +1,6 @@
 import {liveRace} from './live_race.mjs';
-import {liveSchema,live,exitLive} from './live.mjs';
+import {square,squareSchema} from './square.mjs';
+import {liveSchema,live,exitLive,publicName} from './live.mjs';
 import {trackSchema,personalTracks} from './my_tracks.mjs';
 import {yardSchema,yard} from './yard.mjs';
 import {clanSchema,clan,storeItem} from './clans.mjs';
@@ -28,7 +29,7 @@ export function identity(raw,key=telegramKey){
   let user;
   try{user=JSON.parse(entries.get('user'))}catch{}
   check(Number.isSafeInteger(user?.id)&&user.id>0,401,'telegram');
-  return {id:String(user.id),name:String(user.first_name||'Гость').replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim().slice(0,22)||'Гость'};
+  return {id:String(user.id),...(/^[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(user.username||'')?{username:user.username}:{}),name:String(user.first_name||'Гость').replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim().slice(0,22)||'Гость'};
 }
 import {createDirect,rendezvous} from './direct.mjs';
 import {raceBankSchema,racePay,raceRefunds} from './cup_bank.mjs';
@@ -40,6 +41,7 @@ export async function schema(sql){
   await createTrips(sql);
   await socialSchema(sql);
   await liveSchema(sql);
+  await squareSchema(sql);
   await clanSchema(sql);
   await marketSchema(sql);
   await createDirect(sql);
@@ -73,18 +75,19 @@ function pose(p,name){
     model:[0,1,5,6,9,19].includes(p.model)?p.model:5,
     act:['tea','dance','wave','gift'].includes(p.act)?p.act:'',mark:Number.isSafeInteger(p.mark)?p.mark:0};
 }
-export async function play(sql,{id,name},q){
+export async function play(sql,{id,name,username},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
   if(op==='liveRace')return liveRace(sql,{id,name},q,check,nonce);
-  if(op==='live')return live(sql,{id,name},q,check,nonce);
+  if(op==='square')return square(sql,{id,name},q,check,nonce,publicName);
+  if(op==='live')return live(sql,{id,name,username},q,check,nonce);
   if(op==='tripOpen')await sql`DELETE FROM kb_direct WHERE expires<=now()`;
   if(op==='social')return social(sql,{id,name},q,check,nonce);
   if(op==='tripLeave'||op==='tripOpen'||op==='tripJoin'){
     const r=op==='tripLeave'||q.social||q.friend?
       await party(sql,{id,name},q,check,nonce,(packet,other,ref)=>trip(sql,{id,name},packet,check,nonce,other,ref)):
       await trip(sql,{id,name},q,check,nonce);
-    if(op!=='tripLeave'&&r?.room)await exitLive(sql,id,r.room);
+    if(op!=='tripLeave'&&r?.room&&!r.village)await exitLive(sql,id,r.room);
     return r;
   }
   if(op==='tripLink'||op==='tripVoice')return rendezvous(sql,id,q,check);

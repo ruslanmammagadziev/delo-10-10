@@ -919,6 +919,12 @@ window.KubachiHighland=async function(canvas){
     return !KubachiSolids.check(tiles.values(),x,z,low,high,p.a,l,w,roofLow)&&
            !KubachiSolids.check(focus,x,z,low,high,p.a,l,w,roofLow);
   }
+  // A meeting can preload one distant tile while the camera is still in the old district.
+  let meetingTile,keepUntil=0;
+  function preloadMeeting(x,z){
+    meetingTile=keyAt(x,z);keepUntil=performance.now()+12000;
+    return request(meetingTile);
+  }
   let lastCheck=0;
   function stream(x,z){
     const cx=cell(x),cz=cell(z);
@@ -928,7 +934,7 @@ window.KubachiHighland=async function(canvas){
     }
     for(const [key,entry] of tiles){
       const {g}=entry;
-      if(hypot(x-g.position.x,z-g.position.z)>577){
+      if(hypot(x-g.position.x,z-g.position.z)>577&&!(key===meetingTile&&performance.now()<keepUntil)){
         g.removeFromParent();for(const o of g.children)o.geometry?.dispose();tiles.delete(key);decor.delete(key);
         lastDecorX=1e5;
       }else if(entry.retryDecor&&Date.now()>=entry.retryDecor){
@@ -1658,5 +1664,5 @@ window.KubachiHighland=async function(canvas){
     return facade.tap(camera,2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height);
   }
   return {focusWindow,previewTrim,weather,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
-    loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
+    loadTower,crowdContacts,preloadMeeting,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

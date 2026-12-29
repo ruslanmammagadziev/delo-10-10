@@ -650,12 +650,12 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     if(camera)camera.publishDrive=publishDrive;
     else publishDrive();
   }
-  async function enter(invite,friend,ref){
+  async function enter(invite,friend,ref,village=false){
     if(!cloud.ready||room||busy)return;
     const run=++serial,t=Date.now();
     busy=true;
     try{
-      const r=await cloud.api(invite||friend?'tripJoin':'tripOpen',{invite,friend,ref,social:true,pose:pose()});
+      const r=await cloud.api(invite||friend?'tripJoin':'tripOpen',{invite,friend,ref,social:true,village,pose:pose()});
       if(run!==serial)return;
       accept(r,t);schedule(kick||pending.length?0:500);kick=false;return r;
     }finally{if(run===serial)busy=false}

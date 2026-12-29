@@ -9,6 +9,7 @@ window.KubachiLiveRun=function(ui){
   const km=n=>(n/1000).toFixed(2).replace('.',',')+' км';
   const time=n=>floor(n/60000)+':'+String(floor(n/1000)%60).padStart(2,'0')+','+String(floor(n/10)%100).padStart(2,'0');
   let race=null,summary=null,following=null,lastInvite='',finishedId='',route=1,selected=0,busy=false,pending=false,next=0,sequence=0,request=0,session=0,lastReply=0;
+  const protectedUntil=new Map();
   let original=null,track,progress=0,warning=false,wake=0,recovery=0,back=0,confirm=0,previous=0,ended=false,failed=0;
   const member=()=>race?.members.find(u=>u.pid===seat()&&!u.left),watch=()=>current()==='race';
   const rank=r=>r.members.slice().sort((a,b)=>(a.finish||Infinity)-(b.finish||Infinity)||b.m-a.m||a.slot-b.slot);
@@ -32,7 +33,7 @@ window.KubachiLiveRun=function(ui){
         '<div class="lf-paths">'+routes.map((r,i)=>b('lf:route:'+i,'<strong>'+r.name+'</strong><small>'+km(r.length)+' · '+r.gates.length+' ворот</small>',
            i===route?'lf-pick':'').replace('<button','<button aria-pressed="'+(i===route)+'"')).join('')+'</div>'+
         choose()+button('create','Позвать село на старт',true)+
-        desc('Машина выдаётся на заезд. У всех одинаковый предел скорости. Без ставок и износа. Для старта нужен ещё один игрок.');
+        desc('Машина выдаётся на заезд. У всех одинаковый предел скорости. Машины могут столкнуться. Без ставок и износа. Для старта нужен ещё один игрок.');
     }
     const r=race,me=member(),host=r.host===seat(),done=r.phase==='done',wait=r.phase==='lobby';
     const rows=rank(r).map((u,i)=>'<div class="lf-row"><img src="'+carPhoto(u.car)+'" alt=""><span><strong>'+
@@ -61,6 +62,7 @@ window.KubachiLiveRun=function(ui){
     }
     original=Object.fromEntries('x z a car paint kit livery park stolen patrolRide damage scars disabled engineDead flatMask loanDamage footY marketDemo raceSetup nitro'.split(' ').map(k=>[k,p[k]]));
     close();clearTraffic();clearHUD();track=routes[race.route];road.begin(track);
+    protectedUntil.clear();
     back=0;warning=false;confirm=previous=recovery=0;ended=false;
     Object.assign(p,{duelling:true,raceSetup:RaceGarage.setup([2,0,1,1],u.car),nitro:false,patrolRide:false,stolen:false,
       damage:null,scars:[],flatMask:0,disabled:false,engineDead:false,loanDamage:null,marketDemo:false,
@@ -182,13 +184,22 @@ window.KubachiLiveRun=function(ui){
     if(!race.startAt||race.phase!=='live'||t<race.startAt||t>=race.until||t<recovery||u.finish||performance.now()-lastReply>2300){
       p.speed=0;pack.reset();EngineSound.stop();return;
     }
+    for(const rival of race.members){
+      const car=byId(rival.pid);
+      if(!car||car.lastReturn===rival.back)continue;
+      if(rival.back)protectedUntil.set(rival.pid,t+1900);
+      car.lastReturn=rival.back;
+    }
     const meters=Object.fromEntries(race.members.map(v=>[v.pid,v.m])),near=racers().filter(q=>!q.stale&&abs(meters[q.pid]-progress)<32);
     const riding=!brake&&!warning&&gas>0;
     wake=riding?track.slipstream(p,near,meters,progress,dt,wake):0;
     pack.step(dt,near,progress,meters,track.length-progress,riding);
-    // Keep casual participants out of contact physics. No other visitor
-    // can push someone off course or damage a car they do not own.
-    drive.step(dt,gas,steer,wake,0,brake,[]);
+    // Only the active field participates, with a grace period at the grid and on recovery.
+    const field=t<race.startAt+1250||t<recovery+900?[]:near.filter(v=>{
+      const rival=race.members.find(m=>m.pid===v.pid);
+      return !v.far&&!v.riding&&!rival.finish&&v.sampleAge<.85&&t>=(protectedUntil.get(v.pid)||0);
+    });
+    drive.step(dt,gas,steer,wake,0,brake,field);
     pack.after(dt);
     EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:RaceGarage.top(p.raceSetup,wake,p.nitro,p.passRush),throttle:abs(gas),braking:brake||gas*p.speed<0},dt);
     if(!ui.drag())cam.yaw+=atan2(sin(p.a-cam.yaw),cos(p.a-cam.yaw))*min(1,dt*5);

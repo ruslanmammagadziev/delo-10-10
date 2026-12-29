@@ -29,7 +29,7 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
   const wait=t=>'<span data-wait="'+t+'">'+time(t)+' с</span>';
   const current=()=>doc&&room===state()?.room;
   const primary=(id,label,off=false)=>btn(id,label,'main',off);
-  const entry=()=>b('yd:open',icon('house',20)+'<span>В гостях<small>'+(state()?'Дом компании · '+(state().peers.length+1)+'/4':'Строить и жить с друзьями')+'</small></span><i>›</i>','yd-entry');
+  const entry=()=>b('yd:open',icon('house',20)+'<span>В гостях<small>'+(state()?'Дом компании · '+(state().peers.length+1)+'/10':'Строить и жить с друзьями')+'</small></span><i>›</i>','yd-entry');
   function house(){
     const v=doc.project,w=doc.works,done=Object.keys(w).length;
     const about=head('Общий дом',done+' из 6')+primary('enter','Войти в дом');
@@ -220,8 +220,8 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     if(spot===key)return;
     slot=[me(),...state().peers.map(o=>o.pid)].sort().indexOf(me());
     spot=key;p.court=n;
-    const u=[-1.5,-.5,.5,1.5][slot]||0;
-    const local=n===1?[-4+u,5.93,-1.55]:n===2?[7.61,2.68+.77*u,0]:n===3?KubachiFruit.attendant(pet,slot):[7.88,-1.8+.68*u,-1.6];
+    const u=[-1.5,-.5,.5,1.5][slot%4],row=Math.floor(slot/4);
+    const local=n===1?[-4+u,5.93-row,-1.55]:n===2?[7.61+row,2.68+.77*u,0]:n===3?KubachiFruit.attendant(pet,slot):[7.88+row,-1.8+.68*u,-1.6];
     const stay=page==='play'&&doc.game?.phase==='play'&&doc.game.kind==='silver';
     if(stay&&doc.game.ids.includes(me())){
       p.court=0;spot='hunt';

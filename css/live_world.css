@@ -77,3 +77,14 @@
  #lv-log{height:clamp(98px,calc(100dvh - 229px),212px)}
  .lv-alert{top:8px}
 }
+
+#lv-pane .lv-neighbours{display:grid;gap:6px;min-width:0;grid-column:1/-1}
+#lv-pane .lv-line span>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#day #lv-pane .lv-author,#lv-log .lv-bubble small{display:block;font:700 12px/1.4 Nunito,sans-serif;opacity:.8;min-height:0;width:auto;white-space:normal;background:none;border:0;box-shadow:none;padding:0;margin:0 0 3px;text-align:left;color:inherit}
+#day #lv-pane .lv-author{color:#97edca;cursor:pointer}
+#lv-log>.lv-bubble,#lv-log>button{flex-shrink:0}
+#play #lv-count:not([hidden]){display:flex;flex:none;align-items:center;justify-content:center;gap:4px;min-width:49px;height:42px;border-radius:22px;border:1px solid #a4f7d14d;background:#152b29f2;color:#aff9d4;padding:0 9px;font-weight:800;pointer-events:auto}
+#rc-welcome .rc-links [data-online]:not([data-online=""])::after{content:attr(data-online);position:absolute;top:3px;right:5px;min-width:16px;padding:1px 3px;border-radius:10px;font-size:11px;background:#95e4bf;color:#10332b}
+#play #lv-count.mail:before{content:"";width:7px;height:7px;border-radius:50%;background:#ffda91}
+@media(orientation:landscape) and (min-width:560px){#lv-pane .lv-neighbours{grid-template-columns:repeat(auto-fit,minmax(min(192px,100%),1fr))}}
+@media(orientation:portrait){#day #lv-pane:has(.lv-neighbours) .lf-games,#day #lv-pane:has(.lv-neighbours) .lf-event{grid-row:auto}}

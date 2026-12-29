@@ -43,13 +43,14 @@ test('Seat authentication, duplicate admission and simultaneous race for last sp
  const [H,B,C]=await form(10);
  await reject(api(14,'tripSync',{room:H.room,pose:p()}));
  await reject(sync(11,H));
+ for(let i=10100;i<10106;i++)await join(i,H);
  const [f,g]=await Promise.allSettled([join(13,H),join(14,H)]);
  assert.equal([f,g].filter(t=>t.status==='fulfilled').length,1);
- assert.equal(Object.keys((await record(H)).players).length,4);
+ assert.equal(Object.keys((await record(H)).players).length,10);
  assert.equal((await join(11,H)).me,B.me);
  const late=next();await sync(10,H);await leave(10,H,{seq:late});
  const v=await sync(12,C);assert(!v.mine);
- checkNoSecrets(v,[H.invite]);assert.equal(v.peers.length,3);
+ checkNoSecrets(v,[H.invite]);assert.equal(v.peers.length,9);
 });
 test('Owner leaves, same room, same remaining seats, single host, active shared stage; no old owner access',async()=>{
  const [H,B,C]=await form(20);
@@ -105,13 +106,15 @@ test('Oldest active room is renewed instead of expiring at 2h during play',async
 });
 test('Reconnect grace reserves place, stale seat eventually reusable without stealing slot',async ()=>{
  const [H,B,C,D]=await form(70,4);
+ const extra=[];for(let j=0;j<6;j++)extra.push(await join(10500+j,H));
  for(let i=0;i<17;i++){
    now+=15000;await sync(70,H);await sync(71,B);await sync(72,C);
+   for(const [j,s] of extra.entries())await sync(10500+j,s);
    if(i===3)await reject(join(74,H));
  }
  const E=await join(74,H);
- assert.equal(E.peers.length,3);await reject(sync(73,D));
- assert.equal(Object.keys((await record(H)).players).length,4);
+ assert.equal(E.peers.length,9);await reject(sync(73,D));
+ assert.equal(Object.keys((await record(H)).players).length,10);
 });
 const social=(n,action='list',q={},query=sql)=>api(n,'social',{scene:'village',action,...q},query);
 const list=(n,scene='village')=>social(n,'list',{scene});
@@ -253,17 +256,18 @@ test('One company can play a game, invite, cancel, then invite to a mission with
  const nextroom=await sync(161,B,{deal:{op:'join',id:q.deal.id,phase:q.deal.phase,rev:q.deal.rev},actionSeq:next()});
  assert(nextroom.deal.members.includes(B.me));assert.equal(nextroom.room,H.room);
 });
-test('Two approved friends trying the same fourth seat, no third-party exposure',async()=>{
+test('Two approved friends trying the same tenth seat, no third-party exposure',async()=>{
  const [a,b]=await connect(170,173);await connect(170,174);await setPolicy(170,'open');
  const [H,B,C]=await form(170,3);
+ for(let j=10600;j<10606;j++)await join(j,H);
  const outcomes=await Promise.allSettled([enter(173,a),enter(174,a)]);
  const joined=outcomes.filter(t=>t.status==='fulfilled');assert.equal(joined.length,1);
  const blocked=outcomes[0].status==='rejected'?173:174;
- assert.equal(Object.keys((await record(H)).players).length,4);assert.equal(joined[0].value.peers.length,3);
+ assert.equal(Object.keys((await record(H)).players).length,10);assert.equal(joined[0].value.peers.length,9);
  assert(!(await list(blocked)).resume);checkNoSecrets(await list(blocked),[H.invite]);
  await leave(171,B);
  const rejoined=await enter(blocked,a);
- assert.equal(rejoined.room,H.room);assert.equal(rejoined.peers.length,3);
+ assert.equal(rejoined.room,H.room);assert.equal(rejoined.peers.length,9);
 });
 test('Concurrent owner and guest exits do not strand the remaining two',async()=>{
  const [H,B,C,D]=await form(180,4);

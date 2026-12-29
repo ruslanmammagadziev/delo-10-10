@@ -335,7 +335,7 @@ export async function party(sql,user,q,check,nonce,run){
       const [legacy]=await sql`SELECT room FROM kb_trips WHERE owner=${id} AND NOT social AND expires>now()`;
       check(!legacy,409,'already');
     }
-    if(dest.social&&Object.keys(dest.players).length>=4)await prune(sql,dest,now,nonce);
+    if(dest.social&&Object.keys(dest.players).length>=10)await prune(sql,dest,now,nonce);
   }
   if(me.hub){
     const [prev]=await sql`SELECT * FROM kb_trips WHERE room=${me.hub} AND expires>now() AND players ? ${id}`;

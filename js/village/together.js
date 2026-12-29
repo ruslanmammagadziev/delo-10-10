@@ -60,9 +60,9 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
   const empty=()=>'<div class="so-zero">'+village+'<strong>С кем встречаемся?</strong><small>Добавь друга один раз. В следующий раз вы сможете встретиться прямо здесь.</small></div>';
   const loadFail=()=>'<div class="so-warning">Нет связи со списком друзей'+btn('refresh','Повторить')+'</div>';
   function card(u){
-    const c=u.code,out=book.calls.find(x=>x.out&&x.code===c),full=u.count>=4,here=trip.state;
+    const c=u.code,out=book.calls.find(x=>x.out&&x.code===c),full=u.count>=10,here=trip.state;
     if(book.policy==='solo')return '';
-    const hint=u.online?spots[u.scene]+(u.count>1?' · '+u.count+'/4':''):'Не в сети';
+    const hint=u.online?spots[u.scene]+(u.count>1?' · '+u.count+'/10':''):'Не в сети';
     const title=line(u,hint,icon('right',16),'info:'+c);
     if(out)return '<div class="so-card">'+title+actions(btn('no:'+out.ref,out.kind==='queue'?'В очереди · отменить':out.kind==='invite'?'Приглашение отправлено · отменить':'Ждём ответа · отменить'))+'</div>';
     if(!u.online||privateMode())return '<div class="so-card idle">'+title+'</div>';
@@ -174,10 +174,10 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
       ['Встреча только с твоего согласия','Друзья могут зайти без вопроса','Скрыть статус и отключить приглашения','Скрыть статус и смотреть, кто играет'][i]+'</small></span>'+(book.policy===v?'✓':''),book.policy===v?'so-option chosen':'so-option')).join('')+
       '<small>Смена доступа не выгоняет тех, кто уже с тобой.</small>');
   }
-  async function ensure(){
+  async function ensure(village=false){
     if(trip.state)return trip.state;
     if(book?.resume)throw Error('already');
-    const r=await trip.enter();if(!r)throw Error('busy');return r;
+    const r=await trip.enter(null,null,null,village);if(!r)throw Error('busy');return r;
   }
   async function join(code,ref){
     if(trip.state){
@@ -225,7 +225,7 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
     page('Позвать в Кубачи','<div class="so-zero">'+village+'<strong>Встречаемся в селе</strong><small>Друг сможет ответить позже, даже после окончания игры.</small></div>'+
       actions(main('send','Выбрать чат в Telegram'))+'<p>Карточка открывает твой профиль с именем. Для входа в компанию потребуется согласие.</p>'+actions(btn('rotateAsk','Отозвать старые карточки','so-back')));
   }
-  async function act(id,auto=false){
+  async function act(id,auto=false,village=false){
     const [,op,value]=id.split(':');
     if(op==='open')return open();
     if(op==='inviteList')return open(true);
@@ -235,7 +235,7 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
     if(op==='known')return known();
     if(op==='talk'){
       if(!radio)return;
-      return page('Рация',radio.enabled()?'<p>Удерживай микрофон, чтобы говорить с участниками, включившими рацию. Отпусти, чтобы выключить микрофон.</p>'+
+      return page('Рация',radio.enabled()&&!radio.street?.()?'<p>Удерживай микрофон, чтобы говорить с участниками, включившими рацию. Отпусти, чтобы выключить микрофон.</p>'+
         '<p>'+(radio.near()?'Ты слышишь только тех, кто рядом.':'Ты слышишь всю компанию.')+' Тебя слышат участники с включённой рацией.</p>'+
         actions(btn('near',radio.near()?'Всю компанию':'Только рядом'),btn('silence','Выключить')):
         '<p>Голосовая связь с участниками этой компании. Для разговора удерживай микрофон. При выходе связь отключится.</p>'+
@@ -287,7 +287,7 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
         if(op==='yes'&&!x)throw Error('expired');
         if(x?.kind==='invite')await join(x.code,x.ref);
         else{
-          await ensure();
+          await ensure(village);
           await api('invite',{code:x?.code||value,ref:x?.ref});
           if(!auto)toast('Приглашение отправлено');
         }
@@ -315,5 +315,5 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
     window.addEventListener('online',refresh);window.addEventListener('pageshow',refresh);
     poll();
   }
-  return {act,start,refresh,draw,open,profilePage,tick,rally,get policy(){return book?.policy},get pendingReturn(){return !!book?.resume},get inviting(){return view==='invite'}};
+  return {radio,act,start,refresh,draw,open,profilePage,tick,rally,get policy(){return book?.policy},get pendingReturn(){return !!book?.resume},get inviting(){return view==='invite'}};
 };

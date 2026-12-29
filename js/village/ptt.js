@@ -1,7 +1,11 @@
 // Independent of driving. The optional audio connection subscribes only to
-// this company's other radio users. No recording and no persistent consent.
+// opted-in neighbours or company members. No recording or persistent consent.
 window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
   let room,key,range=false,pointer=null,generation=0,mic,checking=0,safety;
+  let street=false,village,indoor=false;
+  const state=()=>street&&!indoor?village?.():trip.state;
+  const inReach=v=>!!v&&!v.stale&&(p.inside||0)===(v.inside||0)&&
+    (p.inside!==22||p.visit===v.visit)&&Math.hypot((p.inside?p.ix:p.x)-(p.inside?v.ix:v.x),(p.inside?p.iz:p.z)-(p.inside?v.iz:v.z))<30;
   const calls=new Map(),retry=new Map();
   const button=document.createElement('button');
   button.id='ptt';button.hidden=true;button.type='button';
@@ -9,7 +13,7 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
   button.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></svg><small></small>';
   document.body.appendChild(button);
   const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
-  const current=u=>calls.get(u.id)===u&&trip.state?.room===room&&key===u.local;
+  const current=u=>calls.get(u.id)===u&&state()?.room===room&&key===u.local;
   const peers=()=>Array.from(calls.values()).filter(u=>u.sender&&u.pc.connectionState==='connected');
   function end(u){
     calls.delete(u.id);
@@ -24,19 +28,22 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
     button.classList.remove('live');
   }
   function stop(){
-    release();key=room=p.radioKey=null;button.hidden=true;
+    release();key=room=p.radioKey=p.villageKey=null;button.hidden=true;street=indoor=false;
     for(const u of calls.values())end(u);
     retry.clear();if(trip.state)trip.send();
   }
-  function enable(){
+  function enable(local=false){
     if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)return toast('Голосовая связь недоступна на этом устройстве');
-    if(!trip.state)return;
-    close();room=trip.state.room;key=p.radioKey=nonce();checking=0;
-    trip.send();toast('Рация включена · жди друзей на связи');
+    if(local?!village?.():!trip.state)return;
+    if(key)stop();
+    street=local;indoor=!!(street&&trip.state?.village&&p.inside&&p.inside!==10);
+    close();room=state().room;key=nonce();checking=0;
+    if(street&&!indoor)p.villageKey=key;else{p.radioKey=key;trip.send()}
+    toast(street?'Голос рядом · держи микрофон, чтобы говорить':'Рация включена · жди друзей на связи');
   }
   async function press(e){
     if(!key||pointer!==null||document.hidden||opened())return;
-    if(!peers().length)return toast('Сейчас никого нет на связи. Другу тоже нужно включить рацию');
+    if(!peers().length)return toast(street?'Рядом нет игроков с включённым голосом':'Сейчас никого нет на связи. Другу тоже нужно включить рацию');
     const listeners=peers(),n=++generation;
     pointer=e.pointerId;
     if(e.pointerId>=0)button.setPointerCapture(e.pointerId);
@@ -64,12 +71,12 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
     for(const u of calls.values())if(u.audio.paused&&u.audio.srcObject)u.audio.play().catch(()=>{});
   },{passive:true});
   function proximity(u,v){
-    const d=v?Math.hypot(p.x-v.x,p.z-v.z):Infinity;
-    u.audio.volume=range?Math.min(1,Math.max(0,(30-d)/22)):1;
-    u.audio.muted=range&&(!v||d>=30||(p.inside||0)!==(v.inside||0)||p.inside===22&&p.visit!==v.visit);
+    const d=v?street&&p.inside?Math.hypot(p.ix-v.ix,p.iz-v.iz):Math.hypot(p.x-v.x,p.z-v.z):Infinity;
+    u.audio.volume=(range||street)?Math.min(1,Math.max(0,(30-d)/22)):1;
+    u.audio.muted=(range||street)&&(!v||d>=30||(p.inside||0)!==(v.inside||0)||p.inside===22&&p.visit!==v.visit);
   }
   async function connect(v){
-    const me=trip.state.me,offer=me<v.pid,post={room,seat:me,peer:v.pid,key,other:v.radioKey};
+    const me=state().me,onStreet=street&&!indoor,offer=me<v.pid,post={room,seat:me,peer:v.pid,key,other:v.radioKey};
     let pc;
     try{pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]})}
     catch{stop();toast('Рация недоступна');return}
@@ -83,12 +90,12 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
       if(pc.connectionState==='failed')failed();
       if(pc.connectionState==='connected'){
         clearTimeout(u.timeout);
-        if(current(u))toast(v.name+' на связи');
+        if(current(u)&&!street)toast(v.name+' на связи');
       }
     };
     pc.ontrack=({track})=>{
       if(!current(u)||track.kind!=='audio')return;
-      proximity(u,trip.state.peers.find(p=>p.pid===u.id));
+      proximity(u,state().peers.find(p=>p.pid===u.id));
       u.audio.srcObject=new MediaStream([track]);
       u.audio.play().catch(()=>{if(current(u))toast('Коснись экрана, чтобы слышать друзей')});
     };
@@ -105,7 +112,7 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
     async function signal(sdp){
       if(!current(u))return;
       try{
-        const r=await cloud.api('tripVoice',{...post,sdp});
+        const r=await cloud.api(onStreet?'square':'tripVoice',{...post,...(onStreet?{action:'voice'}:{}),sdp});
         if(!current(u))return;
         if(!r.sdp){u.wait=setTimeout(()=>signal(r.allowed?undefined:sdp),700);return}
         if(!/^m=audio /m.test(r.sdp)||/^m=(?!audio )/m.test(r.sdp))return failed();
@@ -114,7 +121,7 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
           const trans=pc.getTransceivers()[0];
           trans.direction='sendrecv';u.sender=trans.sender;
           const answer=await local();
-          if(current(u))await cloud.api('tripVoice',{...post,sdp:answer});
+          if(current(u))await cloud.api(onStreet?'square':'tripVoice',{...post,...(onStreet?{action:'voice'}:{}),sdp:answer});
         }
       }catch{failed()}
     }
@@ -126,9 +133,15 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
   function tick(t){
     if(!key||t<checking)return;
     checking=t+200;
-    if(!room||room!==trip.state?.room||document.hidden||trip.linkState()==='lost')return stop();
+    if(street&&!village?.())return stop();
+    if(street&&indoor!==!!(trip.state?.village&&p.inside&&p.inside!==10)){
+      release();for(const u of calls.values())end(u);
+      indoor=!indoor;room=state().room;key=nonce();retry.clear();
+      p.radioKey=indoor?key:null;p.villageKey=indoor?null:key;trip.send();
+    }
+    if(!room||room!==state()?.room||document.hidden||(!street||indoor)&&trip.linkState()==='lost')return stop();
     button.hidden=!!opened();if(button.hidden&&pointer!==null)release();
-    const roster=trip.state.peers.filter(v=>v.radioKey&&trip.linkState(v.pid)!=='lost');
+    const roster=state().peers.filter(v=>v.radioKey&&(street?inReach(v):trip.linkState(v.pid)!=='lost'));
     for(const u of calls.values())if(!roster.some(v=>u.id===v.pid&&u.remote===v.radioKey))end(u);
     for(const v of roster){
       const u=calls.get(v.pid);
@@ -138,5 +151,5 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
     const label=String(peers().length);
     if(button.lastChild.textContent!==label)button.lastChild.textContent=label;
   }
-  return {enable,stop,tick,enabled:()=>!!key,near:()=>range,toggle(){range=!range}};
+  return {enable,stop,tick,bind(get){village=get},street:()=>street,enabled:()=>!!key,near:()=>range,toggle(){range=!range}};
 };

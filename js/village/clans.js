@@ -71,7 +71,7 @@ window.KubachiClans=function(ui){
     const podium=c.lastRank===1?'★ Победители прошлой недели':role+' · '+c.members.length+' из 12';
     const total='<div class="cl-metrics">'+[['Казна',c.balance+' ✦'],['За неделю',c.points],['Место',c.points&&c.rank?'№ '+c.rank:'—']].map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</div>';
     page('Дворы Кубачи',large(c.badge,c.name,podium,'КУБАЧИ　/　ДВОР')+total+
-      (meet?'<div class="cl-info">'+html(meet.host)+' собирает компанию · '+meet.count+'/4</div>':'')+
+      (meet?'<div class="cl-info">'+html(meet.host)+' собирает компанию · '+meet.count+'/10</div>':'')+
       (elsewhere?copy(meet?'Ты уже в другой компании. Для смены выезда сначала выйди из неё.':'Позвать двор может ведущий вашей поездки.')+b('friends','Моя компания','main'):
         meet?.count>=4&&!joined?copy('Все 4 места заняты'):primary('gather',joined?'Моя компания':meet?'Присоединиться к выезду':trip.state?.mine?'Позвать двор в поездку':'Собрать компанию'))+
       grid(action('visit','Во двор'),action('roster','Участники · '+c.members.length),action('garage','Общий гараж'),action('build','Обустройство'))+
@@ -235,7 +235,7 @@ window.KubachiClans=function(ui){
       return ui.enter(meeting.invite);
     }
     if(r&&!r.mine)return toast('Объявить сбор может организатор поездки');
-    if(r&&r.peers.length>=3)return go('friends');
+    if(r&&r.peers.length>=9)return go('friends');
     if(!r&&trip.remembered())return go('friends');
     if(!r){
       try{

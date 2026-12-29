@@ -97,8 +97,8 @@ test('Queue for next race stays pending during race, sends after host confirms',
  const invite=(await list(61)).calls.find(t=>!t.out);await B.t.act('so:yes:'+invite.ref);await A.poll();
  assert(!A.trip.state);const offer=(await list(60)).calls.find(t=>!t.out);await A.t.act('so:yes:'+offer.ref);await match(A,B);
 });
-test('An open recipient at capacity cannot auto-accept a fifth participant',async()=>{
+test('An open recipient at capacity cannot auto-accept an eleventh participant',async()=>{
  const {A,B,b}=await pair(70);const room=await B.trip.enter();
- for(let j=72;j<75;j++)await api(j,'tripJoin',{social:true,pose:{x:0,z:0,a:0,seq:Date.now()},invite:room.invite});
+ for(let j=72;j<81;j++)await api(j,'tripJoin',{social:true,pose:{x:0,z:0,a:0,seq:Date.now()},invite:room.invite});
  await A.poll();assert(!A.content().includes('К другу'));assert(A.content().includes('Мест нет'));
 });
