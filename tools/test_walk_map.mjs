@@ -136,7 +136,7 @@ helpers.estate(house);
     }
     assert(!p.lift,'Did not land on solid ground');
   }
-  const firstFloor=[[-4.25,6.53],[-6.72,4.749],[-7.06,2.9],[-7.06,-3.71],[-4.31,-3.71],[-3.17,-2.28]];
+  const firstFloor=[[-4.25,6.53],[-6.72,4.749],[-7.06,2.9],[-7.06,-3.91],[-4.43,-3.91],[-4.43,-6.74],[-3.17,-7.44]];
   const paths=[
     [[-11.25,5],[-11.04,13.31],[-4.25,13.31],[-4.25,11.32],[-7.897,11.32],[-7.897,8.51],[-4.25,6.53],[-4.25,2.237]],
     [[7.144,-1.29],[8.731,-1.36],[9.41,-11.36]],
@@ -172,7 +172,7 @@ helpers.estate(house);
   // Use the real controller through the doorway. Reset the shared swing
   // before each route, so the first frame always starts with a closed leaf.
   for(const fps of [15,30,60])for(const speed of [2.4,8])for(const direction of [1,-1]){
-    const route=[[-7.06,4.52],[-7.06,-3.69],[-3.04,-3.69]];
+    const route=[[-7.06,4.52],[-7.06,-3.91],[-4.43,-3.91],[-4.43,-7.55]];
     if(direction<0)route.reverse();
     const [x,z]=plot.world(...route[0],0),p={x,z,a:0,car:-1,speed};
     const walk=hooks.KubachiWalk(helpers,p),dt=1/fps;
@@ -190,7 +190,7 @@ helpers.estate(house);
       assert(Math.hypot(tx-p.x,tz-p.z)<.04,'Lower door blocked at '+[fps,speed,direction,...plot.local(p.x,p.z)]);
     }
   }
-  console.log('First floor via left passage, right turn and moving door at 15/30/60 Hz both ways OK');
+  console.log('First floor via right turn, corridor and left door at 15/30/60 Hz both ways OK');
   for(const z0 of [-1.01,-1.89,-3.72]){
     const [x,z,a]=plot.world(-7.03,z0,0),p={x,z,a,car:-1,speed:0},walk=hooks.KubachiWalk(helpers,p);
     assert(walk.jump());

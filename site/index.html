@@ -21222,9 +21222,13 @@ window.KubachiEstate=(()=>{
   // Separate access below the recessed west window. All coordinates are
   // relative to the upper doorstep, including the cut in the terrain tile.
   const sideEntry={l:-7.85,r:-6.32,mouth:-1.16,apron:3.08,sill:-1.428,head:.647,
-    back:-4.78,turn:-4.426,near:-3.068,inner:-6.024,end:-2.27,front:-1.47,base:-2.47,ceiling:-.18};
+    back:-4.78,near:-3.068,inner:-6.024,end:-2.27,far:-8.326,base:-2.47,ceiling:-.18};
   const descent=6,run=(sideEntry.mouth-sideEntry.near)/descent;
-  const pivotZ=sideEntry.turn+.051,leafSpan=sideEntry.near-pivotZ-.048;
+  // Down the stairs (-Z), right along the passage (+X), left into the
+  // house (-Z). The swinging leaf is on the room side of the reveal.
+  const firstX=-4.43,doorL=firstX-.679,doorR=firstX+.679;
+  const pivotX=doorL+.051,pivotZ=sideEntry.back-.236,leafSpan=doorR-pivotX-.048;
+  const lobbyZ=(pivotZ+sideEntry.far)/2,hallZ=(sideEntry.back+sideEntry.near)/2;
   function sideSole(z){
     const f=min(descent,max(0,Math.ceil((sideEntry.mouth-z)/run)));
     return sideEntry.sill+(sideEntry.base-sideEntry.sill)*f/descent;
@@ -21295,13 +21299,14 @@ window.KubachiEstate=(()=>{
       const d=min(x-l-(l< -4?.37:0),r-x,z-t,b-z);
       if(d>-.15)support=min(lawn(x,z)+.011-.058*ramp(-.15,.19,d),support);
     }
-    if(x< -1.7&&x> -8.51&&z<3.91&&z> -5.37){
+    if(x< -1.7&&x> -8.51&&z<3.91&&z>sideEntry.far-.62){
       // Sink the coarse soil just under the paving, including a margin for
       // oblique triangles crossing a riser. Blend back inside solid walls.
-      const {l,r,mouth,back,end,apron,sill,base:floor,front}=sideEntry;
+      const {l,r,mouth,back,near,inner,end,apron,sill,base:floor,far}=sideEntry;
       const cut=min(x-l,r+.565-x,z-back,apron-.28-z);
-      const room=min(x-l,end-x+.12,z-back+.12,front+.14-z);
-      const inset=max(cut,room);
+      const hall=min(x-l,end-x+.12,z-back+.12,near+.14-z);
+      const room=min(x-inner+.12,end-x+.12,z-far+.12,back+.12-z);
+      const inset=max(cut,hall,room);
       const bed=sill+(floor-sill)*max(ramp(mouth+.54,mouth-.48,z),ramp(r-.22,r+.25,x)*ramp(mouth+.12,mouth-.34,z));
       support+=(bed-.105-support)*ramp(-.46,-.08,inset);
     }
@@ -21458,12 +21463,16 @@ window.KubachiEstate=(()=>{
               // Horizontal flags use the XZ projection. Projected risers
               // stay in shadow so the edges remain visible looking down.
               float tread=1.-smoothstep(.001,.008,length(eUV-p.xz));
-              totalEmissiveRadiance+=diffuseColor.rgb*vec3(.39,.34,.28)*(.32+.68*side)*tread;
+              float flight=smoothstep(-3.33,-3.04,p.z);
+              totalEmissiveRadiance+=diffuseColor.rgb*vec3(.39,.34,.28)*(.32+.68*side)*tread*(1.+.82*flight);
+              totalEmissiveRadiance+=diffuseColor.rgb*vec3(.17,.16,.15)*flight;
             }
           }
-          if(p.z< -1.33&&p.z> -4.96&&p.x> -7.97&&p.x< -2.12&&p.y<.38){
-            vec3 lamp=p-vec3(-4.21,-.52,-3.09);
+          if(p.z< -1.33&&p.z> -8.45&&p.x> -7.97&&p.x< -2.12&&p.y<.38){
+            vec3 lamp=p-vec3(-4.21,-.52,${lobbyZ.toFixed(3)});
             totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.72,.45)*.85/(1.+dot(lamp,lamp)*.84);
+            vec3 hallLight=p-vec3(${firstX.toFixed(3)},-.29,${hallZ.toFixed(3)});
+            totalEmissiveRadiance+=diffuseColor.rgb*vec3(.88,.64,.41)*.8/(1.+dot(hallLight,hallLight));
             if(p.x< -6.24){
               vec2 edge=vec2(p.x+7.08,p.z+3.74);
               totalEmissiveRadiance+=vec3(.16,.087,.039)*smoothstep(-7.91,-6.4,p.x)/(1.+1.7*dot(edge,edge));
@@ -21984,7 +21993,7 @@ window.KubachiEstate=(()=>{
     // A covered way to the first floor, left of the main flight. The rear
     // lintel carries the recessed casement. The approach is open to the yard.
     {
-      const {l,r,mouth,apron,sill,head,back,turn,near,inner,end,front,base,ceiling}=sideEntry;
+      const {l,r,mouth,apron,sill,head,back,near,inner,end,far,base,ceiling}=sideEntry;
       const mid=(l+r)/2,w=r-l,oldSeed=seed;
       // Inside face of the high rubble wall, including its return into the door.
       const stones=(u,v,b,t,shade)=>{
@@ -22028,30 +22037,38 @@ window.KubachiEstate=(()=>{
         box(mid,(h+base-.18)/2,z,w+.018,h-base+.18,run+.004,tint(0xb7a388,.91+.11*random()),1);
         box(mid,h-.018,z-run*.5,w,.047,.046,0xd1c1a8,.94);
       }
-      box(mid,base-.089,(back+near)/2,w,.178,near-back+.006,0x897660,1);
       const plaster=0xc9cbc0;
       const slab=(x,z,x2,z2,b,t,c)=>box((x+x2)/2,(b+t)/2,(z+z2)/2,x2-x,t-b,z2-z,c,c===plaster?.362:.96);
       slab(l-.116,back,l,mouth,base,head,0x514536);
-      slab(l,back-.12,r,back,base,ceiling,0x443b32);
-      slab(r,near,inner,mouth,base,head,0x524438);
-      slab(r,back,inner,turn,base,ceiling,0x4d4236);
+      slab(r,near,r+.18,mouth,base,head,0x524438);
       frame(l,0,-PI/2);stones(-mouth,-back,base,head,.933);frame();
       frame(r,0,PI/2);stones(near,mouth,base,head,.93);frame();
-      frame(0,back);stones(l,r,base,ceiling,.93);frame();
       face([[l,head,mouth],[r,head,mouth],[r,ceiling,near],[l,ceiling,near]],0x514131,.899);
-      slab(l,back,r,near,ceiling,ceiling+.087,0x564733);
-      // The first-floor door swings inward against the far wall. Both
-      // sides have a lever so the return trip reads clearly from inside.
-      slab(r,turn,inner,near,base-.135,base,0x876f57);
-      slab(r,turn,inner,near,base+2.046,ceiling,0x614337);
-      slab(inner,back,end,front,base-.138,base,0xad6d50);
-      slab(inner,back,end,front,ceiling,ceiling+.082,0xd3cbb9);
-      slab(inner,back-.096,end,back,base,ceiling,plaster);
-      slab(inner,front,end,front+.097,base,ceiling,plaster);
-      slab(end,back,end+.101,front,base,ceiling,plaster);
-      slab(inner-.034,near,inner+.015,front,base,ceiling,plaster);
-      slab(inner-.034,back,inner+.015,turn,base,ceiling,plaster);
-      for(const z of [turn,near])slab(r-.035,z-.042,inner+.042,z+.042,base,base+2.064,0x714f39);
+      // Level corridor. The landing continues straight into it, with
+      // uninterrupted floor and headroom past the foot of the stairs.
+      slab(l,back,end,near,base-.178,base,0x897660);
+      slab(l,back,end,near,ceiling,ceiling+.087,0x564733);
+      slab(r,near,end,near+.15,base,ceiling,0x524438);
+      slab(end,back,end+.101,near,base,ceiling,0x504537);
+      frame(0,near,PI);stones(-end,-r,base,ceiling,.97);frame();
+      frame(end,0,PI/2);stones(back,near,base,ceiling,.92);frame();
+      for(const [a,b] of [[l,doorL],[doorR,end]]){
+        slab(a,pivotZ,b,back,base,ceiling,0x514435);
+        frame(0,back);stones(a,b,base,ceiling,.97);frame();
+        slab(max(a,inner),pivotZ-.029,b,pivotZ,base,ceiling,plaster);
+      }
+      slab(doorL,pivotZ,doorR,back,base-.131,base,0x826b52);
+      slab(doorL,pivotZ,doorR,back,base+2.046,ceiling,0x644938);
+      for(const x of [doorL,doorR])slab(x-.042,pivotZ-.042,x+.042,back+.058,base,base+2.064,0x714f39);
+      slab(doorL-.06,pivotZ-.032,doorR+.06,back+.079,base+2.046,base+2.137,0x714f39);
+      box(firstX,ceiling-.04,hallZ,.261,.079,.261,0x3e3028);
+      box(firstX,ceiling-.097,hallZ,.207,.04,.207,0xffedcb,-3.4);
+      // The threshold, the leaf and the first-floor lobby all face the corridor.
+      slab(inner,far,end,pivotZ,base-.138,base,0xad6d50);
+      slab(inner,far,end,pivotZ,ceiling,ceiling+.082,0xd3cbb9);
+      slab(inner,far-.096,end,far,base,ceiling,plaster);
+      slab(inner-.101,far,inner,pivotZ,base,ceiling,plaster);
+      slab(end,far,end+.101,pivotZ,base,ceiling,plaster);
       layer='firstDoor';
       box(0,1.03,leafSpan/2,.055,2.025,leafSpan,0x875741,.62);
       for(const s of [-1,1]){
@@ -22066,15 +22083,15 @@ window.KubachiEstate=(()=>{
         rod([s*.12,1.04,leafSpan-.105],[s*.12,1.04,leafSpan-.258],.021,0xc0a37c,6);
       }
       layer='shell';
-      for(const z of [back+.024,front-.024])box((inner+end)/2,base+.07,z,end-inner,.137,.048,0x764a38);
-      box(end-.026,base+.073,(front+back)/2,.05,.139,front-back,0x764a38);
-      box(-4.13,base+.007,-3.105,2.45,.014,1.48,0xbd923a,.93);
+      box((inner+end)/2,base+.07,far+.024,end-inner,.137,.048,0x764a38);
+      for(const x of [inner+.026,end-.026])box(x,base+.073,(pivotZ+far)/2,.05,.139,pivotZ-far,0x764a38);
+      box(-4.13,base+.007,lobbyZ,2.45,.014,1.48,0xbd923a,.93);
       for(const s of [-1,1])for(const i of [0,1])
-        box(-4.13,base+.015,-3.105+s*(.654-.041*i),2.45,.003,.019,0x704124,.81);
-      rod([-4.21,ceiling,-3.09],[-4.21,-.467,-3.09],.01,0x302923,4);
-      rod([-4.21,-.467,-3.09],[-4.21,-.52,-3.09],.038,0x29231f,6);
-      rod([-4.21,-.51,-3.09],[-4.21,-.601,-3.09],.035,0xffedcb,7,.064,-3.4);
-      rod([-4.21,-.601,-3.09],[-4.21,-.656,-3.09],.064,0xffedcb,7,.018,-3.4);
+        box(-4.13,base+.015,lobbyZ+s*(.654-.041*i),2.45,.003,.019,0x704124,.81);
+      rod([-4.21,ceiling,lobbyZ],[-4.21,-.467,lobbyZ],.01,0x302923,4);
+      rod([-4.21,-.467,lobbyZ],[-4.21,-.52,lobbyZ],.038,0x29231f,6);
+      rod([-4.21,-.51,lobbyZ],[-4.21,-.601,lobbyZ],.035,0xffedcb,7,.064,-3.4);
+      rod([-4.21,-.601,lobbyZ],[-4.21,-.656,lobbyZ],.064,0xffedcb,7,.018,-3.4);
       seed=oldSeed;
     }
     const gateBays=[[wallX-.107,gx-1.647],[gx+.572,entryL],[entryR,endWall]];
@@ -22460,10 +22477,9 @@ window.KubachiEstate=(()=>{
       function approach(q,x,z){
         if(q.inside||q.ride||q.car>=0)return;
         const h=(q.footY??Y+street)-Y;
-        if(h< -1.32&&x>sideEntry.l&&x<sideEntry.inner+2.25&&z>sideEntry.back&&
-           z<(x<sideEntry.inner?sideEntry.near+.448:sideEntry.front)){
+        if(h< -1.32&&abs(x-firstX)<1.31&&z>pivotZ-2.25&&z<sideEntry.near){
           firstHold=1.16;
-          firstNear||=x>sideEntry.inner-.39&&x<sideEntry.inner+1.56;
+          firstNear||=z<pivotZ+.39&&z>pivotZ-1.56;
         }
         // Both viewpoints follow the same pair of hands, even when the
         // visitor watches from the garden and never touches the hatch.
@@ -22488,7 +22504,7 @@ window.KubachiEstate=(()=>{
       gate=slide(gate,gateOpen,doorNear);
       firstHold=max(0,firstHold-dt);
       firstSwing=firstNear?1:min(1,max(0,firstSwing+dt*(firstHold?2.45:-1.67)));
-      leaves.firstDoor.rotation.y=PI/2*ramp(0,1,firstSwing);
+      leaves.firstDoor.rotation.y=PI/2*(1+ramp(0,1,firstSwing));
       if(p.gardenPull>0)p.gardenPull=max(0,p.gardenPull-dt);
       unlatched=max(0,unlatched-dt);
       garden=min(1,max(0,garden+dt*((gardenOpen||unlatched>0)?1.23:-1.11)));
@@ -22772,7 +22788,7 @@ window.KubachiEstate=(()=>{
       const glass=mat;
       const item=new T.Mesh(geo,glass);item.name=name;item.castShadow=item.receiveShadow=true;
       if(name==='firstDoor'){
-        leaves[name]=item;item.position.set(sideEntry.inner,sideEntry.base,pivotZ);short.add(item);
+        leaves[name]=item;item.position.set(pivotX,sideEntry.base,pivotZ);short.add(item);
       }
       else if(['gateL','gateR','gardenFixed','gardenGate','gardenHandle'].includes(name)){leaves[name]=item;long.add(item)}
       else if(['wellHatch','pail','waterLine','ring'].includes(name)){leaves[name]=item;wellRig.add(item)}
@@ -23146,23 +23162,23 @@ window.KubachiEstate=(()=>{
       for(const [l,t,r,b] of turf)if(x>=l&&x<=r&&z>=t&&z<=b)return lawn(x,z);
     }
     function passageFloor(x,z){
-      const {l,r,mouth,apron,sill,back,turn,near,inner,end,front,base}=sideEntry;
-      if(z>apron||z<back||x>end)return null;
+      const {l,r,mouth,apron,sill,back,near,inner,end,far,base}=sideEntry;
+      if(z>apron||z<far||x>end)return null;
       if(x<l)return x>=-8.37&&z>mouth?sill+.249:null;
       if(z>=mouth&&x<jamb)return sill;
+      if(z<back)return (z<=pivotZ?x>=inner:x>=doorL&&x<=doorR)?base:null;
       if(x<=r)return sideSole(z);
-      if(x<=inner?z>=turn&&z<=near:z<=front)return base;
-      return null;
+      return z<=near?base:null;
     }
     function passageTop(x,z){
-      const {r,mouth,inner,base,ceiling}=sideEntry;
+      const {r,mouth,back,base,ceiling}=sideEntry;
       // Include the projecting beam as a jumper approaches the first riser.
       if(z>mouth+.205)return 3.11;
-      return x<=r?soffit(z):x<=inner?base+2.046:ceiling;
+      return x<=r?soffit(z):z>=pivotZ-.035&&z<=back+.08?base+2.046:ceiling;
     }
     function passageView(x,z){
-      const {inner,mouth,apron,back,end}=sideEntry;
-      if(x< -8.38||x>end||z<back||z>apron)return 0;
+      const {inner,mouth,apron,far,end}=sideEntry;
+      if(x< -8.38||x>end||z<far||z>apron)return 0;
       if(z<mouth)return 1;
       return ramp(apron,.52,z)*ramp(jamb+.14,inner,x);
     }
@@ -23221,19 +23237,19 @@ window.KubachiEstate=(()=>{
       // Leave the door and turn open only below their ceiling. Use the same
       // jambs for a player's shoulders and the camera's near plane.
       let tunnel=false;
-      if(x< -1.8&&x>wallX-.6&&z<3.99&&z> -5.7){
-        const {l:left,r:right,mouth,back,turn,near,inner,end,front}=sideEntry;
+      if(x< -1.8&&x>wallX-.6&&z<3.99&&z>sideEntry.far-.55){
+        const {l:left,r:right,mouth,back,near,inner,end,far}=sideEntry;
         if(y<3.28&&(rect(wallX,mouth-.2,left,mouth+.03)||rect(wallX,mouth,-8.338,3.51)))return true;
         if(z<mouth+.22&&rect(right,mouth-.16,jamb,mouth+.044)&&y<3.41)return true;
         if(z<=mouth+.205+r&&passageFloor(x,z)!=null){
           tunnel=y<passageTop(x,z);
-          if(tunnel&&(rect(left-.14,back,left,mouth)||rect(left,back-.126,end,back)||
-            rect(right,near-.043,inner+.027,mouth)||rect(right,back,inner+.027,turn+.045)||
-            rect(inner,front,end,front+.12)||rect(end,back,end+.12,front)))return true;
+          if(tunnel&&(rect(left-.14,back,left,mouth)||rect(right,near,end,mouth)||
+            rect(left,pivotZ-.042,doorL+.042,back+.058)||rect(doorR-.042,pivotZ-.042,end,back+.058)||
+            rect(inner-.105,far,inner,pivotZ)||rect(inner,far-.11,end,far)||rect(end,far,end+.12,near)))return true;
           if(tunnel){
             const angle=leaves.firstDoor.rotation.y,dx=sin(angle),dz=cos(angle);
-            const t=max(0,min(leafSpan,dx*(x-inner)+dz*(z-pivotZ)));
-            if(dot(inner+t*dx,pivotZ+t*dz,.045))return true;
+            const t=max(0,min(leafSpan,dx*(x-pivotX)+dz*(z-pivotZ)));
+            if(dot(pivotX+t*dx,pivotZ+t*dz,.045))return true;
           }
         }
       }
