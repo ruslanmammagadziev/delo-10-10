@@ -1191,12 +1191,12 @@
       '</strong>'+b('decorate','Обстановка')+'<button data-go="close" aria-label="Закрыть">×</button></div>'+
       (wait?'<small>Обновляем общий дом…</small>':'<div class="hm-toggles">'+
       control('dark',bulb,!state.dark,state.dark?'Включить свет':'Выключить свет')+
-      (i>=2?control('closed',fabric,!state.closed,state.closed?'Раздвинуть шторы':'Задвинуть шторы'):'')+'</div>')+'</section>';
+      (i!==1?control('closed',fabric,!state.closed,state.closed?'Раздвинуть шторы':'Задвинуть шторы'):'')+'</div>')+'</section>';
   }
   async function roomSwitch(key){
     if(p.inside!==21||roomPending||!['dark','closed'].includes(key))return;
     const i=roomIndex(),on=!houseSettings()?.[i]?.[key],token=trip.state?.room;
-    if(key==='closed'&&i<2)return;
+    if(key==='closed'&&i===1)return;
     if(trip.state){
       if(!p.shared)return toast('Обновляем общий дом…');
       const request=roomPending={token};
@@ -1283,7 +1283,7 @@
     if(p.inside!==21)return;
     close();p.surveyRoom=0;
     const choices=deck?[[7.144,-1.29],[7.956,-1.44],[8.731,-1.36],[8.14,-2.16]]:
-      [[-4.25,.87],[-4.23,1.72],[-3.42,1.02],[-3.37,1.84]];
+      [[-4.25,2.115],[-4.23,2.897],[-3.42,2.092],[-3.62,2.819]];
     const spots=choices.map(([u,v])=>KubachiPlot.world(u,v,deck?-PI/2:PI/2));
     const dest=spots.find(([x,z])=>!trip.state?.peers.some(q=>!q.inside&&hypot(q.x-x,q.z-z)<.72))||spots[0];
     place(...dest);
@@ -1371,7 +1371,7 @@
     if(p.inside||run||p.car>=0||p.ride||p.action||law.rank()||abs(p.x-KubachiPlot.x)>16)return;
     const [x,z]=KubachiPlot.local(p.x,p.z);
     if(abs(p.footY-KubachiPlot.y)>.49)return;
-    if(abs(x+4.25)<1.19&&z>.05&&z<2.19)return ['enter3','Войти в дом'];
+    if(abs(x+4.25)<1.19&&z>1.53&&z<3.22)return ['enter3','Войти в дом'];
     if(x>6&&x<7.89&&abs(z+.991)<1.169)return ['fromDeck','Войти с балкона'];
   }
   function housePlan(){
@@ -2153,10 +2153,12 @@
     if(!run&&!law.rank()&&!p.action&&KubachiMarketRow.place(p)==='cafe')return ['circle-gifts','Гостинцы'];
     if(atMarket()&&garden.bag())return ['fruit:sale','Продать · '+garden.bag()+' кг'];
     if(p.inside===21){
-      const door=KubachiRooms.door(p);
-      if(door)return door==='deck'?['toDeck','На балкон']:['outside','Во двор'];
       if(p.surveyRoom)return ['viewRoom',p.surveyRoom===1&&KubachiRooms.name(p.ix,p.iz)==='Гостевая'?'Другой ракурс':'К герою'];
-      if(KubachiRooms.nearWindow(p,cam.yaw)){
+      const door=KubachiRooms.door(p),pane=KubachiRooms.nearWindow(p,cam.yaw);
+      // The entry window and the courtyard door are within arm's reach
+      // at the same time. Follow the player's gaze at this corner.
+      if(door&&!pane?.cross)return door==='deck'?['toDeck','На балкон']:['outside','Во двор'];
+      if(pane){
         if(houseSettings()?.[roomIndex()]?.closed)return ['room:closed','Раздвинуть шторы'];
         return ['viewRoom','В окно'];
       }
@@ -3265,7 +3267,7 @@
       drag=null;
       const windowView=!p.surveyRoom&&KubachiRooms.nearWindow(p,cam.yaw);
       if(windowView){
-        cam.windowYaw=-windowView.side*PI/2;cam.windowPitch=.185;p.surveyRoom=3;
+        cam.windowYaw=windowView.cross?0:-windowView.side*PI/2;cam.windowPitch=.185;p.surveyRoom=3;
       }else p.surveyRoom=!p.surveyRoom?1:p.surveyRoom===1&&KubachiRooms.name(p.ix,p.iz)==='Гостевая'?2:0;
       lastHUD='';return;
     }

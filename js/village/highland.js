@@ -762,7 +762,7 @@ window.KubachiHighland=async function(canvas){
   let clanGround;
   function barrier(x,z,r,y){
     if(typeof clanGround!=='undefined'&&clanGround?.barrier(x,z,0,r,r,y,y+.26))return true;
-    return (estate&&Math.abs(x-plot.x)<27&&Math.abs(z-plot.z)<21&&estate.barrier(x,z,r,y))||
+    return (estate&&Math.abs(x-plot.x)<27&&Math.abs(z-plot.z)<24&&estate.barrier(x,z,r,y))||
       KubachiSolids.check(tiles.values(),x,z,y+.05,y+.42,0,r,r)||
       KubachiSolids.check(focus,x,z,y+.05,y+.42,0,r,r);
   }
@@ -898,7 +898,7 @@ window.KubachiHighland=async function(canvas){
       if(scenery.blocksTree?.(X,Z,w)&&h<base+4.3)return false;
       if(typeof laneLife!=='undefined'&&laneLife?.blocked(p,X,Z,w,h))return false;
       if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground,base,p.car,x-p.x,z-p.z))return false;
-      if(estate&&abs(X-plot.x)<27&&abs(Z-plot.z)<21&&estate.barrier(X,Z,w,h))return false;
+      if(estate&&abs(X-plot.x)<27&&abs(Z-plot.z)<24&&estate.barrier(X,Z,w,h))return false;
     }
     // The feet straddle adjacent treads. Keep shins free on the descent
     // while checking the torso against the full width of an overhang.

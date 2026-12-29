@@ -155,8 +155,12 @@ try{
   const switchCash=d.cash;
   const shade={i:6,key:'closed',on:true};
   await step('b','roomSwitch',shade,false); // Outside in the yard
-  for(const arg of [{...shade,i:8},{...shade,key:'cash'},{...shade,i:0},{...shade,on:1}])
+  for(const arg of [{...shade,i:8},{...shade,key:'cash'},{...shade,i:1},{...shade,on:1}])
     await step('a','roomSwitch',arg,false);
+  await step('a','roomSwitch',{...shade,i:0});
+  assert.equal((await read('b')).roomSettings[0].closed,true);
+  await step('a','roomSwitch',{...shade,i:0,on:false});
+  assert.equal((await read('b')).roomSettings[0].closed,false);
   const oldRev=d.rev;
   await step('a','roomSwitch',shade);
   assert.deepEqual((await read('b')).roomSettings[6],{closed:true});

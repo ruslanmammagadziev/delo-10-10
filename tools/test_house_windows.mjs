@@ -18,8 +18,8 @@ const {root,glazing}=room;
 root.updateMatrixWorld(true);
 const camera=new T.PerspectiveCamera(64,1,.055,25000);
 const panes=root.children.filter(o=>o.material?.map?.isRenderTargetTexture);
-assert.equal(panes.length,6);
-const bays=[[6,1.62,-.991],[-5.72,1.937,-12],[-.45,1.937,-12],[4.626,1.937,-12],[.936,2,0],[4.773,2,0]];
+assert.equal(panes.length,7);
+const bays=[[6,1.62,-.991],[-5.72,1.937,-12],[-.45,1.937,-12],[4.626,1.937,-12],[.936,2,0],[4.773,2,0],[-.208,1.91,.758]];
 const match=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
 let now=0;
 for(const [i,pane] of panes.entries()){
@@ -28,7 +28,13 @@ for(const [i,pane] of panes.entries()){
   const {width,height}=pane.geometry.parameters;
   const centre=pane.getWorldPosition(new T.Vector3());
   const pos=u=>centre.clone().addScaledVector(right,u).addScaledVector(normal,1.19);
-  if(i){
+  if(i===6){
+    const p={ix:1.04,iz:-1.106};
+    assert(R.nearWindow(p,0)?.cross);
+    assert(!R.nearWindow(p,Math.PI));
+    R.move(p,5,0);
+    assert(p.ix<2.1,'Crossed the porch glass or cabinet');
+  }else if(i){
     const p={ix:pane.position.x,iz:pane.position.z+normal.z*(i===1?2.77:1.34)};
     assert(R.nearWindow(p,-normal.z*Math.PI/2));
     assert(!R.nearWindow(p,normal.z*Math.PI/2));
@@ -77,7 +83,7 @@ for(const [i,pane] of panes.entries()){
 camera.position.set(-4,-498.36,-4);
 camera.lookAt(-7,-498.36,-4);
 assert.equal(glazing.prepare(camera,now+200,1),0);
-console.log('Five windows and balcony, line of sight, wall collisions, parallax, lighting, cache and re-entry OK');
+console.log('Six windows and balcony, line of sight, wall collisions, parallax, lighting, cache and re-entry OK');
 
 // Check both sides. A blind pane must stop issuing draw calls and must
 // unbind its last frame, even when the previous image showed a guest.

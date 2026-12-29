@@ -227,7 +227,7 @@ window.KubachiMarketRow=(()=>{
     return m;
   }
 
-  function install(T,parent,grain,dusk){
+  function install(T,parent,grain,dusk,herbarium){
     crop(parent.children[0].geometry);
     const brick=0xd46639,cream=0xffebc7,chalk=0xfffdfa,black=0x221f1c,rust=0x755141,
       iron=0x56473f,glass=0x293d4a,ash=0x544e49,tin=0x9badaf;
@@ -472,16 +472,19 @@ window.KubachiMarketRow=(()=>{
     for(let i=0;i<6;i++)slab(14.86-.28*i,15.17-.28*i,-4.7,-.46-.153*i,5.795,8.382,0x998365,2);
     // Low hedgerow. The blades are visual only and never intercept a car.
     slab(8.02,23.71,-4.18,-.494,-1.08,-.159,0x645845,2);
-    for(let i=0;i<371;i++){
-      const path=i<102,x=path?7.68+rand()*5.17:13.16+rand()*9.92;
-      const z=path?-.376+rand()*.444:-.463+rand()*.884;
-      const y=path?-.404+rand()*.32:-1.117+rand()*.632;
-      const r=path?.098+rand()*.142:.165+rand()*.261;
-      for(let j=0;j<8;j++){
-        const w=r*(.61+1.09*rand()),h=r*(.33+rand()),dx=(rand()-.5)*r*1.52;
-        const col=shade(j%2?0x425231:0x384428,.48+.83*rand());
-        face([[x-w*.6,y-2*r,z-.16],[x+w*.64,y-2*r,z-.16],[x+dx+w*.46,y+h*.53,z+.08],[x+dx,y+h,z-.06],[x+dx-w*.47,y+h*.47,z+.05]],col);
-        if(j<4)face([[x,y,z],[x+.54*w,y+h+.09,z+.12],[x+.22*w,y+h-.02,z+.17]],shade(col,1.14));
+    if(herbarium){
+      // Soft clumps of elder leaves from the same cutout atlas as the hills.
+      for(const [x,y,z,w] of [[8.38,-.048,-.18,.44],[9.16,.038,-.27,.62],[10.61,-.18,-.21,.47],[12.09,-.23,-.26,.59],[14.67,-.173,-.42,.97],[16.4,-.23,-.361,1.21],[18.6,-.317,-.411,.87],[19.65,.32,-.395,1.182],[21.21,.398,-.46,1.67],[22.892,.031,-.66,1.32]]){
+        for(let i=0;i<48;i++){
+          const a=rand()*6.28,theta=rand()*6.28,r=w*Math.sqrt(rand());
+          const u=x+r*Math.cos(a),v=z+r*Math.sin(a)*.4;
+          const h=y+w*(.273+.69*rand())-r*.595,k=w*(.382+rand()*.194);
+          const dx=k*Math.cos(theta),dz=k*Math.sin(theta);
+          face([[u-dx,h-1.82*w,v-dz],[u+dx,h-1.82*w,v+dz],[u+dx,h,v+dz],[u-dx,h,v-dz]],shade(0xd0c8b3,.58+.48*rand()),0,'hedge');
+          const ix=8+Math.floor(rand()*8),b=batches.get('hedge');
+          for(const [du,dv] of [[.01,.99],[.99,.99],[.99,.01],[.01,.01]])
+            b.uv.push((ix%4+du)*.25,(Math.floor(ix/4)+dv)*.25);
+        }
       }
     }
     // Telephone service and power lines across the sky.
@@ -593,15 +596,21 @@ window.KubachiMarketRow=(()=>{
       geo.setAttribute('position',new T.Float32BufferAttribute(batch.p,3));
       geo.setAttribute('color',new T.Uint8BufferAttribute(batch.rgb,3,true));
       const decal=key==='sign'||key==='menu';
-      if(decal)geo.setAttribute('uv',new T.Float32BufferAttribute(batch.uv,2));
+      if(decal||key==='hedge')geo.setAttribute('uv',new T.Float32BufferAttribute(batch.uv,2));
       else{
         geo.setAttribute('rowPoint',new T.Float32BufferAttribute(batch.local,3));
         geo.setAttribute('finish',new T.Float32BufferAttribute(batch.coats,1));
       }
       geo.setIndex(batch.i);geo.computeVertexNormals();geo.computeBoundingSphere();
       const mesh=new T.Mesh(geo,decal?board(T,key==='menu'):paint);
+      if(key==='hedge'){
+        mesh.material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:herbarium.value,alphaTest:.39});
+        mesh.material.onBeforeCompile=s=>{s.uniforms.map=herbarium};
+        mesh.onBeforeRender=()=>{mesh.material.map=herbarium.value};
+        mesh.castShadow=false;
+      }
       mesh.name='Базар · В горах · '+key;
-      mesh.castShadow=!decal;mesh.receiveShadow=true;
+      mesh.castShadow=!decal&&key!=='hedge';mesh.receiveShadow=true;
       mesh.userData.visualOnly=key!=='shell';
       if(key==='leaf'){
         mesh.position.set(...world(...hinge)).sub(parent.position);

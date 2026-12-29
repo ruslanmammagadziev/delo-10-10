@@ -156,7 +156,7 @@ window.KubachiPlot=(()=>{
           const id=p.length/3,lip=i===0&&l< -4?.21:0;
           const u=l+i*(r-l)/nx-lip,v=t+j*(b-t)/nz;
           const [X,Z]=world(u,v,0);
-          p.push(X-ox,y-1.53-lip*.28,Z-oz);tint.push(74,113,52);
+          p.push(X-ox,y+KubachiEstate.lawn(u,v)-lip*.28,Z-oz);tint.push(74,113,52);
           if(i&&j)idx.push(id-pitch-1,id-1,id,id-pitch-1,id,id-pitch);
         }
       }
@@ -202,7 +202,7 @@ window.KubachiPlot=(()=>{
     .map(([u,v])=>world(u,v,Math.atan2(layout.teaZ-v,layout.teaX-u)));
   const points={
     home:world(-3.86,5.867,-1.288),parking:world(-11.25,5,Math.PI/2-.3),
-    porch:world(-4.25,.87,-Math.PI/2),terrace:world(9.705,-.945,-1.856),
+    porch:world(-4.25,2.237,-Math.PI/2),terrace:world(9.705,-.945,-1.856),
     beds:world(6.27,5.64,-.58),byre:world(5.5,4.45,-2.75),
     orchard:orchardArrivals[0],well:world(wx+1.67,wz,-Math.PI),gate:world(gx,gz+1.19,-Math.PI/2)
   };

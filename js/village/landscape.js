@@ -266,20 +266,24 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     if(P.x>-9.&&P.x<44.&&P.z>-6.&&P.z<35.){
       vec2 m=mat2(.95544,-.29532,.29532,.95544)*(P.xz-vec2(16.435,15.786));
       float court=(1.-smoothstep(10.,13.,abs(m.x+2.6)))*(1.-smoothstep(6.7,9.,abs(m.y-7.3)));
-      float road=m.x+1.689*m.y-.064*m.y*m.y-5.12;
-      float tyre=abs(abs(road+.01)-.99)+.039*patchB.x+.03*patchA.y;
-      float dark=(1.-smoothstep(.032,.184,tyre))*(.59+.56*grit.y+patchA.y*.81);
+      float road=m.x+2.31*m.y-.025*m.y*m.y-11.79;
+      float tyre=abs(abs(road+.01)-1.438)+.039*patchB.x+.03*patchA.y;
+      float dark=(1.-smoothstep(.075,.285,tyre))*(.59+.56*grit.y+patchA.y*.81);
       float dirt=clamp(.431+.44*grit.r+.36*patchB.g+.21*scrub.r+.135*grains.g,.42,1.3);
       float wet=1.-smoothstep(.48,1.,length((m-vec2(-5.96,8.03))*vec2(.88,1.55))+.83*patchB.z+.73*patchA.x+.49*(grit.x-.43));
-      vec3 ruts=vec3(.638,.527,.381)*dirt*(1.-.26*dark-.43*wet);
+      vec3 ruts=vec3(.638,.527,.381)*dirt*(1.-.315*dark-.43*wet);
       tone=mix(tone,ruts,court*(.81-.32*pebble));
-      vec2 uvRock=m*vec2(4.4,5.7)+.57*patchB.xy+.24*gritN.xy;
-      uvRock.x+=.38*floor(uvRock.y);
-      vec2 stone=fract(uvRock)-.5;
-      float radius=length(stone)+.28*patchB.z+.21*gritN.y;
-      float show=smoothstep(.04,.31,patchA.z*.72+patchB.x*.53+grit.r*.4-.092);
-      float cobble=court*show*(1.-smoothstep(.405,.544,radius));
-      tone=mix(tone,vec3(.764,.684,.553)*(.47+grit.x+.26*stone.y),.51*cobble);
+      vec2 uvRock=mat2(.91,.42,-.42,.91)*m*vec2(3.21,4.27)+.25*patchB.xy+.13*gritN.xy;
+      vec2 cell=floor(uvRock);
+      vec3 seed=fract(vec3(cell.xyx)*vec3(.1031,.103,.0973));
+      seed+=dot(seed,seed.yzx+33.33);
+      seed=fract((seed.xxy+seed.yxx)*seed.zyx);
+      vec2 stone=fract(uvRock)-.5+(seed.xy-.5)*.406;
+      float radius=length(stone*vec2(.69+.49*seed.z,.81+.54*seed.y))+.143*patchB.z+.129*(gritN.y-.5);
+      float show=smoothstep(.15,.55,patchA.z*.92+patchB.x*.53+grit.r*.38+.58*seed.z-.26);
+      float clay=.17+.83*smoothstep(1.38,4.27,abs(road)+.54*patchA.y+.64*seed.y);
+      float cobble=clay*court*show*(1.-smoothstep(.123,.233,radius-.177*seed.x));
+      tone=mix(tone,vec3(.754,.687,.582)*(.47+grit.x+.26*stone.y),(.25+.48*seed.x)*cobble);
       bumpXY=bumpXY*(1.-.43*court)+stone*cobble*.51;
     }
     // Worn turf and dust in the first handspan by the stone edging.
@@ -1927,7 +1931,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       const handle=new T.Mesh(new T.BoxGeometry(.074,.254,.039),new T.MeshPhongMaterial({color:0xb38b51}));
       handle.position.set(7.5+12.19*.898794-7.545*.438371,1.09,-24.3+12.19*.438371+7.545*.898794);
       handle.rotation.y=-.156;g.add(handle);
-      market=window.KubachiMarketRow?.install(T,g,grain,dusk);
+      market=window.KubachiMarketRow?.install(T,g,grain,dusk,herbarium);
       p.needsUpdate=true;geo.computeBoundingSphere();return;
     }
     if(key==='circle'){yardAccess(g);g.updateMatrixWorld(true);return}

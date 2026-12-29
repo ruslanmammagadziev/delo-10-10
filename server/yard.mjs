@@ -89,11 +89,11 @@ function action(y,who,cmd,arg,players,now,host,uid){
   }
   if(cmd==='roomSwitch'){
     // Explicit positions are safe to retry after a competing yard edit.
-    // 0..6 follow the floor plan, 7 is the kitchen end of the living room.
+    // Only the central hall (1) has no exterior window.
     const {key,on}=arg||{};
     if(!live(me)||who.inside!==21)return 'Зайди в дом и попробуй ещё раз';
     if(i<0||i>7||!['dark','closed'].includes(key)||typeof on!=='boolean'||
-       key==='closed'&&(i===0||i===1))return fail;
+       key==='closed'&&i===1)return fail;
     const settings=y.roomSettings??={};
     (settings[i]??={})[key]=on;
     return;

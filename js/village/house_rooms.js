@@ -3,7 +3,7 @@
 const KubachiRooms=(()=>{
   const {PI,cos,sin,abs,min,max,hypot}=Math,clamp=(v,l,h)=>max(l,min(v,h));
   const areas=[
-    ['Прихожая',-1.75,-2,1.75,0],['Зал',-1.75,-8.5,1.75,-2],
+    ['Прихожая',-1.75,-2.24,2.43,0],['Зал',-1.75,-8.5,1.75,-2.24],
     ['Музейная',-7.8,-8.5,-1.75,-1],['Гостиная',1.75,-5.95,10.7,0],
     ['Гостевая',1.75,-13.28,10.7,-5.95],['Проходная',-1.75,-13.28,1.75,-8.5],
     ['Спальня',-7.8,-13.28,-1.75,-8.5]];
@@ -18,8 +18,8 @@ const KubachiRooms=(()=>{
     [1,-7.8,-13.28,-1],[0,-13.28,-7.8,10.7],[0,-1,-7.8,-1.75],
     [0,0,-1.75,10.7],[1,10.7,-13.28,0],[0,-5.95,1.75,10.7],
     [1,-1.75,-13.28,0,[-11.61,-9.83],[-6.98,-4.9]],
-    [1,1.75,-13.28,0,[-8.14,-6.29],[-4.6,-2.29]],
-    [0,-8.5,-7.8,1.75,[-.95,.95]],[0,-2,-1.75,1.75,[-1.13,1.13]]];
+    [1,2.43,-2.24,0],[1,1.75,-13.28,-2.24,[-8.14,-6.29],[-4.6,-2.29]],
+    [0,-8.5,-7.8,1.75,[-.95,.95]],[0,-2.24,-1.75,2.43,[-.76,.76]]];
   const walls=[],openings=[];
   for(const [v,t,start,end,...gaps] of partitions){
     let a=start;
@@ -35,13 +35,15 @@ const KubachiRooms=(()=>{
     {x:-5.29,w:2.14,bay:-5.72,reach:3},{x:.04,w:1.73,bay:-.45},{x:8.44,w:2.08,bay:4.626},
     {x:4.04,w:2.72,bay:.936,yard:true},{x:7.69,w:1.64,bay:4.773,yard:true,kitchen:true}
   ].map(o=>({...o,wall:o.yard?0:-13.28,side:o.yard?-1:1,bottom:o.kitchen?.99:.85,top:2.59}));
+  const vestibule={x:2.43,z:-1.106,wall:2.43,w:1.324,side:-1,cross:true};
   function nearWindow(p,yaw){
+    if(p.ix<2.43&&p.ix>.71&&p.iz> -2.14&&p.iz<-.12&&cos(yaw)>.5)return vestibule;
     return windows.find(o=>o.side*(p.iz-o.wall)>0&&o.side*(p.iz-o.wall)<(o.reach||2.1)
       &&abs(p.ix-o.x)<o.w*.5+.28&&-o.side*sin(yaw)>.46);
   }
   // Fit furniture, skirting and the fireplace to their physical footprints.
   const fixed=[
-    [-1.73,-1.72,-1.16,-.1],[1.28,-1.84,1.7,-.09],
+    [-1.73,-.84,-1.47,-.1],[1.82,-1.78,2.43,-.72],
     [-7.76,-8.4,-7.34,-1.04],[-7.51,-4.5,-6.91,-2.42],[-7.7,-8.45,-1.83,-7.96],
     [-7.7,-1.48,-1.86,-1.05],[9.96,-13.2,10.61,-6.05],
     [1.82,-13.13,3.05,-8.29],[3.97,-12.64,6.74,-8.32],
@@ -50,8 +52,10 @@ const KubachiRooms=(()=>{
     [-6.78,-13.2,-4.04,-10.85],[-7.74,-13.2,-7.08,-9.03],
     [-3.98,-13.18,-2.06,-12.63],[.97,-12.89,1.68,-10.56],
     [-1.7,-4.68,-1.32,-2.45]];
-  const tall=walls.concat([fixed[3],fixed[4],fixed[6],fixed[14],[9.5,-.84,10.62,-.09]]);
-  const solids=walls.concat(fixed.filter((_,i)=>i!==15&&i!==16));
+  const innerLeaf=[-.813,-2.16,-.75,-1.047];
+  const tall=walls.concat([innerLeaf,fixed[3],fixed[4],fixed[6],fixed[14],[9.5,-.84,10.62,-.09]]);
+  const solids=walls.concat([innerLeaf],fixed.filter((_,i)=>i!==15&&i!==16));
+  const arrivalObstacles=walls.concat([innerLeaf],fixed);
   function furnishingAt(x,z,p){
     return p.furnish?.[5]&&blocked(x,z,.205,[fixed[15]])||p.furnish?.[7]&&blocked(x,z,.205,[fixed[16]]);
   }
@@ -75,7 +79,7 @@ const KubachiRooms=(()=>{
     }
     for(let r=0;r<3;r+=.68)for(let j=0;j<12;j++){
       const u=x+r*cos(PI*j/6),v=z+r*sin(PI*j/6);
-      if(!blocked(u,v,.26,walls.concat(fixed))&&ray(x,z,(u-x)/(r||1),(v-z)/(r||1),r)===r&&
+      if(!blocked(u,v,.26,arrivalObstacles)&&ray(x,z,(u-x)/(r||1),(v-z)/(r||1),r)===r&&
         !peers.some(q=>q.inside===21&&hypot(u-(q.roomPos?.[0]??q.ix),v-(q.roomPos?.[1]??q.iz))<.66))return [u,v];
     }
     return [0,-.876];
@@ -113,6 +117,17 @@ const KubachiRooms=(()=>{
           vec3 shade=vec3(.049,.064,.108)+vec3(.46,.51,.55)*daylight;
           vec3 warm=vec3(.96,.866,.724)+daylight*vec3(.04,.134,.276);
           outgoingLight*=mix(shade,warm,control.x);
+          if(roomPos.x> -1.75&&roomPos.x<2.43&&roomPos.z> -2.24&&roomPos.z<0.){
+            vec3 e=roomPos;
+            float side=min(2.43-e.x,e.x+1.75),end=min(-e.z,e.z+2.24);
+            float floorGap=min(e.y,2.96-e.y);
+            float inset=min(max(side,end),max(floorGap,min(side,end)));
+            float falloff=smoothstep(.03,1.,inset);
+            float light=smoothstep(-1.78,2.49,e.x)*daylight;
+            float fibres=fract(52.982*fract(dot(floor((e.xz+e.y)*478.),vec2(.06711,.00583))));
+            outgoingLight*=vec3(.767,.821,.881)*(.63+.27*falloff+.15*light+.034*fibres);
+            outgoingLight+=vec3(.054,.064,.071)*light;
+          }
           #include <output_fragment>
         `);
     }
@@ -310,19 +325,33 @@ const KubachiRooms=(()=>{
     const plaster=0xf2ddbf;
     for(const [label,a,b,c,d] of areas){
       const x=(a+c)/2,z=(b+d)/2,w=c-a,h=d-b;
+      if(label==='Прихожая'){
+        box(x,3.024,z,w,.136,h,0xeee9e0);
+        box(x,-.032,z,w,.096,h,0xb96b55);
+        continue;
+      }
       box(x,3.22,z,w+.08,.12,h+.08,0xfff2dd);
       box(x,0-.06,z,w,.12,h,0x74452b);
       for(let l=b;l<d-.02;l+=.28){
         const width=min(.28,d-l);
         box(x,-.044,l+width*.5,w,.09,width-.006,0xeac597,'wood');
       }
-      const hy=label==='Зал'||label==='Прихожая'?2.96:2.77;
+      const hy=label==='Зал'?2.96:2.77;
       box(x,(hy+3.16)/2,z,.031,3.16-hy,.031,brass,'brass');
       turned(x,hy,z,.24,.24,[[0,0],[.81,.02],[1,.35],[.88,.72],[.42,.97],[0,1]],0xffe8b2,'light');
       for(const v of [.06,.17])turned(x,hy+v,z,.245,.02,[[.96,0],[.96,1],[.9,1]],brass);
     }
     for(const [a,b,c,d] of walls){
       const w=c-a,h=d-b,x=(a+c)/2,z=(b+d)/2;
+      // The jamb of the projecting entrance has one exterior light and a
+      // second, clear opening into the hall. Keep both solid to movement.
+      if(x===2.43||z===-2.24&&a>0){
+        const end=x===2.43,mid=end?vestibule.z:1.56,span=end?vestibule.w:1.304;
+        const lo=end?b:a,hi=end?d:c,edge=mid-span/2,last=mid+span/2;
+        const patch=(u,v,l,r)=>orient(end,end?x:z,(u+v)/2,(l+r)/2,v-u,r-l,.15,0xd1dfd4);
+        patch(lo,edge,0,3.16);patch(last,hi,0,3.16);patch(edge,last,0,.91);patch(edge,last,2.451,3.16);
+        continue;
+      }
       // Split only the plaster. Feet and the shoulder camera still collide
       // with the entire wall, including the glass.
       const bays=windows.filter(win=>win.wall===z&&win.x>a&&win.x<c);
@@ -335,6 +364,14 @@ const KubachiRooms=(()=>{
         last=cx+span/2;
       }
       box((last+c)/2,1.58,z,c-last,3.16,h,plaster);
+      if(z===-2.24)continue;
+      if(x===-1.75&&d===0||z===0){
+        for(const [y,h] of [[.096,.18],[3.075,.13]]){
+          if(z===0)box(6.553,y,z,8.207,h,.192,y<1?walnut:trim);
+          else box(x,y,-3.562,.19,h,2.619,y<1?walnut:trim);
+        }
+        continue;
+      }
       for(const [y,hh,col] of [[.096,.19,walnut],[.203,.026,pine],[3.03,.086,trim],[3.111,.094,0xf6e4c9]])
         box(x,y,z,w+.048,hh,h+.048,col);
     }
@@ -351,18 +388,16 @@ const KubachiRooms=(()=>{
       orient(v,t,(a+b)/2,2.526,b-a+.24,.045,.27,pine);
     }
     const glazing=KubachiWindows(T,root,walls);
-    // Paired panel doors at the courtyard threshold and next to the kitchen.
-    for(const [v,t,a] of [[0,-.108,0],[1,10.59,-1.82]]){
-      if(v){
-        // Both lights in the balcony door share a single view across the deck.
-        glazing.add(t-.115,1.62,a,1.18,.84,6,1.62,-.991,-PI/2);
-      }
+    // Both panes in the kitchen door share a single view across the deck.
+    {
+      const v=1,t=10.59,a=-1.82;
+      glazing.add(t-.115,1.62,a,1.18,.84,6,1.62,-.991,-PI/2);
       orient(v,t,a,1.193,1.56,2.39,.119,ink);
       for(const side of [-1,1]){
         const col=side<0?0x865134:0x905939,u=a+side*.339;
         orient(v,t-.065,u,1.142,.661,2.27,.034,col);
         for(const y of [.54,1.62]){
-          if(y>1&&v){
+          if(y>1){
             for(const s of [-1,1]){
               orient(v,t-.118,u+s*.242,y,.034,.897,.052,pine);
               orient(v,t-.118,u,y+s*.433,.476,.034,.052,pine);
@@ -373,11 +408,11 @@ const KubachiRooms=(()=>{
           }
         }
       }
-      if(v)orient(v,t-.116,a,1.62,.197,.84,.036,walnut);
+      orient(v,t-.116,a,1.62,.197,.84,.036,walnut);
       orient(v,t-.196,a+.144,1.057,.199,.05,.124,brass);
     }
     // Fixed outer edges, moving leading edges and shallow folds when stretched.
-    function linen(x,z,side,dir,bottom,width,span,state){
+    function linen(x,z,side,dir,bottom,width,span,state,end=false){
       const sheet=new T.PlaneGeometry(1,1,48,16),pos=sheet.attributes.position;
       const {uv}=sheet.attributes;
       const mesh=new T.Mesh(sheet,new T.MeshLambertMaterial({color:0xf3dfc5,side:T.DoubleSide}));
@@ -391,8 +426,10 @@ const KubachiRooms=(()=>{
           const u=uv.getX(i),t=1-uv.getY(i),fold=u*PI*10+.42*sin(t*5+u*4);
           const rim=(u*(.84+t*.21)-.45+.081*sin(PI*t))*width;
           const extent=rim*(1-f)+f*((span*.5+.065)*(u-1)+u*.172);
-          pos.setXYZ(i,x+dir*extent,2.793-t*(2.793-bottom+.012*sin(fold)),
-            z+side*(.19+(.042-.023*f)*cos(fold)+.013*sin(PI*t)+dir*.013));
+          const offset=side*(.19+(.042-.023*f)*cos(fold)+.013*sin(PI*t)+dir*.013);
+          const height=(end?2.54:2.793)*(1-t)+t*(bottom-.012*sin(fold));
+          if(end)pos.setXYZ(i,x+offset,height,z+dir*extent);
+          else pos.setXYZ(i,x+dir*extent,height,z+offset);
         }
         pos.needsUpdate=true;sheet.computeVertexNormals();sheet.computeBoundingSphere();
       };
@@ -420,7 +457,7 @@ const KubachiRooms=(()=>{
       rail(x,top+.066,w+.155,.061,.096,.052,trim);
       rail(x,bottom-.046,w+.28,.083,.141,.399,0xf2e0bb);
       rail(x,bottom-.098,w+.183,.035,.113,.255,pine);
-      box(x,2.825,z+side*.191,w+(kitchen?.5:.805),.031,.033,brass,'brass');
+      box(x,2.825,z+side*.191,w+(kitchen?.5:yard?.398:.805),.031,.033,brass,'brass');
       for(const s of [-1,1]){
         const width=kitchen?.242:.438,cx=x+s*w*.5;
         linen(cx,z,side,s,kitchen?.966:.456,width,w,state);
@@ -569,41 +606,128 @@ const KubachiRooms=(()=>{
     box(8.94,.977,-.456,.752,.044,.564,0x201f1e);pot(8.967,1.004,-.477,.194,0xbb6735);
     table(8.411,-3.991,1.882,1.044,.745,pine);
     for(let s of [-1,1]){table(8.417,-3.991+s*.733,1.573,.289,.439);jug(8.417+.33*s,.789,-4,.317,s+1)}
-    // Shoe rack and hooks by the threshold.
-    for(let y of [.059,.247,.47])box(-1.442,y,-.95,.431,.057,1.41,walnut);
-    for(let s of [-1,1])box(-1.438,.253,-.95+s*.687,.429,.478,.042,pine);
-    box(-1.433,.533,-.95,.412,.076,1.363,0x38595c);
-    // Turned wooden pegs and shoehorn over the bench, boots and guest slippers.
-    box(-1.631,1.37,-.939,.071,.129,1.399,walnut);
-    for(let i=0;i<5;i++){
-      const z=-1.477+i*.268;
-      box(-1.53,1.391,z,.152,.022,.031,brass,'brass');
-      box(-1.471,1.421,z,.023,.081,.029,brass,'brass');
-      if(i===1||i===3){
-        box(-1.535,1.13,z,.046,.524,.125,i===1?0x886047:0x416267);
-        box(-1.526,.875,z,.066,.025,.131,trim);
+    // The veranda faces along the façade. The white frame opposite the
+    // hall door is interior glazing, so visitors behind it remain visible.
+    {
+      const cold=0xd4e1da,sash=0xf2f1e9,rose=0xb17d66,edge=0x875843;
+      const stripe=(x,y,z,w,h,d,c,rot=0)=>box(x,y,z,w,h,d,c,'base',rot);
+      for(const [x,z,w,d] of [[.34,-.082,4.03,.026],[-1.661,-1.12,.032,2.079],[-1.208,-2.154,.871,.026]]){
+        stripe(x,1.485,z,w,2.943,d,cold);
       }
+      for(const [x,z,w,d] of [[.34,-.104,4.035,.035],[-1.644,-1.12,.043,2.025],[2.329,-1.12,.046,2.06],[-1.234,-2.13,.887,.046],[1.566,-2.13,1.58,.046]]){
+        stripe(x,.048,z,w,.071,d,0x944c39);
+        stripe(x,2.921,z,w,.056,d,0xe2dfd8);
+      }
+      // Pink pressed metal on the room side, narrower fixed leaf, steel latch.
+      stripe(0,1.171,-.105,1.326,2.333,.046,0x744d40);
+      for(const [x,w] of [[-.392,.455],[.238,.762]])stripe(x,1.148,-.142,w,2.243,.046,rose);
+      for(const u of [-.621,-.385,-.147,.091,.368,.621])stripe(u,1.15,-.184,.028,2.25,.046,0xc18d71);
+      for(const h of [.052,2.258])stripe(0,h,-.188,1.258,.033,.047,0xbb876b);
+      for(const s of [-1,1])stripe(.655*s,1.176,-.157,.054,2.35,.107,0xc09982);
+      stripe(-.102,1.038,-.197,.076,.241,.077,0x483a33);
+      stripe(-.097,1.266,-.194,.126,.112,.066,0x473e39);
+      stripe(-.091,1.083,-.248,.04,.05,.077,0x8b8883);
+      stripe(-.038,1.085,-.284,.132,.029,.03,0xafa79c);
+      stripe(-.162,2.208,-.201,.049,.142,.048,0x634637);
+      const wire=(a,b,r,col)=>{
+        const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
+        stamp(unit,a[0]+dx/2,a[1]+dy/2,a[2]+dz/2,r,r,hypot(dx,dy,dz)+.002,col,'base',Math.atan2(dx,dz),-Math.atan2(dy,hypot(dx,dz)));
+      };
+      stripe(-1.178,1.921,-.118,.202,.308,.038,0x25231e);
+      stripe(-1.178,1.918,-.173,.154,.218,.088,0x332e2b);
+      stripe(-1.178,1.929,-.225,.101,.064,.043,0xa49981);
+      stripe(-1.178,1.929,-.25,.086,.029,.014,0x47443c);
+      stripe(-1.157,1.041,-.131,.176,.082,.054,0xf6e3c2);
+      stripe(-1.114,1.041,-.16,.031,.047,.015,0x4b4534);
+      wire([-1.176,2.039,-.126],[-1.208,2.37,-.119],.008,0x292a21);
+      wire([-1.208,2.37,-.119],[-1.113,2.92,-.118],.008,0x292a21);
+      const coil=t=>[.262+.023*sin(35*t),2.953-.523*t,-.968+.023*cos(35*t)];
+      for(let i=0;i<57;i++)wire(coil(i/57),coil((i+1)/57),.009,0x181816);
+      turned(.251,2.336,-.989,.033,.106,[[0,0],[1,.08],[.79,.71],[.29,1],[0,1]],0x26221f,'base');
+      turned(.251,2.222,-.989,.052,.122,[[0,0],[.71,.082],[1,.36],[.91,.56],[.54,.8],[.44,1],[0,1]],0xfff0cc,'light');
+      // Recessed indoor leaf, pulled to the left of the window.
+      stripe(-.781,1.173,-1.593,.054,2.296,1.092,0x965e48);
+      for(const u of [-1.093,-1.604,-2.082])stripe(-.745,1.163,u,.025,2.254,.063,edge);
+      stripe(-.734,1.08,-1.149,.066,.22,.047,0x29211f);
+      stripe(-.682,1.093,-1.213,.034,.033,.166,0x47302c);
+      // One real side window. It projects the village from the cheek
+      // of the porch, including the front wall, balcony and the aerial.
+      glazing.add(2.455,1.68,vestibule.z,vestibule.w,1.54,-.208,1.91,.758,-PI/2,lights[0]);
+      stripe(2.489,1.68,vestibule.z,.014,1.55,vestibule.w,0x413b32);
+      for(const s of [-1,1])linen(2.43,vestibule.z+s*vestibule.w*.5,-1,s,.891,.081,vestibule.w,lights[0],true);
+      for(const v of [0,1]){
+        const a=v?vestibule.z:1.56,t=v?2.395:-2.224,w=v?vestibule.w:1.304;
+        const frame=(u,y,l,h,c=sash,depth=.121)=>orient(v,t,a+u,y,l,h,depth,c);
+        for(const y of [.907,1.978,2.45])frame(0,y,w+.066,.067);
+        for(const u of [-w/2,-.228,.235,w/2])frame(u,1.68,.041,1.55);
+        frame(0,.866,w+.13,.066,0xe9e3d4,.347);
+        if(!v){
+          box(a,1.68,t,1.3,1.54,.012,0x99acb3,'glass');
+          frame(0,1.602,w,.049);frame(0,1.528,w,.036);
+          for(let j=0;j<10;j++)frame(-.57+.127*j,1.681,.011,1.52,0xa6a7a4,.03);
+        }
+      }
+      const form=new T.SphereGeometry(1,10,7);
+      const oval=(x,y,z,w,h,d,c,yaw=0)=>stamp(form,x,y,z,w,h,d,c,'base',yaw);
+      // Cloth over the low cabinet and a loose loop of cord.
+      stripe(2.097,.43,-1.338,.482,.832,.802,0xd4cabe);
+      stripe(2.063,.868,-1.338,.579,.055,.896,0xe6e4dc);
+      for(let i=0;i<25;i++){
+        const d=.053+.017*sin(i*.8),h=.304+.05*sin(i*.43);
+        stripe(1.746+d,.867-h*.5,-1.773+.036*i,.052,h,.043,0xe4e2d6);
+      }
+      for(let i=0;i<23;i++){
+        const loop=t=>[1.748,.869-.179*abs(sin(t*PI*3)),-1.682+.727*t];
+        wire(loop(i/23),loop((i+1)/23),.009,0x382f2f);
+      }
+      oval(2.015,.919,-1.248,.232,.054,.299,0x90aeba);
+      // A runner folded once across the centre, with a bare strip at the door.
+      stripe(.319,.023,-1.462,3.231,.012,1.286,0xb19038);
+      for(let j=0;j<8;j++)stripe(.117+j*.006,.031+.002*sin(j*.46),-1.465,.007,.006,1.27,0xa28335);
+
+      for(const [x,z,col,yaw,type] of [[.174,-.431,0x262224,.55,2],[-.424,-.601,0xdbd1bd,-.813,2],[-.14,-.877,0x1c3455,.711,1],[-.536,-1.061,0x947968,.287,1],[1.204,-1.014,0xd67588,-.955,0]]){
+        for(const d of [-1,1]){
+          const a=yaw+.132*d,X=x+sin(a)*.078*d,Z=z+cos(a)*.079*d;
+          const part=(u,y,w,h,b,c)=>oval(X+u*cos(a),y,Z-u*sin(a),w,h,b,c,a);
+          shade(X,Z,.352,.203,.033);
+          part(0,.044,.142,.019,.058,type===2?col:0x493730);
+          part(-.007,.056,.139,.012,.059,col);
+          if(type===2){
+            part(-.057,.091,.077,.041,.056,col);
+            part(-.068,.126,.041,.008,.031,0x322c25);
+            part(.018,.09,.071,.036,.055,col);
+            part(.085,.074,.059,.025,.054,col);
+          }
+          if(type===1){
+            part(.049,.082,.05,.023,.058,col);
+            part(.056,.068,.04,.019,.061,0x2a2425);
+          }
+          if(type===2&&col!==0x262224){
+            for(let j=0;j<4;j++){
+              const u=.008+j*.018,l=X+u*cos(a),r=Z-u*sin(a);
+              wire([l-.043*sin(a),.13-j*.005,r-.043*cos(a)],[l+.043*sin(a),.13-j*.005,r+.043*cos(a)],.008,0xb4a58c);
+            }
+          }
+          if(!type)for(const s of [-1,1])wire([X+.069*cos(a),.101,Z-.069*sin(a)],[X-.037*cos(a)+s*.049*sin(a),.078,Z+.037*sin(a)+s*.049*cos(a)],.015,0xe99d9d);
+        }
+      }
+      for(const [x,z,h] of [[1.114,-.294,.405],[1.405,-.263,.377]]){
+        shade(x,z,.31,.294,.022);
+        turned(x,.017,z,.097,h,[[0,0],[.81,0],[1,.063],[1,.19],[.94,.214],[1,.25],[1,.66],[.92,.68],[1,.71],[.965,.74],[.72,.843],[.31,.91],[.31,1]],0x9cadbd,'glass');
+        for(const v of [.047,.117,.201,.287])
+          turned(x,v,z,.098,.012,[[.98,0],[1,.54],[.98,1]],0xc5c9ca,'glass',0,-1,12);
+        wire([x+.027,h+.031,z],[x+.056,h+.029,z+.056],.009,0xc93232);
+        wire([x+.056,h+.029,z+.056],[x,h-.014,z+.017],.009,0xc93232);
+        turned(x,h-.014,z,.031,.039,[[1,0],[1,1],[0,1]],0xa62735,'base');
+        wire([x,h-.012,z],[x+.057,h+.031,z],.011,0xb52236);
+        wire([x+.057,h+.031,z],[x+.073,h-.024,z],.01,0xb52236);
+      }
+      for(let i=0;i<22;i++)wire([-1.52,.04,-.91],[-1.36-.012*i,.046+.012*sin(i*2),-.431+.025*cos(i)],.012,i%2?0x9b6834:0xad8041);
+      wire([-1.52,.04,-.91],[-1.53,.042,-1.183],.037,0x967243);
+      stripe(-1.556,.056,-.316,.206,.029,.236,0x493930);
+      wire([-1.574,.069,-.331],[-1.635,.387,-.295],.025,0x352e26);
+      form.dispose();
     }
-    const shoeForm=new T.SphereGeometry(1,12,8);
-    for(let i=0;i<2;i++){
-      const z=-1.157+i*.211;
-      shade(-.966,z,.546,.241,.024);
-      stamp(shoeForm,-.966,.059,z,.179,.051,.077,0x35282a);
-      stamp(shoeForm,-.99,.093,z,.159,.061,.073,0x925033);
-      stamp(shoeForm,-1.045,.163,z,.099,.079,.074,walnut);
-      stamp(shoeForm,-1.045,.221,z,.076,.013,.056,ink);
-      for(let j=0;j<3;j++)box(-.971+j*.024,.185-.016*j,z,.013,.017,.107,pine);
-    }
-    shoeForm.dispose();
-    for(let j=0;j<6;j++){
-      const z=-1.522+.226*j;
-      box(-1.452,.136,z,.31,.113,.124,j<2?ink:j<4?walnut:0x535959);
-      box(-1.523,.188,z,.139,.098,.119,j<2?ink:j<4?walnut:0x535959);
-      box(1.51,1.692,z,.175,.043,.047,brass,'brass');
-    }
-    box(1.609,1.68,-.953,.09,.187,1.392,walnut);
-    box(1.472,.989,-1.307,.169,1.26,.379,0x3a555b);
-    flat(0,.011,-1.08,1.729,.879,'rug',0xb08061);
     for(let i=0;i<3;i++)flat(0,.011,-3.119-i*2.101,2.075,1.877,'rug',0x927a60,PI/2);
     box(-1.521,.394,-3.578,.305,.788,1.961,walnut);box(-1.521,.813,-3.578,.369,.068,2.042,pine);
     // Reading nook and bedroom.
@@ -693,10 +817,11 @@ const KubachiRooms=(()=>{
         const win=nearWindow(p,yaw);
         if(win){
           // Centre the gaze in the nearest light, clear of the catch and bars.
-          const u=(p.ix-win.x)/win.w;
+          const u=(win.cross?p.iz-win.z:p.ix-win.x)/win.w;
           const side=abs(u)<.055?-win.side:Math.sign(u);
           x=win.x+side*win.w*(abs(u)>.25?.354:.136);
           z=win.wall+win.side*(win.kitchen?1.04:.81);
+          if(win.cross){x=win.wall-.945;z=win.z+side*win.w*.203}
           y=1.62;tx=x+cos(cam.windowYaw);tz=z+sin(cam.windowYaw);
           ty=y-Math.tan(cam.windowPitch);fov=portrait?83:69;
         }
@@ -706,9 +831,9 @@ const KubachiRooms=(()=>{
           'Гостевая':[[8.789,-6.661,4.231,-11.55],[3.379,-9.634,10.331,-9.634]][look-1],
           'Гостиная':[2.147,-2.393,8.303,-3.101],'Кухня':[5.314,-4.656,8.57,-.707],
           'Спальня':[-2.347,-9.107,-5.706,-11.794],'Проходная':[0,-8.981,.251,-12.022],
-          'Зал':[.045,-2.091,0,-7.17],'Прихожая':[1.057,-1.708,-1.348,-.811]};
+          'Зал':[.045,-2.091,0,-7.17],'Прихожая':[-1.491,-.599,2.41,-1.221]};
         [x,z,tx,tz]=viewsByRoom[name(p.ix,p.iz)];y=1.43;ty=1.284;fov=portrait?97:65;
-        if(name(p.ix,p.iz)==='Прихожая'){y=1.226;ty=.866;fov=portrait?85:62}
+        if(name(p.ix,p.iz)==='Прихожая'){y=1.526;ty=1.244;fov=portrait?87:69}
         if(name(p.ix,p.iz)==='Музейная'){
           y=1.185;ty=1.273;fov=clamp(Math.atan(.708/camera.aspect)*360/PI,52,115);
         }

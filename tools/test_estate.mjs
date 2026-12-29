@@ -23,12 +23,13 @@ assert(samples.has('highland/scape/herbarium.webp'));
 assert(estate.root.getObjectByName('Нижний двор').visible);
 // No basement glass is mapped to the inhabited floor. Every upstairs
 // casement looks inward on its own side (including the recessed front bay).
-assert.equal(estate.windows.length,15);
-assert.deepEqual([...new Set(estate.windows.map(w=>w.room))].sort(),[2,3,4,5,6,7]);
+assert.equal(estate.windows.length,16);
+assert.deepEqual([...new Set(estate.windows.map(w=>w.room))].sort(),[0,2,3,4,5,6,7]);
 for(const w of estate.windows){
   assert(w.y>1.8&&w.y<2.1&&w.w>1&&w.h>1.6);
   const nx=Math.sin(w.angle),nz=Math.cos(w.angle);
-  assert((w.x+1)*nx+(w.z+6)*nz>4,'inverted pane');
+  if(w.room===0)assert(nx>.99&&w.x<0&&w.z>0,'Porch window must face the balcony');
+  else assert((w.x+1)*nx+(w.z+6)*nz>4,'inverted pane');
   const x=w.ix-nx*w.cut,z=w.iz-nz*w.cut;
   assert(x>-7.8&&x<10.7&&z>-13.28&&z<0,'viewpoint must clip into the house');
 }
@@ -64,7 +65,8 @@ function route(a,b,start){
 // The west boundary now runs along the public road. Go around to the entry.
 for(let z=-7.5;z<12;z+=.11)assert(test(-8.77,z).blocked,'Hole in the stone fence at '+z);
 route([-8.05,13.31],[-4.25,13.31]);
-route([-4.25,13.31],[-4.25,.87]);
+const throughGate=[[-4.25,13.31],[-4.25,11.27],[-7.876,11.27],[-7.876,8.51],[-4.25,6.53],[-4.25,2.237]];
+for(const path of [throughGate,throughGate.slice().reverse()])for(let i=1;i<path.length;i++)route(path[i-1],path[i]);
 route([-2.72,13.31],[-2.72,12.2]);
 route([8.42,-.85],[7.625,-6.43]);
 route([9.705,-.945],[9.41,-11.36]);route([9.41,-11.36],[6.88,-11.36]);
@@ -98,9 +100,9 @@ for(const key of ['home','parking','porch','terrace','well','gate','beds','byre'
   const [x,z]=plot.points[key];
   assert(!test(...plot.local(x,z),key==='parking'?.945:.235).blocked,key);
 }
-for(const p of [[1.75,-3.7],[-4.25,-.02],[-5.574,2.27],[6.05,8.54],[-.307,1.78],[11.04,-4.83],[9.26,-11.83],[7.57,8.54],[4.24,8.54],[4.33,10.61],[5.852,10.65],[1.27,8.52],[6.35,11.61],[-5.32,12.12],[-1.68,12.12],[-3.31,2.83]])assert(test(...p).blocked,'Allowed crossing at '+p);
+for(const p of [[1.75,-3.7],[-4.25,-.02],[-5.574,3.176],[6.05,8.54],[-.307,1.78],[11.04,-4.83],[9.26,-11.83],[7.57,8.54],[4.24,8.54],[4.33,10.61],[5.852,10.65],[1.27,8.52],[6.35,11.61],[-5.32,12.12],[-1.68,12.12],[-3.31,3.082],[-3.71,11.52],[-5.73,10.61],[-3.86,17.1],[8.65,-.519]])assert(test(...p).blocked,'Allowed crossing at '+p);
 for(const p of [[6.84,10.61],[8.91,10.32],[12.08,4.82],[4.666,13.717]])assert(test(...p).blocked,'Walked through a tree at '+p);
-assert.equal(test(-4.25,.87).height,plot.y);
+assert.equal(test(-4.25,2.237).height,plot.y);
 route([-6.84,3.1],[-6.84,-.58]);
 assert(test(-6.84,-1.14).blocked&&test(-5.68,-.67).blocked,'Window wall or return missing');
 // The roadside opening is beside the grey panels, independent of both.
