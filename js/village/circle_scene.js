@@ -257,6 +257,7 @@ window.KubachiCircleScene=(()=>{
       world.vendor?.anim.update(dt,{speed:0,idle:true});world.vendor?.speak?.(dt);
       world.warm.color.setHex(night?0xffb266:0xffe3c0);world.warm.intensity=night?.76:key.startsWith('shop')?.34:.54;
       world.sky.color.setHex(night?0x7393c7:0xfffaff);world.sky.intensity=night?.51:key.startsWith('shop')?.83:.69;
+      ctx.weather?.chapter(world,camera,meta.frames[key],night);
       renderer.info.reset();const prev=renderer.shadowMap.autoUpdate;
       try{renderer.shadowMap.autoUpdate=true;renderer.setRenderTarget(null);renderer.render(world.scene,camera)}
       finally{renderer.shadowMap.autoUpdate=prev}

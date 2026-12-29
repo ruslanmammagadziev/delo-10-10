@@ -4,12 +4,18 @@ import {createServer} from 'node:http';
 import {PGlite} from '@electric-sql/pglite';
 import {readFile} from 'node:fs/promises';
 import {play,schema} from '../server/kubachi.mjs';
+import {weatherService} from '../server/weather.mjs';
 const db=new PGlite();
 const sql=async(parts,...values)=>(await db.query(parts.reduce((s,p,i)=>s+(i?'$'+i:'')+p,''),values)).rows;
 await schema(sql);
+const weather=weatherService({sql});
 createServer(async(req,res)=>{
   try{
     const path=new URL(req.url,'http://127.0.0.1').pathname;
+    if(path==='/api/weather'){
+      res.setHeader('Cache-Control','no-store');
+      res.setHeader('Content-Type','application/json');res.end(JSON.stringify(await weather()));return;
+    }
     if(path==='/api/kubachi'){
       let body='';for await(const b of req)body+=b;
       const q=JSON.parse(body),name=({'test-a':'Тимур','test-b':'Лейла','test-c':'Расул'})[q.init];

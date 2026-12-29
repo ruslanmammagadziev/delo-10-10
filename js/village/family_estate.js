@@ -161,7 +161,7 @@ window.KubachiEstate=(()=>{
     }
     if(f>0)for(let j=0;j<3;j++)rgb[i+j]=Math.round(rgb[i+j]+(col[j]-rgb[i+j])*f);
   }
-  function build(T,scene,{x:X,y:Y,z:Z,a=0,rooms,terrain,loader}){
+  function build(T,scene,{x:X,y:Y,z:Z,a=0,rooms,terrain,loader,climate}){
     const root=new T.Group(),cc=cos(a),ss=sin(a);
     const point=(x,z,y=0)=>new T.Vector3(X+x*cc-z*ss,Y+y,Z+x*ss+z*cc);
     const local=(x,z)=>[(x-X)*cc+(z-Z)*ss,(z-Z)*cc-(x-X)*ss];
@@ -181,10 +181,11 @@ window.KubachiEstate=(()=>{
     mat.customProgramCacheKey=()=>'estate-weathered-v3';
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{estateStone:stoneMap,estateGrain:gritMap,estateDusk:night,estateLamps:lamps});
-      const common='varying vec3 ePos; varying vec2 eUV; varying float eWear;\n';
+      s.uniforms.estateClimate=climate||{value:new T.Vector4(0,0,0,0)};
+      const common='varying vec3 ePos; varying vec2 eUV; varying float eWear,eUp;uniform vec4 estateClimate;\n';
       s.vertexShader=common+'attribute float wear;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        eWear=wear;ePos=position;
+        eWear=wear;ePos=position;eUp=abs(normal.y);
         vec3 n=abs(normal);
         eUV=n.y>max(n.x,n.z)?position.xz:n.x>n.z?position.zy:position.xy;
       `);
@@ -280,6 +281,10 @@ window.KubachiEstate=(()=>{
           vec3 lamp=vec3(1.,.519,.096)*(.92+.36*curtain)*min(1.,1.35*powered*estateDusk);
           diffuseColor.rgb=pane;
           totalEmissiveRadiance=pane*.125+lamp;
+        }
+        if(eWear>=0.&&eUp>.76&&p.y>2.42){
+          float drift=estateClimate.y*smoothstep(.76,.97,eUp);
+          diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.19*estateClimate.x),vec3(.76,.816,.868)+.117*g,drift*.93);
         }
       `);
     };

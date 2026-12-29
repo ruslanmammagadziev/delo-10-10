@@ -1,10 +1,12 @@
 // A single sky pass shared by the square, the open village and the courtyard.
 window.KubachiSky=function(T,radius){
   const sky=new T.Mesh(new T.SphereGeometry(radius,40,20),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{sunDir:{value:new T.Vector3(-42,48,-32)},daylight:{value:1},midnight:{value:0}},
+    side:T.BackSide,depthWrite:false,uniforms:{sunDir:{value:new T.Vector3(-42,48,-32)},daylight:{value:1},midnight:{value:0},
+      cloudLayer:{value:new T.Vector4(.39,0,0,0)},skyDrift:{value:new T.Vector2()},strikeDir:{value:new T.Vector2(1,0)}},
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`uniform float daylight,midnight;uniform vec3 sunDir;
+    uniform vec4 cloudLayer;uniform vec2 skyDrift,strikeDir;
     varying vec3 ray;
     float hash(vec2 p){
       vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -29,17 +31,18 @@ window.KubachiSky=function(T,radius){
       float h=max(.0,d.y);
       vec3 dusk=mix(vec3(.64,.515,.48),vec3(.079,.138,.235),smoothstep(-.028,.51,h));
       vec3 sky=mix(vec3(.794,.859,.924),vec3(.104,.365,.667),pow(h,.494));
-      vec2 p=d.xz/(h+.138)*2.64+vec2(3.6,-8.6);
+      vec2 p=d.xz/(h+.138)*2.64+vec2(3.6,-8.6)+skyDrift;
+      float cover=cloudLayer.x,storm=cloudLayer.y;
       float n=detail(p);
-      float veil=smoothstep(.404,.692,n)*smoothstep(-.021,.165,h);
+      float veil=smoothstep(.678,.94,n+.56*cover)*smoothstep(-.021,.165,h);
+      veil=mix(veil,.89+.11*n,smoothstep(.68,.99,cover));
       float fold=detail(p*2.5+vec2(4.,2.1));
       vec3 cloud=mix(vec3(.613,.687,.79),vec3(1.,.992,.974),.36+.62*fold+.28*sun);
-      // Clear intervals in the morning, with clouds building by noon.
-      float clearMorning=smoothstep(.03,20.,sunDir.z);
-      sky=mix(sky,mix(vec3(.43,.673,.845),vec3(.039,.19,.376),pow(h,.33)),clearMorning);
-      sky=mix(sky,cloud,veil*(.905-clearMorning*.886));
-      sky+=vec3(1.,.867,.686)*(.18*pow(sun,8.)+.56*pow(sun,115.)+.85*pow(sun,720.))*(1.-.66*veil);
-      dusk+=vec3(.24,.113,.083)*veil;
+      sky=mix(sky,vec3(.049,.22,.46),.46*(1.-cover)*smoothstep(.0,.48,h));
+      cloud=mix(cloud,vec3(.175,.224,.303)+.19*fold+.26*n,storm);
+      sky=mix(sky,cloud,veil);
+      sky+=vec3(1.,.867,.686)*(.18*pow(sun,8.)+.56*pow(sun,115.)+.85*pow(sun,720.))*(1.-veil)*(1.-storm);
+      dusk=mix(dusk+vec3(.24,.113,.083)*veil,cloud*.59,storm);
       if(midnight>0.){
         // Stars stay pinned to world directions while the player turns.
         vec2 grid=d.xz/(h+.24)*132.;
@@ -47,11 +50,24 @@ window.KubachiSky=function(T,radius){
         float r=length(d-normalize(vec3(.72,.23,.62)));
         vec3 night=mix(vec3(.249,.305,.425),vec3(.017,.043,.113),smoothstep(-.05,.58,h));
         night+=.62*star*smoothstep(.035,.33,h)*(1.-veil);
-        night+=vec3(.37,.52,.76)*(.27*exp(-r*7.)+.39*exp(-r*31.));
-        night+=vec3(1.,.96,.88)*(1.-smoothstep(.021,.023,r));
+        night+=vec3(.37,.52,.76)*(.27*exp(-r*7.)+.39*exp(-r*31.))*(1.-veil);
+        night+=vec3(1.,.96,.88)*(1.-smoothstep(.021,.023,r))*(1.-veil);
         dusk=mix(dusk,mix(night,vec3(.112,.168,.249)+.094*fold,veil*.75),midnight);
       }
-      gl_FragColor=vec4(mix(dusk,sky,daylight),1.);
+      vec3 air=vec3(.71,.775,.844)*mix(.57+.38*daylight,.14,midnight)*(1.-.35*storm);
+      float haze=clamp(.65*storm+cloudLayer.z,0.,1.)*(1.-smoothstep(.0,.4+.39*cloudLayer.z,h));
+      haze=mix(max(haze,smoothstep(.22,.91,cover)),haze,smoothstep(-.05,.154,d.y));
+      vec3 color=mix(mix(dusk,sky,daylight),air,haze);
+      if(cloudLayer.w>.001){
+        float side=dot(d.xz,vec2(-strikeDir.y,strikeDir.x));
+        float front=smoothstep(.61,.86,dot(d.xz,strikeDir));
+        float branch=(noise(vec2(h*23.,strikeDir.x*82.))-.5)*.069+.016*noise(vec2(h*141.,4.7));
+        float bolt=abs(side+branch+.163*(h-.15));
+        float streak=(1.-smoothstep(.00045,.0023,bolt)+.44*exp(-bolt*96.))*(1.-smoothstep(.19,.32,h))*smoothstep(-.055,.019,d.y);
+        float bloom=exp(-length(vec2(side,h-.23))*5.);
+        color+=cloudLayer.w*vec3(.715,.797,1.)*(.183+.29*fold*smoothstep(.0,.12,h)+front*(streak+.77*bloom));
+      }
+      gl_FragColor=vec4(color,1.);
     }`
   }));
   sky.renderOrder=900;

@@ -1,10 +1,12 @@
 // A single low-detail packet covers the whole village. Hide only the exact
 // sectors whose full geometry has reached the scene, never pending requests.
-window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
+window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0},climate={value:new T.Vector4(0,0,0,0)}){
   const sectors=[],root=new T.Group();root.name='Kubachi · дальний план';
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   material.customProgramCacheKey=()=>'kubachi-skyline-1';
   material.onBeforeCompile=s=>{
+    s.uniforms.villageClimate=climate;
+    s.fragmentShader='uniform vec4 villageClimate;\n'+s.fragmentShader;
     if(s.vertexShader.includes('offsetTree')===false&&s.uniforms.map?.value==null){
       s.vertexShader='varying vec3 housePos; varying vec3 houseNorm;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n housePos=position; houseNorm=normal;');
       s.fragmentShader='varying vec3 housePos; varying vec3 houseNorm;\n'+s.fragmentShader.replace('#include <color_fragment>',`
@@ -15,6 +17,7 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
         if(normalHouse.y>.64){
           float panel=abs(fract(dot(q,vec2(.374,.315)))-.5);
           diffuseColor.rgb*=.95+.135*rough-.08*smoothstep(.37,.51,panel);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.81,.85,.9),villageClimate.y*.83);
         }else if(diffuseColor.g>.32&&normalHouse.y<.05){
           float u=dot(q,normalize(vec2(-houseNorm.z,houseNorm.x)));
           vec2 bay=abs(fract(vec2(u/2.83,housePos.y/3.15))-.5);
@@ -25,7 +28,7 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
     }
     s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',`
       #ifdef USE_FOG
-        float haze=1.-exp(-vFogDepth*.00034);
+        float haze=1.-exp(-vFogDepth*(.00034+.00061*villageClimate.w+.024*villageClimate.z*villageClimate.z));
         gl_FragColor.rgb=mix(gl_FragColor.rgb, fogColor*vec3(.71,.85,.985),haze);
       #endif`);
   };
@@ -280,6 +283,7 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
     `).replace('#include <alphatest_fragment>',`
       #include <alphatest_fragment>
       diffuseColor.a*=treeCoverage;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.659,.72),.58*villageClimate.y);
     `);
   };
   function reject(x,z){

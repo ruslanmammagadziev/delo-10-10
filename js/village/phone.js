@@ -34,7 +34,8 @@ window.KubachiPhone=function(ui){
     const thread=(id,n,hint='')=>b(id,icon(apps[id][1])+'<span>'+apps[id][0]+
       (hint?'<small>'+html(hint)+'</small>':'')+'</span>'+badge(n)+'<i aria-hidden="true">›</i>');
     const balance=b('phBank','<span>'+Number(data.silver).toLocaleString('ru-RU')+'</span> ✦','ph-balance');
-    const clock='<span class="ph-clock">'+time(h.hour)+' · День '+h.day+'</span>';
+    const clock='<span class="ph-clock">'+(ui.timeText?.()||time(h.hour))+' · День '+h.day+
+      (ui.weather?'<small data-weather>'+html(ui.weather.label(true))+'</small>':'')+'</span>';
     page('phone','','<div class="ph-desk">'+(ui.liveButton?.()||'')+
       '<div class="ph-fast">'+tile('friends')+tile('deal',ui.dealInvite?.()?1:0)+(ui.clanButton?.()||'')+'</div>'+
       '<div class="ph-threads">'+thread('phMessages',unread)+thread('phFeed',count,first?news.describe(first).line:'Новости и слухи')+'</div>'+

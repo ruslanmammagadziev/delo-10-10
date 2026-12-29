@@ -500,6 +500,7 @@ body:has(#play.listening:not([hidden])) #notify{top:auto;bottom:calc(var(--botto
 .ph-desk{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .ph-desk button{border:none;background:none;box-shadow:none;min-width:0;margin:0;padding:0;min-height:44px}
 .ph-clock{font-size:14px;color:#c6d1d1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ph-clock [data-weather]{display:block;font:700 11px/1.35 Nunito,sans-serif;color:#eee2c3;white-space:normal}
 .ph-start .ph-balance{font-size:14px;color:#ffdb98;padding:0 5px;gap:4px;min-width:44px;min-height:44px;background:none;border:none;box-shadow:none;margin-left:auto}
 .ph-balance span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ph-balance:after{content:'›';margin-left:2px;font:22px/1 Georgia,serif}
@@ -4172,6 +4173,32 @@ window.EngineSound=(()=>{
     set(level.gain,(cabin?.058:.092)*(1-range/65)**1.5,.085);
     set(osc.frequency,720+238*Math.sin(nearest.beacon),.028);
   }
+  let shower,rumble=0;
+  function weather(w){
+    if(!w||!ac||hidden||muted)return;
+    if(!shower&&w.rain>.01){
+      const volume=gain(street),filter=low(volume,3700);
+      shower={volume,filter,loop:source(air(),filter)};
+    }
+    if(shower){
+      set(shower.filter.frequency,inCabin?850:2400+1600*w.rain,.21);
+      set(shower.volume.gain,(inCabin?.026:.048)*w.rain,.26);
+      if(w.rain===0&&shower.volume.gain.value<.00005){
+        shower.loop.stop();shower.volume.disconnect();shower=null;
+      }
+    }
+    if(w.thunder&&w.thunder!==rumble){
+      rumble=w.thunder;
+      if(!live)return;
+      const t=now(),volume=gain(street),filter=low(volume,185),s=source(air(),filter,true);
+      volume.gain.linearRampToValueAtTime(inCabin?.11:.19,t+.095);
+      volume.gain.exponentialRampToValueAtTime(.035,t+.58);
+      volume.gain.linearRampToValueAtTime(inCabin?.06:.092,t+.91);
+      volume.gain.exponentialRampToValueAtTime(.0001,t+3.9);
+      filter.frequency.exponentialRampToValueAtTime(70,t+3.6);
+      s.stop(t+4);s.onended=()=>volume.disconnect();
+    }
+  }
   function scene(p,actors,dt,yaw=0,party=0,cabin=false){
     if(!ac||hidden||muted)return;
     live=!p.inside;inCabin=cabin;
@@ -4226,12 +4253,13 @@ window.EngineSound=(()=>{
     }
     s.stop(t+tail+.05);s.onended=()=>stereo.disconnect();
   }
-  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,rub,horn,
+  return {context,output:()=>out,radioBus:()=>radio,scene,weather,stop,birds,duck,volume,impact,rub,horn,
     update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i);buffer(hornKey(i))}},
     preview,stopPreview,
     setMuted(v){if(v)stopPreview();const wake=muted&&!v;muted=!!v;master();if(wake)context()},
     get gear(){return muted||hidden?'':report.gear||''},debug:()=>({...report,muted})};
 })();
+
 </script><script>
 // In-car tuner. Personal tracks never leave this WebView.
 // FM uses permanent clip numbers. Draw only one item ahead so that leaving
@@ -5515,6 +5543,7 @@ window.KubachiCircleScene=(()=>{
       world.vendor?.anim.update(dt,{speed:0,idle:true});world.vendor?.speak?.(dt);
       world.warm.color.setHex(night?0xffb266:0xffe3c0);world.warm.intensity=night?.76:key.startsWith('shop')?.34:.54;
       world.sky.color.setHex(night?0x7393c7:0xfffaff);world.sky.intensity=night?.51:key.startsWith('shop')?.83:.69;
+      ctx.weather?.chapter(world,camera,meta.frames[key],night);
       renderer.info.reset();const prev=renderer.shadowMap.autoUpdate;
       try{renderer.shadowMap.autoUpdate=true;renderer.setRenderTarget(null);renderer.render(world.scene,camera)}
       finally{renderer.shadowMap.autoUpdate=prev}
@@ -17341,6 +17370,9 @@ window.KubachiMarketRow=(()=>{
 // Materials, survey masks, building returns and vegetation for the mobile renderer.
 // Stay in the authored vertex-color space. Surface details are deviations about 50% grey.
 window.KubachiLandscape=function(T,scene,matte,loader){
+  // Wetness, snow cover, low visibility and cloud shadow. Shared by the
+  // terrain, street meshes and distant passes even as sectors stream in.
+  const weatherSurface={value:new T.Vector4(0,0,0,0)};
   const base='highland/scape/',files=new Map(),clock={value:0},dusk={value:0},hourOfDay={value:10};
   function tex(name,fallback=[128,128,128,255]){
     if(files.has(name))return files.get(name);
@@ -17408,7 +17440,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       if(edge>=.5)return 0.;
       return (1.-smoothstep(.361,.498,edge))*texture2D(coverMap,q+.5).g;
     }
-    uniform float scapeTime;
+    uniform float scapeTime;uniform vec4 villageClimate;
     float jitter(vec2 p){
       vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
       h+=dot(h,h.yzx+33.33);
@@ -17638,6 +17670,16 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       tone=mix(tone,pathTint*(.22+1.53*grit),wearOut);
       tone*=.65+.35*smoothstep(.0,.22,edge);
     }
+    float damp=villageClimate.x;
+    float wetStone=smoothstep(-.12,.22,patchA.x+patchB.y*.63+.36*(grit.x-.5))*damp*(1.-grassy);
+    tone*=1.-damp*.228-wetStone*.18;
+    float grazing=pow(1.-abs(eyeRay.y),3.);
+    tone+=vec3(.31,.38,.45)*wetStone*(.075+.867*grazing);
+    float powder=clamp(villageClimate.y*1.35+.55*patchA.y+.63*patchB.x+.41*(grit.y-.5),0.,1.);
+    powder*=smoothstep(.0,.19,villageClimate.y)*smoothstep(.43,.88,faceUp);
+    powder*=mix(.45,.94,grassy)*(1.-compressed*.71);
+    tone=mix(tone,vec3(.805,.863,.92)*(.94+.26*patchB.b+.37*(grit.x-.5)),powder);
+    bumpXY*=1.-.52*powder-.32*wetStone;
     if(abs(P.x+186.)<27.&&abs(P.z-29.)<30.&&P.y>15.){
       vec2 court=mat2(-.87462,.48481,-.48481,-.87462)*(P.xz-vec2(-185.87,28.535));
       float edge=max(abs(court.y-19.46),abs(court.x)-9.59);
@@ -17920,8 +17962,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   `;
   function material(label,code,main,second=main){
     const mat=matte.clone();
-    mat.customProgramCacheKey=()=>label+'-scape14';
+    mat.customProgramCacheKey=()=>label+'-scape15';
     mat.onBeforeCompile=shader=>{
+      shader.uniforms.villageClimate=weatherSurface;
       Object.assign(shader.uniforms,{grainA:grain,quarterA:survey,stoneA:main[0],stoneN:main[1],finishA:second[0],finishN:second[1],ledgeA:rock[0],scapeTime:clock,dusk,hourOfDay});
       Object.assign(shader.uniforms,{talusA:talus[0],talusN:talus[1],lichenA:lichen,swardA:sward});
       shader.uniforms.coverMap={value:cover};shader.uniforms.coverBase=coverOrigin;
@@ -17932,6 +17975,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
           scapeV=(modelMatrix*vec4(position,1.)).xyz;scapeN=normal;scapeLocal=position;
       `);
       shader.fragmentShader=project+shader.fragmentShader.replace('#include <color_fragment>',start+code+`
+        ${label==='sheet'||label==='masonry'||label==='plaza'||label==='wall'?`
+          if(P.y>-420.&&faceUp>.68){
+            float snowEdge=smoothstep(.68,.95,faceUp)*clamp(villageClimate.y*(.83+.72*patchA.g+.52*patchB.r),0.,.94);
+            tone=mix(tone*(1.-.19*villageClimate.x),vec3(.823,.87,.912)*(.98+.25*patchB.b),snowEdge);
+          }`:''}
         diffuseColor.rgb=clamp(tone,vec3(.017),vec3(1.03));
         totalEmissiveRadiance+=lamp;
       `).replace('#include <normal_fragment_begin>',`
@@ -17983,6 +18031,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         #ifdef USE_FOG
           // Match distant terrain shading instead of bleaching loaded districts to pure fog.
           float mist=(1.-exp(-.00118*level))*.817;
+          if(P.y>-420.)mist=1.-(1.-mist)*exp(-level*(.00068*villageClimate.w+.024*villageClimate.z*villageClimate.z));
           vec3 air=fogColor*vec3(.823,.907,.994);
           gl_FragColor.rgb=mix(gl_FragColor.rgb,air,mist);
         #endif
@@ -17997,6 +18046,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   }
   const mats=[matte,material('wall',wall,blocks,rock),material('beam',beam,wood),
     material('masonry',masonry,rock),material('ground',dirt,road,earth),material('sheet',sheet,blocks,earth),material('plaza',plaza,blocks,road)];
+  mats.weatherSurface=weatherSurface;
   const party=material('reception',reception,road,blocks);
   if(window.KubachiResort)Object.assign(mats,window.KubachiResort.finish(T,mats,dusk,clock));
   // A shared non-uniform height field exported directly from the full Unreal
@@ -18049,13 +18099,14 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   const catchment=tex('catchment'),rills=tex('rills');
   ridge.customProgramCacheKey=()=>'highland-ranges';
   ridge.onBeforeCompile=s=>{
+    s.uniforms.villageClimate=weatherSurface;
     Object.assign(s.uniforms,{hillMask:grain,hillBank:earth[0],hillSlate:talus[0],hillN:talus[1],haze:{value:scene.fog?.color||new T.Color(.84,.883,.908)},catchment,rills});
     const vars='varying vec3 peak,peakN;\n';
     s.vertexShader=vars+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       peak=position;peakN=normal;
     `);
-    s.fragmentShader=vars+'uniform vec3 haze;uniform sampler2D hillMask,hillBank,hillSlate,hillN,catchment,rills;\n'+s.fragmentShader
+    s.fragmentShader=vars+'uniform vec4 villageClimate;uniform vec3 haze;uniform sampler2D hillMask,hillBank,hillSlate,hillN,catchment,rills;\n'+s.fragmentShader
     .replace('#include <color_fragment>',`
       #include <color_fragment>
       float rangeM=length(vViewPosition);
@@ -18090,6 +18141,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       float fleck=outcrop.r*.172+hummock.y*.226+hummock.z*.247;
       float sunlit=smoothstep(-.279,.179,exposure+outcrop.r*.16-.42*hollow);
       vec3 indirect=mix(vec3(.523,.665,.778),vec3(1.067,1.034,.936),sunlit);
+      soil=mix(soil,vec3(.72,.79,.87),villageClimate.y*smoothstep(.56,.94,slopeN.y)*.86);
       diffuseColor.rgb=soil*indirect*(.32+stratum*1.386+fleck-.283*ravine+.806*fluting);
     `)
     .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal *= faceDirection;normal=normalize(normal+mat3(viewMatrix)*vec3(splinter.x-.5,.0,splinter.y-.5)*(.16+.59*ledges));')
@@ -18103,6 +18155,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       float shade=smoothstep(445.,1460.,rangeM)*(1.-smoothstep(2800.,6000.,rangeM));
       float gully=1.-smoothstep(-410.,95.,peak.y);
       gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.147,.242,.322)*(.67+.34*haze.b),shade*(.15+.57*gully));
+      float bank=1.-exp(-rangeM*(.00028*villageClimate.w+.0019*villageClimate.z*villageClimate.z+.018*smoothstep(.56,.96,villageClimate.z)));
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,haze*mix(vec3(.823,.907,.994),vec3(1.),bank),bank);
 
     `);
   };
@@ -18277,8 +18331,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     const vary='varying vec2 sproutUV;varying vec3 fieldPoint,variation;\n';
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{windTime:clock,atlasLeaf:herbarium,trunkMap:bark,axle,clearance});
+      s.uniforms.villageClimate=weatherSurface;
       s.vertexShader=vary+'uniform vec4 axle; uniform vec3 clearance; attribute vec3 sprout; uniform float windTime; const int treeKind='+id+';\n'+s.vertexShader.replace('#include <begin_vertex>',treeMotion+(id===1?'':flatten));
-      s.fragmentShader=vary+'uniform sampler2D atlasLeaf,trunkMap;\n'+s.fragmentShader
+      s.fragmentShader=vary+'uniform vec4 villageClimate;uniform sampler2D atlasLeaf,trunkMap;\n'+s.fragmentShader
         .replace('#include <color_fragment>',`
           if(sproutUV.x<-.1){
             vec2 coord=vec2(fieldPoint.x+.611*fieldPoint.z,fieldPoint.y*.407);
@@ -18288,6 +18343,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             if(tuft.a<.238)discard;
             diffuseColor.a=smoothstep(.218,.657,tuft.a);
             diffuseColor.rgb=tuft.rgb*variation*vec3(.954,.952,1.012)/max(.887,tuft.a);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.798,.856)*variation,villageClimate.y*(.69+.18*sin(fieldPoint.x*7.+fieldPoint.z*3.)));
             totalEmissiveRadiance=diffuseColor.rgb*.132;
           }
         `).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;');
@@ -18340,6 +18396,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     mat.customProgramCacheKey=()=>'verge'+id+(planted?'fixed':'');
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{foliageMap:leaves,windTime:clock});
+      s.uniforms.villageClimate=weatherSurface;
       const vars='varying vec2 leafUV; varying float treelight;\n';
       s.vertexShader=vars+'attribute vec2 foliageUV;uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -18350,10 +18407,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         transformed.z+=.011*moment*max(0.,position.y);
         treelight=.78+.29*smoothstep(0.,.95,position.y)+.05*cos(treeBase.x*.92+treeBase.z*.4);
       `);
-      s.fragmentShader=vars+'uniform sampler2D foliageMap;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.fragmentShader=vars+'uniform vec4 villageClimate;uniform sampler2D foliageMap;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         vec4 leafColor=texture2D(foliageMap,leafUV);
         if(leafColor.a<.29)discard;
         diffuseColor.rgb=clamp(leafColor.rgb*vec3(1.11,1.04,.83),vec3(.068),vec3(.71))*treelight;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.75,.81)*treelight,villageClimate.y*(.38+.37*leafColor.g));
         totalEmissiveRadiance=diffuseColor.rgb*.132;
         diffuseColor.a=smoothstep(.29,.73,leafColor.a);
       `);
@@ -18483,7 +18541,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     const mat=new T.MeshLambertMaterial({side:T.DoubleSide,alphaToCoverage:true});
     mat.customProgramCacheKey=()=>'meadow40';
     mat.onBeforeCompile=s=>{
-      s.uniforms.windTime=clock;s.uniforms.sprigs=herbarium;
+      s.uniforms.windTime=clock;s.uniforms.sprigs=herbarium;s.uniforms.villageClimate=weatherSurface;
       const vars='varying vec2 meadowUV;varying vec3 hue;varying float alphaCut;\n';
       s.vertexShader=vars+'attribute vec3 species;attribute vec2 bladeUV;uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -18519,10 +18577,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         hue.r+=.028*species.z;
         alphaCut=.239+.221*(1.-farFade);
       `);
-      s.fragmentShader=vars+'uniform sampler2D sprigs;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.fragmentShader=vars+'uniform vec4 villageClimate;uniform sampler2D sprigs;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         vec4 sampleLeaf=texture2D(sprigs,meadowUV);
         if(sampleLeaf.a<alphaCut)discard;
         diffuseColor=vec4(sampleLeaf.rgb*hue/max(.648,sampleLeaf.a),smoothstep(alphaCut,.721,sampleLeaf.a));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.79,.862)*(.71+.46*sampleLeaf.g),.84*villageClimate.y);
         totalEmissiveRadiance=diffuseColor.rgb*.096;
       `).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;');
     };
@@ -18589,13 +18648,15 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         transformed.z-=t*t*(.047*wave+.021*sin(4.*windTime+11.*root.x));
         transformed.y*=distanceFade*(.83+.174*drift);
       `);
-      s.fragmentShader='varying vec2 nervure;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.uniforms.villageClimate=weatherSurface;
+      s.fragmentShader='varying vec2 nervure;uniform vec4 villageClimate;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         float vein=abs(nervure.x);
         float fork=sin(nervure.y*243.-vein*5.);
         if(vein>.94+.047*fork)discard;
         float rib=smoothstep(.001,.029,vein)*(1.-smoothstep(.04,.145,vein));
         diffuseColor.rgb*=1.+.224*rib+.081*fork*smoothstep(.04,.42,vein);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.59,.66,.72),.76*villageClimate.y);
       `).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;');
     };
     const detail=new T.InstancedMesh(geo,mat,480);
@@ -20490,7 +20551,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       });
     }
   }
-  return {woven,localGrove,stairOpen,mats,get market(){return market},decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,tyreRise,paved,underRoof,windTime:clock,prepareRidge,prepareTile,relief};
+  return {woven,localGrove,weatherSurface,stairOpen,mats,get market(){return market},decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,tyreRise,paved,underRoof,windTime:clock,prepareRidge,prepareTile,relief};
 };
 
 </script>
@@ -24724,23 +24785,29 @@ window.KubachiLantern=(()=>{
   }
   // The general matte shader uses dense distance fog for characters. Sheet
   // metal shares the gentler aerial perspective of the surrounding houses.
-  function metal(matte){
+  function metal(matte,climate){
     const m=matte.clone();
-    m.customProgramCacheKey=()=>'lantern-zinc-1';
+    m.customProgramCacheKey=()=>'lantern-zinc-2';
     m.onBeforeCompile=shader=>{
       matte.onBeforeCompile(shader);
-      shader.vertexShader='varying vec3 zincWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n zincWorld=(modelMatrix*vec4(position,1.)).xyz;');
-      shader.fragmentShader='varying vec3 zincWorld;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      shader.uniforms.outdoor=climate;
+      const vary='varying vec3 zincWorld; varying float roofSlope;\n';
+      shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n zincWorld=(modelMatrix*vec4(position,1.)).xyz;roofSlope=abs(normal.y);');
+      shader.fragmentShader=vary+'uniform vec4 outdoor;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 p=zincWorld.xz;
         vec2 sheet=floor(p*vec2(1.76,1.64));
         float fleck=fract(52.982*fract(dot(sheet,vec2(.06711,.00583))));
         float weather=.029*sin(dot(p,vec2(3.652,.346))+sin(p.y*3.1))+.021*cos(p.y*9.3+sin(p.x*1.41));
         diffuseColor.rgb*=.969+weather+.073*(fleck-.5);
+        float exposed=smoothstep(.62,.95,roofSlope);
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.-outdoor.x*.17*exposed),vec3(.84,.9,.946)+weather,exposed*outdoor.y*(.8+.16*fleck));
       `).replace('#include <fog_fragment>',`
         #ifdef USE_FOG
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*vec3(.823,.907,.994),.817*(1.-exp(-.00118*vFogDepth)));
+          float haze=.817*(1.-exp(-.00118*vFogDepth));
+          haze=1.-(1.-haze)*exp(-vFogDepth*(.00068*outdoor.w+.024*outdoor.z*outdoor.z));
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*vec3(.823,.907,.994),haze);
         #endif`);
     };
     return m;
@@ -24754,7 +24821,7 @@ window.KubachiLantern=(()=>{
   function mount(T,parent,key,mats,far=false,plant=null){
     if(!lots[key])return;
     const batches=new Map(),ox=parent.position.x,oz=parent.position.z;
-    if(!far&&!cache.has(mats))cache.set(mats,{stone:limestone(mats[1]),metal:metal(mats[0])});
+    if(!far&&!cache.has(mats))cache.set(mats,{stone:limestone(mats[1]),metal:metal(mats[0],mats.weatherSurface||{value:new T.Vector4(0,0,0,0)})});
     // Each material is batched once per district. Collision uses the continuous
     // structural shell, never thin ornamental trim or individual seam folds.
     function polygon(kind,c,points,span=null,up=false){
@@ -25167,13 +25234,263 @@ window.KubachiLantern=(()=>{
 
 </script>
 <script>
+// The whole village samples one UTC timeline. Mission time, room changes,
+// camera cuts and sleeping in the house never advance the weather.
+window.KubachiWeather=(()=>{
+  const step=900000,hour=3600000,cacheKey='kubachi.moscow.1';
+  const clamp=x=>Math.min(1,Math.max(0,x));
+  const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
+  const hash=n=>{let k=Math.imul(n^(n>>>16),0x45d9f3b);k=Math.imul(k^(k>>>16),0x45d9f3b);return ((k^(k>>>16))>>>0)/4294967296};
+  const names={0:'Ясно',1:'Малооблачно',2:'Облачно',3:'Пасмурно',45:'Туман',48:'Изморозь',
+    51:'Морось',53:'Морось',55:'Сильная морось',56:'Ледяная морось',57:'Ледяная морось',
+    61:'Небольшой дождь',63:'Дождь',65:'Ливень',66:'Ледяной дождь',67:'Ледяной дождь',
+    71:'Небольшой снег',73:'Снег',75:'Снегопад',77:'Снежная крупа',80:'Краткий дождь',81:'Ливень',
+    82:'Сильный ливень',85:'Снежный заряд',86:'Метель',95:'Гроза',96:'Гроза с градом',97:'Сильная гроза',99:'Гроза с градом'};
+  function profile(q){
+    const c=q.code,storm=c>=95,hail=c===96||c===99,fog=c===45||c===48;
+    const snow=c>=71&&c<=77||c===85||c===86;
+    const wet=storm||c>=51&&c<=67||c>=80&&c<=82;
+    const mixed=wet&&q.flakes>0&&!hail||snow&&q.temp>.7&&q.temp<3;
+    const rate=({51:.13,53:.21,55:.32,56:.2,57:.34,61:.32,63:.57,65:.9,66:.39,67:.75,
+      71:.31,73:.62,75:.98,77:.43,80:.45,81:.75,82:1,85:.59,86:1,95:.75,96:.79,97:1,99:1})[c]||0;
+    const rain=wet?Math.max(rate,clamp(q.mm*.34))*(mixed?.61:1):mixed?.27:0;
+    const flakes=hail?.53:snow?rate*(mixed?.73:1):mixed?.37:0;
+    const visibility=clamp((5200-q.visibility)/5100);
+    const cloud=Math.max([0,.17,.48,.89][c]??(storm?.95:.76),q.cloud==null?0:q.cloud/100);
+    const angle=(q.direction+180)*Math.PI/180;
+    return {code:c,name:mixed?'Мокрый снег':names[c],temp:q.temp,cloud,storm:+storm,hail:+hail,rain,flakes,
+      fog:Math.max(fog?.79:0,visibility,.29*rain,.49*flakes),wind:q.wind,dx:Math.sin(angle)*q.wind,dz:-Math.cos(angle)*q.wind,
+      cover:clamp(Math.sqrt(q.depth*11)+(snow?.24*rate:0)),wet:clamp(rain*1.6+(mixed?.3:0)+(!snow&&q.mm>0?.25:0))};
+  }
+  // Last resort for an offline installation without an observation or forecast.
+  function offline(at){
+    const date=new Date(at+3*hour),month=date.getUTCMonth();
+    const cold=month<3||month===11,summer=month>3&&month<9;
+    const seed=Math.floor((at+3*hour)/(12*hour)),options=cold?[1,2,3,45,71,73,75,3]:[0,1,1,2,3,61,63,summer?95:45];
+    return {code:options[Math.floor(hash(seed)*options.length)],temp:null,cloud:null,at,
+      visibility:17000,mm:0,flakes:0,depth:cold?.025:0,wind:2+4*hash(seed+23),direction:hash(seed-5)*360};
+  }
+  function valid(p){
+    return p&&Number.isInteger(p.code)&&Object.hasOwn(names,p.code)&&
+      ['at','temp','wind','direction','visibility','mm','flakes','depth'].every(k=>Number.isFinite(p[k]))&&
+      (p.cloud===null||Number.isFinite(p.cloud));
+  }
+  function timeline(data,now){
+    let current=data?.current,from=data?.from,start=data?.slot,source=data?.source;
+    if(current&&start<=now+step){
+      for(const row of data.forecast){
+        if(row.at>now)break;
+        if(row.at>start){from=current;current=row;start=row.at;source='forecast'}
+      }
+      if(now-current.at>hour*1.5)source='saved';
+    }
+    if(!current||now-current.at>hour*6||start>now+step){
+      start=Math.floor((now+3*hour)/(12*hour))*12*hour-3*hour;
+      current=offline(start);from=offline(start-hour);source='local';
+    }
+    return {a:profile(from||current),b:profile(current),start:start+45000,source,at:current.at};
+  }
+  function sample(line,now){
+    const {a,b,start}=line,t=ease((now-start)/105000),out={...(t<.5?a:b)};
+    for(const k of ['cloud','rain','flakes','fog','cover','wet','storm','hail','wind','dx','dz'])out[k]=a[k]+(b[k]-a[k])*t;
+    const stormCycle=Math.floor(now/37000),strike=stormCycle*37000+3200+Math.floor(hash(stormCycle)*23500);
+    const elapsed=(now-strike)*.001;
+    out.azimuth=hash(stormCycle+521)*Math.PI*2;
+    out.flash=out.storm*ease(elapsed/.09)*ease((.71-elapsed)/.61);
+    out.thunder=out.storm>.28&&elapsed>=2.2&&elapsed<3.2?strike:0;
+    out.source=line.source;out.at=line.at;
+    return out;
+  }
+  function network(){
+    let data,offset=0,active=false,timer,failed=0,line,recheck=0;
+    const now=()=>Date.now()+offset;
+    function accept(d){
+      if(!Number.isFinite(d?.slot)||!Number.isFinite(d.now)||d.slot%step||Math.abs(d.now-d.slot)>step+10000||
+        !['current','forecast','saved'].includes(d.source)||!valid(d.current)||d.from&&!valid(d.from)||
+        !Array.isArray(d.forecast)||!d.forecast.every(valid))return false;
+      data=d;line=null;
+      return true;
+    }
+    try{accept(JSON.parse(localStorage.getItem(cacheKey)))}catch{}
+    async function refresh(){
+      if(active||document.hidden)return;
+      active=true;clearTimeout(timer);
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),9000);
+      const before=performance.now();
+      try{
+        const res=await fetch('/api/weather',{cache:'no-store',credentials:'omit',signal:controller.signal});
+        if(!res.ok)throw Error();
+        const d=await res.json(),rtt=performance.now()-before;
+        if(!accept(d))throw Error();
+        offset=d.now-Date.now()+Math.min(800,rtt/2);
+        failed=0;
+        try{localStorage.setItem(cacheKey,JSON.stringify(d))}catch{}
+      }catch{failed++}
+      finally{
+        clearTimeout(timeout);active=false;
+        const wait=failed?Math.min(120000,10000*2**Math.min(4,failed-1)):Math.max(1500,data.slot+step+2500-now());
+        timer=setTimeout(refresh,wait);
+      }
+    }
+    addEventListener('online',refresh);
+    addEventListener('pageshow',e=>{if(e.persisted)refresh()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+    refresh();
+    return {now,get(){
+      const n=now();
+      if(!line||n>=recheck||n<recheck-step){
+        line=timeline(data,n);recheck=(Math.floor(n/step)+1)*step;
+      }
+      return sample(line,n);
+    }};
+  }
+  return {profile,timeline,sample,network};
+})();
+
+</script>
+<script>
+window.KubachiWeatherView=function(T,scene,dome,surface,warm,sky,ceiling){
+  const net=KubachiWeather.network(),u=dome.material.uniforms;
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const phase={value:0},gust={value:new T.Vector2()},cut={value:1},light={value:1},hail={value:0};
+  const particles=new T.Group(),origin={value:new T.Vector2()};
+  scene.add(particles);
+  const overcast=new T.Color(),air=new T.Color(),oldFog=new T.Color(),sun=new T.Color(),hemi=new T.Color();
+  // Repeat a world-space volume around the eye. Separate line and point
+  // batches allow sleet without CPU animation or a screen-space overlay.
+  function layer(snow){
+    const g=new T.BufferGeometry(),vertices=[],params=[];
+    let seed=snow?117:371;
+    const random=()=>{seed=Math.imul(seed,1664525)+1013904223>>>0;return seed/4294967296};
+    for(let i=0;i<(snow?5200:5100);i++){
+      const x=random()*32,y=random()*16,z=random()*32,r=random();
+      for(let j=0;j<(snow?1:2);j++){vertices.push(x,y,z);params.push(j,r,randomSeed(x,z))}
+    }
+    function randomSeed(x,z){return (x*1.53+z*2.7)%1}
+    g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    g.setAttribute('part',new T.Float32BufferAttribute(params,3));
+    const level={value:0};
+    const material=new T.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:{phase,gust,cut,level,light,hail,origin},
+      vertexShader:`
+        uniform float phase,level,cut,hail;
+        uniform vec2 gust,origin;
+        attribute vec3 part;
+        varying float opacity;
+        void main(){
+          float size=part.y;
+          vec3 pos=position;
+          float fall=${snow?'mix(1.+floor(size*7.)*.25,10.,hail)':'12.+floor(size*6.)'};
+          pos.y=mod(pos.y-phase*fall-cameraPosition.y+6.,16.)-6.;
+          pos.xz+=gust*(position.y-pos.y)*.069;
+          ${snow?`float wave=phase*.785398+position.x*5.;
+            pos.xz+=vec2(.65*sin(wave),.43*cos(wave*2.))*(1.-hail);`:''}
+          pos.xz=mod(pos.xz-cameraPosition.xz+16.,32.)-16.;
+          float d=length(pos);
+          vec3 world=pos+cameraPosition;
+          vec2 yard=world.xz+origin+vec2(6.,1.);
+          vec2 canopy=abs(mat2(.898794,.438371,.438371,-.898794)*yard);
+          opacity=(1.-smoothstep(8.,16.,d))*smoothstep(cut,cut+.8,d)
+            *(1.-smoothstep(level*.89,level+.01,part.z));
+          if(canopy.x<9.04&&canopy.y<8.33&&world.y<6.28-canopy.x*.164)opacity=0.;
+          ${snow?'opacity*=.53+.46*size;':`pos+=vec3(-gust.x*.013,.195+.235*size,-gust.y*.013)*part.x;
+            opacity*=(.09+.38*part.x)*(.41+.58*size);`}
+          gl_Position=projectionMatrix*viewMatrix*vec4(pos+cameraPosition,1.);
+          gl_PointSize=clamp((14.+size*20.)/max(.8,d),1.,7.);
+        }`,
+      fragmentShader:`varying float opacity;uniform float light;
+        void main(){
+          float a=opacity;
+          ${snow?'a*=1.-smoothstep(.15,.5,length(gl_PointCoord-.5));':''}
+          gl_FragColor=vec4(vec3(.86,.913,1.)*light,a);
+        }`
+    });
+    const object=snow?new T.Points(g,material):new T.LineSegments(g,material);
+    object.name=snow?'Кубачи · снег':'Кубачи · дождь';object.visible=false;object.frustumCulled=false;
+    object.renderOrder=904;particles.add(object);
+    return intensity=>{object.visible=intensity>.012;level.value=intensity};
+  }
+  const rain=layer(false),snow=layer(true);
+  let current=net.get(),dark=0,flash=0,day=1,night=false;
+  function update(daylight,midnight){
+    day=daylight;night=midnight;
+    const now=net.now(),w=current=net.get();
+    dark=Math.min(1,.66*w.cloud*w.cloud+.34*w.rain+.17*w.flakes+.21*w.storm);
+    flash=reduced?.matches?0:w.flash;
+    const a=now*.000001;
+    u.skyDrift.value.set(Math.sin(a)*3.2,Math.cos(a)*2.4);
+    u.cloudLayer.value.set(w.cloud,dark,w.fog,flash);
+    u.strikeDir.value.set(Math.cos(w.azimuth),Math.sin(w.azimuth));
+    surface.value.set(w.wet,w.cover,w.fog,dark);
+    phase.value=(now%4096000)/1000;
+    gust.value.set(Math.max(-9,Math.min(9,w.dx)),Math.max(-9,Math.min(9,w.dz)));
+    light.value=(night?.48:.64+.35*day)+.14*flash;
+    hail.value=w.hail;
+  }
+  function outside(camera,insideCar=false,windowPass=false,view=null){
+    const w=current;
+    const target=view?.scene||scene,key=view?.warm||warm,fill=view?.sky||sky;
+    if(particles.parent!==target)target.add(particles);
+    if(!view)origin.value.set(0,0);
+    key.intensity*=1-.88*dark;
+    fill.intensity=fill.intensity*(1+.11*dark)+.245*flash;
+    overcast.setRGB(.73,.82,1);
+    fill.color.lerp(overcast,dark*.81);
+    key.color.lerp(overcast,dark*.88);
+    const k=night?.14:.57+.38*day;
+    air.setRGB(.71*k,.775*k,.844*k).multiplyScalar(1-.35*dark+.26*flash);
+    target.fog.color.lerp(air,Math.min(1,dark*.92+w.fog));
+    target.fog.density=.0038+.0009*dark+.019*w.fog*w.fog+.0027*w.rain;
+    const pos=camera.position;
+    const roof=!view&&!windowPass&&(w.rain>.01||w.flakes>.01)&&ceiling(pos.x,pos.z,pos.y-.18)<pos.y+14;
+    cut.value=roof?4.7:insideCar?1.74:windowPass?1.25:.58;
+    rain(w.rain);snow(w.flakes);
+  }
+  function chapter(view,camera,frame,night){
+    if(!view.backdrop){hide();return}
+    update(night?0:1,night);
+    const sky=view.backdrop.material.uniforms;
+    for(const field of ['cloudLayer','skyDrift','strikeDir'])sky[field].value.copy(u[field].value);
+    sky.midnight.value=night?1:0;
+    view.scene.fog.color.setHex(night?0x182439:0xd9e2e2);
+    origin.value.set(frame[0],frame[1]);
+    outside(camera,false,false,view);
+  }
+  function hide(){
+    rain(0);snow(0);scene.fog.density=.0038;
+  }
+  function windows(camera,draw){
+    const a=warm.intensity,b=sky.intensity;
+    sun.copy(warm.color);hemi.copy(sky.color);
+    oldFog.copy(scene.fog.color);
+    try{outside(camera,false,true);draw()}
+    finally{
+      hide();warm.intensity=a;sky.intensity=b;
+      warm.color.copy(sun);sky.color.copy(hemi);scene.fog.color.copy(oldFog);
+    }
+  }
+  function label(short=false){
+    const w=net.get(),t=Math.round(w.temp);
+    const degrees=w.temp==null?'':(t>0?'+':'')+t+'°';
+    if(short)return w.name+' '+degrees;
+    const source={current:'Москва',forecast:'Москва · прогноз',saved:'Последняя сводка Москвы',local:'Без связи · сезонная погода'}[w.source];
+    const time=new Date(w.at+10800000).toISOString().slice(11,16);
+    return source+' · '+w.name+' '+degrees+(w.temp==null?'':' · '+Math.round(w.wind)+' м/с · '+time+' МСК');
+  }
+  return {update,hide,outside,windows,chapter,label,get state(){return current}};
+};
+
+</script>
+<script>
 // A single sky pass shared by the square, the open village and the courtyard.
 window.KubachiSky=function(T,radius){
   const sky=new T.Mesh(new T.SphereGeometry(radius,40,20),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{sunDir:{value:new T.Vector3(-42,48,-32)},daylight:{value:1},midnight:{value:0}},
+    side:T.BackSide,depthWrite:false,uniforms:{sunDir:{value:new T.Vector3(-42,48,-32)},daylight:{value:1},midnight:{value:0},
+      cloudLayer:{value:new T.Vector4(.39,0,0,0)},skyDrift:{value:new T.Vector2()},strikeDir:{value:new T.Vector2(1,0)}},
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`uniform float daylight,midnight;uniform vec3 sunDir;
+    uniform vec4 cloudLayer;uniform vec2 skyDrift,strikeDir;
     varying vec3 ray;
     float hash(vec2 p){
       vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -25198,17 +25515,18 @@ window.KubachiSky=function(T,radius){
       float h=max(.0,d.y);
       vec3 dusk=mix(vec3(.64,.515,.48),vec3(.079,.138,.235),smoothstep(-.028,.51,h));
       vec3 sky=mix(vec3(.794,.859,.924),vec3(.104,.365,.667),pow(h,.494));
-      vec2 p=d.xz/(h+.138)*2.64+vec2(3.6,-8.6);
+      vec2 p=d.xz/(h+.138)*2.64+vec2(3.6,-8.6)+skyDrift;
+      float cover=cloudLayer.x,storm=cloudLayer.y;
       float n=detail(p);
-      float veil=smoothstep(.404,.692,n)*smoothstep(-.021,.165,h);
+      float veil=smoothstep(.678,.94,n+.56*cover)*smoothstep(-.021,.165,h);
+      veil=mix(veil,.89+.11*n,smoothstep(.68,.99,cover));
       float fold=detail(p*2.5+vec2(4.,2.1));
       vec3 cloud=mix(vec3(.613,.687,.79),vec3(1.,.992,.974),.36+.62*fold+.28*sun);
-      // Clear intervals in the morning, with clouds building by noon.
-      float clearMorning=smoothstep(.03,20.,sunDir.z);
-      sky=mix(sky,mix(vec3(.43,.673,.845),vec3(.039,.19,.376),pow(h,.33)),clearMorning);
-      sky=mix(sky,cloud,veil*(.905-clearMorning*.886));
-      sky+=vec3(1.,.867,.686)*(.18*pow(sun,8.)+.56*pow(sun,115.)+.85*pow(sun,720.))*(1.-.66*veil);
-      dusk+=vec3(.24,.113,.083)*veil;
+      sky=mix(sky,vec3(.049,.22,.46),.46*(1.-cover)*smoothstep(.0,.48,h));
+      cloud=mix(cloud,vec3(.175,.224,.303)+.19*fold+.26*n,storm);
+      sky=mix(sky,cloud,veil);
+      sky+=vec3(1.,.867,.686)*(.18*pow(sun,8.)+.56*pow(sun,115.)+.85*pow(sun,720.))*(1.-veil)*(1.-storm);
+      dusk=mix(dusk+vec3(.24,.113,.083)*veil,cloud*.59,storm);
       if(midnight>0.){
         // Stars stay pinned to world directions while the player turns.
         vec2 grid=d.xz/(h+.24)*132.;
@@ -25216,11 +25534,24 @@ window.KubachiSky=function(T,radius){
         float r=length(d-normalize(vec3(.72,.23,.62)));
         vec3 night=mix(vec3(.249,.305,.425),vec3(.017,.043,.113),smoothstep(-.05,.58,h));
         night+=.62*star*smoothstep(.035,.33,h)*(1.-veil);
-        night+=vec3(.37,.52,.76)*(.27*exp(-r*7.)+.39*exp(-r*31.));
-        night+=vec3(1.,.96,.88)*(1.-smoothstep(.021,.023,r));
+        night+=vec3(.37,.52,.76)*(.27*exp(-r*7.)+.39*exp(-r*31.))*(1.-veil);
+        night+=vec3(1.,.96,.88)*(1.-smoothstep(.021,.023,r))*(1.-veil);
         dusk=mix(dusk,mix(night,vec3(.112,.168,.249)+.094*fold,veil*.75),midnight);
       }
-      gl_FragColor=vec4(mix(dusk,sky,daylight),1.);
+      vec3 air=vec3(.71,.775,.844)*mix(.57+.38*daylight,.14,midnight)*(1.-.35*storm);
+      float haze=clamp(.65*storm+cloudLayer.z,0.,1.)*(1.-smoothstep(.0,.4+.39*cloudLayer.z,h));
+      haze=mix(max(haze,smoothstep(.22,.91,cover)),haze,smoothstep(-.05,.154,d.y));
+      vec3 color=mix(mix(dusk,sky,daylight),air,haze);
+      if(cloudLayer.w>.001){
+        float side=dot(d.xz,vec2(-strikeDir.y,strikeDir.x));
+        float front=smoothstep(.61,.86,dot(d.xz,strikeDir));
+        float branch=(noise(vec2(h*23.,strikeDir.x*82.))-.5)*.069+.016*noise(vec2(h*141.,4.7));
+        float bolt=abs(side+branch+.163*(h-.15));
+        float streak=(1.-smoothstep(.00045,.0023,bolt)+.44*exp(-bolt*96.))*(1.-smoothstep(.19,.32,h))*smoothstep(-.055,.019,d.y);
+        float bloom=exp(-length(vec2(side,h-.23))*5.);
+        color+=cloudLayer.w*vec3(.715,.797,1.)*(.183+.29*fold*smoothstep(.0,.12,h)+front*(streak+.77*bloom));
+      }
+      gl_FragColor=vec4(color,1.);
     }`
   }));
   sky.renderOrder=900;
@@ -25659,7 +25990,7 @@ window.KubachiEstate=(()=>{
     }
     if(f>0)for(let j=0;j<3;j++)rgb[i+j]=Math.round(rgb[i+j]+(col[j]-rgb[i+j])*f);
   }
-  function build(T,scene,{x:X,y:Y,z:Z,a=0,rooms,terrain,loader}){
+  function build(T,scene,{x:X,y:Y,z:Z,a=0,rooms,terrain,loader,climate}){
     const root=new T.Group(),cc=cos(a),ss=sin(a);
     const point=(x,z,y=0)=>new T.Vector3(X+x*cc-z*ss,Y+y,Z+x*ss+z*cc);
     const local=(x,z)=>[(x-X)*cc+(z-Z)*ss,(z-Z)*cc-(x-X)*ss];
@@ -25679,10 +26010,11 @@ window.KubachiEstate=(()=>{
     mat.customProgramCacheKey=()=>'estate-weathered-v3';
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{estateStone:stoneMap,estateGrain:gritMap,estateDusk:night,estateLamps:lamps});
-      const common='varying vec3 ePos; varying vec2 eUV; varying float eWear;\n';
+      s.uniforms.estateClimate=climate||{value:new T.Vector4(0,0,0,0)};
+      const common='varying vec3 ePos; varying vec2 eUV; varying float eWear,eUp;uniform vec4 estateClimate;\n';
       s.vertexShader=common+'attribute float wear;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        eWear=wear;ePos=position;
+        eWear=wear;ePos=position;eUp=abs(normal.y);
         vec3 n=abs(normal);
         eUV=n.y>max(n.x,n.z)?position.xz:n.x>n.z?position.zy:position.xy;
       `);
@@ -25778,6 +26110,10 @@ window.KubachiEstate=(()=>{
           vec3 lamp=vec3(1.,.519,.096)*(.92+.36*curtain)*min(1.,1.35*powered*estateDusk);
           diffuseColor.rgb=pane;
           totalEmissiveRadiance=pane*.125+lamp;
+        }
+        if(eWear>=0.&&eUp>.76&&p.y>2.42){
+          float drift=estateClimate.y*smoothstep(.76,.97,eUp);
+          diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.19*estateClimate.x),vec3(.76,.816,.868)+.117*g,drift*.93);
         }
       `);
     };
@@ -30797,11 +31133,13 @@ window.KubachiPavilion=function(T,group,studio,avatar,camera){
 <script>
 // A single low-detail packet covers the whole village. Hide only the exact
 // sectors whose full geometry has reached the scene, never pending requests.
-window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
+window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0},climate={value:new T.Vector4(0,0,0,0)}){
   const sectors=[],root=new T.Group();root.name='Kubachi · дальний план';
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   material.customProgramCacheKey=()=>'kubachi-skyline-1';
   material.onBeforeCompile=s=>{
+    s.uniforms.villageClimate=climate;
+    s.fragmentShader='uniform vec4 villageClimate;\n'+s.fragmentShader;
     if(s.vertexShader.includes('offsetTree')===false&&s.uniforms.map?.value==null){
       s.vertexShader='varying vec3 housePos; varying vec3 houseNorm;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n housePos=position; houseNorm=normal;');
       s.fragmentShader='varying vec3 housePos; varying vec3 houseNorm;\n'+s.fragmentShader.replace('#include <color_fragment>',`
@@ -30812,6 +31150,7 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
         if(normalHouse.y>.64){
           float panel=abs(fract(dot(q,vec2(.374,.315)))-.5);
           diffuseColor.rgb*=.95+.135*rough-.08*smoothstep(.37,.51,panel);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.81,.85,.9),villageClimate.y*.83);
         }else if(diffuseColor.g>.32&&normalHouse.y<.05){
           float u=dot(q,normalize(vec2(-houseNorm.z,houseNorm.x)));
           vec2 bay=abs(fract(vec2(u/2.83,housePos.y/3.15))-.5);
@@ -30822,7 +31161,7 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
     }
     s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',`
       #ifdef USE_FOG
-        float haze=1.-exp(-vFogDepth*.00034);
+        float haze=1.-exp(-vFogDepth*(.00034+.00061*villageClimate.w+.024*villageClimate.z*villageClimate.z));
         gl_FragColor.rgb=mix(gl_FragColor.rgb, fogColor*vec3(.71,.85,.985),haze);
       #endif`);
   };
@@ -31077,6 +31416,7 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
     `).replace('#include <alphatest_fragment>',`
       #include <alphatest_fragment>
       diffuseColor.a*=treeCoverage;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.659,.72),.58*villageClimate.y);
     `);
   };
   function reject(x,z){
@@ -31773,6 +32113,7 @@ window.KubachiHighland=async function(canvas){
   matte.onBeforeCompile=normals;
   const loader=new T.TextureLoader();
   const scenery=KubachiLandscape(T,scene,matte,loader),{mats}=scenery;
+  const weather=KubachiWeatherView(T,scene,dome,scenery.weatherSurface,warm,sky,walkCeiling);
   const mesh=(geo,mat=matte,parent=scene)=>{
     const o=new T.Mesh(geo,mat);o.castShadow=o.receiveShadow=true;parent.add(o);return o;
   };
@@ -32460,7 +32801,7 @@ window.KubachiHighland=async function(canvas){
   function home(p,dt,peers){
     const near=hypot(p.x-plot.x,p.z-plot.z)<198;
     if(!estate&&near&&rooms&&tiles.has('6_7')){
-      estate=KubachiEstate(T,scene,{...plot,rooms,terrain,loader});
+      estate=KubachiEstate(T,scene,{...plot,rooms,terrain,loader,climate:scenery.weatherSurface});
       // The first frame following fast travel can land on the raw hillside.
       // Transfer stationary feet to the new support once its sector arrives.
       if(p.car<0&&!p.inside&&!p.ride&&p.footY!=null&&!p.lift){
@@ -32717,7 +33058,7 @@ window.KubachiHighland=async function(canvas){
       windows.draw(plot,now,day,(view,target)=>{
         renderer.setRenderTarget(target);
         dome.position.copy(view.position);
-        renderer.render(scene,view);
+        weather.windows(view,()=>renderer.render(scene,view));
       });
     }finally{
       renderer.setRenderTarget(prev);renderer.shadowMap.enabled=shadows;
@@ -32827,6 +33168,8 @@ window.KubachiHighland=async function(canvas){
     if(mist){warm.intensity*=1-.47*mist;sky.intensity*=1+.152*mist}
     scene.fog.color.setRGB(.37+.47*day,.44+.443*day,.6+.308*day);
     const midnight=!!(p.nightRound&&car&&!interior);
+    weather.update(day,midnight);
+    if(interior)weather.hide();
     dome.material.uniforms.midnight.value=midnight?1:0;
     beam.visible=rearGlow.visible=midnight;
     if(midnight){
@@ -33246,6 +33589,7 @@ window.KubachiHighland=async function(canvas){
     if(interior===22)guestRoom.view(camera,p,cam,actors,peers);
     eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
+    if(!interior)weather.outside(camera,!!(car&&cam.driver));
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(fair)window.KubachiFestivalYard.watch(clock,camera);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
@@ -33263,7 +33607,7 @@ window.KubachiHighland=async function(canvas){
     scenery.prepareRidge?.(geo.get(1));
     const mountains=mesh(geo.get(1),scenery.ridge);mountains.castShadow=mountains.receiveShadow=false;
   }).catch(()=>{});
-  const skyline=KubachiSkyline(T,scene,tiles,scenery.ridge,scenery.windTime);
+  const skyline=KubachiSkyline(T,scene,tiles,scenery.ridge,scenery.windTime,scenery.weatherSurface);
   const overlook=window.KubachiShamova?.vista(T,scene,scenery.windTime);
   const atlasData=fetchData('atlas',true);
   Promise.all([fetchData('skyline','bytes'),atlasData]).then(([bytes,data])=>{
@@ -33382,7 +33726,7 @@ window.KubachiHighland=async function(canvas){
     const r=canvas.getBoundingClientRect();
     return facade.tap(camera,2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height);
   }
-  return {focusWindow,previewTrim,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  return {focusWindow,previewTrim,weather,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };
 
@@ -42257,7 +42601,8 @@ window.KubachiPhone=function(ui){
     const thread=(id,n,hint='')=>b(id,icon(apps[id][1])+'<span>'+apps[id][0]+
       (hint?'<small>'+html(hint)+'</small>':'')+'</span>'+badge(n)+'<i aria-hidden="true">›</i>');
     const balance=b('phBank','<span>'+Number(data.silver).toLocaleString('ru-RU')+'</span> ✦','ph-balance');
-    const clock='<span class="ph-clock">'+time(h.hour)+' · День '+h.day+'</span>';
+    const clock='<span class="ph-clock">'+(ui.timeText?.()||time(h.hour))+' · День '+h.day+
+      (ui.weather?'<small data-weather>'+html(ui.weather.label(true))+'</small>':'')+'</span>';
     page('phone','','<div class="ph-desk">'+(ui.liveButton?.()||'')+
       '<div class="ph-fast">'+tile('friends')+tile('deal',ui.dealInvite?.()?1:0)+(ui.clanButton?.()||'')+'</div>'+
       '<div class="ph-threads">'+thread('phMessages',unread)+thread('phFeed',count,first?news.describe(first).line:'Новости и слухи')+'</div>'+
@@ -56446,7 +56791,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   const cam={yaw:p.a,pitch:.015};
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
-  const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
+  const S={},ctx={S,T,weather:world.weather,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),touches=new Map(),boostSlides=new Set(),lastHUD='',lastMove=0;
   let sprint=false,guided=false;
   const icons={
@@ -57982,6 +58327,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       (tg.canFull?.()?row(b('fullscreen',tg.fullscreen()?'Выйти из полного экрана':'На весь экран')):'')+
       row(b('subtitles','Субтитры · '+(h.subtitles?'вкл':'выкл')),b('voices','Послушать героев'))+
       row(b('audio','Звук · '+(h.quiet?'выкл':'вкл')),b('quality','Тени · '+(world.renderer.shadowMap.enabled?'вкл':'выкл')),b('rescueNow','Вернуть на дорогу'))+
+      '<p data-moscow>'+html(world.weather.label())+'</p><small>Погода по данным <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" style="color:inherit">Open-Meteo</a> · CC BY 4.0</small>'+
       '<p data-cloud>'+cloud.label+'</p>'+(cloud.conflict?row(b('server','С сервера'),b('local','С устройства')):'')+
       '<small>Кубачи · 13 / Модели KubachiSquare · WebGL</small>');
   }
@@ -59601,7 +59947,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))turn+=e.movementX*.009};
     cleanup=()=>gallery.release();
   }
-  const phone=KubachiPhone({pauseLanes:()=>life.pause(),p,h,cam,data,news,friend,trip,el,cloud,canvas,html,save,toast,close,panel,b,list,row,para,
+  const phone=KubachiPhone({weather:world.weather,timeText,pauseLanes:()=>life.pause(),p,h,cam,data,news,friend,trip,el,cloud,canvas,html,save,toast,close,panel,b,list,row,para,
     jobs,carImage,cars,price,names,spots,travel,buy,distance,residents,mode:duel.mode,near:within,locate(){marker=null;lastHUD=''},get opened(){return opened},
     liveButton:()=>live.phone(),clanButton,dealInvite:()=>deals?.invite(),blocked:()=>deals?.playing()||run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
   const honks=new Map();
@@ -60048,7 +60394,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       return clans.ground.arrive(true,[team.me,...team.peers.map(x=>x.pid)].sort().indexOf(team.me),team.peers);
     }});
   clans=KubachiClans({T,world,cam,p,h,data,fleet,save,cloud,tg,trip,b,el,html,cars,carImage,phone,toast,go:act,close,enter,opened:()=>opened,blocked:outingBlocked,visit:visitClub});
-  let nextCarWarm=0;
+  let nextCarWarm=0,nextWeatherLabel=0;
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=rideView(trip.frame(dt),p,dt);hearFriends();
@@ -60056,6 +60402,14 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     if(opened==='friends'&&t>=companyTick){companyTick=t+340;refreshCompany()}
     social.tick(t);if(loaded)live.tick(t,dt);phone.tick(dt);court.tick();kin.tick(peers);
     sharedStreet.update(peers,dt);
+    if(opened&&t>=nextWeatherLabel){
+      nextWeatherLabel=t+2000;
+      const forecast=el.querySelector('[data-moscow],[data-weather]');
+      if(forecast){
+        const label=world.weather.label(forecast.hasAttribute('data-weather'));
+        if(forecast.textContent!==label)forecast.textContent=label;
+      }
+    }
     // Warm only models approaching the local district. Avoid a pedestrian
     // standing in for the driver while the car mesh is still in transit.
     if(t>=nextCarWarm&&trip.state?.peers?.length){
@@ -60092,6 +60446,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       radio.sync(false,false);
       const nearby=sharedStreet.traffic(motion.traffic());
       EngineSound.scene(detained,nearby,dt,cam.yaw);
+      EngineSound.weather(world.weather.state);
       custody.step(dt);
       if(custody.active)world.draw(detained,[...custody.actors(),...nearby,...peers.filter(u=>!u.stale&&!u.inside&&!u.ride&&u.pid!==detained.pid)],dt,trip.clock(),cam);
       requestAnimationFrame(frame);return;
@@ -60191,6 +60546,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       if(loaded)EngineSound.scene(p,actors,dt,cam.yaw,weddingLevel,cam.driver);
       const afterPlay=loaded?fun.frame(actors):null;
       world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
+      EngineSound.weather(world.weather.state);
       afterPlay?.();
       phone.capture();
       if(!opened){if(live.festival.driving)live.festival.hud();else if(duel.active())duel.hud(peers);else {hud(g,visitors.length?visiblePeers.concat(visitors):visiblePeers);deals.hud(play)}}

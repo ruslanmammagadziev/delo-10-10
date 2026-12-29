@@ -1,6 +1,9 @@
 // Materials, survey masks, building returns and vegetation for the mobile renderer.
 // Stay in the authored vertex-color space. Surface details are deviations about 50% grey.
 window.KubachiLandscape=function(T,scene,matte,loader){
+  // Wetness, snow cover, low visibility and cloud shadow. Shared by the
+  // terrain, street meshes and distant passes even as sectors stream in.
+  const weatherSurface={value:new T.Vector4(0,0,0,0)};
   const base='highland/scape/',files=new Map(),clock={value:0},dusk={value:0},hourOfDay={value:10};
   function tex(name,fallback=[128,128,128,255]){
     if(files.has(name))return files.get(name);
@@ -68,7 +71,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       if(edge>=.5)return 0.;
       return (1.-smoothstep(.361,.498,edge))*texture2D(coverMap,q+.5).g;
     }
-    uniform float scapeTime;
+    uniform float scapeTime;uniform vec4 villageClimate;
     float jitter(vec2 p){
       vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
       h+=dot(h,h.yzx+33.33);
@@ -298,6 +301,16 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       tone=mix(tone,pathTint*(.22+1.53*grit),wearOut);
       tone*=.65+.35*smoothstep(.0,.22,edge);
     }
+    float damp=villageClimate.x;
+    float wetStone=smoothstep(-.12,.22,patchA.x+patchB.y*.63+.36*(grit.x-.5))*damp*(1.-grassy);
+    tone*=1.-damp*.228-wetStone*.18;
+    float grazing=pow(1.-abs(eyeRay.y),3.);
+    tone+=vec3(.31,.38,.45)*wetStone*(.075+.867*grazing);
+    float powder=clamp(villageClimate.y*1.35+.55*patchA.y+.63*patchB.x+.41*(grit.y-.5),0.,1.);
+    powder*=smoothstep(.0,.19,villageClimate.y)*smoothstep(.43,.88,faceUp);
+    powder*=mix(.45,.94,grassy)*(1.-compressed*.71);
+    tone=mix(tone,vec3(.805,.863,.92)*(.94+.26*patchB.b+.37*(grit.x-.5)),powder);
+    bumpXY*=1.-.52*powder-.32*wetStone;
     if(abs(P.x+186.)<27.&&abs(P.z-29.)<30.&&P.y>15.){
       vec2 court=mat2(-.87462,.48481,-.48481,-.87462)*(P.xz-vec2(-185.87,28.535));
       float edge=max(abs(court.y-19.46),abs(court.x)-9.59);
@@ -580,8 +593,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   `;
   function material(label,code,main,second=main){
     const mat=matte.clone();
-    mat.customProgramCacheKey=()=>label+'-scape14';
+    mat.customProgramCacheKey=()=>label+'-scape15';
     mat.onBeforeCompile=shader=>{
+      shader.uniforms.villageClimate=weatherSurface;
       Object.assign(shader.uniforms,{grainA:grain,quarterA:survey,stoneA:main[0],stoneN:main[1],finishA:second[0],finishN:second[1],ledgeA:rock[0],scapeTime:clock,dusk,hourOfDay});
       Object.assign(shader.uniforms,{talusA:talus[0],talusN:talus[1],lichenA:lichen,swardA:sward});
       shader.uniforms.coverMap={value:cover};shader.uniforms.coverBase=coverOrigin;
@@ -592,6 +606,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
           scapeV=(modelMatrix*vec4(position,1.)).xyz;scapeN=normal;scapeLocal=position;
       `);
       shader.fragmentShader=project+shader.fragmentShader.replace('#include <color_fragment>',start+code+`
+        ${label==='sheet'||label==='masonry'||label==='plaza'||label==='wall'?`
+          if(P.y>-420.&&faceUp>.68){
+            float snowEdge=smoothstep(.68,.95,faceUp)*clamp(villageClimate.y*(.83+.72*patchA.g+.52*patchB.r),0.,.94);
+            tone=mix(tone*(1.-.19*villageClimate.x),vec3(.823,.87,.912)*(.98+.25*patchB.b),snowEdge);
+          }`:''}
         diffuseColor.rgb=clamp(tone,vec3(.017),vec3(1.03));
         totalEmissiveRadiance+=lamp;
       `).replace('#include <normal_fragment_begin>',`
@@ -643,6 +662,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         #ifdef USE_FOG
           // Match distant terrain shading instead of bleaching loaded districts to pure fog.
           float mist=(1.-exp(-.00118*level))*.817;
+          if(P.y>-420.)mist=1.-(1.-mist)*exp(-level*(.00068*villageClimate.w+.024*villageClimate.z*villageClimate.z));
           vec3 air=fogColor*vec3(.823,.907,.994);
           gl_FragColor.rgb=mix(gl_FragColor.rgb,air,mist);
         #endif
@@ -657,6 +677,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   }
   const mats=[matte,material('wall',wall,blocks,rock),material('beam',beam,wood),
     material('masonry',masonry,rock),material('ground',dirt,road,earth),material('sheet',sheet,blocks,earth),material('plaza',plaza,blocks,road)];
+  mats.weatherSurface=weatherSurface;
   const party=material('reception',reception,road,blocks);
   if(window.KubachiResort)Object.assign(mats,window.KubachiResort.finish(T,mats,dusk,clock));
   // A shared non-uniform height field exported directly from the full Unreal
@@ -709,13 +730,14 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   const catchment=tex('catchment'),rills=tex('rills');
   ridge.customProgramCacheKey=()=>'highland-ranges';
   ridge.onBeforeCompile=s=>{
+    s.uniforms.villageClimate=weatherSurface;
     Object.assign(s.uniforms,{hillMask:grain,hillBank:earth[0],hillSlate:talus[0],hillN:talus[1],haze:{value:scene.fog?.color||new T.Color(.84,.883,.908)},catchment,rills});
     const vars='varying vec3 peak,peakN;\n';
     s.vertexShader=vars+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       peak=position;peakN=normal;
     `);
-    s.fragmentShader=vars+'uniform vec3 haze;uniform sampler2D hillMask,hillBank,hillSlate,hillN,catchment,rills;\n'+s.fragmentShader
+    s.fragmentShader=vars+'uniform vec4 villageClimate;uniform vec3 haze;uniform sampler2D hillMask,hillBank,hillSlate,hillN,catchment,rills;\n'+s.fragmentShader
     .replace('#include <color_fragment>',`
       #include <color_fragment>
       float rangeM=length(vViewPosition);
@@ -750,6 +772,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       float fleck=outcrop.r*.172+hummock.y*.226+hummock.z*.247;
       float sunlit=smoothstep(-.279,.179,exposure+outcrop.r*.16-.42*hollow);
       vec3 indirect=mix(vec3(.523,.665,.778),vec3(1.067,1.034,.936),sunlit);
+      soil=mix(soil,vec3(.72,.79,.87),villageClimate.y*smoothstep(.56,.94,slopeN.y)*.86);
       diffuseColor.rgb=soil*indirect*(.32+stratum*1.386+fleck-.283*ravine+.806*fluting);
     `)
     .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal *= faceDirection;normal=normalize(normal+mat3(viewMatrix)*vec3(splinter.x-.5,.0,splinter.y-.5)*(.16+.59*ledges));')
@@ -763,6 +786,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       float shade=smoothstep(445.,1460.,rangeM)*(1.-smoothstep(2800.,6000.,rangeM));
       float gully=1.-smoothstep(-410.,95.,peak.y);
       gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.147,.242,.322)*(.67+.34*haze.b),shade*(.15+.57*gully));
+      float bank=1.-exp(-rangeM*(.00028*villageClimate.w+.0019*villageClimate.z*villageClimate.z+.018*smoothstep(.56,.96,villageClimate.z)));
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,haze*mix(vec3(.823,.907,.994),vec3(1.),bank),bank);
 
     `);
   };
@@ -937,8 +962,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     const vary='varying vec2 sproutUV;varying vec3 fieldPoint,variation;\n';
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{windTime:clock,atlasLeaf:herbarium,trunkMap:bark,axle,clearance});
+      s.uniforms.villageClimate=weatherSurface;
       s.vertexShader=vary+'uniform vec4 axle; uniform vec3 clearance; attribute vec3 sprout; uniform float windTime; const int treeKind='+id+';\n'+s.vertexShader.replace('#include <begin_vertex>',treeMotion+(id===1?'':flatten));
-      s.fragmentShader=vary+'uniform sampler2D atlasLeaf,trunkMap;\n'+s.fragmentShader
+      s.fragmentShader=vary+'uniform vec4 villageClimate;uniform sampler2D atlasLeaf,trunkMap;\n'+s.fragmentShader
         .replace('#include <color_fragment>',`
           if(sproutUV.x<-.1){
             vec2 coord=vec2(fieldPoint.x+.611*fieldPoint.z,fieldPoint.y*.407);
@@ -948,6 +974,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             if(tuft.a<.238)discard;
             diffuseColor.a=smoothstep(.218,.657,tuft.a);
             diffuseColor.rgb=tuft.rgb*variation*vec3(.954,.952,1.012)/max(.887,tuft.a);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.798,.856)*variation,villageClimate.y*(.69+.18*sin(fieldPoint.x*7.+fieldPoint.z*3.)));
             totalEmissiveRadiance=diffuseColor.rgb*.132;
           }
         `).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;');
@@ -1000,6 +1027,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     mat.customProgramCacheKey=()=>'verge'+id+(planted?'fixed':'');
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{foliageMap:leaves,windTime:clock});
+      s.uniforms.villageClimate=weatherSurface;
       const vars='varying vec2 leafUV; varying float treelight;\n';
       s.vertexShader=vars+'attribute vec2 foliageUV;uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -1010,10 +1038,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         transformed.z+=.011*moment*max(0.,position.y);
         treelight=.78+.29*smoothstep(0.,.95,position.y)+.05*cos(treeBase.x*.92+treeBase.z*.4);
       `);
-      s.fragmentShader=vars+'uniform sampler2D foliageMap;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.fragmentShader=vars+'uniform vec4 villageClimate;uniform sampler2D foliageMap;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         vec4 leafColor=texture2D(foliageMap,leafUV);
         if(leafColor.a<.29)discard;
         diffuseColor.rgb=clamp(leafColor.rgb*vec3(1.11,1.04,.83),vec3(.068),vec3(.71))*treelight;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.75,.81)*treelight,villageClimate.y*(.38+.37*leafColor.g));
         totalEmissiveRadiance=diffuseColor.rgb*.132;
         diffuseColor.a=smoothstep(.29,.73,leafColor.a);
       `);
@@ -1143,7 +1172,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     const mat=new T.MeshLambertMaterial({side:T.DoubleSide,alphaToCoverage:true});
     mat.customProgramCacheKey=()=>'meadow40';
     mat.onBeforeCompile=s=>{
-      s.uniforms.windTime=clock;s.uniforms.sprigs=herbarium;
+      s.uniforms.windTime=clock;s.uniforms.sprigs=herbarium;s.uniforms.villageClimate=weatherSurface;
       const vars='varying vec2 meadowUV;varying vec3 hue;varying float alphaCut;\n';
       s.vertexShader=vars+'attribute vec3 species;attribute vec2 bladeUV;uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -1179,10 +1208,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         hue.r+=.028*species.z;
         alphaCut=.239+.221*(1.-farFade);
       `);
-      s.fragmentShader=vars+'uniform sampler2D sprigs;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.fragmentShader=vars+'uniform vec4 villageClimate;uniform sampler2D sprigs;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         vec4 sampleLeaf=texture2D(sprigs,meadowUV);
         if(sampleLeaf.a<alphaCut)discard;
         diffuseColor=vec4(sampleLeaf.rgb*hue/max(.648,sampleLeaf.a),smoothstep(alphaCut,.721,sampleLeaf.a));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.79,.862)*(.71+.46*sampleLeaf.g),.84*villageClimate.y);
         totalEmissiveRadiance=diffuseColor.rgb*.096;
       `).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;');
     };
@@ -1249,13 +1279,15 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         transformed.z-=t*t*(.047*wave+.021*sin(4.*windTime+11.*root.x));
         transformed.y*=distanceFade*(.83+.174*drift);
       `);
-      s.fragmentShader='varying vec2 nervure;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.uniforms.villageClimate=weatherSurface;
+      s.fragmentShader='varying vec2 nervure;uniform vec4 villageClimate;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         float vein=abs(nervure.x);
         float fork=sin(nervure.y*243.-vein*5.);
         if(vein>.94+.047*fork)discard;
         float rib=smoothstep(.001,.029,vein)*(1.-smoothstep(.04,.145,vein));
         diffuseColor.rgb*=1.+.224*rib+.081*fork*smoothstep(.04,.42,vein);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.59,.66,.72),.76*villageClimate.y);
       `).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal*=faceDirection;');
     };
     const detail=new T.InstancedMesh(geo,mat,480);
@@ -3150,5 +3182,5 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       });
     }
   }
-  return {woven,localGrove,stairOpen,mats,get market(){return market},decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,tyreRise,paved,underRoof,windTime:clock,prepareRidge,prepareTile,relief};
+  return {woven,localGrove,weatherSurface,stairOpen,mats,get market(){return market},decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,tyreRise,paved,underRoof,windTime:clock,prepareRidge,prepareTile,relief};
 };

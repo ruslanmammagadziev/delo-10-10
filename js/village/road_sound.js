@@ -454,6 +454,32 @@ window.EngineSound=(()=>{
     set(level.gain,(cabin?.058:.092)*(1-range/65)**1.5,.085);
     set(osc.frequency,720+238*Math.sin(nearest.beacon),.028);
   }
+  let shower,rumble=0;
+  function weather(w){
+    if(!w||!ac||hidden||muted)return;
+    if(!shower&&w.rain>.01){
+      const volume=gain(street),filter=low(volume,3700);
+      shower={volume,filter,loop:source(air(),filter)};
+    }
+    if(shower){
+      set(shower.filter.frequency,inCabin?850:2400+1600*w.rain,.21);
+      set(shower.volume.gain,(inCabin?.026:.048)*w.rain,.26);
+      if(w.rain===0&&shower.volume.gain.value<.00005){
+        shower.loop.stop();shower.volume.disconnect();shower=null;
+      }
+    }
+    if(w.thunder&&w.thunder!==rumble){
+      rumble=w.thunder;
+      if(!live)return;
+      const t=now(),volume=gain(street),filter=low(volume,185),s=source(air(),filter,true);
+      volume.gain.linearRampToValueAtTime(inCabin?.11:.19,t+.095);
+      volume.gain.exponentialRampToValueAtTime(.035,t+.58);
+      volume.gain.linearRampToValueAtTime(inCabin?.06:.092,t+.91);
+      volume.gain.exponentialRampToValueAtTime(.0001,t+3.9);
+      filter.frequency.exponentialRampToValueAtTime(70,t+3.6);
+      s.stop(t+4);s.onended=()=>volume.disconnect();
+    }
+  }
   function scene(p,actors,dt,yaw=0,party=0,cabin=false){
     if(!ac||hidden||muted)return;
     live=!p.inside;inCabin=cabin;
@@ -508,7 +534,7 @@ window.EngineSound=(()=>{
     }
     s.stop(t+tail+.05);s.onended=()=>stereo.disconnect();
   }
-  return {context,output:()=>out,radioBus:()=>radio,scene,stop,birds,duck,volume,impact,rub,horn,
+  return {context,output:()=>out,radioBus:()=>radio,scene,weather,stop,birds,duck,volume,impact,rub,horn,
     update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i);buffer(hornKey(i))}},
     preview,stopPreview,
     setMuted(v){if(v)stopPreview();const wake=muted&&!v;muted=!!v;master();if(wake)context()},

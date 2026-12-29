@@ -44,6 +44,7 @@ window.KubachiHighland=async function(canvas){
   matte.onBeforeCompile=normals;
   const loader=new T.TextureLoader();
   const scenery=KubachiLandscape(T,scene,matte,loader),{mats}=scenery;
+  const weather=KubachiWeatherView(T,scene,dome,scenery.weatherSurface,warm,sky,walkCeiling);
   const mesh=(geo,mat=matte,parent=scene)=>{
     const o=new T.Mesh(geo,mat);o.castShadow=o.receiveShadow=true;parent.add(o);return o;
   };
@@ -731,7 +732,7 @@ window.KubachiHighland=async function(canvas){
   function home(p,dt,peers){
     const near=hypot(p.x-plot.x,p.z-plot.z)<198;
     if(!estate&&near&&rooms&&tiles.has('6_7')){
-      estate=KubachiEstate(T,scene,{...plot,rooms,terrain,loader});
+      estate=KubachiEstate(T,scene,{...plot,rooms,terrain,loader,climate:scenery.weatherSurface});
       // The first frame following fast travel can land on the raw hillside.
       // Transfer stationary feet to the new support once its sector arrives.
       if(p.car<0&&!p.inside&&!p.ride&&p.footY!=null&&!p.lift){
@@ -988,7 +989,7 @@ window.KubachiHighland=async function(canvas){
       windows.draw(plot,now,day,(view,target)=>{
         renderer.setRenderTarget(target);
         dome.position.copy(view.position);
-        renderer.render(scene,view);
+        weather.windows(view,()=>renderer.render(scene,view));
       });
     }finally{
       renderer.setRenderTarget(prev);renderer.shadowMap.enabled=shadows;
@@ -1098,6 +1099,8 @@ window.KubachiHighland=async function(canvas){
     if(mist){warm.intensity*=1-.47*mist;sky.intensity*=1+.152*mist}
     scene.fog.color.setRGB(.37+.47*day,.44+.443*day,.6+.308*day);
     const midnight=!!(p.nightRound&&car&&!interior);
+    weather.update(day,midnight);
+    if(interior)weather.hide();
     dome.material.uniforms.midnight.value=midnight?1:0;
     beam.visible=rearGlow.visible=midnight;
     if(midnight){
@@ -1517,6 +1520,7 @@ window.KubachiHighland=async function(canvas){
     if(interior===22)guestRoom.view(camera,p,cam,actors,peers);
     eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
+    if(!interior)weather.outside(camera,!!(car&&cam.driver));
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(fair)window.KubachiFestivalYard.watch(clock,camera);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
@@ -1534,7 +1538,7 @@ window.KubachiHighland=async function(canvas){
     scenery.prepareRidge?.(geo.get(1));
     const mountains=mesh(geo.get(1),scenery.ridge);mountains.castShadow=mountains.receiveShadow=false;
   }).catch(()=>{});
-  const skyline=KubachiSkyline(T,scene,tiles,scenery.ridge,scenery.windTime);
+  const skyline=KubachiSkyline(T,scene,tiles,scenery.ridge,scenery.windTime,scenery.weatherSurface);
   const overlook=window.KubachiShamova?.vista(T,scene,scenery.windTime);
   const atlasData=fetchData('atlas',true);
   Promise.all([fetchData('skyline','bytes'),atlasData]).then(([bytes,data])=>{
@@ -1653,6 +1657,6 @@ window.KubachiHighland=async function(canvas){
     const r=canvas.getBoundingClientRect();
     return facade.tap(camera,2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height);
   }
-  return {focusWindow,previewTrim,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  return {focusWindow,previewTrim,weather,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

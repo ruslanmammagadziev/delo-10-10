@@ -48,7 +48,7 @@
   const cam={yaw:p.a,pitch:.015};
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
-  const S={},ctx={S,T,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
+  const S={},ctx={S,T,weather:world.weather,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),touches=new Map(),boostSlides=new Set(),lastHUD='',lastMove=0;
   let sprint=false,guided=false;
   const icons={
@@ -1584,6 +1584,7 @@
       (tg.canFull?.()?row(b('fullscreen',tg.fullscreen()?'Выйти из полного экрана':'На весь экран')):'')+
       row(b('subtitles','Субтитры · '+(h.subtitles?'вкл':'выкл')),b('voices','Послушать героев'))+
       row(b('audio','Звук · '+(h.quiet?'выкл':'вкл')),b('quality','Тени · '+(world.renderer.shadowMap.enabled?'вкл':'выкл')),b('rescueNow','Вернуть на дорогу'))+
+      '<p data-moscow>'+html(world.weather.label())+'</p><small>Погода по данным <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" style="color:inherit">Open-Meteo</a> · CC BY 4.0</small>'+
       '<p data-cloud>'+cloud.label+'</p>'+(cloud.conflict?row(b('server','С сервера'),b('local','С устройства')):'')+
       '<small>Кубачи · 13 / Модели KubachiSquare · WebGL</small>');
   }
@@ -3203,7 +3204,7 @@
     view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))turn+=e.movementX*.009};
     cleanup=()=>gallery.release();
   }
-  const phone=KubachiPhone({pauseLanes:()=>life.pause(),p,h,cam,data,news,friend,trip,el,cloud,canvas,html,save,toast,close,panel,b,list,row,para,
+  const phone=KubachiPhone({weather:world.weather,timeText,pauseLanes:()=>life.pause(),p,h,cam,data,news,friend,trip,el,cloud,canvas,html,save,toast,close,panel,b,list,row,para,
     jobs,carImage,cars,price,names,spots,travel,buy,distance,residents,mode:duel.mode,near:within,locate(){marker=null;lastHUD=''},get opened(){return opened},
     liveButton:()=>live.phone(),clanButton,dealInvite:()=>deals?.invite(),blocked:()=>deals?.playing()||run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
   const honks=new Map();
@@ -3650,7 +3651,7 @@
       return clans.ground.arrive(true,[team.me,...team.peers.map(x=>x.pid)].sort().indexOf(team.me),team.peers);
     }});
   clans=KubachiClans({T,world,cam,p,h,data,fleet,save,cloud,tg,trip,b,el,html,cars,carImage,phone,toast,go:act,close,enter,opened:()=>opened,blocked:outingBlocked,visit:visitClub});
-  let nextCarWarm=0;
+  let nextCarWarm=0,nextWeatherLabel=0;
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=rideView(trip.frame(dt),p,dt);hearFriends();
@@ -3658,6 +3659,14 @@
     if(opened==='friends'&&t>=companyTick){companyTick=t+340;refreshCompany()}
     social.tick(t);if(loaded)live.tick(t,dt);phone.tick(dt);court.tick();kin.tick(peers);
     sharedStreet.update(peers,dt);
+    if(opened&&t>=nextWeatherLabel){
+      nextWeatherLabel=t+2000;
+      const forecast=el.querySelector('[data-moscow],[data-weather]');
+      if(forecast){
+        const label=world.weather.label(forecast.hasAttribute('data-weather'));
+        if(forecast.textContent!==label)forecast.textContent=label;
+      }
+    }
     // Warm only models approaching the local district. Avoid a pedestrian
     // standing in for the driver while the car mesh is still in transit.
     if(t>=nextCarWarm&&trip.state?.peers?.length){
@@ -3694,6 +3703,7 @@
       radio.sync(false,false);
       const nearby=sharedStreet.traffic(motion.traffic());
       EngineSound.scene(detained,nearby,dt,cam.yaw);
+      EngineSound.weather(world.weather.state);
       custody.step(dt);
       if(custody.active)world.draw(detained,[...custody.actors(),...nearby,...peers.filter(u=>!u.stale&&!u.inside&&!u.ride&&u.pid!==detained.pid)],dt,trip.clock(),cam);
       requestAnimationFrame(frame);return;
@@ -3793,6 +3803,7 @@
       if(loaded)EngineSound.scene(p,actors,dt,cam.yaw,weddingLevel,cam.driver);
       const afterPlay=loaded?fun.frame(actors):null;
       world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
+      EngineSound.weather(world.weather.state);
       afterPlay?.();
       phone.capture();
       if(!opened){if(live.festival.driving)live.festival.hud();else if(duel.active())duel.hud(peers);else {hud(g,visitors.length?visiblePeers.concat(visitors):visiblePeers);deals.hud(play)}}

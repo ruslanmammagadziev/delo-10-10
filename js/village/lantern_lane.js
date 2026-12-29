@@ -147,23 +147,29 @@ window.KubachiLantern=(()=>{
   }
   // The general matte shader uses dense distance fog for characters. Sheet
   // metal shares the gentler aerial perspective of the surrounding houses.
-  function metal(matte){
+  function metal(matte,climate){
     const m=matte.clone();
-    m.customProgramCacheKey=()=>'lantern-zinc-1';
+    m.customProgramCacheKey=()=>'lantern-zinc-2';
     m.onBeforeCompile=shader=>{
       matte.onBeforeCompile(shader);
-      shader.vertexShader='varying vec3 zincWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n zincWorld=(modelMatrix*vec4(position,1.)).xyz;');
-      shader.fragmentShader='varying vec3 zincWorld;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      shader.uniforms.outdoor=climate;
+      const vary='varying vec3 zincWorld; varying float roofSlope;\n';
+      shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n zincWorld=(modelMatrix*vec4(position,1.)).xyz;roofSlope=abs(normal.y);');
+      shader.fragmentShader=vary+'uniform vec4 outdoor;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 p=zincWorld.xz;
         vec2 sheet=floor(p*vec2(1.76,1.64));
         float fleck=fract(52.982*fract(dot(sheet,vec2(.06711,.00583))));
         float weather=.029*sin(dot(p,vec2(3.652,.346))+sin(p.y*3.1))+.021*cos(p.y*9.3+sin(p.x*1.41));
         diffuseColor.rgb*=.969+weather+.073*(fleck-.5);
+        float exposed=smoothstep(.62,.95,roofSlope);
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.-outdoor.x*.17*exposed),vec3(.84,.9,.946)+weather,exposed*outdoor.y*(.8+.16*fleck));
       `).replace('#include <fog_fragment>',`
         #ifdef USE_FOG
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*vec3(.823,.907,.994),.817*(1.-exp(-.00118*vFogDepth)));
+          float haze=.817*(1.-exp(-.00118*vFogDepth));
+          haze=1.-(1.-haze)*exp(-vFogDepth*(.00068*outdoor.w+.024*outdoor.z*outdoor.z));
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*vec3(.823,.907,.994),haze);
         #endif`);
     };
     return m;
@@ -177,7 +183,7 @@ window.KubachiLantern=(()=>{
   function mount(T,parent,key,mats,far=false,plant=null){
     if(!lots[key])return;
     const batches=new Map(),ox=parent.position.x,oz=parent.position.z;
-    if(!far&&!cache.has(mats))cache.set(mats,{stone:limestone(mats[1]),metal:metal(mats[0])});
+    if(!far&&!cache.has(mats))cache.set(mats,{stone:limestone(mats[1]),metal:metal(mats[0],mats.weatherSurface||{value:new T.Vector4(0,0,0,0)})});
     // Each material is batched once per district. Collision uses the continuous
     // structural shell, never thin ornamental trim or individual seam folds.
     function polygon(kind,c,points,span=null,up=false){
