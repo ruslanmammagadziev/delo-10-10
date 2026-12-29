@@ -51,6 +51,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   const laneMask=new T.DataTexture(laneBytes,480,400,T.RedFormat);
   laneMask.minFilter=laneMask.magFilter=T.LinearFilter;laneMask.needsUpdate=true;
   function onYardPath(x,z){
+    if(window.KubachiFestivalYard?.clear(x,z))return true;
     if(x<=-40||x>=8||z<=2||z>=42)return false;
     return laneBytes[Math.floor((z-2)*10)*480+Math.floor((x+40)*10)]>110;
   }
@@ -657,6 +658,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   const mats=[matte,material('wall',wall,blocks,rock),material('beam',beam,wood),
     material('masonry',masonry,rock),material('ground',dirt,road,earth),material('sheet',sheet,blocks,earth),material('plaza',plaza,blocks,road)];
   const party=material('reception',reception,road,blocks);
+  if(window.KubachiResort)Object.assign(mats,window.KubachiResort.finish(T,mats,dusk,clock));
   // A shared non-uniform height field exported directly from the full Unreal
   // relief. Near the village every sample survives. Outlying strips are sparser.
   async function relief(){
@@ -1267,9 +1269,11 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   let nextX=1e5,nextZ=1e5,wasDark=false;
   // Keep the authored square, school and hotel forecourts clear of procedural cover.
   function paved(x,z){
-    if(window.KubachiShamova?.clear(x,z)||window.KubachiResort?.clear(x,z))return true;
+    if(window.KubachiFestivalYard?.clear(x,z))return true;
+    if(window.KubachiSchool?.clear(x,z)||window.KubachiNeighbours?.clear(x,z)||window.KubachiMarsh?.clear(x,z))return true;
+    if(window.KubachiOldQuarter?.clear(x,z)||window.KubachiShamova?.clear(x,z)||window.KubachiResort?.clear(x,z))return true;
     if(window.KubachiMarketRow?.clear(x,z))return true;
-    if(window.KubachiTrail?.clear(x,z))return true;
+    if(window.KubachiBurialPath?.clear(x,z)||window.KubachiTrail?.clear(x,z))return true;
     if(window.KubachiClanGround?.clear(x,z))return true;
     if(window.KubachiPlot?.clear(x,z)||window.KubachiCafe?.clear(x,z))return true;
     if(x<-1500){
@@ -1327,7 +1331,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
             const schoolSide=Math.abs(schoolX*.87462+schoolZ*.48481);
             const schoolFront=schoolX*.48481-schoolZ*.87462;
             const cut=schoolSide<21.8&&schoolFront<27.7&&(schoolFront>19.64||schoolSide>9.774&&schoolFront>2.4);
-            if(paved(px,pz)&&!cut)continue;
+            if(paved(px,pz)&&(!cut||window.KubachiSchool?.clear(px,pz)))continue;
             const pocket=.52*Math.sin(.663*px-.527*pz)+.38*Math.sin(.759*pz+.48*px)+.296*Math.cos(1.661*px+.81*pz);
             const fringe=pocket<-.323+.25*seed(k-17,slot+344);
             if(fringe&&(ds>113||pocket<-.96||slot%2))continue;
@@ -1761,9 +1765,9 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       }
     }
     if(school){
-      hem(-9.601,19.46,9.601,19.46);
+      if(!window.KubachiSchool)hem(-9.601,19.46,9.601,19.46);
       for(const side of [-1,1]){
-        hem(9.6*side,19.46,9.6*side,4.53);
+        if(!window.KubachiSchool)hem(9.6*side,19.46,9.6*side,4.53);
         for(let j=0;j<17;j++)border(side*(5.8+j*.628),-.72+.11*Math.sin(j),.64+.27*seed(j,12),j+22);
       }
     }else{
@@ -2055,54 +2059,38 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   // the top. Cache the rounded support envelope on a 25 cm grid. Never
   // add it to ground(): walking, tree roots and airborne clearance all
   // need the true terrain below the stone.
-  const rockCells=new Set(),riseField=new Map(),rawField=new Map();
+  const rockCells=new Set(),riseField=new Map(),patchField=new Map(),rawField=new Map();
+  // Radius near the contact point, then a gradual climb over an exposed
+  // face. Include the whole visible height of the outcrop. The old hard
+  // cutoff on a bumper sample made even a glancing pass report a crash.
+  const shoulder=[],patch=[];
+  for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
+    const r2=i*i+j*j;
+    if(r2<=36)shoulder.push([i,j,.68*(Math.sqrt(.36*.36+r2*.0625)-.36)]);
+    // The visible tyre needs a shorter approach than the sprung mass
+    // or a gap can appear just before it touches the face of the stone.
+    if(r2<=4)patch.push([i,j,.405-Math.sqrt(Math.max(0,.405*.405-r2*.0625))]);
+  }
   function riseAt(i,j,ground){
     const key=i*16384+j,known=rawField.get(key);
     if(known!==undefined)return known;
     const x=i*.25,z=j*.25,top=rockSurface(x,z,-Infinity);
-    const y=top===-Infinity?0:Math.min(.71,Math.max(0,top-(ground(x,z)??top)));
+    const y=top===-Infinity?0:Math.max(0,top-(ground(x,z)??top));
     rawField.set(key,y);return y;
   }
-  function roundedRise(i,j,ground){
-    const key=i*16384+j,known=riseField.get(key);
+  function roundedRise(i,j,ground,tyre){
+    const field=tyre?patchField:riseField;
+    const key=i*16384+j,known=field.get(key);
     if(known!==undefined)return known;
     let height=0;
-    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
-      const d=a*a+b*b;
-      if(d<=5)height=Math.max(height,riseAt(i+a,j+b,ground)-d*.08);
-    }
-    riseField.set(key,height);return height;
+    for(const [a,b,drop] of tyre?patch:shoulder)height=Math.max(height,riseAt(i+a,j+b,ground)-drop);
+    field.set(key,height);return height;
   }
-  function tyreRise(x,z,ground){
+  function tyreRise(x,z,ground,tyre=false){
     if(!rockCells.has(Math.floor(x)*4096+Math.floor(z)))return 0;
     const i=Math.floor(x*4),j=Math.floor(z*4),u=x*4-i,v=z*4-j;
-    return (1-v)*((1-u)*roundedRise(i,j,ground)+u*roundedRise(i+1,j,ground))+
-              v*((1-u)*roundedRise(i,j+1,ground)+u*roundedRise(i+1,j+1,ground));
-  }
-  function blocksRock(x,z,c,s,w,air,ground,base,car,dx=0,dz=0){
-    if(!outcrops.size)return false;
-    const step=(car===3||car===5||car===7)?.76:(car===6||car===8)?.65:.55;
-    const clearance=Math.max(step,(air??base)-base+.17);
-    for(let j=-1;j<=1;j++){
-      const X=x-s*j*w*.84,Z=z+c*j*w*.84;
-      const top=rockSurface(X,Z,-Infinity);
-      // Measure the step relative to the terrain under this tyre. On a
-      // bank a low stone on the uphill side can sit above the car centre.
-      // A grounded tyre may climb a step. An airborne bumper may clear
-      // the same step. Adding both allowances lets a stationary car
-      // ratchet itself up a vertical boulder in centimetre increments.
-      if(top===-Infinity)continue;
-      const rise=top-ground(X,Z);
-      if(rise<=clearance)continue;
-      // A late tile can put a corner inside a rock. Permit a real
-      // substep only when this same point was deeper in the rock.
-      if(air==null&&dx*dx+dz*dz<.16&&(dx||dz)){
-        const before=rockSurface(X-dx,Z-dz,-Infinity);
-        if(before!==-Infinity&&before-ground(X-dx,Z-dz)>rise+1e-7)continue;
-      }
-      return true;
-    }
-    return false;
+    return (1-v)*((1-u)*roundedRise(i,j,ground,tyre)+u*roundedRise(i+1,j,ground,tyre))+
+              v*((1-u)*roundedRise(i,j+1,ground,tyre)+u*roundedRise(i+1,j+1,ground,tyre));
   }
   const source=new T.Vector3(),vertices=[];
   function outcrop(matrix){
@@ -2121,7 +2109,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         const id=x*4096+z;
         if(!outcrops.has(id)){
           outcrops.set(id,[]);
-          for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++)rockCells.add(id+di*4096+dj);
+          for(let di=-2;di<=2;di++)for(let dj=-2;dj<=2;dj++)rockCells.add(id+di*4096+dj);
         }
         outcrops.get(id).push(f);
       }
@@ -2131,7 +2119,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     const trees=batches.get(1),shrubs=batches.get(2);
     if(!trees||!shrubs)return;
     if(!scree)scree=stonePool();
-    scree.count=0;outcrops.clear();rockCells.clear();riseField.clear();rawField.clear();
+    scree.count=0;outcrops.clear();rockCells.clear();riseField.clear();patchField.clear();rawField.clear();
     const bx=Math.floor(x*.125),bz=Math.floor(z*.125);
     const candidates=[];
     for(const [g,tile] of beds){
@@ -2424,7 +2412,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   }
   function underRoof(x,z,gap){
     if(window.KubachiLantern?.clear(x,z)||window.KubachiMarketRow?.clear(x,z))return true;
-    if(window.KubachiTrail?.clear(x,z))return true;
+    if(window.KubachiBurialPath?.clear(x,z)||window.KubachiTrail?.clear(x,z))return true;
     if(window.KubachiClanGround?.clear(x,z))return true;
     if(onYardPath(x,z)||window.KubachiPlot?.clear(x,z))return true;
     const key=Math.floor(x/8)*1024+Math.floor(z/8);
@@ -3162,5 +3150,5 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       });
     }
   }
-  return {woven,stairOpen,mats,get market(){return market},decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,tyreRise,paved,underRoof,windTime:clock,prepareRidge,prepareTile,relief};
+  return {woven,localGrove,stairOpen,mats,get market(){return market},decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,tyreRise,paved,underRoof,windTime:clock,prepareRidge,prepareTile,relief};
 };

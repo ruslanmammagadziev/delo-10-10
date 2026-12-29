@@ -108,7 +108,7 @@ window.KubachiHighland=async function(canvas){
   }
   function tyreGround(x,z){
     const y=ground(x,z);
-    return y==null?null:y+scenery.tyreRise(x,z,ground);
+    return y==null?null:y+scenery.tyreRise(x,z,ground,true);
   }
   function terrain(x,z){
     const list=tiles.get(keyAt(x,z))?.grid.get(bucket(x,z));
@@ -130,10 +130,12 @@ window.KubachiHighland=async function(canvas){
       g.position.set(x*300-2050,0,z*300-2050);
       for(const [i,geo] of shapes)mesh(geo,mats[i],g);
       KubachiLantern.strip(g,key,mats[4]);
+      window.KubachiCombine?.(T,g,mats,key,scenery.localGrove);
+      window.KubachiFestivalYard?.mount(T,g,mats,key);
       plot.prepare(T,g,mats);
       scenery.prepareTile?.(g,g.position.x,g.position.z);
       scenery.decorate(g,g.position.x,g.position.z);
-      KubachiLantern.mount(T,g,key,mats);
+      KubachiLantern.mount(T,g,key,mats,false,scenery.localGrove);
       mountCafe(g);
       const entry={g,grid:index(g,true,true)};
       tiles.set(key,entry);lastDecorX=1e5;
@@ -567,6 +569,11 @@ window.KubachiHighland=async function(canvas){
     const pose=p.carriedHandle||p.chorePose||estate?.drawPose(p),drawing=pose?.bite?null:pose;
     if(drawing)p={...p,drawing};
     model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.liveWave?'wave':p.action,t,p.orchardSeat?{...p,sitting:true,sip:pose?.eat||p.teaLift}:p);
+    if(!car){
+      o.children[0].visible=true;
+      window.KubachiMarsh?.pose(model,p,t,o);
+      if(p.pull)window.KubachiMarsh?.strain(model,p);
+    }
     if(pose?.bite&&model.limbs&&pose.show){
       const arm=model.limbs.find(l=>l.d===1),piece=pose.bite;
       piece.visible=true;
@@ -839,7 +846,10 @@ window.KubachiHighland=async function(canvas){
     for(const row of focus)scan(row.grid?.tops?.get(key));
     return y;
   }
-  function walkFloor(x,z,ceiling){return surfaceAt(x,z,ceiling,false)}
+  function walkFloor(x,z,ceiling){
+    const y=surfaceAt(x,z,ceiling,false);
+    return y==null?null:window.KubachiMarsh?.level(x,z,y)??y;
+  }
   function walkCeiling(x,z,feet){return surfaceAt(x,z,feet+.25,true)}
   let parkedCars=[];
   function unpark(c){parkedCars=parkedCars.filter(q=>q!==c)}
@@ -895,9 +905,9 @@ window.KubachiHighland=async function(canvas){
     const n=car?Math.ceil(l/w)*2:0;
     for(let j=0;j<=n;j++){
       const d=n?(l-w*.54)*(2*j/n-1):0,X=x+c*d,Z=z+s*d;
+      if(typeof window!=='undefined'&&window.KubachiBurialPath?.blocked(X,Z,w,car))return false;
       if(scenery.blocksTree?.(X,Z,w)&&h<base+4.3)return false;
       if(typeof laneLife!=='undefined'&&laneLife?.blocked(p,X,Z,w,h))return false;
-      if(car&&scenery.blocksRock(X,Z,c,s,w,p.airY,ground,base,p.car,x-p.x,z-p.z))return false;
       if(estate&&abs(X-plot.x)<27&&abs(Z-plot.z)<24&&estate.barrier(X,Z,w,h))return false;
     }
     // The feet straddle adjacent treads. Keep shins free on the descent
@@ -1029,7 +1039,9 @@ window.KubachiHighland=async function(canvas){
     }else{indoorGlow.position.set(1.45,-497.5,.55);indoorGlow.intensity=1.45;indoorGlow.color.setHex(0xffd99a)}
     coffeeRoom?.show(p,peers);
     showWorld(!interior,x,z);
-    if(!interior&&hypot(x+6,z+1)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
+    const fair=!interior&&window.KubachiFestivalYard?.near(x,z);
+    if(!interior&&(fair||hypot(x+6,z+1)<58)&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
+    const troupe=window.KubachiFestivalYard?.step(T,scene,studio,avatar,clock,fair);
     const closeYard=!interior&&wedding&&hypot(x+6,z+1)<18;
     performanceBeat=beat;
     performanceFrame=closeYard&&p.floor?p.floor.frame(beat,p,peers,dt):null;
@@ -1048,7 +1060,7 @@ window.KubachiHighland=async function(canvas){
       if(Number.isFinite(grip?.x))shown={...shown,a:grip.a,x:grip.x,z:grip.z,supportY:grip.y};
       const outside=interior===21&&shown.inside===0&&hypot(shown.x-plot.x,shown.z-plot.z)<85;
       const homeGuest=lookingIn&&shown.inside===21&&!shown.stale;
-      actor(shown,dt,shown.action==='dance'?danceClock:clock,homeGuest?21:outside?0:interior);
+      actor(shown,dt,shown.action==='dance'&&!fair?danceClock:clock+(shown.festivalPhase||0),homeGuest?21:outside?0:interior);
       if(homeGuest){
         const person=actors.get(shown.pid)?.o;
         if(person)residents.push(person);
@@ -1060,12 +1072,13 @@ window.KubachiHighland=async function(canvas){
       if(cam.shot.stunt)actor(cam.shot.stunt,dt,clock,interior);
     }else renderActor(p);
     for(const u of peers)renderActor(u);
+    if(troupe)for(const guest of troupe)renderActor(guest);
     patrolArt.update(p,dt,ground);driftTrail(subject,dt);
     if(f){
       for(const guest of f.cast)renderActor(guest);
       if(f.change)for(const q of f.cast)if(q.tap)shoulderTap(q.pid,q.tap.to,q.tap);
     }
-    for(const id of actors.keys())if(id!=='me'&&!(cam.shot&&id==='speaker'||cam.shot?.stunt&&id==='stunt')&&!peers.some(u=>u.pid===id)&&!f?.cast.some(u=>u.pid===id))remove(id);
+    for(const id of actors.keys())if(id!=='me'&&!(cam.shot&&id==='speaker'||cam.shot?.stunt&&id==='stunt')&&!peers.some(u=>u.pid===id)&&!f?.cast.some(u=>u.pid===id)&&!troupe?.some(u=>u.pid===id))remove(id);
     if(f)showDance(danceClock,f,p.floor);
     const sx=Math.round(x*.5)*2,sz=Math.round(z*.5)*2;
     // Morning light reaches under the market awning. The sky and the
@@ -1075,6 +1088,7 @@ window.KubachiHighland=async function(canvas){
     warm.target.position.set(sx,y,sz);warm.position.copy(warm.target.position).add(sunDir);
     scenery.market?.update(p,peers,dt);
     const day=clamp(1.6*sin((p.hour-6)*PI/13),0,1),amber=1-day;
+    window.KubachiMarsh?.draw(T,scene,p,clock,day,actors);
     warm.color.setRGB(1,.902-.32*amber,.786-.39*amber);
     warm.intensity=interior?.22:.145+.659*day;sky.intensity=interior?.76:.47+.164*day;
     sky.groundColor.setHex(interior?0xcebbac:0xc4b6a9);
@@ -1504,6 +1518,7 @@ window.KubachiHighland=async function(canvas){
     eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
+    if(fair)window.KubachiFestivalYard.watch(clock,camera);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
   }
   function label(p){

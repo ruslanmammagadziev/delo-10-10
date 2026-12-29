@@ -124,6 +124,7 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
       const m=new T.Mesh(geo,ground);root.add(m);
       sectors.push({key:a+'_'+b,m});
     }
+    const missing=new Set(window.KubachiResort?.keys);
     for(;;){
       const k=d.getUint32(p,true),n=d.getUint32(p+4,true);p+=8;
       if(!n)break;
@@ -145,7 +146,15 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
         }
       }
       p+=21*n;
+      missing.delete(X+'_'+Z);
       sector(X+'_'+Z,pos,colors,X*300-2050,Z*300-2050);
+    }
+    // Some slopes previously contained no houses and no building packet.
+    for(const key of missing){
+      const [x,z]=key.split('_').map(Number),m=new T.Group();
+      m.position.set(x*300-2050,0,z*300-2050);
+      window.KubachiLantern.mount(T,m,key,material,true);
+      if(m.children.length){root.add(m);sectors.push({key,m})}
     }
     // Low-poly orchard crowns keep the slopes alive between loaded streets.
     const woods=new Map(),roads=new Map(),walls=new Map(),occupied=new Map(),seen=new Set();

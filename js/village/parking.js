@@ -7,7 +7,7 @@ window.KubachiParking=function(world,p,h,fleet,cam,toast){
   }
   function nearby(){
     const c=p.park;
-    if(!c||p.inside||p.car>=0||p.ride||p.hit||p.climb||p.action||p.lift>.16)return false;
+    if(!c||c.salvage||p.inside||p.car>=0||p.ride||p.hit||p.climb||p.action||p.lift>.16)return false;
     const [x,z]=coordinates(c,p.x,p.z),s=world.atlas.garage[c.car];
     return abs(x)<s[1]/2000+1.45&&abs(z)<s[2]/2000+1.28&&abs((p.footY??world.ground(p.x,p.z))-c.roadY)<2;
   }
@@ -16,8 +16,8 @@ window.KubachiParking=function(world,p,h,fleet,cam,toast){
     const c=p.park,[x]=coordinates(c,p.x,p.z);
     return x>world.atlas.garage[c.car][1]/2000-1.32;
   }
-  function exit(){
-    if(p.car<0||p.ride||p.inside||p.hover||p.lift>.18)return;
+  function exit(flood=false){
+    if(p.car<0||p.ride||p.inside||p.hover||!flood&&p.lift>.18)return;
     const {x,z,a,car,look,hero,paint,stolen,livery,kit,loanDamage}=p;
     const s=world.atlas.garage[car],w=s[2]/2000,l=s[1]/2000;
     const roadY=p.roadY??world.ground(x,z);
@@ -38,6 +38,11 @@ window.KubachiParking=function(world,p,h,fleet,cam,toast){
       spot||=tryDoor(u,side*(w+.58));
     for(const v of [0,-.65,.65])for(const side of [-1,1])
       spot||=tryDoor(side*(l+.54),v);
+    if(flood&&!spot){
+      // A submerging chassis may already be more than a metre under
+      // the swimming plane. Surface beside the driver door.
+      spot={x:x+sin(a)*(w+.64),z:z-cos(a)*(w+.64),y:window.KubachiMarsh.water-1.23,a};
+    }
     if(!spot)return;
     p.park=c;
     return spot;

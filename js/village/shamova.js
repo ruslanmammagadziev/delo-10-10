@@ -227,7 +227,7 @@ window.KubachiShamova=(()=>{
       west.panel(7.96,2.037,.813,.395,.097,0x291e1a);
       for(const w of [east,north,south])row(w,3,3.86,1.27,1.594,true);
       gallery(east,1.4,east.L-.31,3.504,.86,0x42382e);
-      stack(-410.87,7.6,293.44,8.928);
+      stack(-410.87,293.44,7.6,8.928);
       if(!far){
         // Narrow outside steps down the bare gable.
         for(let i=0;i<14;i++){
@@ -276,8 +276,8 @@ window.KubachiShamova=(()=>{
       }
       if(id===432||id===554||id===455){
         const [x,z]=mix(q[0],q[2],.457);
-        stack(x,top+.23,z,top+r+.63);
-        if(id===432)stack(x+2,top+.395,z-3,top+r+.527);
+        stack(x,z,top+.23,top+r+.63);
+        if(id===432)stack(x+2,z-3,top+.395,top+r+.527);
       }
       if(id===554||id===455||id===431)gallery(door,1.016,door.L*.52,top-2.906,.84,0x503c39);
     }

@@ -14,7 +14,7 @@ const document={createElement(){
   const ctx=new Proxy({measureText:()=>({width:1})},{get:(o,k)=>o[k]??(()=>ctx)});
   return {getContext:()=>ctx};
 }};
-for(const id of ['wedding_incident','circle_scene','fruit','family_estate','estate_site','markharai_sign','markharai','market_row','landscape','shamova','lantern_lane','solids','footing']){
+for(const id of ['wedding_incident','circle_scene','fruit','family_estate','estate_site','markharai_sign','markharai','market_row','landscape','combine','festival_yard','old_survey','old_quarter','resort','shamova','neighbours','marsh','school','burial_path','lantern_lane','solids','footing']){
   const env={window:hooks,document,KUBACHI_SQUARE_META:meta,KUBACHI_SQUARE_INLINE:null,...hooks};
   compileFunction(source(id),Object.keys(env),{filename:id+'.js'})(...Object.values(env));
 }
@@ -102,6 +102,8 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
   bounds.push({key,i,j,x0:x+min.x,x1:x+max.x,z0:z+min.z,z1:z+max.z});
   for(const [id,geo] of shapes)g.add(new T.Mesh(geo,scenery.mats[id]));
   hooks.KubachiLantern.strip(g,key,scenery.mats[4]);
+  hooks.KubachiCombine(T,g,scenery.mats,key);
+  hooks.KubachiFestivalYard.mount(T,g,scenery.mats,key);
   plot.prepare(T,g,scenery.mats);
   scenery.prepareTile(g,x,z);
   scenery.decorate(g,x,z);
@@ -316,6 +318,12 @@ function clear(a,b){
   if(!forward)return false;
   const back=line(forward,a);
   return back&&Math.abs(back.y-a.y)<.15;
+}
+for(const [id,path] of hooks.KubachiOldQuarter.paths.entries()){
+  for(let i=1;i<path.length;i++){
+    const a=point(...path[i-1]),b=point(...path[i]);
+    assert(clear(a,b),'Old lane blocked '+[id,i]);
+  }
 }
 // Pin the cafe to the grass ahead of the player in the 58 m wedding HUD view.
 // Test the real tile and glass, including the approach between outdoor tables.
@@ -574,6 +582,31 @@ function replay(tag,route,speed=6.1){
       return;
     }
     metres+=d;legs++;
+  }
+}
+{
+  const {climb,at}=hooks.KubachiSchool;
+  const ascent=[climb.foot-1,climb.foot+climb.run,-23,-8].map(v=>{
+    const [x,z]=at(climb.x,v);return {x,z};
+  });
+  assert(ground(ascent[3].x,ascent[3].z)-ground(ascent[0].x,ascent[0].z)>5.8,'School must be above culture centre');
+  for(const speed of [2.05,6.1,12.2])replay('School approach',ascent,speed);
+  const {path,plots,blocked}=hooks.KubachiBurialPath;
+  const route=path.map(([x,z])=>({x,z}));
+  for(const speed of [2.05,6.1,12.2])replay('Bazaar bridge to school road',route,speed);
+  for(const [x,z] of path.slice(13,19)){
+    assert(!blocked(x,z,.25,false),'Footpath clearance '+[x,z]);
+    assert(blocked(x,z,.7,true),'Car entered footpath '+[x,z]);
+    assert(!helpers.pass({x,z,car:0,a:1.9},x,z),'Drive controller must respect footpath');
+  }
+  for(const lot of plots){
+    for(const [i,[a,b]] of lot.entries()){
+      const [c,d]=lot[(i+1)%lot.length];
+      assert(blocked((a+c)/2,(b+d)/2,.18,false),'Gap in cemetery enclosure');
+    }
+  }
+  for(const [x,z] of [[-90,78],[-71,82]]){
+    assert(!helpers.footPass(person(x,z),x,z,ground(x,z)+1.47),'Jumped inside cemetery');
   }
 }
 for(const [i,points] of scenery.yardRoutes.entries()){
