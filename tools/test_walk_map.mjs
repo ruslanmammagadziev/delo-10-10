@@ -136,6 +136,7 @@ helpers.estate(house);
     }
     assert(!p.lift,'Did not land on solid ground');
   }
+  const firstFloor=[[-4.25,6.53],[-6.72,4.749],[-7.06,2.9],[-7.06,-3.71],[-4.31,-3.71],[-3.17,-2.28]];
   const paths=[
     [[-11.25,5],[-11.04,13.31],[-4.25,13.31],[-4.25,11.32],[-7.897,11.32],[-7.897,8.51],[-4.25,6.53],[-4.25,2.237]],
     [[7.144,-1.29],[8.731,-1.36],[9.41,-11.36]],
@@ -147,19 +148,57 @@ helpers.estate(house);
     [[16.36,3.73],[18.6,2.44],[20.93,1.1],[21.9,-3.17]],
     [[2.52,7.52],[6.27,7.52],[6.27,5.64],[5.5,4.45]],
     [[9.705,-.945],[8.944,-10.82],[6.899,-11.16],[6.84,-3.41]],
-    [[-3.86,5.867],[-.18,6.97],[-.18,7.33]]
+    [[-3.86,5.867],[-.18,6.97],[-.18,7.33]],
+    firstFloor
   ];
   for(const path of paths)for(const route of [path,path.slice().reverse()]){
     let height=ground(...plot.world(...route[0],0));
+    if(path===firstFloor)for(let k=0;k<32;k++)house.update(gate,.075);
     for(let i=1;i<route.length;i++){
       const [u,v]=route[i-1],dx=route[i][0]-u,dz=route[i][1]-v,n=Math.ceil(Math.hypot(dx,dz)/.048);
       for(let j=0;j<=n;j++){
         const [x,z]=plot.world(u+j/n*dx,v+j/n*dz,0);
         const y=helpers.walkFloor(x,z,height+.293);
+        if(path===firstFloor){
+          const walker={x,z,car:-1,footY:y};
+          house.update(walker,.012);
+          assert(helpers.walkCeiling(x,z,y)>y+1.85,'Head under the porch at '+[x,z]);
+        }
         assert(Math.abs(y-height)<.23&&helpers.footPass({car:-1,a:0,x,z},x,z,y),'Unwalkable courtyard at '+[x,y,z]);
         height=y;
       }
     }
+  }
+  // Use the real controller through the doorway. Reset the shared swing
+  // before each route, so the first frame always starts with a closed leaf.
+  for(const fps of [15,30,60])for(const speed of [2.4,8])for(const direction of [1,-1]){
+    const route=[[-7.06,4.52],[-7.06,-3.69],[-3.04,-3.69]];
+    if(direction<0)route.reverse();
+    const [x,z]=plot.world(...route[0],0),p={x,z,a:0,car:-1,speed};
+    const walk=hooks.KubachiWalk(helpers,p),dt=1/fps;
+    for(let i=0;i<30;i++)house.update(gate,.08);
+    for(const point of route.slice(1)){
+      const [tx,tz]=plot.world(...point,0);
+      for(let i=0;i<6*fps;i++){
+        const d=Math.hypot(tx-p.x,tz-p.z);
+        if(d<.04)break;
+        p.a=Math.atan2(tz-p.z,tx-p.x);p.speed=Math.min(speed,d/dt);
+        walk.step(dt,Math.cos(p.a)*p.speed,Math.sin(p.a)*p.speed);
+        house.update(p,dt);
+        assert(!p.lift&&p.footY+1.68<helpers.walkCeiling(p.x,p.z,p.footY),'Lost footing in first floor passage');
+      }
+      assert(Math.hypot(tx-p.x,tz-p.z)<.04,'Lower door blocked at '+[fps,speed,direction,...plot.local(p.x,p.z)]);
+    }
+  }
+  console.log('First floor via left passage, right turn and moving door at 15/30/60 Hz both ways OK');
+  for(const z0 of [-1.01,-1.89,-3.72]){
+    const [x,z,a]=plot.world(-7.03,z0,0),p={x,z,a,car:-1,speed:0},walk=hooks.KubachiWalk(helpers,p);
+    assert(walk.jump());
+    for(let i=0;i<50;i++){
+      walk.step(1/30,0,0);
+      assert(p.footY+1.68<helpers.walkCeiling(x,z,p.footY),'Jump through first-floor ceiling');
+    }
+    assert(!p.lift&&Math.abs(p.footY-ground(x,z))<.001,'Failed landing below window');
   }
   for(const [speed,offset] of [[2,0],[4,-.21],[12,.21]])for(const fps of [15,24,60])for(const dir of [1,-1]){
     const [x,z,a]=plot.world(dir===1?-2.72+offset:.97,dir===1?13.31:9.855+offset,dir===1?-Math.PI/2:Math.PI),p={x,z,a,car:-1,speed};

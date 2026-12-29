@@ -1337,6 +1337,20 @@ window.KubachiHighland=async function(canvas){
         camera.lookAt(target);
       }
       camera.fov+=deck*16+well*12+proximity(plot.points.home)*10+proximity(plot.points.gate)*17+low*16;
+      // Walk beneath the west window in first person. The chase arm would
+      // cross the lintel or the return wall when looking back into the yard.
+      const sideView=level<.25?estate.passageView(u,w):0;
+      if(sideView){
+        const eye=Math.min(follow+1.568,walkCeiling(x,z,y)-.192);
+        const aim=v();camera.getWorldDirection(aim);
+        const slope=clamp(2.94-Math.abs(w+1.36),0,1)*clamp(-u-5.67,0,1);
+        const tilt=clamp(cam.pitch*1.38+.121-.264*slope*sin(yaw-plot.a),-.89,1.17);
+        aim.lerp(v(dx,-Math.tan(tilt),dz).normalize(),sideView);
+        camera.position.lerp(v(x,eye,z),sideView);
+        camera.lookAt(aim.add(camera.position));
+        camera.fov+=((camera.aspect<1?91:72)-camera.fov)*sideView;
+        if(arm*(1-sideView)<.82)actors.get('me').o.visible=false;
+      }
       if(p.gateStep||p.gardenPull>.27){
         const step=p.gateStep,side=step?.side??(w>hingeZ?1:-1);
         const blend=step?clamp(step.time*4.4,0,1):clamp((p.gardenPull-.27)*2.56,0,1);

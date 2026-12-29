@@ -103,8 +103,28 @@ for(const key of ['home','parking','porch','terrace','well','gate','beds','byre'
 for(const p of [[1.75,-3.7],[-4.25,-.02],[-5.574,3.176],[6.05,8.54],[-.307,1.78],[11.04,-4.83],[9.26,-11.83],[7.57,8.54],[4.24,8.54],[4.33,10.61],[5.852,10.65],[1.27,8.52],[6.35,11.61],[-5.32,12.12],[-1.68,12.12],[-3.31,3.082],[-3.71,11.52],[-5.73,10.61],[-3.86,17.1],[8.65,-.519]])assert(test(...p).blocked,'Allowed crossing at '+p);
 for(const p of [[6.84,10.61],[8.91,10.32],[12.08,4.82],[4.666,13.717]])assert(test(...p).blocked,'Walked through a tree at '+p);
 assert.equal(test(-4.25,2.237).height,plot.y);
-route([-6.84,3.1],[-6.84,-.58]);
-assert(test(-6.84,-1.14).blocked&&test(-5.68,-.67).blocked,'Window wall or return missing');
+// The window is still upstairs. The separate walk under it must work
+// without climbing the main flight or passing through either stone jamb.
+const lowerRoute=[[-6.62,5.4],[-7.087,3.1],[-7.087,-3.72],[-3.55,-3.72],[-3.55,-2.012]];
+const firstDoor=estate.root.getObjectByName('firstDoor');
+assert.equal(firstDoor.rotation.y,0);
+assert(test(-6.02,-3.72).blocked,'Closed door cannot be crossed');
+const belowPorch={...estate.point(-7.09,-3.66),footY:plot.y-2.47,car:-1,remote:true};
+for(let i=0;i<10;i++)estate.update(passer,.05,[belowPorch]);
+assert(firstDoor.rotation.y>1.55,'Friend on the lower landing cannot open the door');
+assert(test(-5.189,-4.367).blocked,'Open door is not solid');
+for(const p of [lowerRoute,lowerRoute.slice().reverse()])for(let j=1;j<p.length;j++)route(p[j-1],p[j]);
+for(let i=0;i<42;i++)estate.update(passer,.05,[{...belowPorch,inside:21}]);
+assert.equal(firstDoor.rotation.y,0,'Upstairs visitor holds the lower door');
+for(let i=0;i<10;i++)estate.update({...belowPorch,...estate.point(-4.22,-3.87)},.05);
+assert(!test(-6.02,-3.72).blocked,'Door does not open from the room');
+for(const [x,z] of [[-7.83,-1.13],[-6.27,-1.12],[-5.68,-.67],[-6.196,-2.69],[-7.915,-3.67],[-7.03,-4.74],[-3.45,-1.47],[-2.28,-2.7]]){
+  assert(test(x,z).blocked,'Missing first floor wall at '+[x,z]);
+}
+const lintel=estate.point(-7.08,-1.22);
+assert(estate.barrier(lintel.x,lintel.z,.18,plot.y+1),'Window above passage must remain solid');
+assert(estate.level(lintel.x,lintel.z,plot.y-1,true)<plot.y+.72);
+assert(Math.abs(test(-4.3,-3.28).height-plot.y+2.47)<1e-5);
 // The roadside opening is beside the grey panels, independent of both.
 for(const x of [-3.134,-2.72,-2.447])route([x,13.12],[x,12.21]);
 for(let x=-1.84;x<6.42;x+=.08){
