@@ -791,7 +791,8 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
         tyreNormal.applyQuaternion(localQ);
         const alignment=max(.48,tyreNormal.y),angle=hub.rotation.y;
         const lateral=abs(tyreNormal.z*cos(angle)+tyreNormal.x*sin(angle));
-        const travel=(gap+D*(1-alignment)+(ev?.0896:.0798)*lateral)/alignment;
+        const travel=p.onStone?(h-y)/max(.5,root.matrixWorld.elements[5]):
+          (gap+D*(1-alignment)+(ev?.0896:.0798)*lateral)/alignment;
         hub.position.y+=max(p.lift?-.058:-reach-.063,travel);
       }
       spin.rotation.z-=speed*dt/D;

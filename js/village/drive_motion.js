@@ -34,33 +34,57 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const {x,z,a}=c,m=models[c.car],u=cos(a),v=sin(a),mid=world.ground(x,z);
     if(mid==null)return null;
     const rise=world.scenery?.tyreRise;
-    const centre=rise?rise(x,z,world.ground):0;
-    let stone=centre;
+    // Load the sprung mass over a short travel interval. Individual tyre
+    // meshes still sample the actual contact patch at their current pose.
+    // At crawling speed the left and right wheels articulate independently.
+    const span=min(1.05,abs(c.speed||0)*.044);
+    const contact=(X,Z)=>{
+      if(!rise)return 0;
+      const top=rise(X,Z,world.ground);
+      if(span<.09)return top;
+      const ahead=rise(X+u*span,Z+v*span,world.ground);
+      const behind=rise(X-u*span,Z-v*span,world.ground);
+      return max(top-.11*m.travel,top*.5+(ahead+behind)*.25);
+    };
+    const centre=contact(x,z);
+    let stone=centre,frontRise=0,rearRise=0;
     const at=(along,side)=>{
       const X=x+u*along-v*side,Z=z+v*along+u*side;
-      const up=rise?rise(X,Z,world.ground):0;
+      const up=contact(X,Z);
       stone=max(stone,up);
+      if(along===m.front)frontRise+=up*.5;
+      else rearRise+=up*.5;
       return (world.ground(X,Z)??mid)+up;
     };
     const fl=at(m.front,-m.trackF),fr=at(m.front,m.trackF);
     const rl=at(m.rear,-m.trackR),rr=at(m.rear,m.trackR);
-    const front=(fl+fr)*.5,rear=(rl+rr)*.5,slope=(front-rear)/m.wheelbase;
+    const bank=(fl+rl-fr-rr)/(2*(m.trackF+m.trackR));
+    const front=(fl+fr)*.5,rear=(rl+rr)*.5;
+    const grade=(front-frontRise-rear+rearRise)/m.wheelbase;
+    const road=clamp(rear-rearRise-grade*m.rear,mid-.16,mid+.59);
+    // When just one tyre runs out of compression it must take some of the
+    // shell with it. An articulated axle needs less assistance than a sedan.
+    const stop=(left,right,track)=>min(stone,max(0,abs((left-right)*.5-bank*track)-.41*m.travel));
+    const f=front+stop(fl,fr,m.trackF),r=rear+stop(rl,rr,m.trackR);
+    const slope=(f-r)/m.wheelbase;
     // A ridge between the wheels can touch the belly of a low car.
     // Let long-travel axles articulate before they lift the chassis.
     const belly=centre>0?max(0,centre-.08-.64*m.travel):-.16;
-    const height=clamp(rear-slope*m.rear,mid+belly,mid+.59+stone*.55);
-    return {height,stone,pitch:clamp(Math.atan(slope),-.77,.77),
-      roll:clamp(atan2(fl+rl-fr-rr,2*(m.trackF+m.trackR)),-.58,.58)};
+    const height=stone?clamp(r-slope*m.rear,mid+belly,mid+.59+stone):road;
+    return {height,stone,road,pitch:clamp(Math.atan(slope),-.77,.77),
+      roll:clamp(Math.atan(bank),-.58,.58)};
   }
   function groundCar(c){
     c.chassis=null;c.wheelAngle=undefined;c.lastDriveSpeed=undefined;c.guide=0;
     c.sway=c.spin=c.vy=c.shock=c.dip=c.bank=c.pitchKick=c.pitchRate=0;c.airY=undefined;
-    c.roadY=c.roadPitch=c.roadRoll=undefined;
+    c.roadY=c.roadPitch=c.roadRoll=c.bedY=undefined;
+    c.onStone=false;
     c.flightPitch=c.flightRoll=c.rollRate=c.lift=c.airTime=c.hitDelay=0;
     c.turn=c.lockTime=0;c.handbrake=c.drifting=false;c.supported=false;c.hover=false;c.descend=false;
   }
   function setRoad(c,r){
     c.roadY=r.height;c.roadPitch=r.pitch;c.roadRoll=r.roll;
+    c.bedY=r.road;c.onStone=r.stone>0;
   }
   // A road sample belongs to the unsprung wheels. Integrate a separate
   // heave, pitch and roll at physics frequency, also for the cockpit. A
@@ -92,7 +116,14 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       // that would otherwise keep driving the strut through its stop.
       const intercept=y-b.y,delta=pitch-b.pitch;
       const reach=m.travel,soft=1-exp(-h*26);
-      const adjust=e=>clamp(e+soft*(clamp(e,-.48*reach,.37*reach)-e),-.78*reach,.58*reach);
+      // Share the remaining stroke between heave and the one-wheel bank.
+      // Without a lateral stop a high tyre can disappear through its arch.
+      const maxPitchStroke=c.onStone?.19:.58;
+      if(c.onStone){
+        const side=.22*reach/max(m.trackF,m.trackR);
+        b.roll=clamp(b.roll,roll-side,roll+side);
+      }
+      const adjust=e=>clamp(e+soft*(clamp(e,-.48*reach,.37*reach)-e),-.78*reach,maxPitchStroke*reach);
       const front=intercept+m.front*delta,rear=intercept+m.rear*delta;
       const df=front-adjust(front),dr=rear-adjust(rear);
       if(df||dr){
@@ -208,13 +239,18 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const r=surface(c);if(!r)return;
     if(c.hover){hover(c,h,r);return}
     if(c.roadY==null)setRoad(c,r);
-    const y=c.airY??c.roadY,supportVelocity=(r.height-c.roadY)/h;
+    const y=c.airY??c.roadY;
+    // A tyre rolling onto rock can move up much faster than the chassis.
+    // Use the underlying grade for launch and impact velocity, so rolling
+    // off a boulder cannot trigger a second landing or false engine damage.
+    const stone=r.stone||c.onStone;
+    const supportVelocity=stone?(r.road-(c.bedY??r.road))/h:(r.height-c.roadY)/h;
     const nextY=y+c.vy*h-.5*G*h*h, nextV=c.vy-G*h;
     // Release when the surface recedes faster than free fall. Tiny changes in
     // slope and paving seams are taken up by suspension travel.
     const airborne=c.airY!=null;
     // The local contact patch is suspension travel, not a launch ramp.
-    const release=!airborne&&!r.stone&&abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height&&
+    const release=!airborne&&!stone&&abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height&&
       (c!==p||leavingRoad(c,r,h));
     const fall=(airborne||release)&&nextY>r.height;
     // Horizontal motion is tested at the previous altitude. Test the vertical
@@ -286,7 +322,12 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         if(landing>6.3)strike(c,landing-3.8,'landing');
       }
       c.airY=undefined;c.lift=0;c.airTime=0;
-      if(r.stone)c.speed*=exp(-h*r.stone*.89);
+      if(r.stone){
+        // Rolling resistance, never a wall impulse. Only the climb draws
+        // substantial power. The reverse gear must work even from rest.
+        const climb=clamp((r.height-r.road-(c.roadY-(c.bedY??c.roadY)))/max(.01,h*abs(c.speed)),-.5,.5);
+        c.speed*=exp(-h*min(.42,r.stone*(.31+.46*climb))*(1.15-models[c.car].travel*1.72));
+      }
       // Reject one-frame terrain discontinuities as launch ramps.
       const limit=abs(c.speed)*.87;
       const grade=c.speed*Math.tan(r.pitch)-(c.sway||0)*Math.tan(r.roll);
@@ -968,6 +1009,25 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     body.impactDamage=old.impactDamage;
     c.rebound=old;
   }
+  // Sample the road itself along the direction of travel. Tyre displacement,
+  // a kerb, one rock or banking across the road must not change the governor.
+  function roadGrade(dt){
+    if(p.hover||p.car<0||p.ride)return 0;
+    if(p.airY!=null&&!p.supported)return p.driveGrade||0;
+    const u=cos(p.a),v=sin(p.a);
+    const sample=d=>world.ground(p.x+u*d,p.z+v*d);
+    const a=sample(-4),b=sample(4),c=sample(-2),d=sample(2);
+    const inner=c==null||d==null?0:(d-c)*.25;
+    const outer=a==null||b==null?inner:(b-a)*.125;
+    // Both spans must agree on the sign. Bound the less reliable span
+    // near the lip of a drop, before the front tyres leave the ground.
+    const r=inner*outer<=0?0:Math.sign(inner)*min(.32,abs(inner),abs(outer));
+    const prev=p.driveGrade??r;
+    return prev+(r-prev)*(1-exp(-dt*4.8));
+  }
+  function levelSpeed(car){
+    return car===11?35:car===10?30:car===0?19+10/3.6:19;
+  }
   function step(dt,gas=0,steering=0,motor=0,wear=0,brake=false,peers=[]){
     if(!dt||p.inside)return 0;
     // A club loan or seller's demonstration shares only its model number
@@ -1001,7 +1061,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const boost=kit&&kit.nitro>0&&p.nitro&&gas>0&&p.speed>2&&!brake&&!p.hover;
     p.raceHit=null;
     const pass=kit&&p.passRush&&gas>0&&!brake;
-    const top=(kit?RaceGarage.top(kit,motor,boost,pass):(p.car===11?35:p.car===10?30:19)+motor*2)*(1-min(.34,wear*.006))/(1+.82*count);
+    // Cup builds have a server-side speed envelope. Free driving keeps
+    // the same engine, wear and puncture penalties on either side of a hill.
+    const grade=p.driveGrade=kit?0:roadGrade(dt);
+    const relief=clamp(-grade*(grade>0?14:17),-4.1,4.5);
+    const top=(kit?RaceGarage.top(kit,motor,boost,pass):levelSpeed(p.car)+motor*2+relief)*(1-min(.34,wear*.006))/(1+.82*count);
     const model=kit?chassis(p):models[p.car];
     // A peer owns its next packet. Resolve both chassis on local copies,
     // retaining the swept path even when the other client brakes mid-frame.
@@ -1076,7 +1140,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           const force=braking?model.brakes:p.handbrake?min(traction*.21,1.65):
             traction+v*.12+motor*.74+(pass&&!boost?2.6:0);
           const thrust=gas/(1+.31*count)*force;
-          const slope=p.hover?0:sin(p.roadPitch||0)*(kit&&p.car===7&&p.roadPitch>0?1.55:3.2);
+          // Hill hold must still be able to release with punctured tyres,
+          // including when backing up. At rest the pedal stays neutral.
+          const reserve=gas?traction*.79/(1+.31*count):model.coast;
+          const slope=p.hover?0:kit?sin(p.roadPitch||0)*(p.car===7&&p.roadPitch>0?1.55:3.2):
+            clamp(grade*4.9,-reserve,reserve);
           const before=p.speed;
           let acceleration=thrust-(braking?0:p.speed*.12)-slope;
           // Scrub speed gradually in a sustained hard bend. Lane changes,
@@ -1089,9 +1157,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           p.speed+=h*acceleration;
           if(p.handbrake)p.speed-=clamp(p.speed,-h*3.4,h*3.4);
           else if(!gas)p.speed-=clamp(p.speed,-model.coast*h,model.coast*h);
-          // A downhill pull can exceed drag even at the governor. Only an
-          // existing overspeed (e.g. a rear impact) may decay over time.
-          if(p.speed>top)p.speed=min(p.speed,max(top,before-h*(kit?3.45:9)));
+          // Carry momentum onto the next climb. Do not snap to the new
+          // ceiling at the bottom of a dip or after an impact from behind.
+          if(p.speed>top)p.speed=min(p.speed,max(top,before-h*(kit?3.45:2.55+max(0,slope))));
           if(p.speed< -6)p.speed=max(p.speed,min(-6,before+h*13));
         }
         const ox=p.x,oz=p.z,contact=!p.hover&&(p.airY==null||p.supported);
@@ -1180,7 +1248,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     return rolled;
   }
   function reset(){
-    p.driveCue=null;p.raceHit=null;p.passRush=false;rebounds.clear();groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
+    p.driveGrade=undefined;p.driveCue=null;p.raceHit=null;p.passRush=false;rebounds.clear();groundCar(p);scanIn=0;strain=0;slip=null;p.peerTouch=null;
   }
   function remove(c){
     const i=active.indexOf(c);if(i<0)return false;
@@ -1188,5 +1256,5 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(c.lane)lastSeen.set(c.id,clock+45);
     return true;
   }
-  return {step,reset,remove,honk,toggleFlight,traffic:()=>active,spawn,impact,surface};
+  return {step,reset,remove,honk,toggleFlight,levelSpeed,traffic:()=>active,spawn,impact,surface};
 };

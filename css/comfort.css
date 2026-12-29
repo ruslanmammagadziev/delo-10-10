@@ -55,3 +55,84 @@
  #bonnet footer{left:auto;right:max(12px,env(safe-area-inset-right))}
  #bn-hint{top:auto;bottom:var(--bottom);left:max(9px,env(safe-area-inset-left));transform:none;max-width:22vw;padding:7px;font-size:13px;text-align:left}
 }
+
+/* Keep the road and the rear bumper clear in landscape. The two thumb
+   zones use the same baseline across the village, races and police duels.
+   The boost hit box must sit right above the gas for the captured swipe. */
+@media (orientation:landscape) and (min-width:540px){
+ #play:has(#ride),#play:has(#ride)~#ring{
+   --pw:clamp(76px,10.9vw,98px);
+   --gas:clamp(66px,21.7vh,108px);
+   --ped:calc(var(--gas) - 6px);
+   --row:calc(var(--bottom) + var(--gas) + 9px);
+   --dg:clamp(7px,1.05vw,10px);
+   --run:calc(2 * var(--pw) + var(--dg));
+   --hand:clamp(46px,12vh,54px);
+   --side:max(var(--edge,12px),2.6vw,env(safe-area-inset-left),env(safe-area-inset-right));
+   --grip:linear-gradient(165deg,#ffffff14,transparent 65%),#12171ccb;
+ }
+ #play:has(#ride) #hudbot{left:var(--side);right:var(--side)}
+ #play #ride .rack{gap:var(--dg)}
+ #play #ride .rack [data-hold][data-hold]{
+   border-radius:20px;background:var(--grip);border:1px solid #ffffff42;
+   font-size:16px;box-shadow:inset 0 1px #ffffff15,0 2px 7px #0507082b;
+ }
+ #play #ride .rack [data-hold=s][data-hold]{height:var(--ped)}
+ #play #ride .rack [data-hold=w][data-hold]{background:linear-gradient(145deg,#ffe4a1,#ffcb66 65%);border-color:#ffe8b8}
+ #play #ride .rack [data-hold].held.held{background:#ffdb8e;border-color:#fff3c5;color:#20170b;box-shadow:inset 0 2px 6px #62401445,0 0 14px #ffcd724d}
+ #play #ride .rack [data-hold=w].held.held{background:#fff0c7}
+ #play #ride .rack [data-hold=s].held.held{background:#ffd1ab}
+ #play #ride .rack [data-hold] svg{width:34px;height:34px;stroke-width:1.9}
+ #play:has(#ride) #wheel#wheel{gap:var(--dg);right:var(--side);max-width:calc(100vw - 2 * var(--side) - var(--run) - 14px)}
+ #play:has(#ride) #wheel#wheel button{
+   min-height:var(--hand);height:var(--hand);background:var(--grip);
+   border-color:#ffffff42;border-radius:16px;white-space:nowrap;padding-inline:12px;
+ }
+ #play:has(#ride) #wheel#wheel button.round{width:var(--hand);padding:0;border-radius:50%}
+ #play:has(#ride) #wheel#wheel button[data-go=exit]{margin-right:9px}
+ #play:has(#ride) #wheel#wheel button[data-hold=h]{width:var(--pw);padding-inline:4px}
+ #play:has(#ride) #wheel#wheel button:is(.main,.held),#play.skid:has(#ride) #wheel#wheel [data-hold=h]{background:#ffcf6b;color:#241900;transform:none}
+ #play:has(#ride) #wheel#wheel button.rd-nitro{min-width:max(84px,var(--pw));width:var(--pw);color:#cdf5ff;border-color:#94e3ffad;background:#103449d9;padding-inline:3px;font-size:clamp(12px,1.68vw,14px)}
+ #play:has(#ride) #wheel#wheel button.rd-on{background:#a6eeff;color:#06242d}
+ #play:has(#ride) #pace{
+   display:flex;align-items:baseline;gap:4px;left:var(--side);
+   bottom:var(--row);height:var(--hand);padding-left:2px;text-shadow:0 1px 5px #080c11,0 1px 2px #080c11;
+ }
+ #play:has(#ride) #pace b{font-size:clamp(39px,11vh,52px);line-height:var(--hand)}
+ #play:has(#ride) #pace small{font-size:13px;margin-left:0}
+ #play:has(#ride):has([data-go=flight]):not(:has([data-hold=h])) #pace{flex-direction:column;gap:0;justify-content:center}
+ #play:has(#ride):has([data-go=flight]):not(:has([data-hold=h])) #pace b{font-size:36px;line-height:1}
+ #play:has(#ride)~#ring #tamga,#play #ride [data-go=horn][data-go]{
+   --hub:var(--hand);position:fixed;left:calc(var(--side) + var(--run) - var(--hand));
+   bottom:var(--row);margin:0;width:var(--hand);height:var(--hand);
+ }
+ #play:has(#ride)~#ring #tamga{background-size:contain}
+ #play #ride [data-go=horn][data-go]{border:1px solid #ffffff42;background:var(--grip);box-shadow:none}
+ #play #ride [data-go=horn][data-go].held{background:#ffcf6b;color:#241900}
+ #play:has(#ride)~#ring .ring-tip{bottom:var(--bottom);font-size:13px}
+ #play.ringed:has(#ride) #wheel#wheel [data-go=convoy]{position:static}
+ /* Contextual tools must not move the horn or handbrake when they appear. */
+ #play:has(#ride) #wheel#wheel :is([data-go=rescue],[data-go=cover],[data-go=flight]){
+   position:fixed;bottom:var(--bottom);padding-inline:8px;font-size:13px;max-width:calc(50vw - var(--side) - var(--run) - var(--dg) - 3px);white-space:normal;line-height:1.1;
+ }
+ #play:has(#ride) #wheel#wheel :is([data-go=rescue],[data-go=cover]){right:calc(var(--side) + var(--run) + var(--dg))}
+ #play:has(#ride) #wheel#wheel [data-go=flight]{left:calc(var(--side) + var(--run) + var(--dg))}
+ #play.circuit:has(#ride) #vs-top{left:var(--side);right:var(--side)}
+ #play.circuit:has(#ride) #vs-way{left:var(--side)}
+}
+/* Keyboard hints use the actual physical key bindings. Keep the larger
+   legible pedals and a clear middle for steering with the mouse. */
+@media (orientation:landscape) and (min-width:800px) and (min-height:450px) and (pointer:fine){
+ #play:has(#ride),#play:has(#ride)~#ring{--pw:88px;--gas:92px;--ped:86px;--hand:48px}
+ #play #ride .rack [data-hold]{gap:6px}
+ #play #ride .rack [data-hold=a]{--key:'A'}
+ #play #ride .rack [data-hold=d]{--key:'D'}
+ #play #ride .rack [data-hold=s]{--key:'S'}
+ #play #ride .rack [data-hold=w]{--key:'W'}
+ #play:has(#ride) #wheel#wheel button[data-hold=h]{--key:'Shift';gap:6px;width:auto;padding-inline:9px}
+ #play:has(#ride) #wheel#wheel button.rd-nitro{min-width:104px}
+ #play #ride .rack [data-hold]::after,#play:has(#ride) #wheel [data-hold=h]::after{
+   content:var(--key);border:1px solid currentColor;opacity:.8;min-width:21px;padding:2px 4px;
+   border-radius:5px;font:800 11px/1.1 Nunito,sans-serif;pointer-events:none;
+ }
+}

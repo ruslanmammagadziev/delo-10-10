@@ -2109,7 +2109,10 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             normal.applyQuaternion(inverseQ);
             const alignment=Math.max(.48,normal.y);
             const crown=.35*width*abs(normal.z);
-            const travel=(gap+r*(1-alignment)+crown)/alignment;
+            // The rock envelope already includes the rolling radius. Adding
+            // a second crown at its shoulder can put a wheel above the arch.
+            const travel=p.onStone&&p.chassis?(h-point.y)/Math.max(.5,root.matrixWorld.elements[5]):
+              (gap+r*(1-alignment)+crown)/alignment;
             const reach=p.chassis?.travel;
             offset=Math.max(p.lift?-.058:reach?-reach-.063:-.122,travel);
             // Compression beyond the bump stop supports the sprung mass.

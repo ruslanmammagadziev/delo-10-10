@@ -24,12 +24,22 @@ for(const fps of [15,30,60,120]){
   const {p,m}=fixture(x=>-.42*x);
   p.car=11;p.speed=40;
   for(let i=0;i<fps*3;i++)m.step(1/fps,1,0,3);
-  near(p.speed,41);
-  p.speed=46;
+  near(p.speed,45.5);
+  p.speed=47;
   m.step(1/fps,1,0,3);
-  assert(p.speed>45&&p.speed<46,'Sudden cut or acceleration after an impact');
+  assert(p.speed>46&&p.speed<47,'Sudden cut or acceleration after an impact');
   for(let i=0;i<fps;i++)m.step(1/fps,1,0,3);
-  near(p.speed,41);
+  near(p.speed,45.5);
+}
+// Approach each limit from below. Read actual motion, not the HUD.
+for(const fps of [15,30,60,120])for(let car=0;car<garage.length;car++){
+  const flat=car===11?35:car===10?30:car===0?19+10/3.6:19;
+  for(const slope of [-.15,0,.15]){
+    const {p,m}=fixture((x,z)=>slope*x+.04*z);
+    p.car=car;p.speed=flat-4;
+    for(let i=0;i<fps*11;i++)m.step(1/fps,1);
+    near(p.speed,flat-slope*(slope>0?14:17));
+  }
 }
 
 // The concept car can hold altitude, steer, refuse a blocked landing
@@ -208,7 +218,7 @@ for(const fps of [15,30,60,120]){
 // correction must not engage the drift brake or dump motorway speed.
 for(const fps of [15,30,60,120])for(let car=0;car<garage.length;car++){
   const {m,p}=fixture(),dt=1/fps;
-  const top=car===11?35:car===10?30:19;
+  const top=car===11?35:car===10?30:car===0?19+10/3.6:19;
   p.car=car;p.speed=top;
   const drive=(seconds,u)=>{for(let j=0;j<Math.round(seconds*fps);j++)m.step(dt,1,u)};
   drive(.2,1);
@@ -240,7 +250,7 @@ for(const fps of [15,30,60,120])for(let car=0;car<garage.length;car++){
   const ground=(x,z)=>.022*Math.sin(10*x)+(Math.abs(x-6)<.32?.065:0)
     -(z<0&&x%3.7<.63?.083:0);
   const {p,m,impacts}=fixture(ground);
-  p.car=car;p.speed=(car===11?35:car===10?30:19)+6;
+  p.car=car;p.speed=m.levelSpeed(car)+6;
   let vibration=0;
   for(let j=0;j<2*fps;j++){
     const t=j/fps,before=p.a;
