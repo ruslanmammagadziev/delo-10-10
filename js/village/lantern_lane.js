@@ -8,8 +8,13 @@ window.KubachiLantern=(()=>{
     '5_8':[[528,-599,-576,158,178]]
   };
   const bounds=Object.values(lots).flat();
+  // Both slopes use the same wall, glass and standing-seam batches. Some
+  // buildings have their ornaments in a different packet from their walls.
+  const slope=window.KubachiShamova;
+  for(const [key,rows] of Object.entries(slope?.packets||{}))lots[key]=[...lots[key]||[],...rows];
   const inLot=(x,z,rows,pad)=>rows.some(([,l,r,b,t])=>x>l-pad&&x<r+pad&&z>b-pad&&z<t+pad);
   function clear(x,z){
+    if(slope?.clear(x,z))return true;
     if(x< -760||x> -570||z<99||z>186)return false;
     if((x+757.3)**2+(z-150.7)**2<2.25)return true;
     if(x> -638&&x< -599&&z>151&&z<182)return true;
@@ -52,7 +57,8 @@ window.KubachiLantern=(()=>{
     const rows=lots[key];if(!rows)return;
     for(const mesh of g.children){
       if(mesh.material===soil){
-        if(key!=='5_8')terrace(mesh.geometry,g.position.x,g.position.z);
+        if(key==='4_7'||key==='5_7')terrace(mesh.geometry,g.position.x,g.position.z);
+        slope?.grade(mesh.geometry,g.position.x,g.position.z);
         continue;
       }
       const geo=mesh.geometry,I=geo.index.array,p=geo.attributes.position.array,keep=[];
@@ -506,9 +512,9 @@ window.KubachiLantern=(()=>{
       fence([-611,82.102,169.341],[-599,81.065,169.73],.92,1.787);
     }
     courts();
-    for(const [id] of lots[key]){
-      ({517:lantern,518:stairHouse,515:archHouse,516:walnut,528:coral})[id]();
-    }
+    const homes={517:lantern,518:stairHouse,515:archHouse,516:walnut,528:coral};
+    for(const [id] of lots[key])homes[id]?.();
+    slope?.build(key,far,{face,polygon,shell,hip,stick,bank,fence,poles,stack,shade,mix,rise});
     for(const [id,b] of batches){
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(b.p,3));

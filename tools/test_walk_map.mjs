@@ -14,7 +14,7 @@ const document={createElement(){
   const ctx=new Proxy({measureText:()=>({width:1})},{get:(o,k)=>o[k]??(()=>ctx)});
   return {getContext:()=>ctx};
 }};
-for(const id of ['wedding_incident','circle_scene','fruit','family_estate','estate_site','markharai_sign','markharai','market_row','landscape','solids','footing']){
+for(const id of ['wedding_incident','circle_scene','fruit','family_estate','estate_site','markharai_sign','markharai','market_row','landscape','shamova','lantern_lane','solids','footing']){
   const env={window:hooks,document,KUBACHI_SQUARE_META:meta,KUBACHI_SQUARE_INLINE:null,...hooks};
   compileFunction(source(id),Object.keys(env),{filename:id+'.js'})(...Object.values(env));
 }
@@ -101,9 +101,11 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
   const x=g.position.x,z=g.position.z;
   bounds.push({key,i,j,x0:x+min.x,x1:x+max.x,z0:z+min.z,z1:z+max.z});
   for(const [id,geo] of shapes)g.add(new T.Mesh(geo,scenery.mats[id]));
+  hooks.KubachiLantern.strip(g,key,scenery.mats[4]);
   plot.prepare(T,g,scenery.mats);
   scenery.prepareTile(g,x,z);
   scenery.decorate(g,x,z);
+  hooks.KubachiLantern.mount(T,g,key,scenery.mats);
   mountCafe(g);
   if(key==='7_7')assert(g.getObjectByName('MarkharaiSign'),'Missing cafe on the bazaar tile');
   tiles.set(key,sector(g));

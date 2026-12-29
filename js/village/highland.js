@@ -1080,6 +1080,8 @@ window.KubachiHighland=async function(canvas){
     sky.groundColor.setHex(interior?0xcebbac:0xc4b6a9);
     sky.color.setRGB(.55+.35*day,.69+.265*day,1);
     studio.daylight.value=dome.material.uniforms.daylight.value=day;
+    const mist=overlook?.(x,z,interior||p.nightRound?0:p.hour,day)||0;
+    if(mist){warm.intensity*=1-.47*mist;sky.intensity*=1+.152*mist}
     scene.fog.color.setRGB(.37+.47*day,.44+.443*day,.6+.308*day);
     const midnight=!!(p.nightRound&&car&&!interior);
     dome.material.uniforms.midnight.value=midnight?1:0;
@@ -1518,6 +1520,7 @@ window.KubachiHighland=async function(canvas){
     const mountains=mesh(geo.get(1),scenery.ridge);mountains.castShadow=mountains.receiveShadow=false;
   }).catch(()=>{});
   const skyline=KubachiSkyline(T,scene,tiles,scenery.ridge,scenery.windTime);
+  const overlook=window.KubachiShamova?.vista(T,scene,scenery.windTime);
   const atlasData=fetchData('atlas',true);
   Promise.all([fetchData('skyline','bytes'),atlasData]).then(([bytes,data])=>{
     skyline.build(bytes,data,skipPlant);lastDecorX=1e5;

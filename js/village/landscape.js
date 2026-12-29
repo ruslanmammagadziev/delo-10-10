@@ -1267,6 +1267,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   let nextX=1e5,nextZ=1e5,wasDark=false;
   // Keep the authored square, school and hotel forecourts clear of procedural cover.
   function paved(x,z){
+    if(window.KubachiShamova?.clear(x,z)||window.KubachiResort?.clear(x,z))return true;
     if(window.KubachiMarketRow?.clear(x,z))return true;
     if(window.KubachiTrail?.clear(x,z))return true;
     if(window.KubachiClanGround?.clear(x,z))return true;
@@ -2553,6 +2554,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     escarpment(batches,x,z);
   }
   function decorate(g,x,z){
+    window.KubachiShamova?.grove(g,mats[4],localGrove);
     if(z===50&&(x===-250||x===-1450))plaque(g,x,z,x===-250);
     if(z===50&&x===-1450){fountain(g,x,z);lodgeGarden(g,x,z)}
     const land=g.children.find(o=>o.material===mats[4]&&o.visible);
