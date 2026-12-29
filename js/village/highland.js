@@ -58,7 +58,7 @@ window.KubachiHighland=async function(canvas){
     const buckets=new Map();buckets.tops=new Map();
     parent.updateMatrixWorld(true);
     for(const child of parent.children){
-      if(!child.isMesh||child.isInstancedMesh||!child.geometry.index)continue;
+      if(!child.isMesh||child.isInstancedMesh||child.userData.lanternTrim||!child.geometry.index)continue;
       if(site==='circle')continue;
       const pos=child.geometry.attributes.position.array,I=child.geometry.index.array;
       const soil=child.material===mats[4],ox=parent.position.x+child.position.x,
@@ -129,9 +129,11 @@ window.KubachiHighland=async function(canvas){
       const shapes=await fetchData('d'+key);
       g.position.set(x*300-2050,0,z*300-2050);
       for(const [i,geo] of shapes)mesh(geo,mats[i],g);
+      KubachiLantern.strip(g,key,mats[4]);
       plot.prepare(T,g,mats);
       scenery.prepareTile?.(g,g.position.x,g.position.z);
       scenery.decorate(g,g.position.x,g.position.z);
+      KubachiLantern.mount(T,g,key,mats);
       mountCafe(g);
       const entry={g,grid:index(g,true,true)};
       tiles.set(key,entry);lastDecorX=1e5;
@@ -152,7 +154,7 @@ window.KubachiHighland=async function(canvas){
   let lastDecorX=1e5,lastDecorZ=1e5;
   const batches=new Map();
   function skipPlant(X,Z,extra){
-    return plot.clear(X,Z)||extra&&scenery.paved(X,Z)||
+    return plot.clear(X,Z)||KubachiLantern.clear(X,Z)||extra&&scenery.paved(X,Z)||
       Math.abs(.898794*(X+6)+.438371*(Z+1))<9.5&&Math.abs(.438371*(X+6)-.898794*(Z+1))<9;
   }
   function dress(x,z){

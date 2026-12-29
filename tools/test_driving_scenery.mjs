@@ -12,7 +12,7 @@ const bytes=name=>{const b=packet(name);return b.buffer.slice(b.byteOffset,b.byt
 const hooks={};
 const paint=new Proxy({measureText:()=>({width:1})},{get:(o,k)=>o[k]??(()=>paint)});
 const doc={createElement(){return {getContext:()=>paint}}};
-for(const name of ['landscape','skyline','circle_scene','drive_motion','special_cars']){
+for(const name of ['landscape','lantern_lane','skyline','circle_scene','drive_motion','special_cars']){
   const code=source(name).replace('return {woven,','return {screeAt(m){if(!scree)scree=stonePool();outcrop(m)},woven,')
     .replace('return {build,nearby,match,reject','return {cards,extras,build,nearby,match,reject');
   compileFunction(code,['window','document','KUBACHI_SQUARE_META','KUBACHI_SQUARE_INLINE'],{filename:name})(hooks,doc,{},null);
@@ -27,7 +27,7 @@ function world(){
 const {land,scene}=world(),skyline=hooks.KubachiSkyline(T,scene,new Map(),land.ridge);
 const high=source('highland');
 const init=compileFunction('const {hypot,PI}=Math;'+high.slice(high.indexOf('  let lastDecorX='),high.indexOf('  const crowdContacts='))+
-  'return {dress,batches,skipPlant};',['decor','decorMeshes','scenery','T','scene','plot','skyline','ground']);
+  'return {dress,batches,skipPlant};',['decor','decorMeshes','scenery','T','scene','plot','skyline','ground','KubachiLantern']);
 const decor=new Map();
 for(const name of ['7_7','7_6','6_7','6_6']){
   const [i,j]=name.split('_').map(Number),x=i*300-2050,z=j*300-2050;
@@ -36,7 +36,7 @@ for(const name of ['7_7','7_6','6_7','6_6']){
   land.prepareTile(g,x,z);land.decorate(g,x,z);
   decor.set(name,data('p'+name));
 }
-const context=()=>init(decor,unpack('detail'),land,T,scene,{clear:()=>false},skyline,()=>0);
+const context=()=>init(decor,unpack('detail'),land,T,scene,{clear:()=>false},skyline,()=>0,hooks.KubachiLantern);
 const {dress,batches,skipPlant}=context();
 skyline.build(bytes('skyline'),atlas,skipPlant);
 const trees=m=>{

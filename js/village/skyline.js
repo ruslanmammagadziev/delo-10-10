@@ -30,6 +30,12 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0}){
       #endif`);
   };
   function sector(key,positions,colors,x,z){
+    if(window.KubachiLantern?.lots[key]){
+      [positions,colors]=window.KubachiLantern.distant(key,positions,colors,x,z);
+      const district=new T.Group();district.position.set(x,0,z);
+      window.KubachiLantern.mount(T,district,key,material,true);
+      root.add(district);sectors.push({key,m:district});
+    }
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.BufferAttribute(positions,3));
     geo.setAttribute('color',new T.BufferAttribute(colors,3,true));

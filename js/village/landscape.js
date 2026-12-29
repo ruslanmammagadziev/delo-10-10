@@ -2395,6 +2395,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     if(ox===-250&&oz===-850)upperLane(g,ox,oz);
   }
   function underRoof(x,z,gap){
+    if(window.KubachiLantern?.clear(x,z))return true;
     if(window.KubachiTrail?.clear(x,z))return true;
     if(window.KubachiClanGround?.clear(x,z))return true;
     if(onYardPath(x,z)||window.KubachiPlot?.clear(x,z))return true;
