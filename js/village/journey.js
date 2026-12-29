@@ -534,6 +534,7 @@
   const circle=KubachiCircle({ctx,voice,people:{neighbor:i=>{const r=residents[i%residents.length],a=world.person(r.look,r.profile);return {root:a.root,anim:a.rig.anim,dispose:a.dispose,speak:dt=>a.perform?.(voice.acting?.read('v'+i),dt)}}},story,data,el,save,ping,panel,
     award:(type,n)=>{if(type==='dance'&&partner){if(family.complete(n)){partner=null;toast('Свадьба состоялась! Угощение −120 ✦ · Кольца дома')}}},town:{earn(){}},tg,goBack:close});
   ctx.onChapter=id=>{
+    if(id==='gifts'&&KubachiMarketRow.place(p)==='cafe')return;
     const index=({yard:16,guests:16,final:16,portrait:16,road:15,tower:2,arch:17})[id]??0;
     p.car=-1;place(...spots[index]);
   };
@@ -1155,7 +1156,7 @@
       i===13||i===16?b('party','В свадебный круг','main'):'',
       i>=18?'':b('travel'+i,'Перейти · '+Math.round(distance(i))+' м','main'),b('mark'+i,'Идти по указателю'),i<15?b('drive'+i,'Подъехать на машине'):'',
       room?b('enter'+i,'Зайти внутрь'):'',
-      i===0?b('circle-doors','Три магазина')+b('cargo','Ящик абрикосов'):i===3?b('home','Обустройство'):i===2?b('circle-tower','Ворота башни'):i===17&&!onBridge()?b('circle-arch','Под арку'):[1,5,6,11].includes(i)?b('business','Дело и серебро'):'',
+      i===0?b('circle-doors','Магазины и кафе')+b('cargo','Ящик абрикосов'):i===3?b('home','Обустройство'):i===2?b('circle-tower','Ворота башни'):i===17&&!onBridge()?b('circle-arch','Под арку'):[1,5,6,11].includes(i)?b('business','Дело и серебро'):'',
       trip.state?b('so:rally:'+i,'Позвать компанию сюда'):'',b('map','Карта')));
   }
   // The map point is the start of the approach, 33 m from the actual doorway.
@@ -2149,6 +2150,7 @@
       if(i>=0)return ['tree'+i,KubachiFruit.varieties[trees[i].kind].tree+' · '+(p.pail?'полить':'за водой')];
     }
     if(inOrchard())return ['teaMenu',garden.portions()?'Сад · к шашлыку':'Сад · к столу'];
+    if(!run&&!law.rank()&&!p.action&&KubachiMarketRow.place(p)==='cafe')return ['circle-gifts','Гостинцы'];
     if(atMarket()&&garden.bag())return ['fruit:sale','Продать · '+garden.bag()+' кг'];
     if(p.inside===21){
       const door=KubachiRooms.door(p);
@@ -2270,7 +2272,7 @@
     [/^(passenger|steal|convoyGo|convoyBack|tyres|hoodOpen|hoodClose|bonnet)/,'auto'],
     [/^(enter|fromDeck|toDeck|outside|kin:leave|home$|circle-arch|gardenGrip)/,'door'],
     [/^(party|dance)/,'dance'],[/^(circle-doors|fruit:sale|sell|deliver|business)/,'bag'],
-    [/^(cafe|tea|kin:tea|kin:sit)/,'cup'],[/^(ascend|finishClimb|circle-tower)/,'up'],
+    [/^(cafe|circle-gifts|tea|kin:tea|kin:sit)/,'cup'],[/^(ascend|finishClimb|circle-tower)/,'up'],
     [/^(panorama|hill|viewRoom|stopView|clue)/,'look'],[/^(stop\d|runPanel)/,'map']];
   function deed([id,label],cls=''){
     const ico=/^(Остановиться|Встать)$/.test(label)?'x':deeds.find(([test])=>test.test(id))?.[1]||'hand';
@@ -2902,6 +2904,7 @@
     return list;
   }
 
+  let lastMarketRoom;
   function update(dt){
     if(live.festival.driving){
       street=[];life.clear();
@@ -3019,6 +3022,11 @@
         if(turn){p.speed=turn.speed;cam.yaw+=diff(turn.angle,cam.yaw);p.a=cam.yaw}
       }
       if(!down&&!wellStep(dt)&&(!p.gateStep||!handleStep(dt)))walk.step(dt,cos(p.a)*p.speed,sin(p.a)*p.speed);
+      const room=KubachiMarketRow.place(p);
+      if(room!==lastMarketRoom){
+        if(room&&!run&&!law.rank())toast(room==='pharmacy'?'Аптека':'Кафе «В горах»');
+        lastMarketRoom=room;
+      }
       const drivers=peers.filter(q=>q.remote&&!q.stale&&q.car>=0&&!q.inside&&!q.ride);
       pedestrians.player(p,sharedStreet.traffic(motion.traffic()).filter(q=>q.car>=0).concat(drivers),dt,ox,oz);
       if(down!==!!p.hit&&trip.state)trip.send();
@@ -3317,6 +3325,17 @@
     if(crew.locked('box')&&['deliver','handoff','box1','box2'].includes(id))return crew.page();
     if(run&&['auto','passenger','rideNow','flight','exit','rescueNow','ascend','dance','inviteDance'].includes(id))return runPanel();
     if(/^(crew|pick-|guess|eraseCrew|pitch-)/.test(id))return crew.click(id);
+    if(id==='circle-gifts'&&KubachiMarketRow.place(p)==='cafe'){
+      return sheet('Гостинцы к столу',list(...['Горный чай','Курага','Мёд'].map((name,i)=>{
+        const cost=[65,90,125][i],taken=q.given.includes(i)||q.bag[i];
+        return b('treat'+i,name+' · '+(taken?(q.bag[i]?'в сумке':'подарено'):cost+' ✦'),'',taken||data.silver<cost);
+      }))+row(b('close','Вернуться в кафе')),'marketGifts','В горах  /  '+wallet());
+    }
+    if(opened==='marketGifts'&&/^treat[0-2]$/.test(id)){
+      const i=+id[5];
+      if(story.action('buy',i)){close();ping();toast(['Горный чай','Курага','Мёд'][i]+' в сумке. Угости гостей на свадьбе.')}
+      return;
+    }
     if(id?.startsWith('circle-'))return circle.click(id.slice(7));
     if(id?.startsWith('family-'))return family.act(id.slice(7));
     if(id?.startsWith('call-'))return callPeer(id.slice(5));

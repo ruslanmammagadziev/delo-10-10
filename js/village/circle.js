@@ -54,7 +54,7 @@ window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,aw
   const exits=(id,label)=>'<button data-go="'+id+'">'+label+'</button>';
   const names=['Чай','Курага','Мёд'],guests=['Расул','Ахмед','Камиль'];
   const levels={square:1,arch:0,doors:4,food:8,silver:17,gifts:18,road:23,tower:3,yard:'live',guests:19,portrait:13,final:10,show:'live'};
-  const places={square:'Базарная площадь',doors:'У магазинов',arch:'Каменный мост',food:'Продукты',gifts:'Лавка',silver:'Кубачинское серебро',road:'Старое село',tower:'Акайла-кала',yard:'Свадебный двор',guests:'У скамьи',portrait:'Пальтары',show:'В кругу',final:'Первый день'};
+  const places={square:'Базарная площадь',doors:'У магазинов',arch:'Каменный мост',food:'Продукты',gifts:'Кафе «В горах»',silver:'Кубачинское серебро',road:'Старое село',tower:'Акайла-кала',yard:'Свадебный двор',guests:'У скамьи',portrait:'Пальтары',show:'В кругу',final:'Первый день'};
   let stage,view,sound,ready=false,game,attempt='',message='',history=[],muted=false,pending=false;
   function cleanup(){
     voice?.stop('circle');
@@ -90,9 +90,9 @@ window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,aw
     const before='Разыщи узелок Амина на площади.';
     switch(stage){
       case 'square':return [q.order?'Под аркой кто-то смеётся':'Куда делась застёжка?',q.order?'На ленте три знака. Похоже, узелок завязал левша.':'Ахмед сделал брошь, а застёжка исчезла. Амин видел человека в полосатой маске у магазина.',b('doors','К магазинам',!q.order)+b('arch','Под мост',q.order)+b('road','Подъём')];
-      case 'doors':return ['Три двери','В какой магазин зайдём?',b('food','Продукты',!q.order)+b('silver','Серебро')+b('gifts','Лавка')];
+      case 'doors':return ['На площади','За гостинцами можно подняться по лестнице в кафе справа.',b('food','Продукты',!q.order)+b('silver','Серебро')+b('gifts','Кафе «В горах»')];
       case 'food':return [q.order?'Амин оставил записку':'Заказ уже оплачен',q.order?'«Мой почерк ты знаешь. А эти значки кто нарисовал?»  '+q.signs.join('  '):'Вместо сдачи продавец протягивает узелок. Из него торчит кусочек чёрной шерсти.',(q.order?b('arch','К мосту',true):b('order','Забрать узелок',true))+goods(0)+goods(1)];
-      case 'gifts':return ['Гостинцы к столу','В сумке · чай '+q.bag[0]+'  /  курага '+q.bag[1]+'  /  мёд '+q.bag[2],goods(2)+goods(1)+b('guests','Угостить')];
+      case 'gifts':return ['Гостинцы к столу','В сумке · чай '+q.bag[0]+'  /  курага '+q.bag[1]+'  /  мёд '+q.bag[2],goods(0)+goods(1)+goods(2)+b('guests','Угостить')];
       case 'silver':return [data.pattern?'Брошь готова':'За верстаком Ахмеда',data.pattern?'К броши нужна застёжка. '+(q.clasp?'Она уже у тебя.':'Её следы ведут к башне.'):q.blank?'Заготовка в кармане. За чистое серебро Ахмед добавит 110 ✦.':'Можно работать из обрезков или купить чистую заготовку. Доплата за неё составит 110 ✦.',(data.pattern?hint():exits('craft','Гравировать')+(q.blank?'':b('blank','Заготовка · 70 ✦',false,data.silver<70)))+b('doors','К дверям')];
       case 'arch':{
         if(!q.order)return ['Три насечки на камне',before,b('food','К Амину',true)];
@@ -106,7 +106,7 @@ window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,aw
       case 'portrait':return ['Вызов пальтара','«Попробуй повторить!» Жми на ладонь, когда кольца совпадут. Успей два раза из трёх.',b('trick','Принять вызов',true)+b('yard','К танцу')];
       case 'guests':{
         const invites=q.bag.map((n,i)=>n&&!q.given.includes(i)?b('give'+i,guests[i]+' · '+names[i].toLowerCase()):'').join('');
-        return ['Передышка у стены',invites?'Кого угостишь? Сосед запомнит подарок.':'Чай для Расула, курага для Ахмеда, мёд для Камиля. Каждый запомнит первый подарок.',invites+b('gifts','В лавку')+b('yard','В круг')];
+        return ['Передышка у стены',invites?'Кого угостишь? Сосед запомнит подарок.':'Чай для Расула, курага для Ахмеда, мёд для Камиля. Каждый запомнит первый подарок.',invites+b('gifts','В кафе')+b('yard','В круг')];
       }
       case 'final':return q.end?['Застёжка на месте',q.end==='cover'?'Расул успел снять маску. Ахмед до сих пор гадает, кто спрятал застёжку.':'Камиль успел снять, как Расул сам запутался в своей маске.',exits('home','Маска дома')+exits('campaign','Продолжить')+b('yard','К гостям')]:
         ['Пальтар попался!','Знакомые часы выдали Расула. Камиль уже поднял фотоаппарат. Окликнуть его или дать другу улизнуть?',b('joke','Снять розыгрыш')+b('cover','Прикрыть Расула',true)];

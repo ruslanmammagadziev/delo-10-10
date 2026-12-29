@@ -1,10 +1,10 @@
 // A single sky pass shared by the square, the open village and the courtyard.
 window.KubachiSky=function(T,radius){
   const sky=new T.Mesh(new T.SphereGeometry(radius,40,20),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{daylight:{value:1},midnight:{value:0}},
+    side:T.BackSide,depthWrite:false,uniforms:{sunDir:{value:new T.Vector3(-42,48,-32)},daylight:{value:1},midnight:{value:0}},
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float daylight,midnight;
+    fragmentShader:`uniform float daylight,midnight;uniform vec3 sunDir;
     varying vec3 ray;
     float hash(vec2 p){
       vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -25,7 +25,7 @@ window.KubachiSky=function(T,radius){
     }
     void main(){
       vec3 d=normalize(ray);
-      float sun=max(0.,dot(d,normalize(vec3(-.875,1.,-.667))));
+      float sun=max(0.,dot(d,normalize(sunDir)));
       float h=max(.0,d.y);
       vec3 dusk=mix(vec3(.64,.515,.48),vec3(.079,.138,.235),smoothstep(-.028,.51,h));
       vec3 sky=mix(vec3(.794,.859,.924),vec3(.104,.365,.667),pow(h,.494));
@@ -34,7 +34,10 @@ window.KubachiSky=function(T,radius){
       float veil=smoothstep(.404,.692,n)*smoothstep(-.021,.165,h);
       float fold=detail(p*2.5+vec2(4.,2.1));
       vec3 cloud=mix(vec3(.613,.687,.79),vec3(1.,.992,.974),.36+.62*fold+.28*sun);
-      sky=mix(sky,cloud,veil*.905);
+      // Clear intervals in the morning, with clouds building by noon.
+      float clearMorning=smoothstep(.03,20.,sunDir.z);
+      sky=mix(sky,mix(vec3(.43,.673,.845),vec3(.039,.19,.376),pow(h,.33)),clearMorning);
+      sky=mix(sky,cloud,veil*(.905-clearMorning*.886));
       sky+=vec3(1.,.867,.686)*(.18*pow(sun,8.)+.56*pow(sun,115.)+.85*pow(sun,720.))*(1.-.66*veil);
       dusk+=vec3(.24,.113,.083)*veil;
       if(midnight>0.){

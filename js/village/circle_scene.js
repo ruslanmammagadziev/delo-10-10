@@ -126,6 +126,7 @@ window.KubachiCircleScene=(()=>{
         base.material.dispose();
         base.material=dancing?shared.party:shared.mats[6];
       }
+      if(k==='square')shared?.market?.showInStory(scene,base.geometry);
       const backdrop=shared&&window.KubachiSky?.(T,320);
       if(backdrop)scene.add(backdrop);
       const [ox,oy,oz]=meta.frames[k];
@@ -286,7 +287,7 @@ window.KubachiCircleScene=(()=>{
       let [x,y,yaw]=starting,angle=yaw,previous='',stickX=0,stickY=0;
       const obstacle=(x,y)=>{
         if(shop)return Math.abs(x)>3.88||y< -4.63||y>.26;
-        if(square)return x< -3.14||x>9.25||y< -18.33||y>1.22||(y> -1.89&&Math.abs(x)>.82)||
+        if(square)return x< -2.02&&y< -17.48||x< -3.14||x>9.25||y< -18.33||y>1.22||(y> -1.89&&Math.abs(x)>.82)||
           y> -3.28&&x>2.6||y> -4.9&&x>6.1;
         if(yard){
           if(Math.hypot(x,y)>3.81)return true;
@@ -300,7 +301,7 @@ window.KubachiCircleScene=(()=>{
         if(square){
           if(y< -15.4&&x> -2.85){
             const i=clamp(Math.round((8.31-x)/4.52),0,2);
-            return [['food','В продукты'],['silver','В серебряную лавку'],['gifts','В лавку']][i];
+            return [['food','В продукты'],['silver','В серебряную лавку'],['gifts','Кафе «В горах»']][i];
           }
           if(y> -3.8)return ['arch','Под мост'];
           return yaw&&cos(yaw)<0?['doors','К магазинам']:['arch','Осмотреть арку'];

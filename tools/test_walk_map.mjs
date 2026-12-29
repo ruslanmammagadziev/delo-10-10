@@ -14,7 +14,7 @@ const document={createElement(){
   const ctx=new Proxy({measureText:()=>({width:1})},{get:(o,k)=>o[k]??(()=>ctx)});
   return {getContext:()=>ctx};
 }};
-for(const id of ['wedding_incident','circle_scene','fruit','family_estate','estate_site','markharai_sign','markharai','landscape','solids','footing']){
+for(const id of ['wedding_incident','circle_scene','fruit','family_estate','estate_site','markharai_sign','markharai','market_row','landscape','solids','footing']){
   const env={window:hooks,document,KUBACHI_SQUARE_META:meta,KUBACHI_SQUARE_INLINE:null,...hooks};
   compileFunction(source(id),Object.keys(env),{filename:id+'.js'})(...Object.values(env));
 }
@@ -288,6 +288,44 @@ assert(cafe.near(entry.x,entry.z)&&cafe.near(threshold.x,threshold.z));
 assert(clear(entry,threshold),'Walk between tables and bench in both directions');
 assert(!point(...cafe.door),'Glass must block entry until the player taps');
 assert(!cafe.near(52.5,23.6),'Old street must not offer entry');
+{
+  const row=hooks.KubachiMarketRow;
+  const route=([x,z])=>{
+    const [u,,v]=row.world(x,0,z);return [u,v];
+  };
+  const cafePath=[[-5.7,2.52],[-5.7,.673],[-1.39,.673],[-1.39,-1.84],[-1.39,.673],[-5.7,.673],[-5.7,2.52]];
+  const pharmacyPath=[[5.84,2.47],[5.84,-1.87],[5.84,2.47]];
+  for(const [name,path] of [['cafe',cafePath],['pharmacy',pharmacyPath]]){
+    for(const fps of [15,30,60]){
+      const p=person(...route(path[0])),motion=hooks.KubachiWalk(helpers,p);
+      motion.step(0,0,0);
+      for(const [i,target] of path.entries()){
+        const [x,z]=route(target),dx=x-p.x,dz=z-p.z;
+        const n=Math.max(1,Math.ceil(hypot(dx,dz)*fps/4.2));
+        p.a=Math.atan2(dz,dx);
+        for(let j=0;j<n;j++){
+          motion.step(1/fps,dx*fps/n,dz*fps/n);
+          assert(hypot(x-p.x,z-p.z)<=hypot(dx,dz)*(n-j-1)/n+.01,
+            name+' blocked at '+[fps,i,j,...row.local(p.x,p.z),p.footY]);
+        }
+        if(i===(path.length-1)/2)assert.equal(row.place(p),name);
+      }
+      assert.equal(row.place(p),undefined);
+    }
+  }
+  for(const i of [113,114]){
+    const [x,z,u,v]=atlas.roads[i];
+    for(const reverse of [0,Math.PI]){
+      const a=Math.atan2(v-z,u-x)+reverse;
+      for(let j=0;j<=60;j++){
+        const X=x+(u-x)*j/60,Z=z+(v-z)*j/60;
+        const car={...person(X,Z),a,car:0};
+        assert(pass(car,X,Z),'Road obstructed at '+[i,j,...row.local(X,Z)]);
+      }
+    }
+  }
+  console.log('Market stair, inside/outside at 15/30/60 Hz and two-way car lane OK');
+}
 function checkSeams(){
   const links=new Map(bounds.map(({key})=>[key,new Set()]));
   const missing=[];

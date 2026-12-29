@@ -58,7 +58,7 @@ window.KubachiHighland=async function(canvas){
     const buckets=new Map();buckets.tops=new Map();
     parent.updateMatrixWorld(true);
     for(const child of parent.children){
-      if(!child.isMesh||child.isInstancedMesh||child.userData.lanternTrim||!child.geometry.index)continue;
+      if(!child.isMesh||child.isInstancedMesh||child.userData.lanternTrim||child.userData.visualOnly||!child.geometry.index)continue;
       if(site==='circle')continue;
       const pos=child.geometry.attributes.position.array,I=child.geometry.index.array;
       const soil=child.material===mats[4],ox=parent.position.x+child.position.x,
@@ -154,7 +154,7 @@ window.KubachiHighland=async function(canvas){
   let lastDecorX=1e5,lastDecorZ=1e5;
   const batches=new Map();
   function skipPlant(X,Z,extra){
-    return plot.clear(X,Z)||KubachiLantern.clear(X,Z)||extra&&scenery.paved(X,Z)||
+    return plot.clear(X,Z)||KubachiMarketRow.clear(X,Z)||KubachiLantern.clear(X,Z)||extra&&scenery.paved(X,Z)||
       Math.abs(.898794*(X+6)+.438371*(Z+1))<9.5&&Math.abs(.438371*(X+6)-.898794*(Z+1))<9;
   }
   function dress(x,z){
@@ -1068,7 +1068,12 @@ window.KubachiHighland=async function(canvas){
     for(const id of actors.keys())if(id!=='me'&&!(cam.shot&&id==='speaker'||cam.shot?.stunt&&id==='stunt')&&!peers.some(u=>u.pid===id)&&!f?.cast.some(u=>u.pid===id))remove(id);
     if(f)showDance(danceClock,f,p.floor);
     const sx=Math.round(x*.5)*2,sz=Math.round(z*.5)*2;
-    warm.target.position.set(sx,y,sz);warm.position.set(sx-42,y+48,sz-32);
+    // Morning light reaches under the market awning. The sky and the
+    // shadow camera must both follow the shared village clock.
+    const noon=clamp((13.4-p.hour)/2.9,0,1),arc=noon*noon*(3-2*noon);
+    const sunDir=dome.material.uniforms.sunDir.value.set(-42+arc*8,48,-32+arc*54);
+    warm.target.position.set(sx,y,sz);warm.position.copy(warm.target.position).add(sunDir);
+    scenery.market?.update(p,peers,dt);
     const day=clamp(1.6*sin((p.hour-6)*PI/13),0,1),amber=1-day;
     warm.color.setRGB(1,.902-.32*amber,.786-.39*amber);
     warm.intensity=interior?.22:.145+.659*day;sky.intensity=interior?.76:.47+.164*day;

@@ -262,6 +262,26 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       float arc=1.-smoothstep(.12,3.83,toPost+patchB.g*.21);
       lamp+=vec3(.239,.135,.048)*(dusk*arc)*(.6+.79*grit.r);
     }
+    // Compacted earth and wheel marks in front of the east shop row.
+    if(P.x>-9.&&P.x<44.&&P.z>-6.&&P.z<35.){
+      vec2 m=mat2(.95544,-.29532,.29532,.95544)*(P.xz-vec2(16.435,15.786));
+      float court=(1.-smoothstep(10.,13.,abs(m.x+2.6)))*(1.-smoothstep(6.7,9.,abs(m.y-7.3)));
+      float road=m.x+1.689*m.y-.064*m.y*m.y-5.12;
+      float tyre=abs(abs(road+.01)-.99)+.039*patchB.x+.03*patchA.y;
+      float dark=(1.-smoothstep(.032,.184,tyre))*(.59+.56*grit.y+patchA.y*.81);
+      float dirt=clamp(.431+.44*grit.r+.36*patchB.g+.21*scrub.r+.135*grains.g,.42,1.3);
+      float wet=1.-smoothstep(.48,1.,length((m-vec2(-5.96,8.03))*vec2(.88,1.55))+.83*patchB.z+.73*patchA.x+.49*(grit.x-.43));
+      vec3 ruts=vec3(.638,.527,.381)*dirt*(1.-.26*dark-.43*wet);
+      tone=mix(tone,ruts,court*(.81-.32*pebble));
+      vec2 uvRock=m*vec2(4.4,5.7)+.57*patchB.xy+.24*gritN.xy;
+      uvRock.x+=.38*floor(uvRock.y);
+      vec2 stone=fract(uvRock)-.5;
+      float radius=length(stone)+.28*patchB.z+.21*gritN.y;
+      float show=smoothstep(.04,.31,patchA.z*.72+patchB.x*.53+grit.r*.4-.092);
+      float cobble=court*show*(1.-smoothstep(.405,.544,radius));
+      tone=mix(tone,vec3(.764,.684,.553)*(.47+grit.x+.26*stone.y),.51*cobble);
+      bumpXY=bumpXY*(1.-.43*court)+stone*cobble*.51;
+    }
     // Worn turf and dust in the first handspan by the stone edging.
     if(abs(P.x+1571.)<26.&&abs(P.z-146.5)<19.&&P.y>116.){
       vec2 lawn=P.xz-vec2(-1572.,146.5);
@@ -1243,6 +1263,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
   let nextX=1e5,nextZ=1e5,wasDark=false;
   // Keep the authored square, school and hotel forecourts clear of procedural cover.
   function paved(x,z){
+    if(window.KubachiMarketRow?.clear(x,z))return true;
     if(window.KubachiTrail?.clear(x,z))return true;
     if(window.KubachiClanGround?.clear(x,z))return true;
     if(window.KubachiPlot?.clear(x,z)||window.KubachiCafe?.clear(x,z))return true;
@@ -1885,9 +1906,10 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       if(keep.length!==I.length)geo.setIndex(keep);
     }
   }
+  let market;
   function landmark(key,g,ground){
     if(key==='square'){
-      // Keep the three working storefronts together on the adjacent parcel.
+      // Move the shop row out of the wedding pavilion before replacing its third bay.
       const geo=g.children[0].geometry,p=geo.attributes.position;
       for(let i=0;i<p.count;i++){
         const x=p.getX(i),z=p.getZ(i);
@@ -1905,6 +1927,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       const handle=new T.Mesh(new T.BoxGeometry(.074,.254,.039),new T.MeshPhongMaterial({color:0xb38b51}));
       handle.position.set(7.5+12.19*.898794-7.545*.438371,1.09,-24.3+12.19*.438371+7.545*.898794);
       handle.rotation.y=-.156;g.add(handle);
+      market=window.KubachiMarketRow?.install(T,g,grain,dusk);
       p.needsUpdate=true;geo.computeBoundingSphere();return;
     }
     if(key==='circle'){yardAccess(g);g.updateMatrixWorld(true);return}
@@ -2350,7 +2373,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     g.children.unshift(g.children.pop());
   }
   function prepareTile(g,ox,oz){
-    if(ox===50&&oz===50)clearYardEntry(g,ox,oz);
+    if(ox===50&&oz===50){clearYardEntry(g,ox,oz);window.KubachiMarketRow?.prepare(g,mats[4])}
     if(ox===-250&&oz===-850)mosqueDetails(g,ox,oz,false);
     if(ox===50&&oz===350)mosqueDetails(g,ox,oz,true);
     const mesh=g.children.find(o=>o.material===mats[1]);
@@ -2395,7 +2418,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     if(ox===-250&&oz===-850)upperLane(g,ox,oz);
   }
   function underRoof(x,z,gap){
-    if(window.KubachiLantern?.clear(x,z))return true;
+    if(window.KubachiLantern?.clear(x,z)||window.KubachiMarketRow?.clear(x,z))return true;
     if(window.KubachiTrail?.clear(x,z))return true;
     if(window.KubachiClanGround?.clear(x,z))return true;
     if(onYardPath(x,z)||window.KubachiPlot?.clear(x,z))return true;
@@ -3133,5 +3156,5 @@ window.KubachiLandscape=function(T,scene,matte,loader){
       });
     }
   }
-  return {woven,stairOpen,mats,decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,tyreRise,paved,underRoof,windTime:clock,prepareRidge,prepareTile,relief};
+  return {woven,stairOpen,mats,get market(){return market},decorate,update,plantMaterial,party,yardRoutes,ridge,interior,landmark,dressed,blocksTree,rockSurface,blocksRock,tyreRise,paved,underRoof,windTime:clock,prepareRidge,prepareTile,relief};
 };
