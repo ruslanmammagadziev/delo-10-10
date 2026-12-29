@@ -4,7 +4,8 @@ window.KubachiEstate=(()=>{
   const {sin,cos,abs,min,max,hypot,PI}=Math,tau=2*PI;
   const ramp=(lo,hi,t)=>{const v=max(0,min(1,(t-lo)/(hi-lo)));return v*v*(3-2*v)};
   // A + 1, local metres. The porch and the walkable leaf share an axis.
-  const layout=Object.freeze({depth:12,gx:-4.25,gz:12.12,cx:-.36,cz:12.215,
+  const garage=Object.freeze({u:3.74,v:18.06,half:2.61,depth:5.36,sill:-1.985,top:2.54});
+  const layout=Object.freeze({garage,depth:12,gx:-4.25,gz:12.12,cx:-.36,cz:12.215,
     hingeX:1.956,hingeZ:8.52,gateWidth:1.127,wx:-.501,wz:1.78,
     hutX:4.23,hutZ:10.61,wallX:-8.77,cowX:3.87,cowZ:5.39,teaX:14.52,teaZ:2.08,teaY:-5.32});
   const {depth,gx,gz,cx,cz,hingeX,hingeZ,gateWidth,wx,wz,hutX,hutZ,wallX,cowX,cowZ,teaX,teaZ,teaY}=layout;
@@ -943,38 +944,45 @@ window.KubachiEstate=(()=>{
       rod([x,-.357,12.291],[x,-.357,12.04],.037,iron,5);
     }
     rod([-8.7,.26,4.23],[-8.7,1.12,4.23],.024,pipe,5);
-    // Garage opposite the bend, behind the shoulder of the through road.
-    frame(-3.81,16.978,PI);
-    wall(-1.89,1.89,-4.28,.94,0,[[0,-.653,2.994,2.593]]);
+    // The shutter looks up the spur (-u). Its back is over the steep drop.
+    const {u:gu,v:gv,half:gh,depth:gd,sill:gs,top:gt}=garage;
+    const poleU=gu+.13,poleV=gv+gh+.22,canU=gu-.416,canV=gv+gh-.39;
+    frame(gu,gv,PI/2);
+    wall(-gh,gh,-3.28,gt,0,[[0,gs+1.895,3.925,3.79]]);
+    // Irregular stone plinth supports all three downhill elevations.
     for(const k of [-1,1]){
-      frame(-3.81+k*1.89,k===1?21.14:16.98,-k*PI/2);
-      wall(0,4.163,-4.45,.935);
+      frame(gu+(k<0?gd:0),gv+k*gh,k<0?PI:0);
+      wall(0,gd,-10.94,-2.76,0,[],true);
+      wall(0,gd,-2.76,gt);
     }
-    frame(-3.81,16.978,PI);
-    box(0,-1.029,-4.114,3.8,3.963,.117,0xa4885f,.86);
-    box(0,1.022,-2.011,4.066,.143,4.429,0x797976,.886);
-    for(let i=0;i<39;i++){
-      const x=-1.969+.104*i;
+    frame(gu+gd,gv,-PI/2);
+    wall(-gh,gh,-10.94,-2.76,0,[],true);
+    wall(-gh,gh,-2.76,gt);
+    frame(gu,gv,PI/2);
+    box(0,gt+.08,-gd/2,2*gh+.31,.16,gd+.38,0x797976,.886);
+    for(let i=0;i<52;i++){
+      const x=(i-25.5)*.106;
       for(const d of [-.027,.027])
-        face([[x,1.135,.17],[x+d,1.093,.17],[x+d,1.093,-4.21],[x,1.135,-4.21]],0x434440,.72);
+        face([[x,gt+.193,.17],[x+d,gt+.155,.17],[x+d,gt+.155,-gd-.16],[x,gt+.193,-gd-.16]],0x434440,.72);
     }
-    box(0,-.685,.099,3.021,2.783,.135,0x331f1b);
-    for(let i=0;i<32;i++){
-      const h=.468-i*.079;
-      face([[-1.445,h-.035,.213],[1.445,h-.035,.213],[1.445,h+.034,.184],[-1.445,h+.034,.184]],0x542f27,.863);
+    box(0,gs+1.92,.097,4.112,3.95,.151,0x311f1b);
+    for(const sign of [-1,1])box(sign*2.011,gs+1.927,.197,.113,3.962,.129,0x49302a,.811);
+    for(let i=0;i<45;i++){
+      const h=gs+.027+i*.085;
+      face([[-1.957,h-.039,.223],[1.957,h-.039,.223],[1.957,h+.04,.182],[-1.957,h+.04,.182]],i%3?0x542f27:0x513029,.863);
     }
-    box(0,.696,.182,3.208,.314,.322,0x422922,.81);
-    box(.087,.706,.348,.137,.129,.012,0xf3da91);
-    box(.083,.742,.356,.063,.016,.009,0x322718);
-    rod([.109,.742,.356],[.066,.667,.356],.008,0x322718,4);
-    rod([1.63,-2.236,.419],[1.63,-.898,.419],.26,0x724539,12);
-    for(const y of [-.894,-1.18,-1.555,-1.872])rod([1.63,y,.419],[1.63,y+.044,.419],.271,0x49332b,12);
+    box(0,gs+4.012,.182,4.279,.408,.322,0x422922,.81);
+    box(.087,gs+4.015,.348,.174,.166,.012,0xf3da91);
+    box(.083,gs+4.06,.356,.082,.016,.009,0x322718);
+    rod([.12,gs+4.06,.356],[.062,gs+3.968,.356],.009,0x322718,4);
+    rod([gh-.39,gs-.15,.416],[gh-.39,gs+1.08,.416],.26,0x724539,12);
+    for(const d of [0,.32,.71,1.08])rod([gh-.39,gs+d,.416],[gh-.39,gs+d+.044,.416],.271,0x49332b,12);
     frame();
-    rod([-1.632,-2.546,16.983],[-1.632,5.128,16.983],.081,0x6a5842,7);
+    rod([poleU,-4.152,poleV],[poleU,5.128,poleV],.081,0x6a5842,7);
     rod([-8.53,-1.71,1.34],[-8.53,5.136,1.34],.083,0x71614a,6);
     for(let j=0;j<3;j++){
       const h=4.902-.246*j;
-      link([[-8.53,5.1-.246*j,1.34],[-5.37,h-.569,8.52],[-1.632,h,16.98]],.009,0x282625,4);
+      link([[-8.53,5.1-.246*j,1.34],[(poleU-8.53)*.5,h-.569,(poleV+1.34)*.5],[poleU,h,poleV]],.009,0x282625,4);
     }
     const returnCap=i=>-.084-3.28*(1-(1-i/5)**3);
     // Wrap the street boundary behind the privy. The open stair itself
@@ -2020,7 +2028,9 @@ window.KubachiEstate=(()=>{
       const dot=(u,v,q)=>hypot(u-x,v-z)<=q+r;
       const y=h==null?-Infinity:h-Y,walkHeight=walk(x,z);
       if(y>4.91)return false;
-      if(y<1.135&&rect(-5.788,16.762,-1.826,21.252)||y<-.897&&dot(-5.44,16.56,.271)||dot(-1.632,16.983,.082)||dot(-8.53,1.34,.083))return true;
+      if(y<gt+.193&&(rect(gu-.062,gv-gh-.057,gu+gd+.07,gv+gh+.057)||
+          rect(gu-.227,gv-2.065,gu,gv+2.065))||y<gs+1.13&&dot(canU,canV,.271)||
+          dot(poleU,poleV,.082)||dot(-8.53,1.34,.083))return true;
       if(y<3.51&&rect(jamb,-.121,cheek+.068,projection+.213))return true;
       if(y<street+.968&&(rect(-5.693,stepsZ-.034,-3.673,stepsZ+.034)||rect(-3.736,stepsZ,-3.671,11.94)))return true;
       if(y<street+.959-.566*min(1.824,max(0,stepsX-x))&&rect(-7.5,stepsZ-.028,stepsX,stepsZ+.028))return true;

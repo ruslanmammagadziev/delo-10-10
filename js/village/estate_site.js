@@ -5,8 +5,10 @@ window.KubachiPlot=(()=>{
   const world=(u,v,angle)=>[x+c*u-s*v,z+s*u+c*v,a+angle];
   const local=(X,Z)=>[(X-x)*c+(Z-z)*s,(Z-z)*c-(X-x)*s];
   function clear(X,Z){
-    if(Math.abs(X-x)>31||Math.abs(Z-z)>19)return false;
-    const [u,v]=local(X,Z);return u>10&&u<27&&v> -10&&v<9-.22*Math.max(0,u-12)||u>-9.86&&u<11.31&&v> -12.08&&v<10.81||u> -9.86&&u<10.27&&v>=10.81&&v<16.42;
+    if(Math.abs(X-x)>31||Math.abs(Z-z)>24)return false;
+    const [u,v]=local(X,Z),{garage:g}=layout;
+    if(u> -7.5&&u<g.u+g.depth+.47&&Math.abs(v-g.v)<g.half+.72)return true;
+    return u>10&&u<27&&v> -10&&v<9-.22*Math.max(0,u-12)||u>-9.86&&u<11.31&&v> -12.08&&v<10.81||u> -9.86&&u<10.27&&v>=10.81&&v<16.42;
   }
   // Easting in the parcel frame, elevation and their derivatives along +v.
   // The old atlas chord hit the southwest corner of the enclosure. Use this
@@ -17,10 +19,11 @@ window.KubachiPlot=(()=>{
     [   .2,-11.87,-.065, -.24,-.012],
     [  6.4,-12.61,-.134, -.68,-.114],
     [ 10.3,-12.96, .032,-1.14,-.124],
-    [ 12.8,-12.54, .322,-1.47,-.136],
-    [ 16.1,-10.61, .855,-1.98,-.169],
-    [ 20.1, -6.69, .941,-2.69,-.165],
-    [ 25.8, -2.94, .451,-3.52,-.128],
+    // Leave room for the second lane and the overhang of a turning van.
+    [ 12.8,-12.72, .154,-1.47,-.136],
+    [ 16.1,-12.06, .300,-2.00,-.149],
+    [ 20.1,-10.235,.668,-2.60,-.158],
+    [ 25.8, -4.463,.990,-3.51,-.140],
     [31.58,  -.30, .451,-4.19,-.119]
   ];
   const smooth=(lo,hi,n)=>{const t=Math.max(0,Math.min(1,(n-lo)/(hi-lo)));return t*t*(3-2*t)};
@@ -79,7 +82,14 @@ window.KubachiPlot=(()=>{
     // the descending road. Preserve the stair opening and the grey threshold.
     const apron=smooth(12.28,13.53,v)*(1-smooth(22.5,25.88,v))*
       smooth(-11,-8.85,u)*(1-smooth(-.5,3.9,u));
-    if(!trunk&&!apron)return old;
+    // Feather the spur toward the threshold while leaving the through road
+    // and the existing walking entrance at their surveyed elevations.
+    const g=layout.garage,dv=Math.abs(v-g.v);
+    const tail=1-smooth(1.75,3.54,u);
+    const pad=smooth(-5.6,g.u-.76,u)*(1-smooth(g.u,g.u+1.64,u))*
+      (v>g.v?1-smooth(g.half+.09-1.06*tail,g.half+1.67+5.32*tail,dv)
+            :1-smooth(g.half+.09,g.half+1.67,dv));
+    if(!trunk&&!apron&&!pad)return old;
     const axis=h+(slope*dx*cross/w-.005*d*d)*(1-smooth(1.58,5.24,cross));
     const side=-1.53-.132*(v-12.31)-.019*(u+4.25)-.227*smooth(13.9,19.2,v);
     const deck=old+(side-old)*apron;
@@ -90,12 +100,12 @@ window.KubachiPlot=(()=>{
     const grass=verge*(1-apron)*(1-smooth(-12,-9,u))+
       apron*(.805+.115*rock)*(1-smooth(.28,2.51,spur+.31*noise+.25*rock));
     const k=1-.296*wheel+.092*noise;
-    const f=Math.max(trunk,apron*.96);
+    const f=Math.max(trunk,apron*.96,pad);
     for(let j=0;j<3;j++){
       const t=[169,140,104][j]*(1-grass)+[81,111,54][j]*grass;
       tint[i+j]=Math.round(tint[i+j]+(t*k-tint[i+j])*f);
     }
-    return y;
+    return y+(g.sill-y)*pad;
   }
   function grade(T,g,ox,oz){
     const source=g.attributes.position.array,colors=g.attributes.color.array,I=g.index.array;

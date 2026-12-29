@@ -34,6 +34,25 @@ for(const i of [5,6]){
 const estate=build(T,new T.Scene(),{...plot,rooms:meshes('rooms'),terrain,loader:{load(p,c){c(new T.Texture())}}});
 mWorld.setEstate(estate);
 
+// The former garage front must be part of the spur now. A full-length
+// vehicle can approach the shutter, but cannot drive through the building.
+const bay=plot.layout.garage;
+for(const [u,v] of [[-5.46,16.56],[-3.81,19.07],[-1.632,16.983]]){
+  const [x,z]=world(u,v,0);
+  assert(!estate.barrier(x,z,.23),'Invisible obstacle in the old garage footprint');
+}
+for(const dir of [0,Math.PI])for(const [car,dims] of atlas.garage.entries()){
+  const end=bay.u-dims[1]/2000-.92;
+  let prev;
+  for(let u=-10;u<=end;u+=.08){
+    const [x,z,a]=world(u,bay.v,dir),y=terrain(x,z);
+    assert(mWorld.pass({x,z,car,a},x,z),'Approach blocked '+[u,car,dir]);
+    if(prev!=null)assert(Math.abs(prev-y)<.029,'Abrupt garage approach '+[u,y-prev]);
+    prev=y;
+  }
+  const [x,z,a]=world(bay.u,bay.v,dir);
+  assert(!mWorld.pass({x,z,car,a},x,z),'Roller door must stop cars');
+}
 const short=x=>Math.round(1000*x)/1000;
 const lanes=atlas.gateLanes;
 assert.deepEqual(lanes.map(l=>l.id),[90,91],'Both atlas routes must be graded');
