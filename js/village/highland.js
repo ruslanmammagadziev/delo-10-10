@@ -739,6 +739,7 @@ window.KubachiHighland=async function(canvas){
   function insideScene(p){
     const key=p.inside+'-'+(p.home||'');
     if(key===roomKey)return;
+    if(room&&room===familyRooms?.root)familyRooms.glazing.release();
     coffeeRoom?.dispose();coffeeRoom=null;
     clearInterior?.();clearInterior=null;room?.removeFromParent();room=null;roomKey=key;
     if(!p.inside)return;
@@ -947,9 +948,46 @@ window.KubachiHighland=async function(canvas){
   function boomOrigin(goal,at){
     return {goal,at,level:goal,speed:0};
   }
+  function showWorld(visible,x,z){
+    skyline.show(visible);
+    for(const {g} of tiles.values())g.visible=visible;
+    for(const g of batches.values())g.visible=visible;
+    for(const {g,x:X,z:Z,key} of focus)g.visible=visible&&hypot(x-X,z-Z)<(key==='circle'?48:178);
+  }
+  function windowViews(p,peers,dt,clock,day){
+    const windows=familyRooms.glazing,now=performance.now();
+    const passing=peers.some(q=>!q.inside&&!q.stale&&(q.speed||q.action)&&hypot(q.x-plot.x,q.z-plot.z)<55);
+    if(!windows.prepare(camera,now,day,passing?32:100))return;
+    const prev=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled;
+    const sun=warm.intensity,ambient=sky.intensity,groundColor=sky.groundColor.getHex();
+    try{
+      // One outdoor setup for every opening visible this frame. Keep the
+      // interior out of the pass so a pane never samples its own framebuffer.
+      room.visible=indoorGlow.visible=false;
+      showWorld(true,plot.x,plot.z);
+      if(estate){
+        estate.update(p,dt,peers);
+        if(p.shared)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
+        household?.update(p,peers,clock);
+      }
+      renderer.shadowMap.enabled=false;
+      warm.intensity=.145+.659*day;sky.intensity=.47+.164*day;
+      sky.groundColor.setHex(0xc4b6a9);
+      windows.draw(plot,now,day,(view,target)=>{
+        renderer.setRenderTarget(target);
+        dome.position.copy(view.position);
+        renderer.render(scene,view);
+      });
+    }finally{
+      renderer.setRenderTarget(prev);renderer.shadowMap.enabled=shadows;
+      warm.intensity=sun;sky.intensity=ambient;sky.groundColor.setHex(groundColor);
+      if(estate)estate.root.visible=false;
+      showWorld(false);room.visible=indoorGlow.visible=true;
+    }
+  }
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
     parkedCars=[];
-    if(!p.inside&&!p.detained){
+    if((!p.inside||p.inside===21)&&!p.detained){
       if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<65)parkedCars.push(p.park);
       for(const q of peers)if(q.park&&q.car<0&&hypot(q.park.x-p.x,q.park.z-p.z)<65){
         const c=q.park,y=ground(c.x,c.z);
@@ -971,7 +1009,9 @@ window.KubachiHighland=async function(canvas){
     const subject=parked?peers.find(q=>q.pid===p.ride&&q.car>=0)||p:p;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
-    if(!interior&&(performance.now()-lastCheck>320||!tiles.has(keyAt(x,z)))){lastCheck=performance.now();stream(x,z)}
+    if((!interior||interior===21)&&(performance.now()-lastCheck>320||!tiles.has(keyAt(p.x,p.z)))){
+      lastCheck=performance.now();stream(p.x,p.z);
+    }
     if(interior===22)peers=peers.filter(q=>q.inside===22&&q.visit===p.visit);
     scenery.update(p,dt,clock,atlas.garage[subject.car]);insideScene(p);home(p,dt,peers);
     if(estate&&p.shared&&estate.root.visible)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
@@ -985,10 +1025,7 @@ window.KubachiHighland=async function(canvas){
       indoorGlow.color.setHex(0xffefe4);
     }else{indoorGlow.position.set(1.45,-497.5,.55);indoorGlow.intensity=1.45;indoorGlow.color.setHex(0xffd99a)}
     coffeeRoom?.show(p,peers);
-    skyline.show(!interior);
-    for(const {g} of tiles.values())g.visible=!interior;
-    for(const g of batches.values())g.visible=!interior;
-    for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
+    showWorld(!interior,x,z);
     if(!interior&&hypot(x+6,z+1)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
     const closeYard=!interior&&wedding&&hypot(x+6,z+1)<18;
     performanceBeat=beat;
@@ -1004,7 +1041,8 @@ window.KubachiHighland=async function(canvas){
       let shown=f?.poses.get(q)||household?.pose(q)||q;
       const grip=shown.carriedHandle;
       if(Number.isFinite(grip?.x))shown={...shown,a:grip.a,x:grip.x,z:grip.z,supportY:grip.y};
-      actor(shown,dt,shown.action==='dance'?danceClock:clock,interior);
+      const outside=interior===21&&shown.inside===0&&hypot(shown.x-plot.x,shown.z-plot.z)<85;
+      actor(shown,dt,shown.action==='dance'?danceClock:clock,outside?0:interior);
     };
     if(cam.shot&&!cam.shot.waiting){
       actor(cam.shot.hero,dt,clock,interior);
@@ -1413,6 +1451,7 @@ window.KubachiHighland=async function(canvas){
     }
     if(interior===21){
       familyRooms.view(camera,p,cam,actors);
+      windowViews(p,peers,dt,clock,day);
       for(const u of peers){
         const a=actors.get(u.pid);
         if(u.inside===21&&a&&familyRooms.occluded(u))a.o.visible=false;

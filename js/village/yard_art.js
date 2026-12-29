@@ -467,7 +467,7 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
   function update(p,peers,tm){
     const y=p.shared;
     checkChest(p);
-    root.visible=!!y&&!p.inside&&estate.root.visible;
+    root.visible=!!y&&(!p.inside||p.inside===21)&&estate.root.visible;
     if(!root.visible)return;
     if(cow)cow.visible=false;
     cattle.visible=!!y.pets[0];

@@ -2110,7 +2110,7 @@
       const door=KubachiRooms.door(p);
       if(door)return door==='deck'?['toDeck','На балкон']:['outside','Во двор'];
       if(p.surveyRoom)return ['viewRoom',p.surveyRoom===1&&KubachiRooms.name(p.ix,p.iz)==='Гостевая'?'Другой ракурс':'К герою'];
-      return ['viewRoom','Осмотреться'];
+      return ['viewRoom',KubachiRooms.nearWindow(p,cam.yaw)?'В окно':'Осмотреться'];
     }
     const doorway=familyDoor();if(doorway)return doorway;
     const i=closest();
@@ -2590,6 +2590,11 @@
   canvas.onpointermove=e=>{
     if(!drag||e.pointerId!==drag.pointerId)return;
     if(p.ride&&cam.driver){KubachiRideCabin.drag(cam,e.clientX-drag.clientX,e.clientY-drag.clientY);drag=e;return}
+    if(p.inside===21&&p.surveyRoom===3){
+      cam.windowYaw-=(e.clientX-drag.clientX)*.005;
+      cam.windowPitch=clamp(cam.windowPitch+(e.clientY-drag.clientY)*.004,-.85,1);
+      drag=e;return;
+    }
     p.surveyRoom=0;cam.show=false;cam.yaw-=(e.clientX-drag.clientX)*.006;cam.pitch=clamp(cam.pitch+(e.clientY-drag.clientY)*.003,-.3,cam.survey?1.6:.61);drag=e;
   };
   canvas.onlostpointercapture=()=>drag=null;
@@ -3189,7 +3194,11 @@
     if(id==='toDeck')return exitFamily(true);
     if(id==='outside'&&p.inside===21)return exitFamily(false);
     if(id==='viewRoom'){
-      drag=null;p.surveyRoom=!p.surveyRoom?1:p.surveyRoom===1&&KubachiRooms.name(p.ix,p.iz)==='Гостевая'?2:0;
+      drag=null;
+      const windowView=!p.surveyRoom&&KubachiRooms.nearWindow(p,cam.yaw);
+      if(windowView){
+        cam.windowYaw=-windowView.side*PI/2;cam.windowPitch=.185;p.surveyRoom=3;
+      }else p.surveyRoom=!p.surveyRoom?1:p.surveyRoom===1&&KubachiRooms.name(p.ix,p.iz)==='Гостевая'?2:0;
       lastHUD='';return;
     }
     if(id==='familyInvite')return inviteHome();

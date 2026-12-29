@@ -1500,10 +1500,10 @@ window.KubachiEstate=(()=>{
       const lens=p.errandView;
       canopyCut.value=lens?.eye&&lens.aim?Math.min(8.7,lens.eye.distanceTo(lens.aim)+.38):1.73;
       const range=hypot(p.x-X,p.z-Z);
-      root.visible=!p.inside&&range<163;
+      root.visible=(!p.inside||p.inside===21)&&range<163;
       short.visible=range<41;
       if(short.visible){
-        doors(p,dt,peers);
+        if(!p.inside)doors(p,dt,peers);
         const now=Date.now()+(p.shared?p.courtClock||0:0);
         cultivate(farm.grove,now);tend(p,peers,now);
         for(let i=0;i<glasses.length;i++){

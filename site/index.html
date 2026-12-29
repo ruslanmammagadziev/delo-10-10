@@ -21482,10 +21482,10 @@ window.KubachiEstate=(()=>{
       const lens=p.errandView;
       canopyCut.value=lens?.eye&&lens.aim?Math.min(8.7,lens.eye.distanceTo(lens.aim)+.38):1.73;
       const range=hypot(p.x-X,p.z-Z);
-      root.visible=!p.inside&&range<163;
+      root.visible=(!p.inside||p.inside===21)&&range<163;
       short.visible=range<41;
       if(short.visible){
-        doors(p,dt,peers);
+        if(!p.inside)doors(p,dt,peers);
         const now=Date.now()+(p.shared?p.courtClock||0:0);
         cultivate(farm.grove,now);tend(p,peers,now);
         for(let i=0;i<glasses.length;i++){
@@ -22314,7 +22314,7 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
   function update(p,peers,tm){
     const y=p.shared;
     checkChest(p);
-    root.visible=!!y&&!p.inside&&estate.root.visible;
+    root.visible=!!y&&(!p.inside||p.inside===21)&&estate.root.visible;
     if(!root.visible)return;
     if(cow)cow.visible=false;
     cattle.visible=!!y.pets[0];
@@ -22410,6 +22410,117 @@ window.KubachiYardArt=function(T,estate,plot,land,shadow,flat){
 };
 </script>
 <script>
+// The playable rooms have their own origin below the village. Project the
+// village through each opening, using the real eye (including shoulder offset)
+// and an off-axis frustum. Turning on the spot does not move the landscape.
+window.KubachiWindows=function(T,root,walls){
+  const panes=[],dirty=[],view=new T.PerspectiveCamera(),lastEye=new T.Vector3();
+  const clip=new T.Matrix4(),frustum=new T.Frustum(),eye=new T.Vector3();
+  const {sin,cos,abs}=Math;
+  function add(x,y,z,w,h,bx,by,bz,angle){
+    const c=cos(angle),s=sin(angle);
+    const target=new T.WebGLRenderTarget(Math.round(w*264),Math.round(h*264),{
+      depthBuffer:true,stencilBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter
+    });
+    // The landscape already contains distance fog. A small grazing sheen
+    // lives on the near glass, not on the distant terrain.
+    const material=new T.MeshBasicMaterial({map:target.texture,fog:false,toneMapped:false});
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec3 paneEye;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\npaneEye=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix)-position;');
+      shader.fragmentShader='varying vec3 paneEye;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        float oblique=max(0.,1.-abs(normalize(paneEye).z));
+        float glint=.014+.17*pow(oblique,3.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.52,.57,.62),glint);
+      `);
+    };
+    const mesh=new T.Mesh(new T.PlaneGeometry(w,h),material);
+    mesh.position.set(x,y,z);mesh.rotation.y=angle;root.add(mesh);
+    const bounds=new T.Box3().setFromCenterAndSize(mesh.position,new T.Vector3(abs(c)*w+.01,h,abs(s)*w+.01));
+    const pane={x,y,z,w,h,bx,by,bz,angle,c,s,bounds,mesh,target,time:-Infinity};
+    // Only reject a window if the same partition hides BOTH its edges.
+    // This preserves thin views through open doorways as the camera moves.
+    pane.blockers=walls.filter(([a,b,l,r])=>x<a||x>l||z<b||z>r);
+    panes.push(pane);
+  }
+  function hidden(p){
+    for(const [a,b,l,r] of p.blockers){
+      const vertical=l-a<r-b;
+      const start=vertical?eye.x:eye.z,across=vertical?eye.z:eye.x;
+      const plane=vertical?(a+l)/2:(b+r)/2;
+      const lo=vertical?b:a,hi=vertical?r:l;
+      const blocks=edge=>{
+        const x=p.x+edge*p.c,z=p.z-edge*p.s;
+        const t=(plane-start)/((vertical?x:z)-start);
+        const u=across+t*((vertical?z:x)-across);
+        return t>0&&t<1&&u>=lo&&u<=hi;
+      };
+      if(blocks(-p.w/2)&&blocks(p.w/2))return true;
+    }
+    return false;
+  }
+  function prepare(camera,now,day,refresh=100){
+    camera.updateMatrixWorld();
+    eye.copy(camera.position).sub(root.position);
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    clip.multiply(root.matrix);
+    frustum.setFromProjectionMatrix(clip);
+    dirty.length=0;
+    const moved=eye.distanceToSquared(lastEye)>.000009;
+    for(const p of panes){
+      const dx=eye.x-p.x,dz=eye.z-p.z;
+      p.d=p.s*dx+p.c*dz;
+      const visible=p.d>.055&&frustum.intersectsBox(p.bounds)&&!hidden(p);
+      if(!visible&&Number.isFinite(p.time)&&now-p.time>3000){
+        p.target.dispose();p.time=-Infinity;
+      }
+      if(visible&&(moved||!p.mesh.visible||now-p.time>=refresh||abs(day-p.day)>.01)){
+        // Reserve high resolution for the single pane at arm's length.
+        // Hysteresis prevents reallocating when the player sways by the sill.
+        const close=p.d<(p.close?1.65:1.29)&&abs(p.c*dx-p.s*dz)<p.w*(p.close?.62:.55);
+        if(p.close!==close){
+          p.close=close;
+          const density=close?Math.min(628,1480/p.w):264;
+          p.target.setSize(Math.round(density*p.w),Math.round(density*p.h));
+        }
+        p.mesh.material.color.setRGB(1.02+day*.125,1.025+day*.139,1.03+day*.148);
+        p.u=p.c*dx-p.s*dz;p.v=eye.y-p.y;dirty.push(p);
+      }
+      p.mesh.visible=visible;
+    }
+    if(moved)lastEye.copy(eye);
+    return dirty.length;
+  }
+  function draw(plot,now,day,render){
+    for(const pane of dirty){
+      const {w,h,bx,by,bz,angle,c,s,u,v,d}=pane;
+      const [x,z]=plot.world(bx+c*u+s*d,bz-s*u+c*d,0);
+      view.position.set(x,plot.y+by+v,z);
+      view.rotation.y=angle-plot.a;
+      // Clip just past the exterior casement and its opaque outside glass.
+      // Scale the aperture by the same amount so the view never zooms.
+      view.near=d+.31;view.far=25000;
+      const k=view.near/d;
+      view.projectionMatrix.makePerspective((-w/2-u)*k,(w/2-u)*k,(h/2-v)*k,(-h/2-v)*k,view.near,view.far);
+      view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
+      view.updateMatrixWorld();
+      render(view,pane.target);
+      pane.time=now;pane.day=day;
+    }
+  }
+  function release(){
+    for(const p of panes){
+      p.target.dispose();p.time=-Infinity;p.mesh.visible=false;
+    }
+    dirty.length=0;
+  }
+  root.updateMatrix();
+  return {add,prepare,draw,release};
+};
+
+</script>
+<script>
 // Local metres. Looking in from the yard is -Z. Partitions are shared by
 // rendering, the shoulder camera, sight lines, footsteps and arrival checks.
 const KubachiRooms=(()=>{
@@ -22437,6 +22548,16 @@ const KubachiRooms=(()=>{
       if(l!==r)openings.push([v,t,l,r]);
       a=r;
     }
+  }
+  // Inside the house the rooms are wider than the exterior model. Each
+  // opening is registered to its own upstairs bay in the estate's coordinates.
+  const windows=[
+    {x:-5.29,w:2.14,bay:-5.72,reach:3},{x:.04,w:1.73,bay:-.45},{x:8.44,w:2.08,bay:4.626},
+    {x:4.04,w:2.72,bay:.936,yard:true},{x:7.69,w:1.64,bay:4.773,yard:true,kitchen:true}
+  ].map(o=>({...o,wall:o.yard?0:-13.28,side:o.yard?-1:1,bottom:o.kitchen?.99:.85,top:2.59}));
+  function nearWindow(p,yaw){
+    return windows.find(o=>o.side*(p.iz-o.wall)>0&&o.side*(p.iz-o.wall)<(o.reach||2.1)
+      &&abs(p.ix-o.x)<o.w*.5+.28&&-o.side*sin(yaw)>.46);
   }
   // Fit furniture, skirting and the fireplace to their physical footprints.
   const fixed=[
@@ -22684,7 +22805,18 @@ const KubachiRooms=(()=>{
     }
     for(const [a,b,c,d] of walls){
       const w=c-a,h=d-b,x=(a+c)/2,z=(b+d)/2;
-      box(x,1.58,z,w,3.16,h,plaster);
+      // Split only the plaster. Feet and the shoulder camera still collide
+      // with the entire wall, including the glass.
+      const bays=windows.filter(win=>win.wall===z&&win.x>a&&win.x<c);
+      let last=a;
+      for(const {x:cx,w:span,bottom,top} of bays){
+        const edge=cx-span/2;
+        box((last+edge)/2,1.58,z,edge-last,3.16,h,plaster);
+        box(cx,bottom/2,z,span,bottom,h,plaster);
+        box(cx,(3.16+top)/2,z,span,3.16-top,h,plaster);
+        last=cx+span/2;
+      }
+      box((last+c)/2,1.58,z,c-last,3.16,h,plaster);
       for(const [y,hh,col] of [[.096,.19,walnut],[.203,.026,pine],[3.03,.086,trim],[3.111,.094,0xf6e4c9]])
         box(x,y,z,w+.048,hh,h+.048,col);
     }
@@ -22700,28 +22832,71 @@ const KubachiRooms=(()=>{
       orient(v,t,(a+b)/2,2.43,b-a+.21,.137,.254,walnut);
       orient(v,t,(a+b)/2,2.526,b-a+.24,.045,.27,pine);
     }
+    const glazing=KubachiWindows(T,root,walls);
     // Paired panel doors at the courtyard threshold and next to the kitchen.
     for(const [v,t,a] of [[0,-.108,0],[1,10.59,-1.82]]){
+      if(v){
+        // Both lights in the balcony door share a single view across the deck.
+        glazing.add(t-.115,1.62,a,1.18,.84,6,1.62,-.991,-PI/2);
+      }
       orient(v,t,a,1.193,1.56,2.39,.119,ink);
       for(const side of [-1,1]){
-        orient(v,t-.065,a+side*.339,1.142,.661,2.27,.034,side<0?0x865134:0x905939);
+        const col=side<0?0x865134:0x905939,u=a+side*.339;
+        orient(v,t-.065,u,1.142,.661,2.27,.034,col);
         for(const y of [.54,1.62]){
-          orient(v,t-.098,a+side*.339,y,.515,.897,.037,pine);
-          orient(v,t-.12,a+side*.339,y,.452,.835,.045,y>1&&v?0xe2ebe4:walnut);
+          if(y>1&&v){
+            for(const s of [-1,1]){
+              orient(v,t-.118,u+s*.242,y,.034,.897,.052,pine);
+              orient(v,t-.118,u,y+s*.433,.476,.034,.052,pine);
+            }
+          }else{
+            orient(v,t-.098,u,y,.515,.897,.037,pine);
+            orient(v,t-.12,u,y,.452,.835,.045,walnut);
+          }
         }
       }
+      if(v)orient(v,t-.116,a,1.62,.197,.84,.036,walnut);
       orient(v,t-.196,a+.144,1.057,.199,.05,.124,brass);
     }
-    function windowAt(x,z,w,side=1){
-      art(x,1.72,z,w,1.69,'valley',side===1?0:PI);
-      for(let j=-2;j<=2;j++)box(x+w*j/4,1.72,z+side*.036,abs(j)===2?.089:.041,1.82,.072,trim);
-      for(let y of [.85,2,2.59])box(x,y,z+side*.031,w+.1,.065,.09,trim);
-      box(x,.79,z+side*.076,w+.3,.084,.24,pine);
-      box(x,2.823,z+side*.14,w+.93,.032,.038,brass,'brass');
-      for(const s of [-1,1])for(let i=0;i<8;i++)box(x+s*(w*.5+(i-3)*.058),1.639,z+side*(.169+i%2*.039),.064,2.32,.066,i%2?0xe4c2a3:0xffe1b8);
+    // Folded linen. Flare the hem and vary its depth instead of lining up
+    // solid bars in front of the panes. Baked once with the rest of the wall.
+    function linen(x,z,side,dir,bottom,width){
+      const sheet=new T.PlaneGeometry(1,1,48,16),pos=sheet.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const u=pos.getX(i)+.5,t=.5-pos.getY(i),fold=u*PI*10+.42*sin(t*5+u*4);
+        const rim=u*(.84+t*.21)-.45+.081*sin(PI*t);
+        pos.setXYZ(i,x+dir*rim*width,2.793-t*(2.793-bottom+.012*sin(fold)),
+          z+side*(.19+.042*cos(fold)+.013*sin(PI*t)));
+      }
+      sheet.computeVertexNormals();
+      stamp(sheet,0,0,0,1,1,1,0xf3dfc5);sheet.dispose();
     }
-    windowAt(-5.29,-13.19,2.14);windowAt(.04,-13.19,1.73);windowAt(8.44,-13.19,2.08);
-    windowAt(4.04,-.09,2.72,-1);windowAt(7.69,-.09,1.64,-1);
+    for(const {x,wall:z,w,side,bottom,top,yard,bay,kitchen} of windows){
+      const h=top-bottom,y=(top+bottom)/2,mid=bottom+h*.716;
+      glazing.add(x,y,z-side*.049,w,h,bay,yard?2:1.937,yard?0:-12,yard?PI:0);
+      const rail=(cx,cy,span,ht,offset,depth,c=0xf6efdb)=>box(cx,cy,z+side*offset,span,ht,depth,c);
+      for(const s of [-1,1]){
+        rail(x+s*w/2,y,.086,h+.098,.016,.156);
+        rail(x+s*(w/2+.042),y,.061,h+.17,.099,.055,trim);
+        rail(x+s*(w/2-.055),y,.023,h,-.008,.072,0xb4aca0);
+        rail(x+s*w*.25,(mid+bottom)/2,.03,mid-bottom,.005,.076);
+        rail(x+s*.022,1.58,.024,.112,.092,.038,0x80786b);
+        rail(x+s*.022,1.602,.017,.022,.124,.051,0xbcb5a4);
+        rail(x+s*.022,1.548,.019,.123,.154,.024,0xe7ddc7);
+        for(const q of [bottom+.221,mid-.145])rail(x+s*(w/2-.019),q,.023,.112,.103,.03,0xb69c79);
+      }
+      rail(x,y,.082,h,.014,.13);
+      for(const q of [bottom,mid,top])rail(x,q,w+.08,.068,.016,.127);
+      rail(x,top+.066,w+.155,.061,.096,.052,trim);
+      rail(x,bottom-.046,w+.28,.083,.141,.399,0xf2e0bb);
+      rail(x,bottom-.098,w+.183,.035,.113,.255,pine);
+      box(x,2.825,z+side*.191,w+(kitchen?.5:.805),.031,.033,brass,'brass');
+      for(const s of [-1,1]){
+        const width=kitchen?.242:.438,cx=x+s*w*.5;
+        linen(cx,z,side,s,kitchen?1.077:.456,width);
+        for(let k=-2;k<=2;k++)rail(cx+k*width*.166,2.795,.027,.081,.191,.043,brass);
+      }
+    }
 
     // Blue plaster, hearth and family collection. Looking west, the shelves
     // are on the right, brass salvers below five rows of hand-painted dishes.
@@ -22981,6 +23156,18 @@ const KubachiRooms=(()=>{
       let fov=portrait?88:66;
       if(p.preview){
         [x,z,tx,tz]=views[p.preview.i];y=2.124;ty=[1.28,.029,1.056,2.449,.649,.487,1.69,.89][p.preview.i];
+      }else if(look===3){
+        // Lean towards the glass, preserving the player's position along it.
+        const win=nearWindow(p,yaw);
+        if(win){
+          // Centre the gaze in the nearest light, clear of the catch and bars.
+          const u=(p.ix-win.x)/win.w;
+          const side=abs(u)<.055?-win.side:Math.sign(u);
+          x=win.x+side*win.w*(abs(u)>.25?.354:.136);
+          z=win.wall+win.side*(win.kitchen?1.04:.81);
+          y=1.62;tx=x+cos(cam.windowYaw);tz=z+sin(cam.windowYaw);
+          ty=y-Math.tan(cam.windowPitch);fov=portrait?83:69;
+        }
       }else if(look){
         const viewsByRoom={
           'Музейная':portrait?[-2.018,-3.67,-7.31,-5.198]:[-2.753,-3.747,-7.31,-5.014],
@@ -23007,9 +23194,9 @@ const KubachiRooms=(()=>{
       const x=p.ix-eyeX,z=p.iz-eyeZ,d=hypot(x,z);
       return d<.37||ray(eyeX,eyeZ,x/d,z/d,d)<d-.15;
     }
-    return {root,update,view,occluded};
+    return {root,update,view,occluded,glazing};
   }
-  return {build,move,name,arrival,door,blocked,places,finishes};
+  return {build,move,name,arrival,door,blocked,places,finishes,nearWindow};
 })();
 window.KubachiRooms=KubachiRooms;
 
@@ -25905,6 +26092,7 @@ window.KubachiHighland=async function(canvas){
   function insideScene(p){
     const key=p.inside+'-'+(p.home||'');
     if(key===roomKey)return;
+    if(room&&room===familyRooms?.root)familyRooms.glazing.release();
     coffeeRoom?.dispose();coffeeRoom=null;
     clearInterior?.();clearInterior=null;room?.removeFromParent();room=null;roomKey=key;
     if(!p.inside)return;
@@ -26113,9 +26301,46 @@ window.KubachiHighland=async function(canvas){
   function boomOrigin(goal,at){
     return {goal,at,level:goal,speed:0};
   }
+  function showWorld(visible,x,z){
+    skyline.show(visible);
+    for(const {g} of tiles.values())g.visible=visible;
+    for(const g of batches.values())g.visible=visible;
+    for(const {g,x:X,z:Z,key} of focus)g.visible=visible&&hypot(x-X,z-Z)<(key==='circle'?48:178);
+  }
+  function windowViews(p,peers,dt,clock,day){
+    const windows=familyRooms.glazing,now=performance.now();
+    const passing=peers.some(q=>!q.inside&&!q.stale&&(q.speed||q.action)&&hypot(q.x-plot.x,q.z-plot.z)<55);
+    if(!windows.prepare(camera,now,day,passing?32:100))return;
+    const prev=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled;
+    const sun=warm.intensity,ambient=sky.intensity,groundColor=sky.groundColor.getHex();
+    try{
+      // One outdoor setup for every opening visible this frame. Keep the
+      // interior out of the pass so a pane never samples its own framebuffer.
+      room.visible=indoorGlow.visible=false;
+      showWorld(true,plot.x,plot.z);
+      if(estate){
+        estate.update(p,dt,peers);
+        if(p.shared)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
+        household?.update(p,peers,clock);
+      }
+      renderer.shadowMap.enabled=false;
+      warm.intensity=.145+.659*day;sky.intensity=.47+.164*day;
+      sky.groundColor.setHex(0xc4b6a9);
+      windows.draw(plot,now,day,(view,target)=>{
+        renderer.setRenderTarget(target);
+        dome.position.copy(view.position);
+        renderer.render(scene,view);
+      });
+    }finally{
+      renderer.setRenderTarget(prev);renderer.shadowMap.enabled=shadows;
+      warm.intensity=sun;sky.intensity=ambient;sky.groundColor.setHex(groundColor);
+      if(estate)estate.root.visible=false;
+      showWorld(false);room.visible=indoorGlow.visible=true;
+    }
+  }
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
     parkedCars=[];
-    if(!p.inside&&!p.detained){
+    if((!p.inside||p.inside===21)&&!p.detained){
       if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<65)parkedCars.push(p.park);
       for(const q of peers)if(q.park&&q.car<0&&hypot(q.park.x-p.x,q.park.z-p.z)<65){
         const c=q.park,y=ground(c.x,c.z);
@@ -26137,7 +26362,9 @@ window.KubachiHighland=async function(canvas){
     const subject=parked?peers.find(q=>q.pid===p.ride&&q.car>=0)||p:p;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
-    if(!interior&&(performance.now()-lastCheck>320||!tiles.has(keyAt(x,z)))){lastCheck=performance.now();stream(x,z)}
+    if((!interior||interior===21)&&(performance.now()-lastCheck>320||!tiles.has(keyAt(p.x,p.z)))){
+      lastCheck=performance.now();stream(p.x,p.z);
+    }
     if(interior===22)peers=peers.filter(q=>q.inside===22&&q.visit===p.visit);
     scenery.update(p,dt,clock,atlas.garage[subject.car]);insideScene(p);home(p,dt,peers);
     if(estate&&p.shared&&estate.root.visible)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
@@ -26151,10 +26378,7 @@ window.KubachiHighland=async function(canvas){
       indoorGlow.color.setHex(0xffefe4);
     }else{indoorGlow.position.set(1.45,-497.5,.55);indoorGlow.intensity=1.45;indoorGlow.color.setHex(0xffd99a)}
     coffeeRoom?.show(p,peers);
-    skyline.show(!interior);
-    for(const {g} of tiles.values())g.visible=!interior;
-    for(const g of batches.values())g.visible=!interior;
-    for(const {g,x:X,z:Z,key} of focus)g.visible=!interior&&hypot(x-X,z-Z)<(key==='circle'?48:178);
+    showWorld(!interior,x,z);
     if(!interior&&hypot(x+6,z+1)<58&&!wedding&&Date.now()>=retryAfter)loadWedding().catch(()=>{});
     const closeYard=!interior&&wedding&&hypot(x+6,z+1)<18;
     performanceBeat=beat;
@@ -26170,7 +26394,8 @@ window.KubachiHighland=async function(canvas){
       let shown=f?.poses.get(q)||household?.pose(q)||q;
       const grip=shown.carriedHandle;
       if(Number.isFinite(grip?.x))shown={...shown,a:grip.a,x:grip.x,z:grip.z,supportY:grip.y};
-      actor(shown,dt,shown.action==='dance'?danceClock:clock,interior);
+      const outside=interior===21&&shown.inside===0&&hypot(shown.x-plot.x,shown.z-plot.z)<85;
+      actor(shown,dt,shown.action==='dance'?danceClock:clock,outside?0:interior);
     };
     if(cam.shot&&!cam.shot.waiting){
       actor(cam.shot.hero,dt,clock,interior);
@@ -26579,6 +26804,7 @@ window.KubachiHighland=async function(canvas){
     }
     if(interior===21){
       familyRooms.view(camera,p,cam,actors);
+      windowViews(p,peers,dt,clock,day);
       for(const u of peers){
         const a=actors.get(u.pid);
         if(u.inside===21&&a&&familyRooms.occluded(u))a.o.visible=false;
@@ -51773,7 +51999,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       const door=KubachiRooms.door(p);
       if(door)return door==='deck'?['toDeck','На балкон']:['outside','Во двор'];
       if(p.surveyRoom)return ['viewRoom',p.surveyRoom===1&&KubachiRooms.name(p.ix,p.iz)==='Гостевая'?'Другой ракурс':'К герою'];
-      return ['viewRoom','Осмотреться'];
+      return ['viewRoom',KubachiRooms.nearWindow(p,cam.yaw)?'В окно':'Осмотреться'];
     }
     const doorway=familyDoor();if(doorway)return doorway;
     const i=closest();
@@ -52253,6 +52479,11 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   canvas.onpointermove=e=>{
     if(!drag||e.pointerId!==drag.pointerId)return;
     if(p.ride&&cam.driver){KubachiRideCabin.drag(cam,e.clientX-drag.clientX,e.clientY-drag.clientY);drag=e;return}
+    if(p.inside===21&&p.surveyRoom===3){
+      cam.windowYaw-=(e.clientX-drag.clientX)*.005;
+      cam.windowPitch=clamp(cam.windowPitch+(e.clientY-drag.clientY)*.004,-.85,1);
+      drag=e;return;
+    }
     p.surveyRoom=0;cam.show=false;cam.yaw-=(e.clientX-drag.clientX)*.006;cam.pitch=clamp(cam.pitch+(e.clientY-drag.clientY)*.003,-.3,cam.survey?1.6:.61);drag=e;
   };
   canvas.onlostpointercapture=()=>drag=null;
@@ -52852,7 +53083,11 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     if(id==='toDeck')return exitFamily(true);
     if(id==='outside'&&p.inside===21)return exitFamily(false);
     if(id==='viewRoom'){
-      drag=null;p.surveyRoom=!p.surveyRoom?1:p.surveyRoom===1&&KubachiRooms.name(p.ix,p.iz)==='Гостевая'?2:0;
+      drag=null;
+      const windowView=!p.surveyRoom&&KubachiRooms.nearWindow(p,cam.yaw);
+      if(windowView){
+        cam.windowYaw=-windowView.side*PI/2;cam.windowPitch=.185;p.surveyRoom=3;
+      }else p.surveyRoom=!p.surveyRoom?1:p.surveyRoom===1&&KubachiRooms.name(p.ix,p.iz)==='Гостевая'?2:0;
       lastHUD='';return;
     }
     if(id==='familyInvite')return inviteHome();

@@ -26,6 +26,16 @@ const KubachiRooms=(()=>{
       a=r;
     }
   }
+  // Inside the house the rooms are wider than the exterior model. Each
+  // opening is registered to its own upstairs bay in the estate's coordinates.
+  const windows=[
+    {x:-5.29,w:2.14,bay:-5.72,reach:3},{x:.04,w:1.73,bay:-.45},{x:8.44,w:2.08,bay:4.626},
+    {x:4.04,w:2.72,bay:.936,yard:true},{x:7.69,w:1.64,bay:4.773,yard:true,kitchen:true}
+  ].map(o=>({...o,wall:o.yard?0:-13.28,side:o.yard?-1:1,bottom:o.kitchen?.99:.85,top:2.59}));
+  function nearWindow(p,yaw){
+    return windows.find(o=>o.side*(p.iz-o.wall)>0&&o.side*(p.iz-o.wall)<(o.reach||2.1)
+      &&abs(p.ix-o.x)<o.w*.5+.28&&-o.side*sin(yaw)>.46);
+  }
   // Fit furniture, skirting and the fireplace to their physical footprints.
   const fixed=[
     [-1.73,-1.72,-1.16,-.1],[1.28,-1.84,1.7,-.09],
@@ -272,7 +282,18 @@ const KubachiRooms=(()=>{
     }
     for(const [a,b,c,d] of walls){
       const w=c-a,h=d-b,x=(a+c)/2,z=(b+d)/2;
-      box(x,1.58,z,w,3.16,h,plaster);
+      // Split only the plaster. Feet and the shoulder camera still collide
+      // with the entire wall, including the glass.
+      const bays=windows.filter(win=>win.wall===z&&win.x>a&&win.x<c);
+      let last=a;
+      for(const {x:cx,w:span,bottom,top} of bays){
+        const edge=cx-span/2;
+        box((last+edge)/2,1.58,z,edge-last,3.16,h,plaster);
+        box(cx,bottom/2,z,span,bottom,h,plaster);
+        box(cx,(3.16+top)/2,z,span,3.16-top,h,plaster);
+        last=cx+span/2;
+      }
+      box((last+c)/2,1.58,z,c-last,3.16,h,plaster);
       for(const [y,hh,col] of [[.096,.19,walnut],[.203,.026,pine],[3.03,.086,trim],[3.111,.094,0xf6e4c9]])
         box(x,y,z,w+.048,hh,h+.048,col);
     }
@@ -288,28 +309,71 @@ const KubachiRooms=(()=>{
       orient(v,t,(a+b)/2,2.43,b-a+.21,.137,.254,walnut);
       orient(v,t,(a+b)/2,2.526,b-a+.24,.045,.27,pine);
     }
+    const glazing=KubachiWindows(T,root,walls);
     // Paired panel doors at the courtyard threshold and next to the kitchen.
     for(const [v,t,a] of [[0,-.108,0],[1,10.59,-1.82]]){
+      if(v){
+        // Both lights in the balcony door share a single view across the deck.
+        glazing.add(t-.115,1.62,a,1.18,.84,6,1.62,-.991,-PI/2);
+      }
       orient(v,t,a,1.193,1.56,2.39,.119,ink);
       for(const side of [-1,1]){
-        orient(v,t-.065,a+side*.339,1.142,.661,2.27,.034,side<0?0x865134:0x905939);
+        const col=side<0?0x865134:0x905939,u=a+side*.339;
+        orient(v,t-.065,u,1.142,.661,2.27,.034,col);
         for(const y of [.54,1.62]){
-          orient(v,t-.098,a+side*.339,y,.515,.897,.037,pine);
-          orient(v,t-.12,a+side*.339,y,.452,.835,.045,y>1&&v?0xe2ebe4:walnut);
+          if(y>1&&v){
+            for(const s of [-1,1]){
+              orient(v,t-.118,u+s*.242,y,.034,.897,.052,pine);
+              orient(v,t-.118,u,y+s*.433,.476,.034,.052,pine);
+            }
+          }else{
+            orient(v,t-.098,u,y,.515,.897,.037,pine);
+            orient(v,t-.12,u,y,.452,.835,.045,walnut);
+          }
         }
       }
+      if(v)orient(v,t-.116,a,1.62,.197,.84,.036,walnut);
       orient(v,t-.196,a+.144,1.057,.199,.05,.124,brass);
     }
-    function windowAt(x,z,w,side=1){
-      art(x,1.72,z,w,1.69,'valley',side===1?0:PI);
-      for(let j=-2;j<=2;j++)box(x+w*j/4,1.72,z+side*.036,abs(j)===2?.089:.041,1.82,.072,trim);
-      for(let y of [.85,2,2.59])box(x,y,z+side*.031,w+.1,.065,.09,trim);
-      box(x,.79,z+side*.076,w+.3,.084,.24,pine);
-      box(x,2.823,z+side*.14,w+.93,.032,.038,brass,'brass');
-      for(const s of [-1,1])for(let i=0;i<8;i++)box(x+s*(w*.5+(i-3)*.058),1.639,z+side*(.169+i%2*.039),.064,2.32,.066,i%2?0xe4c2a3:0xffe1b8);
+    // Folded linen. Flare the hem and vary its depth instead of lining up
+    // solid bars in front of the panes. Baked once with the rest of the wall.
+    function linen(x,z,side,dir,bottom,width){
+      const sheet=new T.PlaneGeometry(1,1,48,16),pos=sheet.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const u=pos.getX(i)+.5,t=.5-pos.getY(i),fold=u*PI*10+.42*sin(t*5+u*4);
+        const rim=u*(.84+t*.21)-.45+.081*sin(PI*t);
+        pos.setXYZ(i,x+dir*rim*width,2.793-t*(2.793-bottom+.012*sin(fold)),
+          z+side*(.19+.042*cos(fold)+.013*sin(PI*t)));
+      }
+      sheet.computeVertexNormals();
+      stamp(sheet,0,0,0,1,1,1,0xf3dfc5);sheet.dispose();
     }
-    windowAt(-5.29,-13.19,2.14);windowAt(.04,-13.19,1.73);windowAt(8.44,-13.19,2.08);
-    windowAt(4.04,-.09,2.72,-1);windowAt(7.69,-.09,1.64,-1);
+    for(const {x,wall:z,w,side,bottom,top,yard,bay,kitchen} of windows){
+      const h=top-bottom,y=(top+bottom)/2,mid=bottom+h*.716;
+      glazing.add(x,y,z-side*.049,w,h,bay,yard?2:1.937,yard?0:-12,yard?PI:0);
+      const rail=(cx,cy,span,ht,offset,depth,c=0xf6efdb)=>box(cx,cy,z+side*offset,span,ht,depth,c);
+      for(const s of [-1,1]){
+        rail(x+s*w/2,y,.086,h+.098,.016,.156);
+        rail(x+s*(w/2+.042),y,.061,h+.17,.099,.055,trim);
+        rail(x+s*(w/2-.055),y,.023,h,-.008,.072,0xb4aca0);
+        rail(x+s*w*.25,(mid+bottom)/2,.03,mid-bottom,.005,.076);
+        rail(x+s*.022,1.58,.024,.112,.092,.038,0x80786b);
+        rail(x+s*.022,1.602,.017,.022,.124,.051,0xbcb5a4);
+        rail(x+s*.022,1.548,.019,.123,.154,.024,0xe7ddc7);
+        for(const q of [bottom+.221,mid-.145])rail(x+s*(w/2-.019),q,.023,.112,.103,.03,0xb69c79);
+      }
+      rail(x,y,.082,h,.014,.13);
+      for(const q of [bottom,mid,top])rail(x,q,w+.08,.068,.016,.127);
+      rail(x,top+.066,w+.155,.061,.096,.052,trim);
+      rail(x,bottom-.046,w+.28,.083,.141,.399,0xf2e0bb);
+      rail(x,bottom-.098,w+.183,.035,.113,.255,pine);
+      box(x,2.825,z+side*.191,w+(kitchen?.5:.805),.031,.033,brass,'brass');
+      for(const s of [-1,1]){
+        const width=kitchen?.242:.438,cx=x+s*w*.5;
+        linen(cx,z,side,s,kitchen?1.077:.456,width);
+        for(let k=-2;k<=2;k++)rail(cx+k*width*.166,2.795,.027,.081,.191,.043,brass);
+      }
+    }
 
     // Blue plaster, hearth and family collection. Looking west, the shelves
     // are on the right, brass salvers below five rows of hand-painted dishes.
@@ -569,6 +633,18 @@ const KubachiRooms=(()=>{
       let fov=portrait?88:66;
       if(p.preview){
         [x,z,tx,tz]=views[p.preview.i];y=2.124;ty=[1.28,.029,1.056,2.449,.649,.487,1.69,.89][p.preview.i];
+      }else if(look===3){
+        // Lean towards the glass, preserving the player's position along it.
+        const win=nearWindow(p,yaw);
+        if(win){
+          // Centre the gaze in the nearest light, clear of the catch and bars.
+          const u=(p.ix-win.x)/win.w;
+          const side=abs(u)<.055?-win.side:Math.sign(u);
+          x=win.x+side*win.w*(abs(u)>.25?.354:.136);
+          z=win.wall+win.side*(win.kitchen?1.04:.81);
+          y=1.62;tx=x+cos(cam.windowYaw);tz=z+sin(cam.windowYaw);
+          ty=y-Math.tan(cam.windowPitch);fov=portrait?83:69;
+        }
       }else if(look){
         const viewsByRoom={
           'Музейная':portrait?[-2.018,-3.67,-7.31,-5.198]:[-2.753,-3.747,-7.31,-5.014],
@@ -595,8 +671,8 @@ const KubachiRooms=(()=>{
       const x=p.ix-eyeX,z=p.iz-eyeZ,d=hypot(x,z);
       return d<.37||ray(eyeX,eyeZ,x/d,z/d,d)<d-.15;
     }
-    return {root,update,view,occluded};
+    return {root,update,view,occluded,glazing};
   }
-  return {build,move,name,arrival,door,blocked,places,finishes};
+  return {build,move,name,arrival,door,blocked,places,finishes,nearWindow};
 })();
 window.KubachiRooms=KubachiRooms;
