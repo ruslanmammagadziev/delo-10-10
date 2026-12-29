@@ -127,11 +127,11 @@ window.KubachiEstate=(()=>{
         loader.load('highland/scape/'+name+'.webp?v=15',t=>{t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;uniform.value=t});
       }
     }
-    const night={value:.1};
+    const night={value:.1},lamps={value:new T.Vector2(1,1)};
     const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
     mat.customProgramCacheKey=()=>'estate-weathered-v2';
     mat.onBeforeCompile=s=>{
-      Object.assign(s.uniforms,{estateStone:stoneMap,estateGrain:gritMap,estateDusk:night});
+      Object.assign(s.uniforms,{estateStone:stoneMap,estateGrain:gritMap,estateDusk:night,estateLamps:lamps});
       const common='varying vec3 ePos; varying vec2 eUV; varying float eWear;\n';
       s.vertexShader=common+'attribute float wear;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -139,7 +139,7 @@ window.KubachiEstate=(()=>{
         vec3 n=abs(normal);
         eUV=n.y>max(n.x,n.z)?position.xz:n.x>n.z?position.zy:position.xy;
       `);
-      s.fragmentShader=common+'uniform sampler2D estateStone,estateGrain;uniform float estateDusk;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.fragmentShader=common+'uniform sampler2D estateStone,estateGrain;uniform float estateDusk;uniform vec2 estateLamps;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 q=eUV;
         vec3 m=texture2D(estateStone,q*.371+vec2(.2,.6)).rgb;
@@ -170,7 +170,7 @@ window.KubachiEstate=(()=>{
           }
           vec3 left=p-vec3(-6.84,1.79,-.972);
           vec3 right=p-vec3(4.776,1.94,.175);
-          float halo=1.53/(1.+dot(left,left)*1.59)+.39/(1.+dot(right,right)*2.18);
+          float halo=estateLamps.x*1.53/(1.+dot(left,left)*1.59)+estateLamps.y*.39/(1.+dot(right,right)*2.18);
           totalEmissiveRadiance+=vec3(1.,.423,.079)*halo*estateDusk;
           diffuseColor.rgb*=mix(vec3(1.),vec3(.963,1.,.879),smoothstep(.78,.96,g.g)*wear);
           if(eWear>2.9){
@@ -276,7 +276,15 @@ window.KubachiEstate=(()=>{
       }
     }
     const rust=0x70412e,iron=0x463832,shadow=0x2d2728,slate=0x43494f,edge=0x38383b;
-    function win(x,y,z=0,width=1.39,h=1.72,powered=false,casement=0xbcb6a6){
+    // Register the upstairs casements while their wall transform is live.
+    // The stone shell and the working glass then share the exact same axes.
+    const windows=[];
+    function win(x,y,z=0,width=1.39,h=1.72,powered=false,casement=0xbcb6a6,inside){
+      if(inside){
+        const [room,ix,iz,cut=.176]=inside,glass=z+.131;
+        windows.push({x:ox+C*x-S*glass,y,z:oz+S*x+C*glass,w:width-.046,h:h-.046,
+          angle:Math.atan2(-S,C),room,ix,iz,cut});
+      }
       const k=width/2,l=x-k,r=x+k,b=y-h/2,t=y+h/2;
       box(x,y,z+.067,width+.116,h+.097,.052,0x52453b,.8);
       box(x,y,z+.101,width+.013,h+.018,.023,0x26272a,.22);
@@ -339,10 +347,11 @@ window.KubachiEstate=(()=>{
     frame(jamb,-recess,PI/2);wall(0,recess,-2.73,3.51);frame();
     wall(jamb,6,-2.73,3.51,0,[...bays.flatMap(q=>[[q,2,1.37,1.72],[q,-1.34,1.31,1.36]]),[doorX,1.41,1.86,2.81]]);
     for(const u of bays){
-      win(u,2,0,1.378,1.728,u===bays[2]);
+      win(u,2,0,1.378,1.728,u===bays[2],undefined,
+        u===bays[2]?[7,7.69,0]:[3,u===bays[0]?3.36:4.72,0]);
       win(u,-1.339,0,1.32,1.342,false,0xaca792);
     }
-    win(bay,1.96,-recess,1.318,1.72,true);
+    win(bay,1.96,-recess,1.318,1.72,true,undefined,[2,-5.24,-1,.59]);
     door(doorX,.008,0,1.79,2.76,0x6b6864,2);
     for(const y of [-.133,-2.63,3.42]){
       const band=(l,r,z)=>{
@@ -373,16 +382,20 @@ window.KubachiEstate=(()=>{
       wall(0,span,-2.73,3.51);
       if(side===1){
         door(.991,.02,0,1.22,2.45,0x7a5442);
-        for(const u of [3.36,6.79,10.22])win(u,1.897,0,1.43,1.87,u===6.79);
+        for(const u of [3.36,6.79,10.22])win(u,1.897,0,1.43,1.87,u===6.79,undefined,
+          u===3.36?[7,10.7,-3.23]:[4,10.7,-u-.85,.81]);
       }else{
-        for(const u of [1.96,5.96,9.96])win(u,1.925,0,1.28,1.7,u===1.96);
+        for(const u of [1.96,5.96,9.96])win(u,1.925,0,1.28,1.7,u===1.96,undefined,
+          u===1.96?[6,-7.8,-10.73,.805]:[2,-7.8,u-12,.84]);
       }
       box(span/2,3.413,0,span+.042,.155,.211,0x635543);
       box(span/2,-.087,0,span+.021,.164,.2,0x716551);
     }
     frame(6,-depth,PI);wall(0,6-west,-5.65,-2.73,0,[],true);wall(0,6-west,-2.73,3.51);
     for(const u of [1.374,3.79,6.45,9.153,11.72]){
-      win(u,1.937,0,1.324,1.704,u===6.45);
+      const i=u<5?4:u>8?6:5;
+      const ix=u===1.374?8.44:u===3.79?5.39:u===6.45?.04:u===9.153?-3.07:-5.29;
+      win(u,1.937,0,1.324,1.704,u===6.45,undefined,[i,ix,-13.28]);
       win(u,-1.273,0,1.21,1.293);
     }
     frame();
@@ -1516,6 +1529,8 @@ window.KubachiEstate=(()=>{
         }
       }
       else {p.bucketFull=p.wellLid=p.drawAt=0;owner=null;open=visiting=drawn=false;lid=fill=0}
+      const spill=i=>p.roomSettings?.[i]?.dark?0:(p.roomSettings?.[i]?.closed?.2:1);
+      lamps.value.set(spill(2),spill(7));
       night.value=1-max(0,min(1,1.62*sin(((p.hour??12)-6)*PI/13)));
       for(const o of toggled)o.visible=o.name==='trough'?!!farm.cow&&!farm.shared:!!(farm.orchard?.[o.name]??farm[o.name]);
     }
@@ -1643,7 +1658,7 @@ window.KubachiEstate=(()=>{
       return false;
     }
     update({x:X,z:Z,hour:12});
-    return {root,point,local,update,handPail,soilAt,surface,level,guide,inBranches,handle,pull,grip:leaves.gardenHandle,barrier,prompt,water,get isOpen(){return open},get lid(){return lid},drawPose};
+    return {root,windows,point,local,update,handPail,soilAt,surface,level,guide,inBranches,handle,pull,grip:leaves.gardenHandle,barrier,prompt,water,get isOpen(){return open},get lid(){return lid},drawPose};
   }
   build.layout=layout;build.grade=grade;build.tintGround=tintGround;build.turf=turf;build.shoulder=shoulder;return build;
 })();

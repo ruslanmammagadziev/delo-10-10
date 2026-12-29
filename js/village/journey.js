@@ -1169,6 +1169,50 @@
     p.furnish=shared?p.shared?.decor:ownPieces();
     if(opened==='decor'&&!placing&&decorSeen!==(shared?p.shared:null))showDecor();
   }
+  // Controls stay over the current view. The furniture catalogue uses its
+  // own camera, so changing a lamp never jumps to another room.
+  let roomPending=null,roomPanelKey='';
+  const roomIndex=()=>KubachiRooms.roomAt(p.ix,p.iz);
+  const houseSettings=()=>trip.state?p.shared?.roomSettings:data.roomSettings;
+  function roomPanel(){
+    if(p.inside!==21)return;
+    const i=roomIndex(),state=houseSettings()?.[i]||{},shared=!!trip.state;
+    const wait=shared&&!p.shared,busy=wait||!!roomPending;
+    const key=[i,shared,wait,busy,state.dark,state.closed].join('/');
+    if(opened==='roomPanel'&&roomPanelKey===key)return;
+    if(opened!=='roomPanel'){panel('roomPanel','');el.dataset.mode='roomPanel'}
+    roomPanelKey=key;
+    const control=(id,path,on,caption)=>b('room:'+id,
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>'+caption,on?'lit':'',busy);
+    const bulb='M9 17c0-4-3-4-3-8a6 6 0 1112 0c0 4-3 4-3 8ZM10 20h4m-3 2h2';
+    const fabric='M2 4h20M4 4v16h16V4M9 4c0 5-1 8-3 10l2 6m7-16c0 5 1 8 3 10l-2 6M4 14h2m12 0h2';
+    el.innerHTML='<section class="hm-controls"><div class="hm-head"><strong>'+KubachiRooms.name(p.ix,p.iz)+
+      '</strong>'+b('decorate','Обстановка')+'<button data-go="close" aria-label="Закрыть">×</button></div>'+
+      (wait?'<small>Обновляем общий дом…</small>':'<div class="hm-toggles">'+
+      control('dark',bulb,!state.dark,state.dark?'Включить свет':'Выключить свет')+
+      (i>=2?control('closed',fabric,!state.closed,state.closed?'Раздвинуть шторы':'Задвинуть шторы'):'')+'</div>')+'</section>';
+  }
+  async function roomSwitch(key){
+    if(p.inside!==21||roomPending||!['dark','closed'].includes(key))return;
+    const i=roomIndex(),on=!houseSettings()?.[i]?.[key],token=trip.state?.room;
+    if(key==='closed'&&i<2)return;
+    if(trip.state){
+      if(!p.shared)return toast('Обновляем общий дом…');
+      const request=roomPending={token};
+      if(opened==='roomPanel')roomPanel();
+      const result=await court.roomSwitch(i,key,on);
+      if(roomPending!==request)return;
+      roomPending=null;
+      if(trip.state?.room!==token)return;
+      if(!result||result.error)toast(result?.error||'Не удалось сохранить. Проверь связь');
+    }else{
+      const settings=data.roomSettings??={};
+      (settings[i]??={})[key]=on;
+      save();ping();
+    }
+    if(opened==='roomPanel')roomPanel();
+    lastHUD='';
+  }
   async function inviteHome(){
     if(!trip.state){
       if(!cloud.ready)return toast('Для игры с друзьями открой Кубачи в Telegram');
@@ -2110,7 +2154,11 @@
       const door=KubachiRooms.door(p);
       if(door)return door==='deck'?['toDeck','На балкон']:['outside','Во двор'];
       if(p.surveyRoom)return ['viewRoom',p.surveyRoom===1&&KubachiRooms.name(p.ix,p.iz)==='Гостевая'?'Другой ракурс':'К герою'];
-      return ['viewRoom',KubachiRooms.nearWindow(p,cam.yaw)?'В окно':'Осмотреться'];
+      if(KubachiRooms.nearWindow(p,cam.yaw)){
+        if(houseSettings()?.[roomIndex()]?.closed)return ['room:closed','Раздвинуть шторы'];
+        return ['viewRoom','В окно'];
+      }
+      return ['viewRoom','Осмотреться'];
     }
     const doorway=familyDoor();if(doorway)return doorway;
     const i=closest();
@@ -2311,7 +2359,7 @@
         '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose','Закрыть капот'):'')+
         // Upper row: movement and text. Lower row: the car and, in the corner,
         // the one contextual action, which goes away when nothing is near.
-        '<div class="rack">'+(keep.roof(p)?b('descend','Вниз'):roomName?b('decorate','Интерьер'):p.inside?b('roomAction','Дела'):wedding?'':sprintButton())+
+        '<div class="rack">'+(keep.roof(p)?b('descend','Вниз'):roomName?b(p.inside===21?'roomPanel':'decorate','Интерьер'):p.inside?b('roomAction','Дела'):wedding?'':sprintButton())+
         (wedding||roomName?'':round('jump','Прыжок','jump'))+'</div>'+
         '<div class="rack low">'+(keep.roof(p)||p.inside||deals.onFoot()?'':atParty?showAction?round('party','Свадьба','people'):'':round('auto','За руль','auto'))+
         (showAction?deed(act,wedding?'stop-dance':''):atParty?deed(['party','Свадьба']):'')+'</div></div>')+'</div>';
@@ -2510,7 +2558,7 @@
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['horn','radio','passenger','outside','enter3','fromDeck','toDeck','decorate','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['horn','radio','passenger','outside','enter3','fromDeck','toDeck','decorate','roomPanel','room:closed','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','lf:nitro','duelBoost','duelNitro','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -2586,9 +2634,19 @@
   for(const event of ['pointerup','pointercancel','lostpointercapture'])
     window.addEventListener(event,releaseThumb,true);
   addEventListener('pagehide',()=>{save();reset()});
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=e};
+  let paneTap;
+  canvas.onpointerdown=e=>{
+    canvas.setPointerCapture(e.pointerId);drag=e;
+    paneTap=!p.inside&&p.car<0&&!p.ride&&p.speed<.1&&dist(KubachiPlot.x,KubachiPlot.z)<40?e:null;
+  };
+  canvas.onpointerup=e=>{
+    if(paneTap&&e.pointerId===paneTap.pointerId&&drag&&e.timeStamp-paneTap.timeStamp<540&&
+       hypot(e.clientX-paneTap.clientX,e.clientY-paneTap.clientY)<9&&world.focusWindow(e.clientX,e.clientY))ping();
+    paneTap=null;
+  };
   canvas.onpointermove=e=>{
     if(!drag||e.pointerId!==drag.pointerId)return;
+    if(paneTap&&hypot(e.clientX-paneTap.clientX,e.clientY-paneTap.clientY)>8){paneTap=null;world.focusWindow()}
     if(p.ride&&cam.driver){KubachiRideCabin.drag(cam,e.clientX-drag.clientX,e.clientY-drag.clientY);drag=e;return}
     if(p.inside===21&&p.surveyRoom===3){
       cam.windowYaw-=(e.clientX-drag.clientX)*.005;
@@ -2597,7 +2655,7 @@
     }
     p.surveyRoom=0;cam.show=false;cam.yaw-=(e.clientX-drag.clientX)*.006;cam.pitch=clamp(cam.pitch+(e.clientY-drag.clientY)*.003,-.3,cam.survey?1.6:.61);drag=e;
   };
-  canvas.onlostpointercapture=()=>drag=null;
+  canvas.onlostpointercapture=()=>{drag=paneTap=null};
   addEventListener('blur',reset);
   addEventListener('keydown',e=>{
     if(!loaded)return;
@@ -3193,6 +3251,8 @@
     if(id==='housePlan')return housePlan();
     if(id==='toDeck')return exitFamily(true);
     if(id==='outside'&&p.inside===21)return exitFamily(false);
+    if(id==='roomPanel')return roomPanel();
+    if(id?.startsWith('room:'))return roomSwitch(id.slice(5));
     if(id==='viewRoom'){
       drag=null;
       const windowView=!p.surveyRoom&&KubachiRooms.nearWindow(p,cam.yaw);
@@ -3567,7 +3627,16 @@
     }
     p.pail=trip.state?p.shared?.pails?.[p.gardener]||0:farm.pails?.solo||0;
     for(const q of peers)q.pail=p.shared?.pails?.[q.pid]||0;
-    if(p.inside===21)refreshDecor();
+    if(roomPending&&roomPending.token!==trip.state?.room)roomPending=null;
+    p.roomSettings=houseSettings();
+    if(p.inside===21){
+      refreshDecor();
+      if(opened==='roomPanel')roomPanel();
+    }else if(opened==='roomPanel')close();
+    if(!p.inside&&dist(KubachiPlot.x,KubachiPlot.z)<55){
+      if(trip.state&&!p.shared)court.inside();
+      refreshDecor();
+    }
     if(opened==='convoy')convoy.refresh();
     benches.frame(t,!deals.active()&&!duel.active()&&!opened&&!p.inside&&!run&&!p.climb&&!cam.survey&&!law.rank()&&!custody.active&&!p.ride&&!p.action);
     if(custody.active){

@@ -7,9 +7,12 @@ const KubachiRooms=(()=>{
     ['Музейная',-7.8,-8.5,-1.75,-1],['Гостиная',1.75,-5.95,10.7,0],
     ['Гостевая',1.75,-13.28,10.7,-5.95],['Проходная',-1.75,-13.28,1.75,-8.5],
     ['Спальня',-7.8,-13.28,-1.75,-8.5]];
-  function name(x,z){
-    return x>6.2&&z>=-4?'Кухня':areas.find(([,a,b,c,d])=>x>=a&&z>=b&&x<=c&&z<=d)?.[0]||'Зал';
+  function roomAt(x,z){
+    if(x>6.2&&z>=-4)return 7;
+    const i=areas.findIndex(([,a,b,c,d])=>x>=a&&z>=b&&x<=c&&z<=d);
+    return i<0?1:i;
   }
+  const name=(x,z)=>areas[roomAt(x,z)]?.[0]||'Кухня';
   // Fixed coordinate, from / to, openings. End caps of adjacent rooms meet.
   const partitions=[
     [1,-7.8,-13.28,-1],[0,-13.28,-7.8,10.7],[0,-1,-7.8,-1.75],
@@ -88,6 +91,44 @@ const KubachiRooms=(()=>{
   const finishes=['Охра','Бирюза','Гранат'];
   function build(T,scenery,loader){
     const root=new T.Group();root.position.y=-500;
+    const lights=Array.from({length:8},()=>new T.Vector2(1,0)),sun={value:1};
+    const drapes=[];
+    let updatedAt,owner;
+    // The plaster, floor and furnishings are batched across rooms. Evaluate
+    // the room per fragment so toggling a lamp stops precisely at a doorway.
+    // Kitchen and living room share an open ceiling: blend the two pools
+    // of light instead of painting a sharp rectangle over the ceiling.
+    const lookup=areas.map(([,x,z,r,b],i)=>{
+      const level=i===3?'mix(settings[3],settings[7],smoothstep(5.2,7.3,q.x)*smoothstep(-5.3,-2.9,q.y))':'settings['+i+']';
+      return 'if(q.x>='+x.toFixed(3)+'&&q.x<='+r.toFixed(3)+'&&q.y>='+z.toFixed(3)+'&&q.y<='+b.toFixed(3)+')return '+level+';';
+    }).join('\n');
+    function shadeRoom(shader){
+      shader.uniforms.settings={value:lights};shader.uniforms.roomDay=sun;
+      shader.vertexShader='varying vec3 roomPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nroomPos=position;');
+      shader.fragmentShader='varying vec3 roomPos; uniform vec2 settings[8]; uniform float roomDay;\n'+
+        'vec2 roomLevel(vec2 q){'+lookup+'return settings[1];}\n'+shader.fragmentShader.replace('#include <output_fragment>',`
+          vec2 control=roomLevel(clamp(roomPos.xz,vec2(-7.79,-13.27),vec2(10.69,-.01)));
+          float daylight=roomDay*(1.-control.y*.84);
+          vec3 shade=vec3(.049,.064,.108)+vec3(.46,.51,.55)*daylight;
+          vec3 warm=vec3(.96,.866,.724)+daylight*vec3(.04,.134,.276);
+          outgoingLight*=mix(shade,warm,control.x);
+          #include <output_fragment>
+        `);
+    }
+    function switches(p){
+      const now=Date.now(),first=updatedAt==null||owner!==p.gardener||now-updatedAt>650;
+      const dt=first?1:clamp((now-updatedAt)/1000,0,.1);
+      updatedAt=now;owner=p.gardener;
+      sun.value=clamp(1.6*sin(((p.hour??12)-6)*PI/13),0,1);
+      for(const [i,state] of lights.entries()){
+        const cfg=p.roomSettings?.[i];
+        const move=(v,goal,k)=>v+clamp(goal-v,-dt*k,dt*k);
+        state.x=move(state.x,cfg?.dark?0:1,6);
+        state.y=move(state.y,cfg?.closed?1:0,1.53);
+      }
+      for(const curtain of drapes)curtain();
+    }
     const mats=new Map(),batches=new Map(),vec=new T.Vector3(),color=new T.Color();
     function canvas(w,h,paint){
       const el=document.createElement('canvas');el.width=w;el.height=h;paint(el.getContext('2d'),w,h);
@@ -335,22 +376,34 @@ const KubachiRooms=(()=>{
       if(v)orient(v,t-.116,a,1.62,.197,.84,.036,walnut);
       orient(v,t-.196,a+.144,1.057,.199,.05,.124,brass);
     }
-    // Folded linen. Flare the hem and vary its depth instead of lining up
-    // solid bars in front of the panes. Baked once with the rest of the wall.
-    function linen(x,z,side,dir,bottom,width){
+    // Fixed outer edges, moving leading edges and shallow folds when stretched.
+    function linen(x,z,side,dir,bottom,width,span,state){
       const sheet=new T.PlaneGeometry(1,1,48,16),pos=sheet.attributes.position;
-      for(let i=0;i<pos.count;i++){
-        const u=pos.getX(i)+.5,t=.5-pos.getY(i),fold=u*PI*10+.42*sin(t*5+u*4);
-        const rim=u*(.84+t*.21)-.45+.081*sin(PI*t);
-        pos.setXYZ(i,x+dir*rim*width,2.793-t*(2.793-bottom+.012*sin(fold)),
-          z+side*(.19+.042*cos(fold)+.013*sin(PI*t)));
-      }
-      sheet.computeVertexNormals();
-      stamp(sheet,0,0,0,1,1,1,0xf3dfc5);sheet.dispose();
+      const {uv}=sheet.attributes;
+      const mesh=new T.Mesh(sheet,new T.MeshLambertMaterial({color:0xf3dfc5,side:T.DoubleSide}));
+      root.add(mesh);
+      let previous;
+      const pull=()=>{
+        if(state.y===previous)return;
+        previous=state.y;
+        const f=state.y*state.y*(3-2*state.y);
+        for(let i=0;i<pos.count;i++){
+          const u=uv.getX(i),t=1-uv.getY(i),fold=u*PI*10+.42*sin(t*5+u*4);
+          const rim=(u*(.84+t*.21)-.45+.081*sin(PI*t))*width;
+          const extent=rim*(1-f)+f*((span*.5+.065)*(u-1)+u*.172);
+          pos.setXYZ(i,x+dir*extent,2.793-t*(2.793-bottom+.012*sin(fold)),
+            z+side*(.19+(.042-.023*f)*cos(fold)+.013*sin(PI*t)+dir*.013));
+        }
+        pos.needsUpdate=true;sheet.computeVertexNormals();sheet.computeBoundingSphere();
+      };
+      pull();drapes.push(pull);
     }
     for(const {x,wall:z,w,side,bottom,top,yard,bay,kitchen} of windows){
       const h=top-bottom,y=(top+bottom)/2,mid=bottom+h*.716;
-      glazing.add(x,y,z-side*.049,w,h,bay,yard?2:1.937,yard?0:-12,yard?PI:0);
+      const state=lights[roomAt(x,z+side*.15)];
+      glazing.add(x,y,z-side*.049,w,h,bay,yard?2:1.937,yard?0:-12,yard?PI:0,state);
+      // Back the recess when the fabric is fully drawn and its view goes idle.
+      box(x,y,z-side*.08,w,h,.014,0x453e38);
       const rail=(cx,cy,span,ht,offset,depth,c=0xf6efdb)=>box(cx,cy,z+side*offset,span,ht,depth,c);
       for(const s of [-1,1]){
         rail(x+s*w/2,y,.086,h+.098,.016,.156);
@@ -370,7 +423,7 @@ const KubachiRooms=(()=>{
       box(x,2.825,z+side*.191,w+(kitchen?.5:.805),.031,.033,brass,'brass');
       for(const s of [-1,1]){
         const width=kitchen?.242:.438,cx=x+s*w*.5;
-        linen(cx,z,side,s,kitchen?1.077:.456,width);
+        linen(cx,z,side,s,kitchen?.966:.456,width,w,state);
         for(let k=-2;k<=2;k++)rail(cx+k*width*.166,2.795,.027,.081,.191,.043,brass);
       }
     }
@@ -611,7 +664,9 @@ const KubachiRooms=(()=>{
     for(let i=0;i<6;i++)box(1.18,.853,-11.087+i*.05,.249,.049,.031,brass);
     layer();
     unit.dispose();square.dispose();
+    root.traverse(o=>{if(o.isMesh&&!o.material.map?.isRenderTargetTexture)o.material.onBeforeCompile=shadeRoom});
     function update(p){
+      switches(p);
       for(let i=0;i<layers.length;i++){
         const obj=layers[i],value=p.preview?.i===i?p.preview.value:p.furnish?.[i]||0;
         obj.visible=value>0;
@@ -671,8 +726,10 @@ const KubachiRooms=(()=>{
       const x=p.ix-eyeX,z=p.iz-eyeZ,d=hypot(x,z);
       return d<.37||ray(eyeX,eyeZ,x/d,z/d,d)<d-.15;
     }
-    return {root,update,view,occluded,glazing};
+    const centres=areas.map(([,x,z,r,b])=>[(x+r)*.5,(z+b)*.5]);
+    centres[3]=[4.2,-2.8];centres.push([8.2,-2.3]);
+    return {root,update,view,occluded,glazing,lights,centres};
   }
-  return {build,move,name,arrival,door,blocked,places,finishes,nearWindow};
+  return {build,move,name,roomAt,arrival,door,blocked,places,finishes,nearWindow};
 })();
 window.KubachiRooms=KubachiRooms;

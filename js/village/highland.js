@@ -717,7 +717,7 @@ window.KubachiHighland=async function(canvas){
     wrist.quaternion.slerp(new T.Quaternion().setFromAxisAngle(down,-side*.35),amount);
     tailor();
   }
-  let room,roomKey='',clearInterior,familyRooms;
+  let room,roomKey='',clearInterior,familyRooms,facade;
   const indoorGlow=new T.PointLight(0xffd99a,1.45,9);indoorGlow.position.set(1.45,-497.5,.55);scene.add(indoorGlow);
   function home(p,dt,peers){
     const near=hypot(p.x-plot.x,p.z-plot.z)<198;
@@ -1021,7 +1021,8 @@ window.KubachiHighland=async function(canvas){
       indoorGlow.position.set(.38,-497.39,-1.68);indoorGlow.intensity=.61;
       indoorGlow.color.setHex(guestRoom.update(p,peers,p.familyArt));
     }else if(interior===21){
-      familyRooms.update(p);indoorGlow.position.set(p.ix+.61,-497.58,p.iz+.461);indoorGlow.intensity=.901;
+      familyRooms.update(p);indoorGlow.position.set(p.ix+.61,-497.58,p.iz+.461);
+      indoorGlow.intensity=.901*familyRooms.lights[KubachiRooms.roomAt(p.ix,p.iz)].x;
       indoorGlow.color.setHex(0xffefe4);
     }else{indoorGlow.position.set(1.45,-497.5,.55);indoorGlow.intensity=1.45;indoorGlow.color.setHex(0xffd99a)}
     coffeeRoom?.show(p,peers);
@@ -1037,12 +1038,19 @@ window.KubachiHighland=async function(canvas){
       const aim=y-Math.min(.43,(p.lift||0)*.55);
       cam.walkY=cam.walkY==null||!dt||abs(cam.walkY-aim)>1?aim:cam.walkY+(aim-cam.walkY)*(1-Math.exp(-16*dt));
     }else cam.walkY=null;
+    const lookingIn=estate?.root.visible&&!interior&&hypot(p.x-plot.x,p.z-plot.z)<55;
+    const residents=[];
     const renderActor=q=>{
       let shown=f?.poses.get(q)||household?.pose(q)||q;
       const grip=shown.carriedHandle;
       if(Number.isFinite(grip?.x))shown={...shown,a:grip.a,x:grip.x,z:grip.z,supportY:grip.y};
       const outside=interior===21&&shown.inside===0&&hypot(shown.x-plot.x,shown.z-plot.z)<85;
-      actor(shown,dt,shown.action==='dance'?danceClock:clock,outside?0:interior);
+      const homeGuest=lookingIn&&shown.inside===21&&!shown.stale;
+      actor(shown,dt,shown.action==='dance'?danceClock:clock,homeGuest?21:outside?0:interior);
+      if(homeGuest){
+        const person=actors.get(shown.pid)?.o;
+        if(person)residents.push(person);
+      }
     };
     if(cam.shot&&!cam.shot.waiting){
       actor(cam.shot.hero,dt,clock,interior);
@@ -1457,6 +1465,18 @@ window.KubachiHighland=async function(canvas){
         if(u.inside===21&&a&&familyRooms.occluded(u))a.o.visible=false;
       }
     }
+    if(lookingIn){
+      facade??=KubachiFacade(T,estate);
+      if(facade.frame(camera,dt,p.speed<.1&&p.car<0&&!p.ride&&!p.court&&!p.drawAt&&!cam.shot&&!cam.survey)&&actors.has('me'))
+        actors.get('me').o.visible=false;
+      const now=performance.now();
+      if(facade.prepare(camera,p.roomSettings,day,now,residents.length>0,!!p.gardener&&!p.shared)){
+        familyRooms??=KubachiRooms.build(T,scenery,loader);
+        familyRooms.update(p);
+        facade.draw(renderer,familyRooms,residents,day,now);
+      }
+      for(const o of residents)o.visible=false;
+    }else facade?.hide();
     if(interior===22)guestRoom.view(camera,p,cam,actors,peers);
     eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
@@ -1588,6 +1608,12 @@ window.KubachiHighland=async function(canvas){
     renderer.compile(stage,camera);
     stage.clear();
   }
-  return {previewTrim,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  function focusWindow(x,y){
+    if(!facade)return;
+    if(x==null)return facade.cancel();
+    const r=canvas.getBoundingClientRect();
+    return facade.tap(camera,2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height);
+  }
+  return {focusWindow,previewTrim,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

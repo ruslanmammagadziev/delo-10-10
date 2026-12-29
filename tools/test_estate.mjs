@@ -21,6 +21,17 @@ const loader={load(path,accept){
 const scene=new T.Scene(),estate=build(T,scene,{...plot,rooms,loader});
 assert(samples.has('highland/scape/herbarium.webp'));
 assert(estate.root.getObjectByName('Нижний двор').visible);
+// No basement glass is mapped to the inhabited floor. Every upstairs
+// casement looks inward on its own side (including the recessed front bay).
+assert.equal(estate.windows.length,15);
+assert.deepEqual([...new Set(estate.windows.map(w=>w.room))].sort(),[2,3,4,5,6,7]);
+for(const w of estate.windows){
+  assert(w.y>1.8&&w.y<2.1&&w.w>1&&w.h>1.6);
+  const nx=Math.sin(w.angle),nz=Math.cos(w.angle);
+  assert((w.x+1)*nx+(w.z+6)*nz>4,'inverted pane');
+  const x=w.ix-nx*w.cut,z=w.iz-nz*w.cut;
+  assert(x>-7.8&&x<10.7&&z>-13.28&&z<0,'viewpoint must clip into the house');
+}
 const localSoil=(x,z)=>build.grade(x,z,-5.62-.45*x);
 let triangles=0;
 estate.root.traverse(o=>{

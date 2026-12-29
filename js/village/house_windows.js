@@ -1,3 +1,12 @@
+// Both sides of a pane share the same off-axis projection. The clip plane
+// lies beyond the casing, while the optical aperture stays at the glass.
+function kubachiAperture(view,w,h,d,u,v,cut,far){
+  view.near=d+cut;view.far=far;
+  const k=view.near/d;
+  view.projectionMatrix.makePerspective((-w/2-u)*k,(w/2-u)*k,(h/2-v)*k,(-h/2-v)*k,view.near,view.far);
+  view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
+  view.updateMatrixWorld();
+}
 // The playable rooms have their own origin below the village. Project the
 // village through each opening, using the real eye (including shoulder offset)
 // and an off-axis frustum. Turning on the spot does not move the landscape.
@@ -5,7 +14,7 @@ window.KubachiWindows=function(T,root,walls){
   const panes=[],dirty=[],view=new T.PerspectiveCamera(),lastEye=new T.Vector3();
   const clip=new T.Matrix4(),frustum=new T.Frustum(),eye=new T.Vector3();
   const {sin,cos,abs}=Math;
-  function add(x,y,z,w,h,bx,by,bz,angle){
+  function add(x,y,z,w,h,bx,by,bz,angle,state){
     const c=cos(angle),s=sin(angle);
     const target=new T.WebGLRenderTarget(Math.round(w*264),Math.round(h*264),{
       depthBuffer:true,stencilBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter
@@ -24,9 +33,9 @@ window.KubachiWindows=function(T,root,walls){
       `);
     };
     const mesh=new T.Mesh(new T.PlaneGeometry(w,h),material);
-    mesh.position.set(x,y,z);mesh.rotation.y=angle;root.add(mesh);
+    mesh.position.set(x,y,z);mesh.rotation.y=angle;mesh.visible=false;root.add(mesh);
     const bounds=new T.Box3().setFromCenterAndSize(mesh.position,new T.Vector3(abs(c)*w+.01,h,abs(s)*w+.01));
-    const pane={x,y,z,w,h,bx,by,bz,angle,c,s,bounds,mesh,target,time:-Infinity};
+    const pane={x,y,z,w,h,bx,by,bz,angle,c,s,bounds,mesh,target,state,time:-Infinity};
     // Only reject a window if the same partition hides BOTH its edges.
     // This preserves thin views through open doorways as the camera moves.
     pane.blockers=walls.filter(([a,b,l,r])=>x<a||x>l||z<b||z>r);
@@ -59,7 +68,7 @@ window.KubachiWindows=function(T,root,walls){
     for(const p of panes){
       const dx=eye.x-p.x,dz=eye.z-p.z;
       p.d=p.s*dx+p.c*dz;
-      const visible=p.d>.055&&frustum.intersectsBox(p.bounds)&&!hidden(p);
+      const visible=p.state?.y!==1&&p.d>.055&&frustum.intersectsBox(p.bounds)&&!hidden(p);
       if(!visible&&Number.isFinite(p.time)&&now-p.time>3000){
         p.target.dispose();p.time=-Infinity;
       }
@@ -86,13 +95,7 @@ window.KubachiWindows=function(T,root,walls){
       const [x,z]=plot.world(bx+c*u+s*d,bz-s*u+c*d,0);
       view.position.set(x,plot.y+by+v,z);
       view.rotation.y=angle-plot.a;
-      // Clip just past the exterior casement and its opaque outside glass.
-      // Scale the aperture by the same amount so the view never zooms.
-      view.near=d+.31;view.far=25000;
-      const k=view.near/d;
-      view.projectionMatrix.makePerspective((-w/2-u)*k,(w/2-u)*k,(h/2-v)*k,(-h/2-v)*k,view.near,view.far);
-      view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
-      view.updateMatrixWorld();
+      kubachiAperture(view,w,h,d,u,v,.31,25000);
       render(view,pane.target);
       pane.time=now;pane.day=day;
     }

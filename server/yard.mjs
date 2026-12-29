@@ -87,6 +87,17 @@ function action(y,who,cmd,arg,players,now,host,uid){
     note('Сад · '+['Дорожка на стол','Самовар','Гирлянда'][i]+(arg.on?' · поставлено':' · убрано')+(price?' −'+price:''));
     return;
   }
+  if(cmd==='roomSwitch'){
+    // Explicit positions are safe to retry after a competing yard edit.
+    // 0..6 follow the floor plan, 7 is the kitchen end of the living room.
+    const {key,on}=arg||{};
+    if(!live(me)||who.inside!==21)return 'Зайди в дом и попробуй ещё раз';
+    if(i<0||i>7||!['dark','closed'].includes(key)||typeof on!=='boolean'||
+       key==='closed'&&(i===0||i===1))return fail;
+    const settings=y.roomSettings??={};
+    (settings[i]??={})[key]=on;
+    return;
+  }
   if(cmd==='furnish'){
     const titles=['Герань','Ковёр','Фонари','Гирлянда','Чеканный кувшин','Сундук','Картина','Верстак'];
     const value=arg?.value;

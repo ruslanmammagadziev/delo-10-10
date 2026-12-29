@@ -120,3 +120,17 @@ body:has(#day:not([hidden]) :is(.property,.company)) #notify{visibility:hidden}
  .hm-pick strong{font-size:15px}
  .hm-colors button{font-size:12px;padding:5px 1px}
 }
+#day[data-mode=roomPanel]{display:flex;align-items:center;justify-content:flex-end;flex-direction:column;padding:10px 12px var(--bottom);background:linear-gradient(transparent 65%,#0b17233d)}
+.hm-controls{color:#fff7e6;width:min(100%,395px);padding:10px 12px 14px;border:1px solid #fff4;border-radius:24px;background:linear-gradient(125deg,#20303ced,#141c25dc);box-shadow:0 12px 36px #101c284f;backdrop-filter:blur(16px)}
+.hm-head,.hm-toggles{display:flex;align-items:center;gap:8px}
+.hm-head{margin-bottom:8px}
+.hm-head strong{flex:1;padding-left:4px}
+#day .hm-controls button{border-radius:16px;min-height:44px;background:#ffffff0d;font-size:14px;line-height:1.15;padding:6px 10px;border:1px solid #ffffff30;color:inherit}
+#day .hm-head button:last-child{font-size:23px;width:44px;border-radius:50%}
+#day .hm-toggles button{display:flex;align-items:center;justify-content:center;flex:1;gap:7px;min-height:53px}
+#day .hm-toggles .lit{background:#ffcf7e1a;border-color:#f5ce863b;color:#ffdfaa}
+.hm-toggles svg{width:24px;height:24px;flex-shrink:0}
+@media (orientation:landscape) and (max-height:550px){
+ #day[data-mode=roomPanel]{align-items:flex-end;padding-right:max(12px,env(safe-area-inset-right))}
+ .hm-controls{width:min(52vw,340px)}
+}

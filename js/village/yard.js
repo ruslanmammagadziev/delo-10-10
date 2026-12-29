@@ -403,5 +403,5 @@ window.KubachiYard=function({cloud,trip,p,cam,b,icon,el,html,panel,close,toast,p
     if(show())close();
     clear();
   }
-  return {entry,act,tick,hide,clear,migrate,open,goal,inside,closest,fill:start=>submit('fill',{start}),fruit:arg=>arg.op==='water'?submit('fruit',arg):read('fruit',arg),orchard:(i,on)=>read('orchard',{i,on}),furnish:(i,value)=>read('furnish',{i,value})};
+  return {entry,act,tick,hide,clear,migrate,open,goal,inside,closest,fill:start=>submit('fill',{start}),fruit:arg=>arg.op==='water'?submit('fruit',arg):read('fruit',arg),orchard:(i,on)=>read('orchard',{i,on}),roomSwitch:(i,key,on)=>submit('roomSwitch',{i,key,on}),furnish:(i,value)=>read('furnish',{i,value})};
 };

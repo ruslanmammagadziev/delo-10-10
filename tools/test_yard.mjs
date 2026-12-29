@@ -152,6 +152,23 @@ try{
   await req('a','tripSync',{pose:{...pose,inside:21,roomPos:[-6.28,-12.27]}});
   const pal=(await req('b','tripSync')).peers.find(p=>p.host);
   assert.equal(pal.inside,21);assert.deepEqual(pal.roomPos,[-6.28,-12.27]);
+  const switchCash=d.cash;
+  const shade={i:6,key:'closed',on:true};
+  await step('b','roomSwitch',shade,false); // Outside in the yard
+  for(const arg of [{...shade,i:8},{...shade,key:'cash'},{...shade,i:0},{...shade,on:1}])
+    await step('a','roomSwitch',arg,false);
+  const oldRev=d.rev;
+  await step('a','roomSwitch',shade);
+  assert.deepEqual((await read('b')).roomSettings[6],{closed:true});
+  await req('b','tripSync',{pose:{...pose,inside:21,roomPos:[-5,-9.6]}});
+  const dark={i:6,key:'dark',on:true};
+  const retry=await req('b','yard',{cmd:'roomSwitch',rev:oldRev,arg:dark});
+  assert(retry.conflict&&retry.roomSettings[6].closed);
+  await step('b','roomSwitch',dark);
+  assert.deepEqual((await read('a')).roomSettings[6],{closed:true,dark:true});
+  assert.equal(d.cash,switchCash);assert(!d.roomSettings[3]);
+  await req('b','tripSync');
+  console.log('Room lights, curtain state, permissions and concurrent changes OK');
   await step('a','plant',{i:0});
   await req('a','tripSync',{pose:{...pose,x:-381.9,z:62.3}});
   await step('a','feed',{i:1});
@@ -234,6 +251,7 @@ try{
   console.log('Shared garden · 2 players, maturation, one sale, barbecue and well sync OK');
   const old=room;room=(await req('a','tripOpen')).room;
   const fresh=await read('a');
+  assert.deepEqual(fresh.roomSettings[6],{closed:true,dark:true});
   assert(fresh.orchard.samovar);assert(fresh.grove.grill&&fresh.grove.trees[0].mature&&fresh.grove.portions===2);
   assert.equal(fresh.cash,d.cash);assert(!fresh.game&&!fresh.table);assert.equal(fresh.cups,2);
   assert(!fresh.pails,'Buckets must not leak into another party');

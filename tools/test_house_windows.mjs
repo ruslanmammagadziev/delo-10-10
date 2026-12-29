@@ -8,7 +8,7 @@ import T from '../js/vendor/three.min.js';
 const paint=new Proxy({}, {get:()=>()=>paint});
 const ctx={document:{createElement:()=>({getContext:()=>paint})}};
 ctx.window=ctx;
-for(const file of ['family_estate','estate_site','house_windows','house_rooms']){
+for(const file of ['family_estate','estate_site','house_windows','house_rooms','house_facade']){
   const path=new URL('../js/village/'+file+'.js',import.meta.url);
   vm.runInNewContext(readFileSync(path,'utf8'),ctx,{filename:file});
 }
@@ -36,6 +36,8 @@ for(const [i,pane] of panes.entries()){
     assert((p.iz-pane.position.z)*normal.z>.19);
   }
   // A ray between the bars must actually hit glass before any plaster.
+  camera.position.copy(pos(width*.137));camera.lookAt(centre);
+  glazing.prepare(camera,now,1);
   const ray=new T.Raycaster(pos(width*.137),normal.clone().negate());
   const hits=ray.intersectObjects(root.children.filter(o=>o.visible),true);
   assert(hits[0]?.object===pane,'Blocked glass '+i);
@@ -69,10 +71,60 @@ for(const [i,pane] of panes.entries()){
   glazing.release();
   assert(glazing.prepare(camera,now+3,1)>0,'stale view after re-entry');
   // Release can occur in the same frame as a camera change.
-  for(const p of panes)p.visible=true;
+  glazing.release();
 }
 // No offscreen passes when looking straight into the museum wall.
 camera.position.set(-4,-498.36,-4);
 camera.lookAt(-7,-498.36,-4);
 assert.equal(glazing.prepare(camera,now+200,1),0);
 console.log('Five windows and balcony, line of sight, wall collisions, parallax, lighting, cache and re-entry OK');
+
+// Check both sides. A blind pane must stop issuing draw calls and must
+// unbind its last frame, even when the previous image showed a guest.
+const exterior=new T.Scene(),wall=new T.Group(),visitor=new T.Group();
+wall.position.set(plot.x,plot.y,plot.z);wall.rotation.y=-plot.a;
+exterior.add(wall,visitor);
+const win={x:.936,y:2,z:.131,w:1.332,h:1.682,angle:0,ix:3.36,iz:0,room:3,cut:.176};
+const facade=ctx.KubachiFacade(T,{root:wall,windows:[win]});
+const glass=wall.children[0].children[0];
+const renderer={
+  dest:'canvas',shadowMap:{enabled:true},getRenderTarget(){return this.dest},
+  setRenderTarget(rt){this.dest=rt},
+  render(scene,view){
+    assert(this.dest.isWebGLRenderTarget);
+    assert.equal(visitor.parent,scene);assert.equal(root.parent,scene);
+    assert(!this.shadowMap.enabled);
+    for(const i of [-1,1]){
+      const corner=new T.Vector3(win.ix+i*win.w/2,-500+1.72+i*win.h/2,0).project(view);
+      match(corner.x,i);match(corner.y,i);
+    }
+    const friend=new T.Vector3(win.ix,-500+1.57,-1.2).project(view);
+    assert(Math.abs(friend.x)<1&&Math.abs(friend.y)<1);
+    if(this.fail)throw new Error('test restore');
+  }
+};
+camera.position.copy(wall.localToWorld(new T.Vector3(.58,1.52,6)));
+camera.lookAt(wall.localToWorld(new T.Vector3(win.x,win.y,win.z)));
+const capture=()=>facade.draw(renderer,room,[visitor],1,now);
+const restored=()=>{
+  assert.equal(visitor.parent,exterior);
+  assert.equal(renderer.dest,'canvas');assert(renderer.shadowMap.enabled);
+};
+now=1000;
+assert.equal(facade.prepare(camera,{},1,now,true),1);
+capture();restored();assert(glass.material.uniforms.roomView.value);
+assert(facade.prepare(camera,{},1,now+50,true)>0,'moving guest must update');
+renderer.fail=true;assert.throws(capture,/test restore/);restored();renderer.fail=false;
+now+=900;
+const settings={3:{dark:true,closed:true}};
+room.update({roomSettings:settings,hour:22});
+assert.deepEqual(room.lights[3].toArray(),[0,1]);assert.deepEqual(room.lights[7].toArray(),[1,0]);
+assert.equal(facade.prepare(camera,settings,0,now,true),0);
+assert.equal(glass.material.uniforms.roomView.value,null);
+assert.equal(glass.material.uniforms.detail.value,0);
+assert.equal(glass.material.uniforms.lit.value,0);
+assert.equal(facade.prepare(camera,{},1,now+900,true,true),0,'never expose rooms awaiting shared state');
+now+=2000;assert.equal(facade.prepare(camera,{},1,now,true),1);
+capture();restored();assert(glass.material.uniforms.roomView.value);
+facade.hide();assert.equal(glass.material.uniforms.roomView.value,null);
+console.log('Street projection, guest playback, separate switches, closed curtains and renderer cleanup OK');
