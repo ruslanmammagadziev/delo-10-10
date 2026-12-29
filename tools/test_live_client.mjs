@@ -115,3 +115,42 @@ test('Public tables settle concurrent claims, refuse overflow and isolate privat
   people[0].club.act('cafeStand');refresh();fifth.club.act('cafeSit',1);refresh();
   assert.equal(fifth.p.cafe.table,1);assert.equal(new Set(positions()).size,4);
 });
+
+test('Launch joins without a link or open panel, and resumes after being away',async()=>{
+  const {live,apiCalls,wait,guest,tick,p,social,trip,box,close}=instance();
+  social.policy=undefined;live.start();tick();
+  assert.equal(apiCalls.length,0);
+  social.policy='ask';trip.remembered=()=>({room:'expired'});tick();
+  assert.equal(apiCalls[0].action,'arrive');
+  live.list();live.cancelEntry();close();
+  wait.shift()([guest({name:'Тимур'})]);await flushed();
+  assert.equal(live.count,2);live.list();assert.match(box.innerHTML,/Тимур/);
+  assert.doesNotMatch(box.innerHTML,/\/ 12/);
+  p.inside=21;tick();assert(live.active);
+  assert.equal(JSON.stringify(apiCalls.at(-1).pose),'{"away":true}');
+  assert.equal(apiCalls.at(-1).directory,true);
+  wait.shift()([{pid:'A',name:'Тимур',away:true,at:0}]);await flushed();
+  assert.equal(live.people[0].x,undefined);assert.equal(live.nearby().length,0);
+  p.inside=0;tick();assert.equal(apiCalls.at(-1).action,'sync');
+  assert.equal(apiCalls.at(-1).pose.x,10);assert.equal(live.nearby().length,0);
+  live.list();assert.match(box.innerHTML,/Тимур/);assert.doesNotMatch(box.innerHTML,/Infinity|NaN/);
+  wait.shift()([guest()]);await flushed();assert(live.active);
+  assert.equal(live.nearby().length,1);assert.equal(live.nearby()[0].x,11);
+  await live.act('lv:leave');tick(8000);
+  assert(!live.active);assert.equal(apiCalls.at(-1).action,'leave');
+});
+test('Auto arrival respects a private policy, active company and a late private admission',async()=>{
+  for(const key of ['hidden','solo','private','resume','away']){
+    const {live,social,trip,tick,apiCalls,wait,listeners}=instance();
+    live.start();
+    if(key==='hidden'||key==='solo')social.policy=key;
+    if(key==='private')trip.state={};
+    if(key==='resume')social.pendingReturn=true;
+    if(key==='away')listeners.pagehide();
+    tick();assert.equal(apiCalls.length,0);
+    social.policy='open';social.pendingReturn=false;trip.state=null;
+    listeners.pageshow();tick();assert.equal(apiCalls[0].action,'arrive');
+    trip.state={};wait.shift()();await flushed();assert(!live.active);
+    assert.equal(apiCalls.at(-1).action,'leave');
+  }
+});

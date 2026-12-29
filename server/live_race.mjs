@@ -4,7 +4,7 @@ import {RaceGarage} from './race_garage.mjs';
 import {RaceSpec} from './race_spec.mjs';
 import {CupRoutes} from './cup_routes.mjs';
 import {MayakTrack} from './mayak_track.mjs';
-import {alias} from './live.mjs';
+import {publicName} from './live.mjs';
 
 const courses=RaceSpec.tracks(CupRoutes,MayakTrack);
 const handle=v=>typeof v==='string'&&/^[\w-]{24}$/.test(v);
@@ -43,7 +43,7 @@ function visible(ctx){
   if(!r||r.members.some(p=>ctx.hidden.has(p.pid)))return null;
   const members=r.members.map(p=>{
     const u=getLap(ctx,p);
-    return {pid:p.pid,name:alias(p.pid,p.key),car:p.car,slot:p.slot,
+    return {pid:p.pid,name:publicName(p.pid,p.key,ctx.names.get(p.pid)),car:p.car,slot:p.slot,
       ...(p.key===ctx.key&&u.fuel?{fuel:u.fuel}:{}),m:u.m??gridM(p.slot),back:u.back||0,finish:u.finish||0,ready:!!r.grid&&u.ready===r.grid};
   });
   let winner=r.winner||null;
@@ -54,7 +54,7 @@ function visible(ctx){
     const anonymous=ctx.hidden.has(s.pid)||!ctx.active.has(s.pid);
     const pid=anonymous?s.ref:s.pid;
     if(winner===s.pid)winner=pid;
-    members.push({pid,name:anonymous?'Участник №'+(s.slot+1):alias(s.pid,s.key),
+    members.push({pid,name:anonymous?'Участник №'+(s.slot+1):publicName(s.pid,s.key,ctx.names.get(s.pid)),
       car:s.car,slot:s.slot,m:courses[r.route].length,finish:s.finish,back:s.back,ready:true,left:true});
   }
   return {id:r.id,route:r.route,host:r.host,phase:r.phase,startAt:r.startAt,until:r.until,members,winner};
@@ -216,16 +216,16 @@ export async function liveRace(sql,{id},q,check,nonce){
         WHERE l.uid=${id} AND l.seat=${seat} AND l.slot IS NOT NULL AND l.seen>${now-12000}
           AND s.policy IN ('ask','open')
       ), people AS (
-        SELECT l.uid,l.seat FROM me JOIN kb_live l ON l.slot BETWEEN me.slot/12*12 AND me.slot/12*12+11
+        SELECT l.uid,l.seat,CASE WHEN l.named THEN s.nick END AS first FROM me JOIN kb_live l ON l.slot IS NOT NULL
           JOIN kb_social s ON s.uid=l.uid WHERE l.seen>${now-idle} AND s.policy IN ('ask','open')
-      ) SELECT me.slot,r.rev,r.race,r.laps,(SELECT jsonb_agg(seat) FROM people) AS active,
+      ) SELECT me.slot,r.rev,r.race,r.laps,(SELECT jsonb_object_agg(seat,first) FROM people) AS active,
         (SELECT jsonb_agg(jsonb_build_array(x.seat,y.seat)) FROM people x
           JOIN kb_live_blocks b ON x.uid=b.actor JOIN people y ON y.uid=b.subject) AS blocks
-      FROM me LEFT JOIN kb_live_race r ON r.pool=me.slot/12`;
+      FROM me LEFT JOIN kb_live_race r ON r.pool=0`;
     check(rec,409,'closed');
-    const key=rec.slot%12,pool=Math.floor(rec.slot/12),blocks=rec.blocks||[];
+    const key=rec.slot,pool=0,blocks=rec.blocks||[];
     const hidden=new Set(blocks.filter(pair=>pair.includes(seat)).flat().filter(pid=>pid!==seat));
-    const ctx={race:rec.race,laps:rec.laps||{},key,active:new Set(rec.active),blocks,hidden,nonce};
+    const ctx={race:rec.race,laps:rec.laps||{},key,names:new Map(Object.entries(rec.active)),active:new Set(Object.keys(rec.active)),blocks,hidden,nonce};
     const before=JSON.stringify(rec.race),previous=ctx.laps[key];
     settle(ctx,now);update(ctx,q,now,check,nonce);settle(ctx,now);
     const control=before!==JSON.stringify(ctx.race);

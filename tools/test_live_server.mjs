@@ -246,18 +246,88 @@ test('Two independent blocks require two independent unblocks, in either order a
     assert(peer(await send(i,X),Y));assert(peer(await send(j,Y),X));
   }
 });
-test('Concurrent entry fills groups of 12 exactly. Cross-group requests, observations and stale slots stay isolated',async()=>{
+test('25 concurrent players see a single village, including the 13th and 25th arrivals',async()=>{
   now+=70000;
   const entries=await Promise.all(Array.from({length:25},(_,i)=>enter(i+100)));
   const active=await Promise.all(entries.map((h,i)=>send(100+i,h)));
-  assert.deepEqual(active.map(r=>r.count).sort((a,b)=>a-b),[1,...Array(24).fill(12)]);
-  const first=active[0],outside=active.find(v=>v.seat!==first.seat&&!peer(first,v));
-  await reject(act(100,first,'request',outside),'expired');
+  assert.deepEqual(active.map(r=>r.count),Array(25).fill(25));
+  const first=active[0],outside=active.at(-1);
+  assert.equal(peer(await act(100,first,'request',outside),outside).relation,'sent');
+  assert.equal(peer(await send(124,outside),first).relation,'incoming');
   for(const r of active){
-    assert(r.count<=12);assert.equal(new Set([r.seat,...r.peers.map(v=>v.pid)]).size,r.count);
+    assert.equal(r.count,25);assert.equal(new Set([r.seat,...r.peers.map(v=>v.pid)]).size,r.count);
     assert.equal(new Set([r.name,...r.peers.map(v=>v.name)]).size,r.count);
     privateFields(r);
   }
-  await leave(100,first);const next=await enter(180);assert.equal(next.count,12);
+  await leave(100,first);const next=await enter(180);assert.equal(next.count,25);
   const owner=next.peers[0];assert(!peer(next,first));assert(owner);
+});
+
+test('Automatic visits use only the signed name. Nickname preference survives a different visit',async()=>{
+  now+=70000;
+  const arrive=(i,name)=>play(sql,{id:uid(i),name},{op:'live',action:'arrive',seq:next(),pose:{...pose,name:'forgery'},named:false});
+  const a=await arrive(300,'Тимур'),b=await arrive(301,'Лейла');
+  assert.equal(peer(b,a).name,'Тимур');assert.equal(peer(await send(300,a),b).name,'Лейла');
+  const hidden=await live(304,'arrive',{anonymous:true,seq:next(),pose});
+  assert.equal(hidden.named,false);
+  assert(!JSON.stringify(await send(301,b)).includes('PrivateAccount304'));
+  const c=await arrive(302,'@user');
+  assert(!c.name.includes('@'));
+  const d=await arrive(303,'+7 999 111 22 33');
+  assert(!d.name.includes('999'));
+  await reject(live(302,'display',{seat:a.seat,named:false}),'closed');
+  await live(300,'display',{seat:a.seat,named:false});
+  assert.notEqual(peer(await send(301,b),a).name,'Тимур');
+  await leave(300,a);
+  const x=await arrive(300,'Тимур');
+  assert(!x.named);assert.notEqual(x.name,'Тимур');
+  await live(300,'display',{seat:x.seat,named:true});
+  assert.equal(peer(await send(301,b),x).name,'Тимур');
+  await social(301,'policy',{policy:'solo'});
+  await reject(arrive(301,'Лейла'),'private');
+});
+test('Personal scenes keep the inbox but discard all coordinates, even for an old client',async()=>{
+  now+=70000;
+  const a=await enter(305),b=await enter(306);
+  await send(305,a,{away:true,inside:21,x:714,hero:2,visit:'private'});
+  assert.equal(peer(await send(306,b),a),undefined);
+  const list=()=>live(306,'sync',{seat:b.seat,seq:next(),pose,directory:true});
+  const absent=peer(await list(),a);
+  assert(absent.away);assert.deepEqual(Object.keys(absent).sort(),['at','away','name','pid']);
+  await live(306,'say',{directory:true,seat:b.seat,peer:a.seat,text:'Ты тут?'});
+  const back=await send(305,a);
+  assert.equal(back.notes[0].body,'Ты тут?');
+  assert.equal(peer(await list(),a).x,pose.x);
+  await leave(305,a);
+  assert.equal((await sql`SELECT * FROM kb_live_notes WHERE recipient=${a.seat}`).length,0);
+});
+test('Visit messages cannot leak to a bystander, a blocked contact or another visit',async()=>{
+  now+=70000;
+  const a=await enter(310),b=await enter(311),c=await enter(312);
+  const say=(i,h,t,text)=>live(i,'say',{seat:h.seat,peer:t.seat,text});
+  await reject(say(312,a,b,'подмена'),'expired');
+  await reject(say(310,a,b,'    '),'message');
+  await reject(say(310,a,b,'x'.repeat(241)),'message');
+  const first=await say(310,a,b,'Салам!   Как дела?');
+  assert.equal(first.notes[0].body,'Салам! Как дела?');
+  assert.equal((await send(311,b)).notes[0].sender,a.seat);
+  const third=await send(312,c);
+  assert(!JSON.stringify(third).includes('Салам'));assert.deepEqual(third.notes,[]);
+  await reject(say(310,a,b,'дубль'),'later');
+  await say(311,b,a,'Всё хорошо');
+  assert.equal((await send(310,a)).notes.length,2);
+  const muted=await act(311,b,'block',a);
+  assert.deepEqual(muted.notes,[]);
+  assert.deepEqual((await send(310,a)).notes,[]);
+  now+=1500;
+  await reject(say(310,a,b,'мимо'),'expired');
+  await act(311,b,'unblock',muted.blocked[0].pid);
+  assert.deepEqual((await send(310,a)).notes,[]);
+  await leave(311,b);
+  const other=await enter(311);
+  await reject(say(310,a,b,'старое окно'),'expired');
+  assert.deepEqual(other.notes,[]);
+  await say(310,a,other,'Привет');
+  now+=12001;
+  await send(310,a);await reject(say(310,a,other,'Уже офлайн'),'expired');
 });

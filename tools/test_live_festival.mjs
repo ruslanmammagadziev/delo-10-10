@@ -54,11 +54,11 @@ test('Meet accepts parked cars only, votes are unique, public trim matches, priv
  await festival(1,'withdraw',here(1));
  const board=await festival(0);assert.equal(board.cars.length,1);assert.equal(board.voted,false);
 });
-test('Hidden or absent participants cannot be selected as candidates. Villages do not share a board',async()=>{
+test('Hidden or absent participants cannot be selected as candidates. Everyone online shares the board',async()=>{
  await nextRound(0,13);
  await festival(0,'park',here(0));
- assert.equal((await festival(12,'vote',here(1),seats[0])).error,'vote');
- assert.equal((await festival(12)).cars.length,0);
+ assert.equal((await festival(12,'vote',here(1),seats[0])).cars[0].votes,1);
+ assert.equal((await festival(12)).cars.length,1);
  const muted=await call(1,'block',here(1),{peer:seats[0]});
  assert.equal((await festival(1)).cars.length,0);
  assert.equal((await festival(1,'vote',here(1),seats[0])).error,'vote');

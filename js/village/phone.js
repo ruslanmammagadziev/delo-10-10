@@ -138,7 +138,7 @@ window.KubachiPhone=function(ui){
   function messages(){
     page('phMessages','Чаты',
       (trip.state?b('openChat','Чат с друзьями'+(unread?' · '+unread:''),'main'):
-        para('Для переписки с друзьями собери компанию.')+b('friends','Пригласить друзей','main'))+
+        (ui.liveChat?.()||para('Для знакомства открой «Живые Кубачи».'))+b('friends','К друзьям'))+
       '<article>'+label('Жители села')+list(...ui.residents.map((r,i)=>b('phTalk'+i,r.name+'<small>'+html(r.p.log[0]||'Написать')+'</small>')))+'</article>');
   }
   function pick(key){

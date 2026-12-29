@@ -77,7 +77,7 @@ test('A current public seat and an allowed car are mandatory. Public sync remain
   await call(a,'social',{action:'policy',policy:'hidden'});
   await reject(sync(a,r),'closed');assert.equal(await sync(b,r),null);
 });
-test('Concurrent joins, two public pools, shared grid, no observers driving, cancelled and old commands',async()=>{
+test('Concurrent joins, one public pool, shared grid, no observers driving, cancelled and old commands',async()=>{
   const {a,r}=await group(1),others=[];
   for(let i=0;i<12;i++)others.push(await enter());
   const outside=others.pop(),[b,c]=others;
@@ -85,10 +85,9 @@ test('Concurrent joins, two public pools, shared grid, no observers driving, can
   const all=await sync(a,r);assert.equal(all.members.length,12);
   assert.equal(new Set(all.members.map(v=>v.name)).size,12);
   assert.equal((await village(a)).race.count,12);
-  assert.equal(await sync(outside,r),null);assert.equal((await village(outside)).race,null);
-  await reject(race(outside,'join',r.id,{car:1}),'expired');
-  const other=await race(outside,'create',null,{route:1,car:3});assert.notEqual(other.id,r.id);
-  assert.equal(await sync(a,other),null);
+  assert.equal((await sync(outside,r)).members.length,12);assert.equal((await village(outside)).race.id,r.id);
+  await reject(race(outside,'join',r.id,{car:1}),'busy');
+  await reject(race(outside,'create',null,{route:1,car:3}),'already');
   const old=++seq;
   const left=await race(a,'leave',r.id);
   assert.equal(left.members.length,11);assert.notEqual(left.host,a.seat);

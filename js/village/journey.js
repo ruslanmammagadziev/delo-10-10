@@ -1074,7 +1074,7 @@
   function map(){
     if($('notify').textContent.endsWith(' · открой карту'))$('notify').hidden=true;
     const g=activeGoal(),target=!run&&marker==null&&!guided&&['campaign','team'].includes(g?.page)?null:targetOf(g);
-    sheet('Карта села',(target!=null?card(run?'runPanel':marker!=null?'stop'+marker:g.page,run?'Финиш':marker!=null?'Моя метка':g.label,names[target],Math.ceil(distance(target))+' м · '+(run?'Условия':marker!=null?'Место на карте':g.title),true):'')+'<canvas id="map" width="820" height="516"></canvas>'+(trip.state?'<small>Нажми на точку, чтобы позвать компанию</small><div id="map-party"></div>':live.active?b('liveWorld','<span id="lv-map-count">Кто в селе</span>　›'):'')+tracks.button()+'<div class="grid">'+b('lifeBook','По соседству')+names.map((name,i)=>b('stop'+i,name)).join('')+'</div>'+
+    sheet('Карта села',(target!=null?card(run?'runPanel':marker!=null?'stop'+marker:g.page,run?'Финиш':marker!=null?'Моя метка':g.label,names[target],Math.ceil(distance(target))+' м · '+(run?'Условия':marker!=null?'Место на карте':g.title),true):'')+'<canvas id="map" width="820" height="516"></canvas>'+(trip.state?'<small>Нажми на точку, чтобы позвать компанию</small><div id="map-party"></div>':cloud.ready?b('liveWorld','<span id="lv-map-count">Кто в селе</span>　›'):'')+tracks.button()+'<div class="grid">'+b('lifeBook','По соседству')+names.map((name,i)=>b('stop'+i,name)).join('')+'</div>'+
       '<small>© OpenStreetMap contributors · ODbL · Microsoft Building Footprints · CDLA Permissive 2.0</small>','map');
     const c=$('map').getContext('2d'),x=u=>(u+2060)*.308,z=u=>(u+1100)*.25;
     c.lineWidth=2;c.strokeStyle='#9fa89c83';c.beginPath();
@@ -1107,13 +1107,14 @@
       }
       if(live.active){
         for(const u of live.people){
+          if(u.away)continue;
           const group=groups.find(a=>hypot(x(a.x)-x(u.x),z(a.z)-z(u.z))<36);
           if(group)group.guests=(group.guests||0)+1;
           else groups.push({x:u.x,z:u.z,ids:[],guests:1});
         }
         const count=$('lv-map-count');
-        if(count)count.textContent='Кто в селе · '+live.count+' / 12';
-      }
+        if(count)count.textContent='Кто в селе · '+live.count;
+      }else if($('lv-map-count'))$('lv-map-count').textContent='Живые Кубачи';
       const taken=[...labels,...groups.map(g=>[x(g.x)-13,z(g.z)-13,26,26])];
       for(const a of groups){
         const label=a.guests?(a.ids.length?'Я + ':'')+a.guests:a.ids.join(' · '),X=x(a.x),Z=z(a.z);
@@ -1149,7 +1150,7 @@
       }
     }
     partyMap();
-    if(trip.state||live.active){const refresh=setInterval(partyMap,600);cleanup=()=>clearInterval(refresh)}
+    if(trip.state||cloud.ready){const refresh=setInterval(partyMap,600);cleanup=()=>clearInterval(refresh)}
     $('map').onclick=e=>{
       const rect=e.target.getBoundingClientRect(),X=(e.clientX-rect.left)/rect.width*820,Z=(e.clientY-rect.top)/rect.height*516;
       let best=52,id=-1;
@@ -1871,6 +1872,14 @@
       case 'heroes':return startChooser();
       case 'cast':turn=.16;chooseHero(n,firstChoice);return voice.preview(n);
       case 'listen':return h.quiet?toast('Включи звук в настройках'):voice.preview(selectedHero);
+      case 'publicName':{
+        if(!firstChoice)return;
+        anonymousVisit=!anonymousVisit;
+        const choice=el.querySelector('.lv-display');
+        choice.setAttribute('aria-pressed',String(!anonymousVisit));
+        choice.querySelector('span').textContent=anonymousVisit?'В селе виден псевдоним':'В селе видно имя из Telegram';
+        return;
+      }
       case 'heroZoom':fullFigure=!fullFigure;return chooseHero(selectedHero,firstChoice);
       case 'rename':return editHeroName();
       case 'heroGo':
@@ -2262,7 +2271,7 @@
       const r=trip.state,away=Math.round(distance(3));
       return [['races','Гонки','flag','Один или с другом'],['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
         ['home','Дом','house',p.inside===21||away<16?'Ты дома':away<1000?away+' м':(away/1000).toFixed(1).replace('.',',')+' км'],
-        [r?'friends':'liveWorld','Вместе','people',r?'Компания · '+(r.peers.length+1)+'/4':live.active?'В селе · '+live.count+'/12':'Село и друзья',live.requests],
+        [r?'friends':'liveWorld','Вместе','people',r?'Компания · '+(r.peers.length+1)+'/4':live.active?'Онлайн · '+live.count:'Село и друзья',live.requests],
         ['phone','Телефон','phone','Чаты и камера',$('tamga').classList.contains('ph-new')],
         ['board','Дела','jobs','Работа и сюжет']];
     },
@@ -2312,7 +2321,7 @@
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
   function hud(g,visiblePeers=peers){
-    ring.hint(!p.inside&&p.car<0&&!p.ride&&!run&&!p.action&&!p.hit&&!live.active&&!trip.state&&!ring.open);
+    ring.hint(!p.inside&&p.car<0&&!p.ride&&!run&&!p.action&&!p.hit&&!trip.state&&!ring.open);
     play.classList.toggle('ringed',!testDrive&&!p.drawStep&&!p.drawAt);
     if(p.drawStep||p.drawAt){
       if(lastHUD!=='drawing'){lastHUD='drawing';play.innerHTML='';reset()}
@@ -2330,7 +2339,7 @@
     const marketAction=!deals.active()&&usedMarket?.near(),demo=drive&&marketAction?.[0]==='um:home';
     play.classList.toggle('clan-area',!!(marketAction||clans?.near()));
     races.tick(!marketAction&&!clans?.near()&&!testDrive&&!drive&&!routed&&!deals?.playing()&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!roadside.choosing&&!keep.roof(p)&&!nearCircle(p)&&!carryRoute()&&!benchLine,
-      loaded?!tg.param&&!r&&!live.active&&!ring.open&&!touchX&&!touchY&&Math.abs(p.speed||0)<.2&&!p.lift&&!drive&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!deals.playing()&&!roadside.choosing&&!benchLine:null);
+      loaded?!tg.param&&!r&&!ring.open&&!touchX&&!touchY&&Math.abs(p.speed||0)<.2&&!p.lift&&!drive&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!deals.playing()&&!roadside.choosing&&!benchLine:null);
     const target=routed?targetOf(g):null,arrived=routed&&!run&&marker==null&&within(g);
     const page=crewCar?'convoy':run?'runPanel':marker!=null?'stop'+marker:story?'map':g?.page||(chaseDemo?'demoMenu':testDrive?'teslaHelp':'board');
     const task=run?.tasks[run.leg];
@@ -2541,6 +2550,7 @@
           tag.style.setProperty('--lv-pointer',clamp(x-chosen[0],-room,room)+'px');
           publicTags.push([...chosen,tag.margin]);xy[0]=chosen[0];xy[1]=chosen[1];
         }
+        if(u===guide&&publicTags.some(([x,y,m])=>abs(x-xy[0])<m+tag.margin&&abs(y-xy[1])<38)){tag.hidden=true;return}
         tag.hidden=yard&&(xy[0]<tag.margin||xy[0]>innerWidth-tag.margin);
         tag.style.left=(u.orchardSeat||deals.active()?clamp(xy[0],tag.margin,innerWidth-tag.margin):xy[0])+'px';tag.style.top=xy[1]+'px';
       }
@@ -2698,7 +2708,7 @@
       }
       return;
     }
-    if((opened==='phone'||opened==='yard')&&e.target.tagName==='INPUT'&&e.key!=='Escape')return;
+    if((opened==='phone'||opened==='yard'||opened==='liveWorld')&&e.target.tagName==='INPUT'&&e.key!=='Escape')return;
     if(e.key==='Escape'&&opened==='engineering')return raceDesk.act('dynExit');
     if(e.key==='Escape'&&opened==='styling')return styling.act('kitLeave');
     if(e.key==='Escape'&&opened==='routes')return tracks.escape();
@@ -3092,7 +3102,7 @@
     if(!park)toast('Снова на дороге');
   }
   let gallery,previewIndex=0,fullFigure=false,turn=.18;
-  let selectedHero=1,firstChoice=false,draftNames;
+  let selectedHero=1,firstChoice=false,draftNames,anonymousVisit=false;
   const displayName=i=>draftNames[i]||KubachiHeroes[i].name;
 
   function editHeroName(){
@@ -3168,6 +3178,8 @@
         '<span>'+html(displayName(index))+'</span><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.8 5.4l3.8 3.8M3 21l4.7-1L20.4 7.3a2.7 2.7 0 0 0-3.8-3.8L3.9 16.2Z"/></svg>'+
         '</button></h2><p>'+hero.title+'</p></div>'+
       '<div class="cast-strip" aria-label="Герои">'+portraits+'</div>'+
+      (welcome&&cloud.ready?'<button class="lv-display" data-go="publicName" aria-label="Показывать имя из Telegram в общем селе" aria-pressed="'+!anonymousVisit+'">'+
+        '<i></i><span>'+(anonymousVisit?'В селе виден псевдоним':'В селе видно имя из Telegram')+'</span></button>':'')+
       row(b('listen','▶ Голос'),b('heroGo',welcome?'Войти в село':'Выбрать героя','main'))+'</div>');
     el.dataset.mode='heroes';
     const view=el.querySelector('.cast-drag');
@@ -3206,7 +3218,7 @@
   }
   const phone=KubachiPhone({weather:world.weather,timeText,pauseLanes:()=>life.pause(),p,h,cam,data,news,friend,trip,el,cloud,canvas,html,save,toast,close,panel,b,list,row,para,
     jobs,carImage,cars,price,names,spots,travel,buy,distance,residents,mode:duel.mode,near:within,locate(){marker=null;lastHUD=''},get opened(){return opened},
-    liveButton:()=>live.phone(),clanButton,dealInvite:()=>deals?.invite(),blocked:()=>deals?.playing()||run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
+    liveButton:()=>live.phone(),liveChat:()=>live.active?live.phone():'',clanButton,dealInvite:()=>deals?.invite(),blocked:()=>deals?.playing()||run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active});
   const honks=new Map();
   function playHorn(driver){
     const dx=driver.x-p.x,dz=driver.z-p.z,d=hypot(dx,dz);
@@ -3859,10 +3871,10 @@
       clearTraffic(){for(const c of motion.traffic().slice())motion.remove(c);street=[]},
       canMove:()=>!p.stolen&&!law.rank()&&!p.ride&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&!trip.state,
       drag:()=>drag,playHorn},cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
-    blocked:()=>testDrive||!!(duel.active()||run||custody.active||p.ride||p.drawStep||p.drawAt||cam.shot||p.climb||p.court||S.circle)});
+    blocked:()=>testDrive||!!(duel.active()||run||custody.active||p.ride||p.court||S.circle)});
   function startGame(){
   play.hidden=false;
-  social.start();
+  social.start();live.start(anonymousVisit);
   if(/^pal_[\w-]{24}$/.test(tg.param)&&cloud.ready)return social.profilePage(tg.param.slice(4));
   if(chaseDemo)return scenario();
   if(testDrive)return startTesla();

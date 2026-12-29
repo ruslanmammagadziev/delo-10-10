@@ -14,7 +14,7 @@ export async function festival(sql,id,seat,now,q,check){
   const cycle=rules.round(now),event=rules.current(now),op=q?.op;
   check(['view','help','park','vote','withdraw'].includes(op));
   if(op!=='view'){
-    const [me]=await sql`SELECT slot/12 AS village,pose,seq FROM kb_live WHERE uid=${id} AND seat=${seat}
+    const [me]=await sql`SELECT 0 AS village,pose,seq FROM kb_live WHERE uid=${id} AND seat=${seat}
       AND slot IS NOT NULL AND seen>${now-12000}`;
     check(me,409,'closed');
     const {village,pose}=me;
@@ -30,7 +30,7 @@ export async function festival(sql,id,seat,now,q,check){
       SELECT t.uid,f.listed FROM kb_live t JOIN kb_festival f ON f.village=${village} AND f.uid=t.uid
         AND f.cycle=${cycle} AND f.auto=(t.pose->>'car')::int
       JOIN kb_social s ON s.uid=t.uid AND s.policy IN ('open','ask')
-      WHERE t.seat=${op==='vote'?q.peer:''} AND t.uid<>${id} AND t.slot/12=${village} AND t.seen>${now-12000}
+      WHERE t.seat=${op==='vote'?q.peer:''} AND t.uid<>${id} AND t.slot IS NOT NULL AND t.seen>${now-12000}
         AND abs((t.pose->>'speed')::float)<${maxSpeed} AND COALESCE((t.pose->>'lift')::float,0)<=${maxLift}
         AND ((t.pose->>'x')::float-${x})^2+((t.pose->>'z')::float-${z})^2<${radius**2}
         AND NOT EXISTS(SELECT 1 FROM racing WHERE seat=t.seat)
@@ -42,7 +42,7 @@ export async function festival(sql,id,seat,now,q,check){
     WHERE (${op!=='vote'}::boolean OR EXISTS(SELECT 1 FROM candidate))
       AND (${op==='withdraw'}::boolean OR NOT EXISTS(SELECT 1 FROM racing WHERE seat=${seat}))
       AND EXISTS(SELECT 1 FROM kb_live t JOIN kb_social s ON s.uid=t.uid AND s.policy IN ('open','ask')
-        WHERE t.uid=${id} AND t.seat=${seat} AND t.slot/12=${village} AND t.seq=${me.seq})
+        WHERE t.uid=${id} AND t.seat=${seat} AND t.slot IS NOT NULL AND t.seq=${me.seq})
     ON CONFLICT(village,uid) DO UPDATE SET cycle=excluded.cycle,
       contributed=coalesce(CASE WHEN f.cycle=excluded.cycle THEN f.contributed END,excluded.contributed),
       auto=CASE WHEN ${op==='withdraw'}::boolean THEN NULL WHEN f.cycle=excluded.cycle THEN coalesce(excluded.auto,f.auto) ELSE excluded.auto END,
@@ -58,12 +58,12 @@ export async function festival(sql,id,seat,now,q,check){
     RETURNING 1 AS accepted`;
     if(!ok)return {error:op==='vote'?'vote':'locked',cycle};
   }
-  const [r]=await sql`WITH me AS (SELECT slot/12 AS village FROM kb_live t JOIN kb_social s ON s.uid=t.uid
+  const [r]=await sql`WITH me AS (SELECT 0 AS village FROM kb_live t JOIN kb_social s ON s.uid=t.uid
       WHERE t.uid=${id} AND t.seat=${seat} AND slot IS NOT NULL AND t.seen>${now-12000} AND s.policy IN ('open','ask')),
     board AS (SELECT f.* FROM kb_festival f JOIN me ON me.village=f.village WHERE f.cycle=${cycle}),
     racing AS (SELECT p->>'pid' AS seat FROM kb_live_race r JOIN me ON r.pool=me.village,
       jsonb_array_elements(r.race->'members') p WHERE race->>'phase' IN ('grid','live') AND (race->>'until')::bigint>${now}),
-    visible AS (SELECT t.seat,t.pose,b.* FROM board b JOIN kb_live t ON t.uid=b.uid AND t.slot/12=b.village
+    visible AS (SELECT t.seat,t.pose,b.* FROM board b JOIN kb_live t ON t.uid=b.uid AND t.slot IS NOT NULL
       JOIN kb_social s ON s.uid=t.uid AND s.policy IN ('open','ask')
       WHERE t.seen>${now-12000} AND NOT EXISTS(SELECT 1 FROM kb_live_blocks WHERE
         (actor=${id} AND subject=t.uid) OR (actor=t.uid AND subject=${id})))
