@@ -107,14 +107,15 @@ test('Purchase registers correct mileage, wear and repairs with the live fleet w
   assert.equal(fleet.data(x.model).initialMeters,x.miles);
   assert.match(fleet.history(x.model),/Всего за рулём · 0,000 км/);
   p.car=x.model;fleet.step(450);
-  assert.equal(h.wear[x.model],x.wear+1);
+  assert.equal(h.wear[x.model],x.wear);
+  fleet.step(900);assert.equal(h.wear[x.model],x.wear+1);
   fleet.service(x.model,true);
   assert.equal(h.wear[x.model],0);
   assert.equal(fleet.data(x.model).repairs,1);
-  assert.match(fleet.history(x.model),/Всего за рулём · 0,450 км/);
-  assert.equal(fleet.data(x.model).m,x.miles+450);
+  assert.match(fleet.history(x.model),/Всего за рулём · 1,350 км/);
+  assert.equal(fleet.data(x.model).m,x.miles+1350);
   p.car=0;fleet.step(1200);
-  assert.match(fleet.history(x.model),/Всего за рулём · 1,650 км/);
+  assert.match(fleet.history(x.model),/Всего за рулём · 2,550 км/);
 });
 
 test('Old and new listings never display negative mileage, even after clock correction',()=>{

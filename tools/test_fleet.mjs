@@ -13,7 +13,7 @@ for(const fps of [15,30,60,120]){
   const fleet=game.KubachiFleet(h,p,()=>{},()=>{});
   const motion=game.KubachiDriveMotion(world,p,fleet.hit);
   motion.reset();
-  while(p.x<1010)fleet.step(motion.step(1/fps,1));
+  while(p.x<3010)fleet.step(motion.step(1/fps,1));
   const mileage=fleet.data(0).m;
   assert(Math.abs(mileage-Math.hypot(p.x,p.x*.15))<.1);
   assert.equal(h.wear[0],5);
@@ -21,8 +21,9 @@ for(const fps of [15,30,60,120]){
   p.stolen=true;fleet.step(60);p.stolen=false;p.ride='other';fleet.step(60);p.ride='';
   assert(Math.abs(fleet.data(0).m-mileage)<.01);
   p.car=5;fleet.step(4);
-  for(let i=0;i<6;i++){fleet.hit('wall',17,1,0);assert(!fleet.broken())}
-  assert.equal(fleet.wear(),26);
+  // This impact used to trip the engine on hit 7. It now takes 21.
+  for(let i=0;i<20;i++){fleet.hit('wall',17,1,0);assert(!fleet.broken())}
+  assert.equal(fleet.wear(),29);
   fleet.hit('wall',17,1,0);
   assert(fleet.broken());
   const copy=JSON.parse(JSON.stringify(h)),restored=game.KubachiFleet(copy,p,()=>{},()=>{});
@@ -33,9 +34,51 @@ for(const fps of [15,30,60,120]){
   assert(Math.abs(p.x-start)<.01);
   restored.service(5,false);assert(!restored.broken());assert.equal(restored.scars().length,6);
   restored.service(5,true);assert.equal(restored.scars().length,0);assert.equal(restored.data(5).m,4);
-  assert.equal(restored.data(5).hits,7);assert(restored.history(5).includes('Удар спереди'));
+  assert.equal(restored.data(5).hits,21);assert(restored.history(5).includes('Удар спереди'));
   p.car=11;p.engineDead=false;motion.reset();assert(motion.toggleFlight());
   for(let i=0;i<fps*2;i++)restored.step(motion.step(1/fps,1));
   assert.equal(restored.data(11).m,0);
 }
-console.log('Fleet OK · slopes, mileage, wear, recovery, engine lockout, repairs and aircraft at 15–120 fps');
+
+// Thresholds should move together for all hit types. Compare the continuous
+// load before rounding up to a whole collision (not three times a rounded count).
+for(const [kind,power] of [['wall',30],['car',11],['landing',16],['car',2.5]]){
+  const p={car:0},h={own:[0],day:1};
+  const fleet=game.KubachiFleet(h,p,()=>{},()=>{});
+  const oldLoad=.4*Math.max(2,power-1)*(kind==='landing'?1.15:1);
+  const hits=Math.ceil(3*44/oldLoad-1e-9);
+  for(let i=1;i<=hits;i++){
+    fleet.hit(kind,power,1,0,.4);
+    assert.equal(fleet.broken(),i===hits,kind+' at '+power+' after '+i);
+  }
+  fleet.service(0,false);
+  assert(!fleet.broken());assert.equal(fleet.data(0).stress,0);
+  assert.equal(fleet.data(0).impactCarry,0);
+}
+// A pre-update save with 2/5 wear carried forward should reach 1% after
+// three small hits, even if the player leaves between them.
+{
+  const p={car:1};
+  let h={own:[1],wear:{1:99},day:1};
+  let fleet=game.KubachiFleet(h,p,()=>{},()=>{});
+  Object.assign(fleet.data(1),{impactCarry:2,stress:17,m:52});
+  for(let j=0;j<3;j++){
+    assert(!fleet.broken());assert.equal(fleet.wear(),99);
+    fleet.hit('car',2.5,0,1,.4);
+    h=JSON.parse(JSON.stringify(h));
+    fleet=game.KubachiFleet(h,p,()=>{},()=>{});
+  }
+  assert(fleet.broken());assert.equal(fleet.wear(),100);
+  assert(Math.abs(fleet.data(1).stress-17.8)<1e-6);
+}
+// Distance still counts metre for metre through the repair cycle.
+{
+  const h={own:[4],day:1},p={car:4};
+  const fleet=game.KubachiFleet(h,p,()=>{},()=>{});
+  for(let cycle=1;cycle<=2;cycle++){
+    fleet.step(134999);assert.equal(fleet.wear(),99);assert(!fleet.broken());
+    fleet.step(1);assert(fleet.broken());assert.equal(fleet.data(4).m,135000*cycle);
+    fleet.service(4,true);assert(!fleet.broken());assert.equal(fleet.wear(),0);
+  }
+}
+console.log('Fleet OK · slopes, mileage, impact loads, legacy saves, engine lockout, repairs and aircraft at 15–120 fps');

@@ -1,6 +1,9 @@
 // Distances come from the chassis solver, never differences between saved positions.
 window.KubachiFleet=function(h,p,save,toast){
   const records=h.motorLog||={};h.wear||={};
+  // Scale new mechanical damage only. Saved wear, odometer and bodywork
+  // keep their original units, including on borrowed vehicles.
+  const endurance=3,metersPerPoint=450*endurance,impactUnits=5*endurance;
   let dirty=0,last=null;
   const fresh=()=>({m:0,service:0,stress:0,scars:[],log:[],hits:0,repairs:0});
   const data=i=>records[i]||=fresh();
@@ -55,20 +58,21 @@ window.KubachiFleet=function(h,p,save,toast){
     r.scars.unshift([zone,Math.round(force),Math.round(seed*1000)]);
     r.scars.length=Math.min(6,r.scars.length);
     r.hits++;
-    r.stress+=.4*Math.max(2,force-1)*(kind==='landing'?1.15:1);
-    // Store fifths across impacts so even small taps count. Mileage and dents are independent.
-    const fifths=(r.impactCarry||0)+2*Math.max(1,Math.round(force*.65));
-    r.impactCarry=fifths%5;
-    setWear(i,r,wear(i,r)+Math.floor(fifths/5));
+    r.stress+=.4*Math.max(2,force-1)*(kind==='landing'?1.15:1)/endurance;
+    // Keep old saves in fifths, but add hits in integer fifteenths so a
+    // series of small impacts counts even across saves and reloads.
+    const units=Math.round((r.impactCarry||0)*endurance)+2*Math.max(1,Math.round(force*.65));
+    r.impactCarry=(units%impactUnits)/endurance;
+    setWear(i,r,wear(i,r)+Math.floor(units/impactUnits));
     log(r,zone,Math.round(force*3.6));
-    if(r.stress>=44||wear(i,r)>=100)fail(i,r,zone);
+    if(r.stress>=44-1e-9||wear(i,r)>=100)fail(i,r,zone);
   }
   function step(meters){
     if(p.car<0||p.ride||(!own()&&!p.stolen)){last=null;return}
     const i=p.car,r=current();
     if(meters>0&&Number.isFinite(meters)){
       const before=r.m;r.m+=meters;dirty+=meters;
-      const points=Math.floor((r.m-r.service)/450)-Math.floor((before-r.service)/450);
+      const points=Math.floor((r.m-r.service)/metersPerPoint)-Math.floor((before-r.service)/metersPerPoint);
       if(last?.r!==r)last={r,from:before,row:null};
       if(r.m-last.from>=12){
         if(!last.row){
