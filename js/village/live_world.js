@@ -149,6 +149,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
       receive(data,start,true);
       if(!seat)throw Error('closed');
       anonymous=false;due=retryAt=tries=0;
+      if(opened()===liveId&&page==='work')return;
       if(opened()===liveId&&page==='start')page='list';
       if(!auto)close();
       if(!welcomed||!auto){
@@ -276,6 +277,15 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     social.policy==='solo'?'Играю один':social.policy==='hidden'?'Невидимка':joining?'Подключаемся…':'Село и друзья';
   const phone=()=>b('liveWorld','<i>'+icon('people',22)+'</i><span><strong>Живые Кубачи</strong><small>'+hint()+'</small></span><b>›</b>','lv-door');
   const note=text=>'<p class="lv-note">'+text+'</p>';
+  function workEntry(){
+    if(!cloud.ready)return note('Для профессий нужен вход через Telegram.')+b('telegram','Открыть в Telegram','main');
+    if(privateTrip()||!social.policy&&trip.remembered())return note('Профессии доступны в общем селе. Сначала выйди из закрытой компании. Заходить в игру заново не нужно.')+
+      (trip.state?b('askLeave','Выйти из компании…','main'):button('friends','К компании','main'));
+    if(muted())return note('Для смены нужно быть видимым в общем селе. В разделе «Доступ» выбери «По запросу» или «Можно зайти», затем снова открой «Кубачи RP».')+button('privacy','Изменить доступ','main');
+    if(!started&&selfOutside())return note('Выйди на улицу и заверши текущее занятие.')+b('close','Вернуться в игру');
+    return note('Профессии доступны в общем селе. Другие игроки увидят твоё имя и место на карте.')+
+      button('enter',busy?'Подключаемся…':focus==='cabs'?'Войти и вызвать такси':'Войти и выбрать профессию','main');
+  }
   function modesPage(){
     if(!cloud.ready)return note('Открой основную игру в Telegram для встречи с другими игроками.')+b('telegram','Открыть в Telegram','main')+b('close','Играть одному');
     const resume=privateTrip()||!social.policy&&trip.remembered();
@@ -376,12 +386,12 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const sorted=roster.slice().sort((a,b)=>rank(a)-rank(b)||gap(a)-gap(b));
     if(all)return button('list','‹ К событиям','lv-sub')+sorted.map(rowFor).join('');
     return '<div class="lv-self"><i></i><strong>'+html(self)+'</strong><span>'+(down?'Нет связи':'Онлайн · '+(roster.length+1))+'</span>'+b('lv:options','Доступ','lv-exit')+'</div>'+
-      b('map',icon('map',18)+' Карта игроков','lv-sub')+
+      '<div class="lv-duo">'+b('nb:rp',icon('idCard',18)+' Кубачи RP','lv-sub')+b('map',icon('map',18)+' Карта игроков','lv-sub')+'</div>'+
       (roster.length?'<section class="lv-neighbours">'+sorted.slice(0,3).map(rowFor).join('')+
         '</section>':
         note(down?'Проверяем соединение':'Ты здесь первым. Остальные появятся на карте, как только зайдут в игру.'))+
       (mail?.available?mail.tabs():'')+
-      '<div class="lv-duo">'+b('nb:rp','Кубачи RP','lv-sub')+b('nb:start','Жизнь села　›','lv-sub')+'</div>'+
+      b('nb:start','Жизнь села　›','lv-sub')+
       (radio?button('talk',radio.street()?'Голос рядом · включён':'Голос рядом　›','lv-sub'):'')+
       '<div class="lv-commands"><div class="lv-duo">'+button('wave',icon('hand',18)+' Привет')+button('gestures','Позвать　›')+'</div>'+
       '<div class="lv-duo">'+button('people','Все игроки')+button('friends','С друзьями')+'</div></div>'+
@@ -415,11 +425,11 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   function draw(force=false){
     if(opened()!==liveId)return;
     const box=el.querySelector('#lv-pane');if(!box)return;
-    if(!seat)page='start';
+    if(!seat&&page!=='work')page='start';
     if(seat&&mail?.draw(box,page,focus))return;
     if(page==='chat'&&seat&&chat(box))return;
     const [i,title,brief,signal]=event();
-    const body=page==='start'?modesPage():festival&&festival.handles(page)?festival.page(page):page==='person'||page==='chat'?contact(byId(focus)):
+    const body=page==='work'?workEntry():page==='start'?modesPage():festival&&festival.handles(page)?festival.page(page):page==='person'||page==='chat'?contact(byId(focus)):
       page==='talk'?note('В радиусе 30 м слышны игроки, которые тоже включили голос. Отойди, и звук стихнет. В доме слышно только свою компанию.')+
         note('Удерживай микрофон для разговора. После отпускания передача прекращается. Прямое соединение может раскрыть IP-адрес собеседнику.')+
         note('Открытый микрофон передаёт голос всем подключённым рядом, пока ты в игре. Нажми на микрофон для отключения. Меню и сворачивание прерывают передачу.')+
@@ -443,7 +453,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const notify=document.getElementById('notify');
     if(notify&&(arrival&&notify.textContent===arrival||festival?.handles(to)||to!=='start'&&/ · Зовёт |^Сбор на гонку · |^Село собирается · /.test(notify.textContent)))notify.hidden=true;
     arrival='';
-    const title=festival?.handles(to)?festival.title(to):to==='talk'?'Голос рядом':to==='rooms'?'Переписки':to==='commons'?'Чат села':to==='chat'||to==='thread'?'Личные сообщения':to==='options'?'Доступ к профилю':to==='people'?'Все игроки':to==='person'?'Знакомство':to==='gestures'?'Сигналы':to==='muted'?'Скрытые игроки':to==='event'?'Встреча в селе':'Живые Кубачи';
+    const title=to==='work'?'Кубачи RP':festival?.handles(to)?festival.title(to):to==='talk'?'Голос рядом':to==='rooms'?'Переписки':to==='commons'?'Чат села':to==='chat'||to==='thread'?'Личные сообщения':to==='options'?'Доступ к профилю':to==='people'?'Все игроки':to==='person'?'Знакомство':to==='gestures'?'Сигналы':to==='muted'?'Скрытые игроки':to==='event'?'Встреча в селе':'Живые Кубачи';
     sheet(title,'<div id="lv-pane"></div>',liveId,'Кубачи　/　Вместе');
     if(to!=='start'&&to!=='list')tg.back(()=>to==='chat'?show('person',id):show());
     draw(true);
@@ -451,6 +461,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   async function act(id){
     const [,op,target]=id.split(':');
     if(id===liveId||op==='list'){festival?.cancelRedirect();return show()}
+    if(op==='work'&&!seat)return show('work',target);
     if(op==='event'&&festival&&seat)return festival.act('lf:event');
     if(op==='leave'){leave();return}
     if(op==='friends')return social.open();
@@ -547,7 +558,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   const festival=ui?window.KubachiFestival({...ui,cloud,p,trip,opened,close,go,spots,names,cars,place,tg,b,html,icon,toast,
     now,submit,byId,show,draw,seat:()=>seat,self:()=>self,roster:()=>roster.filter(u=>!u.away),
     current:()=>opened()===liveId?page:'',wake:()=>{due=0},signal:key=>{gesture=key;gestureAt=Math.round(now());due=0}}):null;
-  return {festival,start(hideName=false){started=true;anonymous=hideName;retryAt=0},cancelEntry(){festival?.cancelRedirect();if(!seat&&busy&&!joining)reset()},act,tick,phone,leave,prompt,nearby,caption:label,list:()=>show(),get active(){return active()},
+  return {festival,get pendingWork(){return opened()===liveId&&page==='work'?focus||'auto':''},start(hideName=false){started=true;anonymous=hideName;retryAt=0},cancelEntry(){festival?.cancelRedirect();if(!seat&&busy&&!joining)reset()},act,tick,phone,leave,prompt,nearby,caption:label,list:()=>show(),get active(){return active()},
     arrivalPoint,byId,area,get connected(){return active()&&performance.now()-seen<12000},
     visits:()=>visit({action:'visits',seat}),clock:now,wake(){due=0},get seat(){return seat},get people(){return roster},get count(){return seat?roster.length+1:0},get requests(){return !!messages()||roster.some(u=>u.relation==='incoming')}};
 };

@@ -26,15 +26,16 @@ window.KubachiProfessions=function(ui,desk){
   const vehicle=()=>p.car>=0&&!p.ride&&!p.stolen&&!p.marketDemo;
   function head(w){
     const j=w.record[w.role]||{total:0,count:0};
+    const tabs=[...(w.role?[['shift','Смена']]:[]),['choose','Профессии'],['people','Услуги'],['bag','Товары']];
     const top=w.role?roles(w.role):duty()?'Встреча с соседом':tab==='bag'?'Торговля':tab==='people'||tab==='cabs'?'Услуги соседей':'Выбери профессию';
     return '<div class="rp-head"><span>'+icon(R.roles[w.role]?.[2]||'jobs',26)+'</span><div><b><span class="rp-brand">Кубачи RP · </span>'+top+'</b><small>'+
       (w.role?'Дел '+j.count+' · заработано '+money(j.total):'Смены, услуги и торговля между игроками')+'</small></div><strong>'+money(view().balance)+'</strong></div>'+
-      '<div class="rp-tabs">'+[['shift','Смена'],['people','Услуги'],['bag','Товары'],['choose','Работа']].map(([k,t])=>act('tab:'+k,t,tab===k||tab==='cabs'&&k==='people')).join('')+'</div>';
+      '<div class="rp-tabs">'+tabs.map(([k,t])=>act('tab:'+k,t,tab===k||tab==='cabs'&&k==='people')).join('')+'</div>';
   }
   function jobs(w){
     if(w.role==='taxi'&&w.occupied)return note('Сначала заверши или отмени текущий заказ.')+
       (w.trip%2?act('drop','Отменить поездку',true):button('offers','К заказу',true));
-    return note('Выходи на смену по желанию. Прогресс и товары сохранятся при смене профессии.')+
+    return note('Нажми на профессию, чтобы начать смену. Прогресс и товары сохранятся.')+
       '<div class="rp-roles">'+Object.entries(R.roles).map(([k,[name,desc,img]])=>{
         const n=w.record[k]?.count||0;
         return act('shift:'+k,icon(img,21)+'<b>'+name+'</b><small>'+desc+'</small><em>'+(w.role===k?'На смене':n?R.career(k,w.record[k]).title+' · '+n:'Выйти на смену ›')+'</em>',false,!!duty()||!!w.run);
@@ -135,6 +136,7 @@ window.KubachiProfessions=function(ui,desk){
   }
   function render(){
     const w=data();if(!w)return note('Обновляем данные села…');
+    if(tab==='shift'&&!w.role)tab='choose';
     const c=duty();
     return head(w)+(tab==='shift'?career(w):'')+(c?contract(c):'')+
       (tab==='bag'?bag(w):tab==='people'||tab==='cabs'?people(w,tab==='cabs'):c&&!w.run?'':tab==='choose'||!w.role?jobs(w):({patrol,taxi,mechanic,silver,farm,business,courier:street.risk,getaway:street.risk})[w.role](w));
@@ -379,6 +381,6 @@ window.KubachiProfessions=function(ui,desk){
     return apple?.visible&&enters(apple,.37,.37)||cow?.visible&&enters(cow,1.23,.62);
   };
   function reset(){if(ui.ptt?.onPatrol())ui.ptt.stop();street.reset();track=autoMark='';if(apple)apple.visible=false;if(cow)cow.visible=false;ids.clear();tab='shift';pattern=selected=marked='';shiftCar=false}
-  return {hide:street.hide,action,render,react,prompt,reset,tick,duty,field,outfit,role:id=>id?ids.get(id)?.role:data()?.role,enter(page){tab=page==='cabs'||page==='choose'?page:data()?.role?'shift':'choose'},
+  return {hide:street.hide,action,render,react,prompt,reset,tick,duty,field,outfit,role:id=>id?ids.get(id)?.role:data()?.role,enter(page){tab=page==='cabs'||page==='choose'?page:'shift'},
     card:()=>line('rp','Кубачи RP',duty()?'Открыть встречу':data()?.role?roles(data().role)+' · на смене':'8 профессий · услуги и торговля','jobs')};
 };

@@ -44,6 +44,28 @@ test('A link is not consent. Close, reopen and a late response cannot opt a play
   assert.equal(live.active,false);assert.equal(apiCalls.at(-1).action,'leave');
   assert.ok(apiCalls.at(-1).seq>apiCalls[0].seq);
 });
+test('RP offers an explicit next step without switching a private player to public play',async()=>{
+  for(const key of ['hidden','solo','private','resume']){
+    const {live,trip,social,tick,box,apiCalls}=instance();
+    if(key==='private')trip.state={};
+    else if(key==='resume')social.pendingReturn=true;
+    else social.policy=key;
+    live.start();await live.act('lv:work');tick();
+    assert.match(box.innerHTML,key==='private'?/askLeave/:key==='resume'?/lv:friends/:/lv:privacy/);
+    assert.doesNotMatch(box.innerHTML,/lv:enter/);assert.equal(apiCalls.length,0);
+  }
+});
+test('RP continuation belongs to the open screen, including during automatic entry',async()=>{
+  for(const cancel of [true,false]){
+    const {live,close,wait,tick,box}=instance();
+    live.start();tick();
+    await live.act('lv:work:choose');assert.match(box.innerHTML,/Подключаемся/);
+    if(cancel){live.cancelEntry();close()}
+    wait.shift()();await flushed();assert.equal(live.active,true);
+    assert.equal(live.pendingWork,cancel?'':'choose');
+    live.list();assert.equal(live.pendingWork,'');
+  }
+});
 test('No public poses when hidden, visiting a home or riding privately',async()=>{
   for(const how of ['solo','hidden','trip','home','pagehide']){
     const {social,trip,live,start,p,apiCalls,tick,listeners}=instance();

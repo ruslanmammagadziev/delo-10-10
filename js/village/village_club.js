@@ -29,7 +29,7 @@ window.KubachiVillageClub=function(ui){
   const choose=()=>grid(...rules.finishes.map(i=>button('dest:'+i,names[i],spot===i)));
   const positions=()=>view.links.filter(v=>v.ok&&['keys','tow','radio','taxi'].includes(v.kind)&&!v.done);
   let encounterSample;
-  let firstRole='',openWhenOnline=false,writeAfter=0,boarding;
+  let firstRole='',writeAfter=0,boarding;
   const work=window.KubachiProfessions(ui,{button,grid,note,line,box,money,request,once,redraw,
     view:()=>view,order(id){target=id;open('order')},loan(model){use({model,paint:0})},
     openShift(){work.enter();open('rp')},racing:()=>!!playing()});
@@ -281,7 +281,7 @@ window.KubachiVillageClub=function(ui){
       }
       live.wake();redraw();return;
     }
-    if(!access()){openWhenOnline=op==='rp'&&(i||true);return go('liveWorld')}
+    if(!access())return go(op==='rp'?'lv:work'+(i?':'+i:''):'liveWorld');
     if(op==='person'||op==='duel')target=i;
     if(op==='sale'||op==='bid')serial=i;
     if(op==='rp')work.enter(i);
@@ -546,7 +546,8 @@ window.KubachiVillageClub=function(ui){
       else if(time()>until){boarding=null;toast('Дождись остановки и нажми «Сесть в такси» ещё раз')}
       else if(ui.boardTaxi(pid))boarding=null;
     }
-    if(openWhenOnline&&(!opened()||opened()==='liveWorld')){work.enter(openWhenOnline);openWhenOnline=false;open('rp')}
+    // Continue only while the player is still looking at the RP entry screen.
+    if(live.pendingWork){work.enter(live.pendingWork);open('rp')}
     const current=playing(),closeBall=view?.football.team&&dist(...rules.court())<19;
     if(t>due&&!polling&&!busy){
       const duty=work.duty(),job=view?.rp;

@@ -98,6 +98,12 @@ body:has(#play.village-hud :is(#wanted:not([hidden]),#quick,.test-links,#jest)) 
 .sheet .company{min-height:0;display:flex;flex-direction:column}
 .company-content{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;min-height:0}
 .company-content>:first-child{margin-top:0}
+.co-world button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0}
+.co-world .co-rp{color:#ffda90}
+.co-world span{display:grid;gap:2px;text-align:left}
+.co-world small{color:#bfcccf;font-size:12px}
+.co-world .lv-door>b{display:none}
+@media(max-width:389px){.co-world :is(i,svg){display:none}}
 #co-net{flex:none;margin:0 0 8px;border-color:#f3c67966;background:#ffa64a12;color:#ffda9d;font-size:13px}
 .co-pair,.co-tools{display:flex;gap:7px}
 .co-pair{margin:10px 0}

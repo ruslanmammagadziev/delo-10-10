@@ -75,6 +75,7 @@
     hero:'M16.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2z',
     people:'M9 12a4 4 0 1 0-.01 0M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6',
     house:'M2 11L12 3l10 8M5 9v12h5v-7h4v7h5V9',
+    idCard:'M4 5h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM9 5V3h6v2M14 11h5m-5 4h4M10 11a2 2 0 1 1-4 0 2 2 0 1 1 4 0M5 18v-1a3 2 0 0 1 6 0v1',
     map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',
     book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
     auto:'M4 11l2-6h12l2 6M4 11h16l2 3v5H2v-5zM6 15h2m8 0h2M5 19v2m14-2v2',
@@ -121,7 +122,7 @@
     el.dataset.mode=id==='circle'?id:'sheet';el.innerHTML=content;tg.back(close);
   }
   function sheet(title,content,id='sheet',over='Кубачи  /  '+wallet()){
-    if(id==='lane'||id==='lanes'){clearTimeout(timer);$('notify').hidden=true}
+    if(id==='lane'||id==='lanes'||id==='villageClub'||id==='liveWorld'){clearTimeout(timer);$('notify').hidden=true}
     if(id==='crew'&&$('notify').textContent.startsWith('Вместе ✓'))$('notify').hidden=true;
     panel(id,'<section class="sheet"><div class="bar"><span class="over">'+over+'</span>'+b('close','×')+'</div>'+(title?'<h2>'+title+'</h2>':'')+content+'</section>');
   }
@@ -710,7 +711,8 @@
     let body='';
     if(tab===0){
       const roster='<div id="so-book"></div>';
-      body=(r?.village?live.phone():'')+roster+(r?r.peers.map(peerRow).join(''):'')+
+      const rp=b('nb:rp',icon('idCard',20)+'<span><strong>Кубачи RP</strong><small>'+(VillageRules.roles[club?.role()]?.[0]||'Профессии')+'</small></span>','co-rp');
+      body='<div class="co-pair co-world">'+rp+(r?.village?live.phone():'')+'</div>'+roster+(r?r.peers.map(peerRow).join(''):'')+
         (r?.peers.length&&!active?b('fun:menu','Дворовые игры　›'):'')+
         (r?'<div class="co-pair">'+(r.peers.length?b('companyChat','Чат компании'):'')+b('phCup','Кубок недели')+'</div>':'')+
         (!active?clanButton()+court.entry():'')+
@@ -2266,6 +2268,7 @@
       const r=trip.state,away=Math.round(distance(3));
       return [['races','Гонки','flag','Один или с другом'],['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
         ['home','Дом','house',p.inside===21||away<16?'Ты дома':away<1000?away+' м':(away/1000).toFixed(1).replace('.',',')+' км'],
+        ['nb:rp','Кубачи RP','idCard',VillageRules.roles[club?.role()]?.[0]||'Выбор профессии'],
         [r?'friends':'liveWorld','Вместе','people',r?'Компания · '+(r.peers.length+1)+'/10':live.active?'Онлайн · '+live.count:'Село и друзья',live.requests],
         ['phone','Телефон','phone','Чаты и камера',$('tamga').classList.contains('ph-new')],
         ['board','Дела','jobs','Работа и сюжет']];

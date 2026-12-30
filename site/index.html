@@ -749,6 +749,12 @@ body:has(#play.village-hud :is(#wanted:not([hidden]),#quick,.test-links,#jest)) 
 .sheet .company{min-height:0;display:flex;flex-direction:column}
 .company-content{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;min-height:0}
 .company-content>:first-child{margin-top:0}
+.co-world button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0}
+.co-world .co-rp{color:#ffda90}
+.co-world span{display:grid;gap:2px;text-align:left}
+.co-world small{color:#bfcccf;font-size:12px}
+.co-world .lv-door>b{display:none}
+@media(max-width:389px){.co-world :is(i,svg){display:none}}
 #co-net{flex:none;margin:0 0 8px;border-color:#f3c67966;background:#ffa64a12;color:#ffda9d;font-size:13px}
 .co-pair,.co-tools{display:flex;gap:7px}
 .co-pair{margin:10px 0}
@@ -807,12 +813,14 @@ body:has(#play.village-hud :is(#wanted:not([hidden]),#quick,.test-links,#jest)) 
 .ring-tip{position:absolute;left:50%;bottom:calc(var(--bottom) + 162px);transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:14px;background:#121517e6;color:#fff;font-size:14px;white-space:nowrap}
 .ring-veil{position:absolute;inset:0;background:#0008;opacity:0;visibility:hidden;transition:opacity .12s,visibility .12s;touch-action:none}
 #ring.open{pointer-events:auto;z-index:62}
+#ring.open #tamga{visibility:hidden}
 #ring.open .ring-veil{opacity:1;visibility:visible;transition:opacity .12s}
 .ring-wheel{--d:min(94vw,420px,calc(100vh - var(--top) - var(--bottom) - 8px));position:absolute;left:50%;top:56%;width:var(--d);height:var(--d);transform:translate(-50%,-50%) scale(.8);transition:transform .16s}
 #ring.open .ring-wheel{transform:translate(-50%,-50%)}
 .ring-wheel>svg{width:100%;height:100%;overflow:visible}
 .ring-wheel>svg path{fill:#15181aed;stroke:#fff3;stroke-width:.5}.ring-wheel>svg path.on{fill:#ffcf6b}
-#ring .ring-wheel button{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:4px;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#f4f5f2;font-size:15px;pointer-events:none}
+#ring .ring-wheel button{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:4px;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#f4f5f2;font-size:clamp(12px,calc(var(--d)*.042),15px);line-height:1.05;white-space:nowrap;pointer-events:none}
+#ring .ring-wheel button.ring-rp{color:#ffda90}
 #ring .ring-wheel button.on{color:#2a1d00}
 #ring .ring-wheel button.ph-new:after{top:-3px;right:50%;margin-right:-22px}
 .ring-mid{position:absolute;inset:32.5%;border-radius:50%;display:grid;place-content:center;text-align:center;background:#15181ad9;box-shadow:inset 0 0 0 1px #ffffff26;color:#fff;pointer-events:none;line-height:1.15}
@@ -848,7 +856,6 @@ body:has(#ring.open) #notify{visibility:hidden}
 @media(max-height:510px){
   .ring-wheel{top:50%}
   .ring-extra{bottom:var(--bottom);left:var(--edge,12px);right:auto;flex-direction:column;align-items:flex-start;flex-wrap:nowrap}
-  #ring.open #tamga{visibility:hidden}
   #play.ringed:has(.ride-strip,.panorama) #hudbot{bottom:var(--bottom);justify-content:flex-start;right:calc(50% + 46px)}
 }
 @media(max-width:359px){#play.ringed #pad .rack{gap:5px}#play.ringed #pad .deed{width:58px;height:58px;min-height:58px;margin-right:4px}#play.ringed #pad .rack.low:not(:has(.deed)){padding-right:67px}}
@@ -5368,7 +5375,7 @@ window.KubachiCloud=(()=>{
 // let go, or tap twice. The nodes live outside #play: the HUD is redrawn while
 // a finger may still be down, and a gesture must survive that.
 window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
-  const n=7,q=Math.PI*2/n,root=document.createElement('div');
+  const n=8,q=Math.PI*2/n,root=document.createElement('div');
   root.id='ring';
   const at=(r,a)=>[50+r*Math.sin(a),50-r*Math.cos(a)].map(v=>v.toFixed(2));
   const shape=k=>{
@@ -5404,7 +5411,7 @@ window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
   function show(){
     if(open)return;
     open=true;list=sectors();
-    keys.forEach((e,k)=>{e.innerHTML=icon(list[k][2],28)+list[k][1];e.classList.toggle('ph-new',!!list[k][4])});
+    keys.forEach((e,k)=>{e.innerHTML=icon(list[k][2],28)+list[k][1];e.classList.toggle('ph-new',!!list[k][4]);e.classList.toggle('ring-rp',list[k][0]==='nb:rp')});
     find('.ring-extra').innerHTML=extras().map(([id,label,ico])=>'<button role="menuitem" tabindex="-1" data-extra="'+id+'">'+icon(ico,18)+label+'</button>').join('');
     pick(-1);root.classList.add('open');hub.setAttribute('aria-expanded','true');find('.ring-veil').setAttribute('aria-hidden','false');
     tip.hidden=true;hinted=true;seen(true);
@@ -56761,15 +56768,16 @@ window.KubachiProfessions=function(ui,desk){
   const vehicle=()=>p.car>=0&&!p.ride&&!p.stolen&&!p.marketDemo;
   function head(w){
     const j=w.record[w.role]||{total:0,count:0};
+    const tabs=[...(w.role?[['shift','Смена']]:[]),['choose','Профессии'],['people','Услуги'],['bag','Товары']];
     const top=w.role?roles(w.role):duty()?'Встреча с соседом':tab==='bag'?'Торговля':tab==='people'||tab==='cabs'?'Услуги соседей':'Выбери профессию';
     return '<div class="rp-head"><span>'+icon(R.roles[w.role]?.[2]||'jobs',26)+'</span><div><b><span class="rp-brand">Кубачи RP · </span>'+top+'</b><small>'+
       (w.role?'Дел '+j.count+' · заработано '+money(j.total):'Смены, услуги и торговля между игроками')+'</small></div><strong>'+money(view().balance)+'</strong></div>'+
-      '<div class="rp-tabs">'+[['shift','Смена'],['people','Услуги'],['bag','Товары'],['choose','Работа']].map(([k,t])=>act('tab:'+k,t,tab===k||tab==='cabs'&&k==='people')).join('')+'</div>';
+      '<div class="rp-tabs">'+tabs.map(([k,t])=>act('tab:'+k,t,tab===k||tab==='cabs'&&k==='people')).join('')+'</div>';
   }
   function jobs(w){
     if(w.role==='taxi'&&w.occupied)return note('Сначала заверши или отмени текущий заказ.')+
       (w.trip%2?act('drop','Отменить поездку',true):button('offers','К заказу',true));
-    return note('Выходи на смену по желанию. Прогресс и товары сохранятся при смене профессии.')+
+    return note('Нажми на профессию, чтобы начать смену. Прогресс и товары сохранятся.')+
       '<div class="rp-roles">'+Object.entries(R.roles).map(([k,[name,desc,img]])=>{
         const n=w.record[k]?.count||0;
         return act('shift:'+k,icon(img,21)+'<b>'+name+'</b><small>'+desc+'</small><em>'+(w.role===k?'На смене':n?R.career(k,w.record[k]).title+' · '+n:'Выйти на смену ›')+'</em>',false,!!duty()||!!w.run);
@@ -56870,6 +56878,7 @@ window.KubachiProfessions=function(ui,desk){
   }
   function render(){
     const w=data();if(!w)return note('Обновляем данные села…');
+    if(tab==='shift'&&!w.role)tab='choose';
     const c=duty();
     return head(w)+(tab==='shift'?career(w):'')+(c?contract(c):'')+
       (tab==='bag'?bag(w):tab==='people'||tab==='cabs'?people(w,tab==='cabs'):c&&!w.run?'':tab==='choose'||!w.role?jobs(w):({patrol,taxi,mechanic,silver,farm,business,courier:street.risk,getaway:street.risk})[w.role](w));
@@ -57114,7 +57123,7 @@ window.KubachiProfessions=function(ui,desk){
     return apple?.visible&&enters(apple,.37,.37)||cow?.visible&&enters(cow,1.23,.62);
   };
   function reset(){if(ui.ptt?.onPatrol())ui.ptt.stop();street.reset();track=autoMark='';if(apple)apple.visible=false;if(cow)cow.visible=false;ids.clear();tab='shift';pattern=selected=marked='';shiftCar=false}
-  return {hide:street.hide,action,render,react,prompt,reset,tick,duty,field,outfit,role:id=>id?ids.get(id)?.role:data()?.role,enter(page){tab=page==='cabs'||page==='choose'?page:data()?.role?'shift':'choose'},
+  return {hide:street.hide,action,render,react,prompt,reset,tick,duty,field,outfit,role:id=>id?ids.get(id)?.role:data()?.role,enter(page){tab=page==='cabs'||page==='choose'?page:'shift'},
     card:()=>line('rp','Кубачи RP',duty()?'Открыть встречу':data()?.role?roles(data().role)+' · на смене':'8 профессий · услуги и торговля','jobs')};
 };
 
@@ -57151,7 +57160,7 @@ window.KubachiVillageClub=function(ui){
   const choose=()=>grid(...rules.finishes.map(i=>button('dest:'+i,names[i],spot===i)));
   const positions=()=>view.links.filter(v=>v.ok&&['keys','tow','radio','taxi'].includes(v.kind)&&!v.done);
   let encounterSample;
-  let firstRole='',openWhenOnline=false,writeAfter=0,boarding;
+  let firstRole='',writeAfter=0,boarding;
   const work=window.KubachiProfessions(ui,{button,grid,note,line,box,money,request,once,redraw,
     view:()=>view,order(id){target=id;open('order')},loan(model){use({model,paint:0})},
     openShift(){work.enter();open('rp')},racing:()=>!!playing()});
@@ -57403,7 +57412,7 @@ window.KubachiVillageClub=function(ui){
       }
       live.wake();redraw();return;
     }
-    if(!access()){openWhenOnline=op==='rp'&&(i||true);return go('liveWorld')}
+    if(!access())return go(op==='rp'?'lv:work'+(i?':'+i:''):'liveWorld');
     if(op==='person'||op==='duel')target=i;
     if(op==='sale'||op==='bid')serial=i;
     if(op==='rp')work.enter(i);
@@ -57668,7 +57677,8 @@ window.KubachiVillageClub=function(ui){
       else if(time()>until){boarding=null;toast('Дождись остановки и нажми «Сесть в такси» ещё раз')}
       else if(ui.boardTaxi(pid))boarding=null;
     }
-    if(openWhenOnline&&(!opened()||opened()==='liveWorld')){work.enter(openWhenOnline);openWhenOnline=false;open('rp')}
+    // Continue only while the player is still looking at the RP entry screen.
+    if(live.pendingWork){work.enter(live.pendingWork);open('rp')}
     const current=playing(),closeBall=view?.football.team&&dist(...rules.court())<19;
     if(t>due&&!polling&&!busy){
       const duty=work.duty(),job=view?.rp;
@@ -58875,6 +58885,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
       receive(data,start,true);
       if(!seat)throw Error('closed');
       anonymous=false;due=retryAt=tries=0;
+      if(opened()===liveId&&page==='work')return;
       if(opened()===liveId&&page==='start')page='list';
       if(!auto)close();
       if(!welcomed||!auto){
@@ -59002,6 +59013,15 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     social.policy==='solo'?'Играю один':social.policy==='hidden'?'Невидимка':joining?'Подключаемся…':'Село и друзья';
   const phone=()=>b('liveWorld','<i>'+icon('people',22)+'</i><span><strong>Живые Кубачи</strong><small>'+hint()+'</small></span><b>›</b>','lv-door');
   const note=text=>'<p class="lv-note">'+text+'</p>';
+  function workEntry(){
+    if(!cloud.ready)return note('Для профессий нужен вход через Telegram.')+b('telegram','Открыть в Telegram','main');
+    if(privateTrip()||!social.policy&&trip.remembered())return note('Профессии доступны в общем селе. Сначала выйди из закрытой компании. Заходить в игру заново не нужно.')+
+      (trip.state?b('askLeave','Выйти из компании…','main'):button('friends','К компании','main'));
+    if(muted())return note('Для смены нужно быть видимым в общем селе. В разделе «Доступ» выбери «По запросу» или «Можно зайти», затем снова открой «Кубачи RP».')+button('privacy','Изменить доступ','main');
+    if(!started&&selfOutside())return note('Выйди на улицу и заверши текущее занятие.')+b('close','Вернуться в игру');
+    return note('Профессии доступны в общем селе. Другие игроки увидят твоё имя и место на карте.')+
+      button('enter',busy?'Подключаемся…':focus==='cabs'?'Войти и вызвать такси':'Войти и выбрать профессию','main');
+  }
   function modesPage(){
     if(!cloud.ready)return note('Открой основную игру в Telegram для встречи с другими игроками.')+b('telegram','Открыть в Telegram','main')+b('close','Играть одному');
     const resume=privateTrip()||!social.policy&&trip.remembered();
@@ -59102,12 +59122,12 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const sorted=roster.slice().sort((a,b)=>rank(a)-rank(b)||gap(a)-gap(b));
     if(all)return button('list','‹ К событиям','lv-sub')+sorted.map(rowFor).join('');
     return '<div class="lv-self"><i></i><strong>'+html(self)+'</strong><span>'+(down?'Нет связи':'Онлайн · '+(roster.length+1))+'</span>'+b('lv:options','Доступ','lv-exit')+'</div>'+
-      b('map',icon('map',18)+' Карта игроков','lv-sub')+
+      '<div class="lv-duo">'+b('nb:rp',icon('idCard',18)+' Кубачи RP','lv-sub')+b('map',icon('map',18)+' Карта игроков','lv-sub')+'</div>'+
       (roster.length?'<section class="lv-neighbours">'+sorted.slice(0,3).map(rowFor).join('')+
         '</section>':
         note(down?'Проверяем соединение':'Ты здесь первым. Остальные появятся на карте, как только зайдут в игру.'))+
       (mail?.available?mail.tabs():'')+
-      '<div class="lv-duo">'+b('nb:rp','Кубачи RP','lv-sub')+b('nb:start','Жизнь села　›','lv-sub')+'</div>'+
+      b('nb:start','Жизнь села　›','lv-sub')+
       (radio?button('talk',radio.street()?'Голос рядом · включён':'Голос рядом　›','lv-sub'):'')+
       '<div class="lv-commands"><div class="lv-duo">'+button('wave',icon('hand',18)+' Привет')+button('gestures','Позвать　›')+'</div>'+
       '<div class="lv-duo">'+button('people','Все игроки')+button('friends','С друзьями')+'</div></div>'+
@@ -59141,11 +59161,11 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   function draw(force=false){
     if(opened()!==liveId)return;
     const box=el.querySelector('#lv-pane');if(!box)return;
-    if(!seat)page='start';
+    if(!seat&&page!=='work')page='start';
     if(seat&&mail?.draw(box,page,focus))return;
     if(page==='chat'&&seat&&chat(box))return;
     const [i,title,brief,signal]=event();
-    const body=page==='start'?modesPage():festival&&festival.handles(page)?festival.page(page):page==='person'||page==='chat'?contact(byId(focus)):
+    const body=page==='work'?workEntry():page==='start'?modesPage():festival&&festival.handles(page)?festival.page(page):page==='person'||page==='chat'?contact(byId(focus)):
       page==='talk'?note('В радиусе 30 м слышны игроки, которые тоже включили голос. Отойди, и звук стихнет. В доме слышно только свою компанию.')+
         note('Удерживай микрофон для разговора. После отпускания передача прекращается. Прямое соединение может раскрыть IP-адрес собеседнику.')+
         note('Открытый микрофон передаёт голос всем подключённым рядом, пока ты в игре. Нажми на микрофон для отключения. Меню и сворачивание прерывают передачу.')+
@@ -59169,7 +59189,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const notify=document.getElementById('notify');
     if(notify&&(arrival&&notify.textContent===arrival||festival?.handles(to)||to!=='start'&&/ · Зовёт |^Сбор на гонку · |^Село собирается · /.test(notify.textContent)))notify.hidden=true;
     arrival='';
-    const title=festival?.handles(to)?festival.title(to):to==='talk'?'Голос рядом':to==='rooms'?'Переписки':to==='commons'?'Чат села':to==='chat'||to==='thread'?'Личные сообщения':to==='options'?'Доступ к профилю':to==='people'?'Все игроки':to==='person'?'Знакомство':to==='gestures'?'Сигналы':to==='muted'?'Скрытые игроки':to==='event'?'Встреча в селе':'Живые Кубачи';
+    const title=to==='work'?'Кубачи RP':festival?.handles(to)?festival.title(to):to==='talk'?'Голос рядом':to==='rooms'?'Переписки':to==='commons'?'Чат села':to==='chat'||to==='thread'?'Личные сообщения':to==='options'?'Доступ к профилю':to==='people'?'Все игроки':to==='person'?'Знакомство':to==='gestures'?'Сигналы':to==='muted'?'Скрытые игроки':to==='event'?'Встреча в селе':'Живые Кубачи';
     sheet(title,'<div id="lv-pane"></div>',liveId,'Кубачи　/　Вместе');
     if(to!=='start'&&to!=='list')tg.back(()=>to==='chat'?show('person',id):show());
     draw(true);
@@ -59177,6 +59197,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   async function act(id){
     const [,op,target]=id.split(':');
     if(id===liveId||op==='list'){festival?.cancelRedirect();return show()}
+    if(op==='work'&&!seat)return show('work',target);
     if(op==='event'&&festival&&seat)return festival.act('lf:event');
     if(op==='leave'){leave();return}
     if(op==='friends')return social.open();
@@ -59273,7 +59294,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   const festival=ui?window.KubachiFestival({...ui,cloud,p,trip,opened,close,go,spots,names,cars,place,tg,b,html,icon,toast,
     now,submit,byId,show,draw,seat:()=>seat,self:()=>self,roster:()=>roster.filter(u=>!u.away),
     current:()=>opened()===liveId?page:'',wake:()=>{due=0},signal:key=>{gesture=key;gestureAt=Math.round(now());due=0}}):null;
-  return {festival,start(hideName=false){started=true;anonymous=hideName;retryAt=0},cancelEntry(){festival?.cancelRedirect();if(!seat&&busy&&!joining)reset()},act,tick,phone,leave,prompt,nearby,caption:label,list:()=>show(),get active(){return active()},
+  return {festival,get pendingWork(){return opened()===liveId&&page==='work'?focus||'auto':''},start(hideName=false){started=true;anonymous=hideName;retryAt=0},cancelEntry(){festival?.cancelRedirect();if(!seat&&busy&&!joining)reset()},act,tick,phone,leave,prompt,nearby,caption:label,list:()=>show(),get active(){return active()},
     arrivalPoint,byId,area,get connected(){return active()&&performance.now()-seen<12000},
     visits:()=>visit({action:'visits',seat}),clock:now,wake(){due=0},get seat(){return seat},get people(){return roster},get count(){return seat?roster.length+1:0},get requests(){return !!messages()||roster.some(u=>u.relation==='incoming')}};
 };
@@ -59762,6 +59783,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     hero:'M16.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2z',
     people:'M9 12a4 4 0 1 0-.01 0M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6',
     house:'M2 11L12 3l10 8M5 9v12h5v-7h4v7h5V9',
+    idCard:'M4 5h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM9 5V3h6v2M14 11h5m-5 4h4M10 11a2 2 0 1 1-4 0 2 2 0 1 1 4 0M5 18v-1a3 2 0 0 1 6 0v1',
     map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',
     book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
     auto:'M4 11l2-6h12l2 6M4 11h16l2 3v5H2v-5zM6 15h2m8 0h2M5 19v2m14-2v2',
@@ -59808,7 +59830,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     el.dataset.mode=id==='circle'?id:'sheet';el.innerHTML=content;tg.back(close);
   }
   function sheet(title,content,id='sheet',over='Кубачи  /  '+wallet()){
-    if(id==='lane'||id==='lanes'){clearTimeout(timer);$('notify').hidden=true}
+    if(id==='lane'||id==='lanes'||id==='villageClub'||id==='liveWorld'){clearTimeout(timer);$('notify').hidden=true}
     if(id==='crew'&&$('notify').textContent.startsWith('Вместе ✓'))$('notify').hidden=true;
     panel(id,'<section class="sheet"><div class="bar"><span class="over">'+over+'</span>'+b('close','×')+'</div>'+(title?'<h2>'+title+'</h2>':'')+content+'</section>');
   }
@@ -60397,7 +60419,8 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     let body='';
     if(tab===0){
       const roster='<div id="so-book"></div>';
-      body=(r?.village?live.phone():'')+roster+(r?r.peers.map(peerRow).join(''):'')+
+      const rp=b('nb:rp',icon('idCard',20)+'<span><strong>Кубачи RP</strong><small>'+(VillageRules.roles[club?.role()]?.[0]||'Профессии')+'</small></span>','co-rp');
+      body='<div class="co-pair co-world">'+rp+(r?.village?live.phone():'')+'</div>'+roster+(r?r.peers.map(peerRow).join(''):'')+
         (r?.peers.length&&!active?b('fun:menu','Дворовые игры　›'):'')+
         (r?'<div class="co-pair">'+(r.peers.length?b('companyChat','Чат компании'):'')+b('phCup','Кубок недели')+'</div>':'')+
         (!active?clanButton()+court.entry():'')+
@@ -61953,6 +61976,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       const r=trip.state,away=Math.round(distance(3));
       return [['races','Гонки','flag','Один или с другом'],['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
         ['home','Дом','house',p.inside===21||away<16?'Ты дома':away<1000?away+' м':(away/1000).toFixed(1).replace('.',',')+' км'],
+        ['nb:rp','Кубачи RP','idCard',VillageRules.roles[club?.role()]?.[0]||'Выбор профессии'],
         [r?'friends':'liveWorld','Вместе','people',r?'Компания · '+(r.peers.length+1)+'/10':live.active?'Онлайн · '+live.count:'Село и друзья',live.requests],
         ['phone','Телефон','phone','Чаты и камера',$('tamga').classList.contains('ph-new')],
         ['board','Дела','jobs','Работа и сюжет']];

@@ -4,6 +4,17 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8986,base='http://127.0.0.1:'+port;
 const output=process.env.KUBACHI_RP_SHOTS;
 const shot=(page,name)=>output?page.screenshot({path:output+'/'+name+'.png'}):null;
 const click=(page,id)=>page.locator('[data-go="'+id+'"]:visible').first().click();
+const menu=process.argv.includes('--menu');
+const openWheel=async page=>{
+  await page.locator('#tamga').tap();
+  await page.waitForSelector('#ring.open');
+  await page.waitForTimeout(300);
+};
+const tapSector=async(page,title)=>{
+  // The wheel hit-tests the pointer angle on its SVG, not the label button.
+  const box=await page.getByRole('menuitem',{name:title,exact:true}).boundingBox();
+  await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+};
 const card=(page,id)=>page.locator('#rp-street [data-go^="nb:work:'+id+'"]').first();
 const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z],ride:[qa.p.ride,qa.p.rideConfirmed,qa.trip.state?.rideError],hud:document.body.innerText.slice(0,330)}));
 (async()=>{
@@ -35,12 +46,40 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    });
    await page.goto(base+'/?smoke=1#tgWebAppData=test-'+'ab'[i],{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>window.qa?.ready,null,{timeout:70000});
-   await page.locator('#rp-pick').selectOption(i?'mechanic':'patrol');
+   if(!menu)await page.locator('#rp-pick').selectOption(i?'mechanic':'patrol');
    await shot(page,'choose'+i);
    await click(page,'heroGo');
-   await page.waitForFunction(role=>qa.live.count===2&&qa.club.role()===role,i?'mechanic':'patrol',{timeout:50000});
+   await page.waitForFunction(role=>qa.live.count===2&&(qa.club.role()||'')===role,menu?'':i?'mechanic':'patrol',{timeout:50000});
    return page;
  }));
+ if(menu){
+   const choices=async page=>{
+     await page.locator('#vc-body .rp-roles button').first().waitFor();
+     assert.equal(await page.locator('#vc-body .rp-roles button').count(),8);
+     assert.equal(await page.locator('[data-go="nb:work:tab:shift"]').count(),0);
+   };
+   await Promise.all([a,b].map(async(page,i)=>{
+     await openWheel(page);
+     assert.equal(await page.locator('#ring [data-sector]').count(),8);
+     await shot(page,i?'rp-wheel-wide':'rp-wheel');
+     await tapSector(page,'Кубачи RP');
+     await choices(page);
+     await shot(page,i?'rp-choice-wide':'rp-choice');
+   }));
+   console.log('Eight professions directly from the wheel, portrait and landscape');
+   await click(a,'nb:work:shift:taxi');
+   await card(a,'taxiCar').waitFor();
+   await openWheel(a);await tapSector(a,'Кубачи RP');
+   await click(a,'nb:work:tab:choose');await click(a,'nb:work:shift:mechanic');
+   await a.waitForFunction(()=>qa.club.role()==='mechanic');
+   await b.evaluate(()=>qa.close());await openWheel(b);await tapSector(b,'Вместе');
+   await b.locator('#lv-pane [data-go="nb:rp"]').click();await choices(b);
+   await b.evaluate(()=>{qa.close();qa.live.leave()});
+   await openWheel(b);await tapSector(b,'Кубачи RP');
+   await click(b,'lv:enter');await choices(b);
+   assert.deepEqual(errors,[]);
+   console.log('Role change, Together and public re-entry OK');return;
+ }
  console.log('Two shifts on entry');
  const visitor=async action=>{
      const r=await fetch(base+'/api/kubachi',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -186,6 +225,11 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await a.evaluate(()=>qa.act('nb:rp'));
    await a.waitForFunction(()=>document.body.innerText.includes('заработано 300'));
    console.log('Pickup only nearby, boarded, passenger ride confirmed and fare received');
+   await b.evaluate(()=>qa.close());await openWheel(b);await tapSector(b,'Вместе');
+   await b.locator('.company [data-go="nb:rp"]').waitFor();await shot(b,'rp-company');
+   await b.locator('.company [data-go="nb:rp"]').click();
+   await b.locator('#vc-body [data-go="nb:work:tab:choose"]').waitFor();
+   console.log('RP in the company menu OK');
    assert.deepEqual(errors,[]);return;
  }
  await a.locator('#rp-street [data-go^="nb:no:"]').click();await card(a,'fare').waitFor();
