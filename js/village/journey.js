@@ -1131,91 +1131,20 @@
   }
   const timeText=()=>{const hour=sharedStreet.hour(h.hour);return String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')};
   function map(){
-    if($('notify').textContent.endsWith(' · открой карту'))$('notify').hidden=true;
+    $('notify').hidden=true;
     const g=activeGoal(),target=!run&&marker==null&&!guided&&['campaign','team'].includes(g?.page)?null:targetOf(g);
-    sheet('Карта села',(target!=null?card(run?'runPanel':marker!=null?'stop'+marker:g.page,run?'Финиш':marker!=null?'Моя метка':g.label,names[target],Math.ceil(distance(target))+' м · '+(run?'Условия':marker!=null?'Место на карте':g.title),true):'')+'<canvas id="map" width="820" height="516"></canvas>'+(trip.state?'<small>Нажми на точку, чтобы позвать компанию</small><div id="map-party"></div>':cloud.ready?b('liveWorld','<span id="lv-map-count">Кто в селе</span>　›'):'')+tracks.button()+'<div class="grid">'+b('lifeBook','По соседству')+names.map((name,i)=>b('stop'+i,name)).join('')+'</div>'+
-      '<small>© OpenStreetMap contributors · ODbL · Microsoft Building Footprints · CDLA Permissive 2.0</small>','map');
-    const c=$('map').getContext('2d'),x=u=>(u+2060)*.308,z=u=>(u+1100)*.25;
-    c.lineWidth=2;c.strokeStyle='#9fa89c83';c.beginPath();
-    for(const [a,b,d,e] of world.atlas.roads){c.moveTo(x(a),z(b));c.lineTo(x(d),z(e))}
-    c.stroke();
-    const labels=[];
-    function dot(X,Z,r,color,name){
-      c.beginPath();c.arc(x(X),z(Z),r,0,PI*2);c.fillStyle=color;c.fill();
-      if(name){
-        c.font='800 34px Nunito';c.strokeStyle='#202b30';c.lineWidth=6;
-        const left=clamp(x(X)+8,6,812-c.measureText(name).width),top=clamp(z(Z)-12,36,508);
-        labels.push([left-4,top-34,c.measureText(name).width+8,43]);
-        c.strokeText(name,left,top);c.fillText(name,left,top);
-      }
-    }
-    spots.forEach(([a,b],i)=>dot(a,b,5,'#ffda98',(trip.state?[5,6,9,10]:[0,5,6,9,10]).includes(i)?names[i]:''));
-    if(target!=null){
-      const [a,b]=spots[target];if(target==='life')dot(a,b,6,'#ffc778',names.life);c.beginPath();c.arc(x(a),z(b),19,0,2*PI);c.strokeStyle='#ffcb68';c.lineWidth=5;c.stroke();
-    }
-    const roads=c.getImageData(0,0,820,516);
-    function partyMap(){
-      c.putImageData(roads,0,0);
-      const mark=social.rally();
-      if(mark){const [a,b]=spots[mark.spot];c.beginPath();c.arc(x(a),z(b),25,0,2*PI);c.strokeStyle='#9de9ba';c.lineWidth=7;c.stroke()}
-      const groups=[];
-      for(const [i,u] of [p,...peers].entries()){
-        const group=groups.find(a=>hypot(x(a.x)-x(u.x),z(a.z)-z(u.z))<36);
-        const label=i?String(i):'Я';
-        if(group)group.ids.push(label);else groups.push({x:u.x,z:u.z,ids:[label]});
-      }
-      if(live.active){
-        for(const u of live.people){
-          if(u.away||u.together)continue;
-          const group=groups.find(a=>hypot(x(a.x)-x(u.x),z(a.z)-z(u.z))<36);
-          if(group)group.guests=(group.guests||0)+1;
-          else groups.push({x:u.x,z:u.z,ids:[],guests:1});
-        }
-        const count=$('lv-map-count');
-        if(count)count.textContent='Кто в селе · '+live.count;
-      }else if($('lv-map-count'))$('lv-map-count').textContent='Живые Кубачи';
-      const taken=[...labels,...groups.map(g=>[x(g.x)-13,z(g.z)-13,26,26])];
-      for(const a of groups){
-        const label=a.guests?(a.ids.length?'Я + ':'')+a.guests:a.ids.join(' · '),X=x(a.x),Z=z(a.z);
-        if(a.guests)dot(a.x,a.z,15,'#74e9bb');
-        if(a.ids.length)dot(a.x,a.z,11,a.ids[0]==='Я'?'#ffde94':'#91e6f4');
-        c.font='800 36px Nunito';const width=c.measureText(label).width+16;
-        let left,top;
-        const preferred=clamp(X-width/2,1,819-width);
-        for(let distance=0;distance<10&&left==null;distance++){
-          const dy=distance*52;
-          for(const [a,b] of [[preferred,Z-65-dy],[preferred,Z+17+dy],[X-18-width-dy,Z-24],[X+18+dy,Z-24]]){
-            if(a<0||b<0||a+width>820||b+48>516)continue;
-            if(taken.some(([l,t,w,h])=>a+width+4>l&&a<l+w+4&&b+52>t&&b<t+h+4))continue;
-            left=a;top=b;break;
-          }
-        }
-        if(left==null)continue;
-        taken.push([left,top,width,48]);
-        c.strokeStyle='#b8dadc';c.lineWidth=2;c.beginPath();c.moveTo(X,Z);c.lineTo(left+width/2,top+24);c.stroke();
-        c.fillStyle='#122125';c.fillRect(left,top,width,48);c.fillStyle=a.guests?'#9df4d3':'#fff5dd';c.fillText(label,left+8,top+36);
-      }
-      const list=$('map-party');
-      if(!list)return;
-      const body=(mark?b('mark'+mark.spot,'Сбор · '+names[mark.spot]+'　›','main'):'')+peers.map((u,i)=>
-        b(inVehicle(u)?'friends':'meet'+u.pid,(i+1)+' · '+html(u.name)+' · '+(u.ride?'Пассажир · ':u.car>=0?cars[u.car]+' · ':'')+Math.round(dist(u.x,u.z))+' м'+(inVehicle(u)?'':'　›'))).join('');
-      if(list._body!==body&&!list.matches(':active')){
-        const test=document.createElement('template');test.innerHTML=body;
-        const next=test.content.children;
-        if(next.length===list.children.length&&Array.from(next).every((a,i)=>a.dataset.go===list.children[i].dataset.go)){
-          Array.from(next).forEach((a,i)=>{list.children[i].textContent=a.textContent});
-        }else list.replaceChildren(test.content);
-        list._body=body;
-      }
-    }
-    partyMap();
-    if(trip.state||cloud.ready){const refresh=setInterval(partyMap,600);cleanup=()=>clearInterval(refresh)}
-    $('map').onclick=e=>{
-      const rect=e.target.getBoundingClientRect(),X=(e.clientX-rect.left)/rect.width*820,Z=(e.clientY-rect.top)/rect.height*516;
-      let best=52,id=-1;
-      spots.forEach(([a,b],i)=>{const d=hypot(x(a)-X,z(b)-Z);if(d<best){best=d;id=i}});
-      if(id>=0)station(id);
-    };
+    const goal=target!=null?card(run?'runPanel':marker!=null?'stop'+marker:g.page,run?'Финиш':marker!=null?'Моя метка':g.label,names[target],Math.ceil(distance(target))+' м · '+(run?'Условия':marker!=null?'Место на карте':g.title),true):'';
+    const places=tracks.button()+'<div class="grid">'+b('lifeBook','По соседству')+names.map((name,i)=>b('stop'+i,name)).join('')+'</div>';
+    sheet('Карта села',goal+'<div id="village-map">'+
+      '<div id="vm-tabs"><button data-vm="now">Онлайн <b id="vm-count"></b></button><button data-vm="places">Места</button><button id="vm-history" data-vm="past">За сутки</button></div>'+
+      '<div id="vm-panel"><canvas id="map" width="820" height="516" aria-label="Карта села с игроками и местами"></canvas>'+
+        '<div id="vm-legend"><span>Я</span><span>Свои</span><span>Игроки</span></div>'+
+        '<small>© OpenStreetMap contributors · ODbL · Microsoft Building Footprints · CDLA Permissive 2.0</small></div>'+
+      '<div id="vm-details"><div id="vm-status"><strong id="vm-info"></strong><button id="vm-back" data-vm="now" hidden>Всё село</button></div>'+
+        '<div id="map-party"></div><div id="vm-pages" hidden><button data-step="-1" aria-label="Предыдущие игроки">‹</button><span></span><button data-step="1" aria-label="Следующие игроки">›</button></div><div id="vm-places">'+places+'</div>'+
+        '<div id="vm-live">'+b('liveWorld',icon('people',20)+' Живые Кубачи　›','vm-link')+'</div></div>'+
+      '<div id="vm-recent"></div></div>','map');
+    cleanup=KubachiVillageMap({p,live,party:()=>peers,cloud,trip,world,social,club,spots,names,cars,station,target,inVehicle,b,html,icon,go:act});
   }
   const interiors=[4,10,11,1,5,8,6,9,16,0,0,3,14,0,7];
   function station(i){
@@ -2575,7 +2504,9 @@
     for(const node of [...$('tags').children])if(node.id!=='tag-missionGuide'&&!visiblePeers.some(u=>u.pid===node.id.slice(4)))node.remove();
     const counter=$('lv-count');
     if(counter){
-      counter.hidden=live.count<2||!!p.ride;
+      counter.hidden=live.count<2;
+      const page=live.requests?'liveWorld':'map';
+      if(counter.dataset.go!==page)counter.dataset.go=page;
       const label=String(live.count);
       if(counter.lastChild.textContent!==label)counter.lastChild.textContent=label;
       counter.classList.toggle('mail',live.requests);

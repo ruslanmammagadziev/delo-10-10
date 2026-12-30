@@ -27,7 +27,7 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    });
    page.on('console',msg=>{if(msg.type()==='error'&&/shader|VALIDATE_STATUS/i.test(msg.text())){errors.push(msg.text().slice(0,440));console.error(errors.at(-1))}});
    page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,230))});
-   page.on('response',async r=>{if(r.url().endsWith('api/kubachi')&&!r.ok())console.log('API',i,r.status(),(await r.text()).slice(0,90))});
+   page.on('response',async r=>{if(r.url().endsWith('api/kubachi')&&!r.ok()){const {op,action}=r.request().postDataJSON();console.log('API',i,op,action,r.status(),(await r.text()).slice(0,90))}});
    await page.route('**/*',r=>{
      const url=new URL(r.request().url());
      if(url.origin!==base||url.pathname.endsWith('.mp4'))return r.abort();
@@ -42,6 +42,67 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    return page;
  }));
  console.log('Two shifts on entry');
+ const visitor=async action=>{
+     const r=await fetch(base+'/api/kubachi',{method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({init:'test-c',op:'live',visits:true,seq:Date.now(),pose:{x:-860,z:-240,a:1,car:3},...action})});
+     assert.equal(r.status,200);return r.json();
+ };
+ if(process.argv.includes('--map')){
+   await a.evaluate(()=>{qa.travel(0);qa.live.wake()});
+   await b.evaluate(()=>{qa.travel(5);qa.live.wake()});
+   const guest=await visitor({action:'arrive'});
+   let updating=false,atSquare=false;
+   const beat=setInterval(async()=>{
+     if(updating||atSquare)return;
+     updating=true;
+     try{await visitor({action:'sync',seat:guest.seat})}catch(e){errors.push(e.message)}
+     finally{updating=false}
+   },2500);
+   try{
+     await Promise.all(pages.map(async page=>{
+       await page.waitForFunction(()=>qa.live.count===3);
+       await page.locator('#lv-count').click();
+       await page.waitForSelector('#map-party .vm-row:nth-child(2)');
+       assert.match(await page.locator('#map-party').innerText(),/Расул/);
+       await page.waitForTimeout(1000);
+     }));
+     await shot(a,'village-map');await shot(b,'village-wide');
+     const tapMap=async(x,z)=>{
+       const bounds=await a.locator('#map').boundingBox();
+       await a.touchscreen.tap(bounds.x+bounds.width*(.5+(x+730)*.308/820),bounds.y+bounds.height*(.5+(z+68)*.25/516));
+     };
+     await tapMap(-860,-240);
+     await a.waitForSelector('#lv-pane [data-go^="lv:chat:"]');await shot(a,'village-person');
+     await click(a,'map');
+     await b.evaluate(()=>{qa.close();qa.travel(0);qa.live.wake()});
+     await a.waitForFunction(()=>qa.live.people.some(v=>v.name==='Лейла'&&Math.hypot(v.x,v.z)<40));
+     await a.waitForTimeout(1000);
+     await shot(a,'village-cluster');
+     atSquare=true;while(updating)await a.waitForTimeout(100);
+     await visitor({action:'sync',seat:guest.seat,pose:{x:-7,z:12,car:-1,a:0}});
+     await a.waitForFunction(()=>qa.live.people.every(v=>Math.hypot(v.x,v.z)<45));
+     await a.waitForTimeout(900);
+     await tapMap(-8,13);
+     await a.waitForSelector('#vm-back:visible',{timeout:3500});
+     assert.equal(await a.locator('#map-party .vm-row').count(),2);
+     await shot(a,'village-zoom');
+     await a.locator('#vm-back').click();
+     await a.locator('[data-vm="places"]').click();
+     await a.waitForSelector('#vm-places [data-go="stop0"]');
+     await a.locator('[data-vm="now"]').first().click();
+     console.log('Map shows unrelated players, both viewports and all stations');
+   }finally{clearInterval(beat)}
+   while(updating)await a.waitForTimeout(100);
+   await visitor({action:'leave',seat:guest.seat});
+   await a.waitForFunction(()=>qa.live.count===2);
+   await a.locator('#vm-history').click();
+   await a.waitForSelector('.vm-past');
+   assert.match(await a.locator('#vm-recent').innerText(),/Расул/);
+   await shot(a,'village-history');
+   await click(a,'lv:options');await click(a,'lv:listing');
+   await a.waitForFunction(()=>document.querySelector('[data-go="lv:listing"]')?.innerText.includes('Показывать мои визиты'));
+   assert.deepEqual(errors,[]);console.log('Recent visitors and opt-out OK');return;
+ }
  await a.evaluate(()=>{qa.travel(0);qa.place(-12,14,0);qa.live.wake()});
  await b.evaluate(()=>{qa.travel(0);qa.place(-8,14,Math.PI);qa.live.wake()});
  await b.waitForFunction(()=>document.getElementById('tags').innerText.includes('Патруль'));
@@ -105,7 +166,20 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await b.waitForFunction(()=>qa.p.rideConfirmed);
    await a.waitForFunction(()=>document.querySelector('#rp-street').innerText.includes('Смотровая'));
    await b.waitForFunction(()=>!!qa.world.scene.getObjectByName('RP roof sign'));
-   await shot(b,'passenger');
+   await b.waitForTimeout(600);await shot(b,'passenger');
+   const late=await visitor({action:'arrive'});
+   for(const [index,page] of [a,b].entries()){
+     await page.waitForFunction(()=>qa.live.count===3&&qa.live.people.some(u=>u.together));
+     await page.locator('#lv-count').click();
+     await page.waitForSelector('#map-party .vm-row:nth-child(2)');
+     assert.equal(await page.locator('#map-party .vm-row').count(),2);
+     assert.match(await page.locator('#map-party').innerText(),/Расул/);
+     await shot(page,'map-party-'+index);
+     await page.evaluate(()=>qa.close());
+     await visitor({action:'sync',seat:late.seat});
+   }
+   await visitor({action:'leave',seat:late.seat});
+   console.log('Both passenger and driver see a third visitor and no duplicate party members');
    await a.evaluate(()=>{qa.place(...VillageRules.places[9],0);qa.live.wake()});
    await a.locator('#rp-street [data-go^="nb:fare:"]').click();
    await a.waitForFunction(()=>!document.querySelector('#rp-street').innerText.includes('300'));

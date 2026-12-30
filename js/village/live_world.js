@@ -8,7 +8,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   let lastTalk,gesture='',gestureAt=0,roster=[],blockedList=[],page='',focus='',notice=0,painted='',refreshAt=0;
   let moving=false,misses=0,held=false,operation=0,arrival='';
   let started=false,anonymous=false,paused=false,away=false,joining=false,welcomed=false,named=false,retryAt=0,tries=0;
-  let after=0,inbox=[],sending=false,offMap=false,profile=false,canShare=false;
+  let listing=false,after=0,inbox=[],sending=false,offMap=false,profile=false,canShare=false;
   const unread=new Set(),guests=new Map();
   const active=()=>!!seat,now=()=>Date.now()+clock,muted=()=>['hidden','solo'].includes(social.policy);
   const radio=social.radio;
@@ -26,6 +26,17 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     seq=Math.max(seq+1,Date.now());
     if(save)try{localStorage.setItem(ownKey,String(seq))}catch{}
     return seq;
+  }
+  function area(u){
+    if(u.away||!Number.isFinite(u.x)||!Number.isFinite(u.z))return '';
+    if(u.inside===10)return names[1];
+    let best=Infinity,title='';
+    for(const i of [0,1,2,3,4,5,6,7,8,9,10,11,12,17]){
+      if(!spots[i]||!names[i])continue;
+      const d=(spots[i][0]-u.x)**2+(spots[i][1]-u.z)**2;
+      if(d<best){best=d;title=names[i]}
+    }
+    return best>160000?'Окрестности села':title;
   }
   const visit=(data,keep=false)=>cloud.api('live',{directory:true,compact:true,pack:1,...data},keep);
   function pose(){
@@ -54,24 +65,25 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     if(!silent)paused=true;
     const was=seat,wasEntering=busy&&!was;
     reset();
-    if(was&&server)visit({action:'leave',seat:was,seq:next(true)},true).catch(()=>{});
+    if(was&&server)visit({action:'leave',seat:was,forget:!silent,seq:next(true)},true).catch(()=>{});
     if(!silent&&(was||wasEntering)){if(opened()===liveId)close();toast('Ты вышел из общего села')}
   }
   function receive(v,sent,initial=false){
     if(!v?.seat||!Array.isArray(v.peers)||!initial&&seat!==v.seat)return;
-    const t=performance.now(),dt=t-sent;
+    const t=performance.now(),dt=t-sent,continuous=seen&&t-seen<4500;
     if(v.seq<rev)return;
     rev=v.seq;seq=Math.max(seq,rev);seat=v.seat;self=v.name;seen=t;misses=0;
     clock=v.now+Math.min(dt/2,1200)-Date.now();blockedList=v.blocked||[];
+    if(typeof v.listing==='boolean')listing=v.listing;
     named=!!v.named;profile=!!v.profile;canShare=!!v.canShare;
-    const changed=[];
+    const changed=[],arrivals=[];
     if(v.outlying?.length)for(const [pid,name,at,x,z,car,a,speed,riding,handle] of v.outlying){
       v.peers.push({pid,name,at,far:true,x:x/10,z:z/10,car,a:a/100,speed:speed/10,riding:!!riding,handle:handle||undefined,lift:0});
     }
     roster=v.peers.map(q=>{
       const prev=byId(q.pid),old=prev?.net;
       const u=prev&&!q.away&&!old?.away&&!q.far&&!old?.far?prev:{...q,publicGuest:true,peer:true};
-      if(!initial&&!prev&&q.relation==='friend')changed.push(q.name+' заходит в село');
+      if(!initial&&!prev&&!q.together&&continuous)arrivals.push(q);
       if(q.relation==='incoming'&&prev?.relation!=='incoming')changed.push(q.name+' предлагает дружбу');
       if(q.relation==='friend'&&prev&&prev.relation!=='friend'){changed.push('Вы теперь друзья! Открой «С друзьями»');social.refresh()}
       if(q.gesture&&words[q.gesture]&&q.gestureAt!==old?.gestureAt&&v.now-q.gestureAt<5000){
@@ -94,6 +106,10 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     guests.clear();for(const u of roster)guests.set(u.pid,u);
     receiveNotes(v);mail?.receive(v);
     festival?.receive(v);
+    if(!changed.length&&arrivals.length){
+      const guest=arrivals.find(u=>u.relation==='friend')||arrivals[0],where=area(guest);
+      changed.push(arrivals.length>1?'В селе новые игроки · '+arrivals.length:guest.name+' заходит в село'+(where?' · '+where:''));
+    }
     if(changed.length&&t>notice&&!opened()&&!festival?.driving){toast(changed[0],2500);notice=t+3700}
     const welcome=document.querySelector?.('#rc-welcome [data-go="liveWorld"]');
     if(welcome)welcome.dataset.online=roster.length?String(1+roster.length):'';
@@ -125,9 +141,9 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const run=++gen,start=performance.now(),order=next(true),cancel=next(true);
     paused=false;joining=auto;busy=true;draw();
     try{
-      const data=await visit({...(auto||started?{action:'arrive',anonymous}:{action:'enter',consent:true}),seq:order,pose:pose(),festival:festival?.poll(true)});
+      const data=await visit({...(auto||started?{action:'arrive',anonymous}:{action:'enter',consent:true}),seq:order,visits:true,pose:pose(),festival:festival?.poll(true)});
       if(gen!==run||privateTrip()||document.hidden||!started&&selfOutside()||muted()||(auto?!canArrive():opened()!==liveId)){
-        if(data?.seat)visit({action:'leave',seat:data.seat,seq:cancel},true).catch(()=>{});
+        if(data?.seat)visit({action:'leave',seat:data.seat,forget:true,seq:cancel},true).catch(()=>{});
         return;
       }
       receive(data,start,true);
@@ -136,7 +152,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
       if(opened()===liveId&&page==='start')page='list';
       if(!auto)close();
       if(!welcomed||!auto){
-        welcomed=true;arrival='В селе тебя видят как «'+self+'»';
+        welcomed=true;arrival='В селе тебя видят как «'+self+'»'+(roster.length?' · Онлайн '+(roster.length+1):'');
         if(!opened())toast(arrival,2600);
       }
       festival?.entered();
@@ -360,14 +376,15 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const sorted=roster.slice().sort((a,b)=>rank(a)-rank(b)||gap(a)-gap(b));
     if(all)return button('list','‹ К событиям','lv-sub')+sorted.map(rowFor).join('');
     return '<div class="lv-self"><i></i><strong>'+html(self)+'</strong><span>'+(down?'Нет связи':'Онлайн · '+(roster.length+1))+'</span>'+b('lv:options','Доступ','lv-exit')+'</div>'+
+      b('map',icon('map',18)+' Карта игроков','lv-sub')+
       (roster.length?'<section class="lv-neighbours">'+sorted.slice(0,3).map(rowFor).join('')+
-        (roster.length>3?button('people','Все игроки · '+roster.length,'lv-sub'):'')+'</section>':
+        '</section>':
         note(down?'Проверяем соединение':'Ты здесь первым. Остальные появятся на карте, как только зайдут в игру.'))+
       (mail?.available?mail.tabs():'')+
       '<div class="lv-duo">'+b('nb:rp','Кубачи RP','lv-sub')+b('nb:start','Жизнь села　›','lv-sub')+'</div>'+
       (radio?button('talk',radio.street()?'Голос рядом · включён':'Голос рядом　›','lv-sub'):'')+
       '<div class="lv-commands"><div class="lv-duo">'+button('wave',icon('hand',18)+' Привет')+button('gestures','Позвать　›')+'</div>'+
-      '<div class="lv-duo">'+b('map','Карта')+button('friends','С друзьями')+'</div></div>'+
+      '<div class="lv-duo">'+button('people','Все игроки')+button('friends','С друзьями')+'</div></div>'+
       eventButton()+
       (blockedList.length?button('muted','Скрытые игроки · '+blockedList.length,'lv-sub'):'');
   }
@@ -376,6 +393,8 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
       note(named?'В общем селе видно твоё имя из Telegram, героя и место на карте.':'Другим игрокам виден псевдоним, герой и место на карте.')+
       button('display',named?'Показывать псевдоним':'Показывать имя из Telegram','main')+
       (named&&canShare?button('profile',profile?'Скрыть ссылку на Telegram':'Показать мой @ник всему селу')+note('Ссылка видна до выхода из села. Её можно скрыть в любой момент.'):'')+
+      note('В списке «За сутки» остаётся только игровое имя и примерное время визита. Место на карте исчезает после выхода.')+
+      button('listing',listing?'Скрывать мои визиты':'Показывать мои визиты за сутки')+
       button('privacy','Доступ для друзей')+button('leave','Выйти до следующего запуска')+
       button('solo','Всегда играть одному')+button('list','Назад','lv-sub');
   }
@@ -383,14 +402,14 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     if(!u)return note('Игрок вышел из общего села.')+button('list','К остальным');
     const rel=u.relation,can=rel==='friend';
     return '<div class="lv-self"><i></i><strong>'+html(u.name)+'</strong><span>'+distText(u)+'</span></div>'+
-      note(label(u))+b('nb:person:'+u.pid,'Вместе　·　Действия рядом')+button('chat:'+u.pid,waiting(u.pid)?'Ответить на сообщение':'Написать','main')+
+      note(html([label(u),area(u)].filter(Boolean).join(' · ')))+b('nb:person:'+u.pid,'Вместе　·　Действия рядом')+button('chat:'+u.pid,waiting(u.pid)?'Ответить на сообщение':'Написать','main')+
       (u.handle?button('telegram:'+u.pid,'Telegram · @'+html(u.handle)):'')+
       (!u.away?'<div class="lv-duo">'+button('track:'+u.pid,'Показать путь')+button('meet:'+u.pid,'Подойти к игроку')+'</div>':'')+
       (u.together?button('friends','Ваша компания'):can?button('invite:'+u.pid,'Позвать в компанию','main')+note('Останетесь в общем селе. Можно ехать в одной машине или зайти в дом.'):
       note('Можно переписываться без заявки. Друзья могут приглашать друг друга в компанию.')+
       (rel==='incoming'?button('accept:'+u.pid,'Принять заявку','main')+button('dismiss:'+u.pid,'Отклонить'):
       rel==='sent'?note('Заявка отправлена')+button('dismiss:'+u.pid,'Отменить заявку'):button('request:'+u.pid,'Предложить дружбу','main')))+
-      '<div class="lv-duo">'+button('wave','Помахать')+button('list','Все игроки')+'</div>'+
+      '<div class="lv-duo">'+button('wave','Помахать')+b('map','На карту')+'</div>'+
       button('block:'+u.pid,'Скрыть друг от друга','lv-sub');
   }
   function draw(force=false){
@@ -473,13 +492,14 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
       // The friend code exists only after mutual approval.
       return social.act('so:invite:'+u.friendCode,false,true);
     }
-    if(!['request','accept','dismiss','block','unblock','display','profile'].includes(op))return;
+    if(!['request','accept','dismiss','block','unblock','display','profile','listing'].includes(op))return;
     const run=gen,start=performance.now();operation++;busy=true;draw(true);
     try{
-      const v=await visit({action:op,seat,peer:target,after,...(op==='display'?{named:!named}:op==='profile'?{show:!profile}:{})});
+      const v=await visit({action:op,seat,peer:target,after,...(op==='display'?{named:!named}:op==='profile'?{show:!profile}:op==='listing'?{show:!listing}:{})});
       if(run!==gen)return;
       receive(v,start);due=0;
       if(op==='profile'){toast(profile?'Ссылка видна игрокам':'Ссылка скрыта');return}
+      if(op==='listing'){toast(listing?'Визиты видны до 24 часов':'История визитов скрыта');return}
       if(op==='display'){toast('Теперь тебя видят как «'+self+'»');return}
       if(op==='accept'){social.refresh();toast('Вы друзья! Теперь можно играть в компании')}
       if(op==='request')toast('Заявка отправлена');
@@ -528,5 +548,6 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     now,submit,byId,show,draw,seat:()=>seat,self:()=>self,roster:()=>roster.filter(u=>!u.away),
     current:()=>opened()===liveId?page:'',wake:()=>{due=0},signal:key=>{gesture=key;gestureAt=Math.round(now());due=0}}):null;
   return {festival,start(hideName=false){started=true;anonymous=hideName;retryAt=0},cancelEntry(){festival?.cancelRedirect();if(!seat&&busy&&!joining)reset()},act,tick,phone,leave,prompt,nearby,caption:label,list:()=>show(),get active(){return active()},
-    arrivalPoint,byId,clock:now,wake(){due=0},get seat(){return seat},get people(){return roster},get count(){return seat?roster.length+1:0},get requests(){return !!messages()||roster.some(u=>u.relation==='incoming')}};
+    arrivalPoint,byId,area,get connected(){return active()&&performance.now()-seen<12000},
+    visits:()=>visit({action:'visits',seat}),clock:now,wake(){due=0},get seat(){return seat},get people(){return roster},get count(){return seat?roster.length+1:0},get requests(){return !!messages()||roster.some(u=>u.relation==='incoming')}};
 };

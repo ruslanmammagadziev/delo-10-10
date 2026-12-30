@@ -331,3 +331,38 @@ test('Visit messages cannot leak to a bystander, a blocked contact or another vi
   now+=12001;
   await send(310,a);await reject(say(310,a,other,'Уже офлайн'),'expired');
 });
+
+test('Public visit list only returns offline display names and coarse time, never an address or profile',async()=>{
+  now+=90000000;
+  const arrive=(i,name,anonymous=false)=>play(sql,{id:uid(i),name},{op:'live',action:'arrive',seq:next(),pose,visits:true,anonymous});
+  const a=await arrive(501,'Тимур'),b=await arrive(502,'Лейла'),c=await arrive(503,'PrivateAccount',true);
+  const recent=()=>live(501,'visits',{seat:a.seat});
+  assert.equal(b.listing,true);
+  assert.equal((await recent()).total,0);
+  await reject(live(504,'visits',{seat:a.seat}),'closed');
+  await leave(502,b);await leave(503,c);
+  let page=await recent();
+  assert.equal(page.total,2);assert(page.people.some(v=>v.name===c.name));
+  assert(page.people.some(v=>v.name==='Лейла'&&v.age===0));
+  for(const s of ['PrivateAccount',b.seat,c.seat,uid(502)])assert(!JSON.stringify(page).includes(s));
+  for(const entry of page.people)assert.deepEqual(Object.keys(entry).sort(),['age','name']);
+  const back=await arrive(502,'Лейла');
+  assert.equal((await recent()).total,1);
+  const hidden=await live(502,'listing',{seat:back.seat,show:false});
+  assert.equal(hidden.listing,false);await leave(502,back);
+  assert.equal((await recent()).total,1);
+  assert.equal((await arrive(502,'Лейла')).listing,false);
+  const d=await arrive(504,'Мурад'),e=await arrive(505,'Али'),f=await arrive(506,'Марат');
+  await act(504,d,'block',a);await leave(504,d);
+  await live(505,'leave',{seat:e.seat,seq:next(),forget:true});
+  await social(506,'policy',{policy:'hidden'});
+  assert.equal((await recent()).total,1);
+  await arrive(507,'Гость');
+  now+=65000;
+  const observer=await arrive(508,'Наблюдатель');
+  page=await live(508,'visits',{seat:observer.seat});
+  assert(page.people.some(v=>v.name==='Гость'));assert(!page.people.some(v=>v.name==='Лейла'));
+  now+=86400000;
+  const later=await arrive(509,'Новый');
+  assert.equal((await live(509,'visits',{seat:later.seat})).total,0);
+});

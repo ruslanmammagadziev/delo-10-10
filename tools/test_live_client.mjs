@@ -154,3 +154,16 @@ test('Auto arrival respects a private policy, active company and a late private 
     assert.equal(apiCalls.at(-1).action,'leave');
   }
 });
+
+test('The village announces a distant stranger once and does not invent a location for a private scene',async()=>{
+  const {live,start,guest,tick,wait,toasts}=instance();
+  await start([]);
+  const person=guest({name:'Лейла',x:-830,z:-196,far:true});
+  tick(1500);wait.shift()([person]);await flushed();
+  assert(toasts.some(t=>t.includes('Лейла')&&t.includes('заходит в село')));
+  tick(1000);wait.shift()([person]);await flushed();
+  assert.equal(toasts.filter(t=>t.includes('заходит в село')).length,1);
+  assert.equal(live.area({away:true}),'');
+  assert.equal(live.nearby().length,0);
+  assert.equal(live.people.length,1);
+});

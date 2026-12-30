@@ -1,5 +1,6 @@
 // Run from the actual release directory after npm ci. No credentials required.
 import assert from 'node:assert/strict';
+import {Script} from 'node:vm';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
@@ -21,6 +22,13 @@ for(const path of ['brand/icon.jpg','brand/kubachi-rp.jpg']){
 }
 // A staging copy can accidentally combine an old bundle and a new server.
 assert(html.includes('window.KubachiProfessions=')&&html.includes('window.KubachiPatrolDraw='),'RP bundle missing');
+// Parse the exact inline game scripts without running any client code.
+for(const [i,match] of [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)].entries()){
+  new Script(match[1],{filename:'site/index.html#script-'+i});
+}
+for(const module of ['VillageMap','VillageClub','WorkCar']){
+  assert(html.includes('window.Kubachi'+module+'='),module+' missing from game');
+}
 const titles=[...html.matchAll(/"(rp-cop-[0-9a-f]{12})",\d+,\d+\]/g)].map(m=>m[1]);
 const files=[...new Set(titles)];
 assert(titles.length>=317&&files.length>=66,'incomplete police dialogue');

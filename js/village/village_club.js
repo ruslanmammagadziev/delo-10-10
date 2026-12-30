@@ -28,6 +28,7 @@ window.KubachiVillageClub=function(ui){
   }).join('');
   const choose=()=>grid(...rules.finishes.map(i=>button('dest:'+i,names[i],spot===i)));
   const positions=()=>view.links.filter(v=>v.ok&&['keys','tow','radio','taxi'].includes(v.kind)&&!v.done);
+  let encounterSample;
   let firstRole='',openWhenOnline=false,writeAfter=0,boarding;
   const work=window.KubachiProfessions(ui,{button,grid,note,line,box,money,request,once,redraw,
     view:()=>view,order(id){target=id;open('order')},loan(model){use({model,paint:0})},
@@ -531,7 +532,7 @@ window.KubachiVillageClub=function(ui){
     if((trial||selected||loan)&&(!p.marketDemo||!p.clubCar))finishLoan();
     if(trial&&trial<at){finishLoan();toast('Тест-драйв окончен')}
     if(visit!==live.seat){
-      visit=live.seat;boarding=null;work.reset();view=null;seen.clear();due=0;secret=null;finishLoan();sound?.el.pause();
+      visit=live.seat;encounterSample=null;boarding=null;work.reset();view=null;seen.clear();due=0;secret=null;finishLoan();sound?.el.pause();
       for(const mesh of [ballMesh,prop,cable])if(mesh)mesh.visible=false;
       if(ticker)ticker.hidden=true;
     }
@@ -574,8 +575,16 @@ window.KubachiVillageClub=function(ui){
     }
     if(t>nearestTime){
       nearestTime=t+950;
-      const u=live.people.find(v=>near(v)<4&&!seen.has('near'+v.pid)&&!view.recent.includes(v.pid));
-      if(u&&!busy&&!current&&!closeBall)once('near'+u.pid,()=>request('recent',{peer:u.pid},true));
+      const u=live.people.find(v=>!v.far&&!v.stale&&near(v)<4&&near(v.net)<5&&!seen.has('near'+v.pid)&&!view.recent.includes(v.pid));
+      // Wait for a second nearby sample so somebody crossing the spawn
+      // point on the way to another street is not recorded as a meeting.
+      if(u&&encounterSample?.pid===u.pid&&u.at>encounterSample.at&&!busy&&!current&&!closeBall){
+        const session=live.seat,key='near'+u.pid;
+        once(key,()=>request('recent',{peer:u.pid},true).then(ok=>{
+          if(!ok&&live.seat===session)seen.delete(key);
+        }));
+      }
+      encounterSample=u&&{pid:u.pid,at:u.at};
       spatial();
       if(radio.audible&&p.car>=0&&!p.ride&&!opened()&&!view.quiet)listen();
     }

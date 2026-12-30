@@ -88,3 +88,49 @@
 #play #lv-count.mail:before{content:"";width:7px;height:7px;border-radius:50%;background:#ffda91}
 @media(orientation:landscape) and (min-width:560px){#lv-pane .lv-neighbours{grid-template-columns:repeat(auto-fit,minmax(min(192px,100%),1fr))}}
 @media(orientation:portrait){#day #lv-pane:has(.lv-neighbours) .lf-games,#day #lv-pane:has(.lv-neighbours) .lf-event{grid-row:auto}}
+
+/* Live map. The people list stays outside the canvas for touch and keyboard use. */
+#village-map{min-width:0;display:grid;grid-template-columns:100%;gap:10px}
+#village-map [hidden],#village-map[data-tab=past] #vm-details,#village-map[data-tab=places] #vm-status{display:none!important}
+#vm-tabs{display:flex;padding:4px;gap:4px;background:#0e1214;border-radius:17px}
+#day #vm-tabs button{flex:1;min-width:0;min-height:44px;background:transparent;border:0;color:#aab8bc;font:800 14px/1 Nunito,sans-serif;padding:4px;gap:6px;border-radius:13px;white-space:nowrap;justify-content:center}
+#day #vm-tabs [aria-pressed=true]{color:#eff9f6;background:#2c393b;box-shadow:inset 0 0 0 1px #ffffff18}
+#day #vm-tabs b{color:#8cf0c4}
+#vm-panel,#vm-details{min-width:0}
+#day #village-map #map{margin:0;cursor:pointer;background:#162529}
+#vm-panel>small{font-size:10px;display:block;text-align:center;line-height:1.35;color:#869193;margin:6px auto 0}
+#vm-legend{display:flex;justify-content:space-evenly;gap:10px;padding:10px 0 2px;color:#d9e3e1;font:800 13px/1.2 Nunito,sans-serif}
+#vm-legend span:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#76eabd;margin-right:6px}
+#vm-legend span:first-child:before{background:#ffd075}
+#vm-legend span:nth-child(2):before{background:#87c7ff}
+#vm-pages{display:flex;align-items:center;justify-content:center;gap:12px}
+#day #vm-pages button{padding:0;min-height:44px;width:52px;font:800 21px Nunito,sans-serif}
+#vm-status,.vm-past{display:flex;align-items:center;gap:10px}
+#vm-status{min-height:32px;justify-content:space-between}
+#vm-recent>strong,#vm-info{font:800 17px/1.2 Nunito,sans-serif;letter-spacing:0}
+#day #vm-back,#day #village-map .vm-link{color:#97e6c6;background:transparent;border:0;min-height:44px;justify-content:center;gap:8px;font-size:14px;padding:5px}
+#day #village-map .vm-link{width:100%;margin-top:5px}
+#day #map-party{display:grid;gap:6px;margin:6px 0;grid-template-columns:100%;overflow:auto;max-height:clamp(195px,37vh,390px)}
+#day #map-party .vm-row{display:flex;align-items:center;gap:10px;text-align:left;background:#23292b;border:1px solid #ffffff0f;min-height:66px;padding:10px 11px;border-radius:16px}
+#day #map-party .vm-row i{width:35px;height:35px;background:#10181a;display:grid;place-items:center;border-radius:50%;flex:none}
+#map-party .vm-row span{flex:1;min-width:0}
+#map-party .vm-row strong,#map-party .vm-row small{display:block;overflow-wrap:anywhere;line-height:1.25}
+#map-party .vm-row strong{font-size:16px}
+#map-party .vm-row small{font-size:12px;color:#bdc9cb;margin-top:3px}
+#map-party .vm-row em{font:800 13px Nunito,sans-serif;color:#95e4bf;white-space:nowrap}
+.vm-past{border-bottom:1px solid #ffffff18;padding:14px 0;justify-content:space-between;font-size:15px}
+.vm-past b{flex:1;overflow-wrap:anywhere}
+.vm-past span,.vm-past svg{font-size:13px;color:#a8b7b9}
+#vm-recent p,#map-party p.vm-empty{font:700 14px/1.4 Nunito,sans-serif;color:#b8c2c2;margin:8px 0 14px}
+@media(min-width:710px) and (orientation:landscape){
+  #day .sheet:has(#village-map){width:min(96%,900px);padding-top:10px}
+  #day .sheet:has(#village-map)>.bar{position:static;padding-top:10px}
+  #day .sheet:has(#village-map)>h2{font-size:26px;margin-top:-44px;margin-bottom:16px;pointer-events:none}
+  #day .sheet:has(#village-map) .over{visibility:hidden}
+  #village-map:not([data-tab=past]){grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);column-gap:18px;align-items:start}
+  #vm-tabs,#vm-details{grid-column:2}
+  #village-map:not([data-tab=past]) #vm-panel{grid-row:1/3;grid-column:1}
+  #village-map[data-tab=past] #vm-tabs{grid-column:1}
+  #day #map-party{max-height:max(110px,calc(100dvh - var(--top) - 205px))}
+  #day #vm-places{max-height:max(170px,calc(100dvh - var(--top) - 176px));overflow:auto}
+}
