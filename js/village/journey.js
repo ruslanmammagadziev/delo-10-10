@@ -46,6 +46,7 @@
   p.farm=farm;p.news=news;
   p.canRestoreCar=i=>i===h.auto&&h.own.includes(i)&&!p.inside&&!p.wanted&&!p.stolen;
   const cam={yaw:p.a,pitch:.015};
+  const driveView=KubachiDriveView.create(cam,p),viewControls=KubachiDriveView.controls(driveView,cam,play);
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
   const S={},ctx={S,T,weather:world.weather,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
@@ -97,7 +98,7 @@
   const wallet=()=>'<b>'+data.silver+' ✦</b>',para=x=>'<p>'+x+'</p>';
   const grips=new Map(),taps=new Map();
   function releaseInputs(){
-    grips.clear();taps.clear();
+    driveView.clear();grips.clear();taps.clear();
     keys.clear();touches.clear();boostSlides.clear();driveKeys.clear();showHolds();
     touchX=touchY=0;drag=null;if($('stick'))$('stick').firstChild.style.transform='';
   }
@@ -2277,7 +2278,7 @@
       const drive=p.car>=0,out=[];
       if(drive&&!p.ride&&!p.hover)out.push(['rescue','На дорогу','rescue']);
       if(drive||p.ride||p.park)out.push(['nb:manage','Машина','tune']);
-      if(drive||p.ride)out.push(['face',cam.driver?'За машиной':'Из салона','look']);
+      if(drive||p.ride)out.push([p.ride?'face':'cabinView',cam.driver?'За машиной':'Из салона','look']);
       if(nearCircle(p))out.push(['party','Свадьба','dance']);
       else if(!p.inside&&!drive&&!p.ride&&distance(0)<16)out.push(['bazaar','На площади','map']);
       else if(keep.near(p)&&!drive&&!p.inside)out.push(['towerMenu','У башни','map']);
@@ -2317,7 +2318,7 @@
       (r?.peers.length?round('openChat','Чат с друзьями','chat'):'')+
       '<button id="lv-count" data-go="liveWorld" aria-label="Игроки онлайн" hidden>'+icon('people',18)+'<span></span></button>'+
       '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):testDrive?round('phone','Телефон','phone'):'')+'</div>'+
-      (testDrive?round('face','Повернуть камеру','look'):'')+'</header>'+
+      (testDrive&&p.car<0&&!p.ride?round('face','Повернуть камеру','look'):'')+'</header>'+
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
   function hud(g,visiblePeers=peers){
@@ -2616,7 +2617,7 @@
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['horn','radio','passenger','outside','enter3','fromDeck','toDeck','decorate','roomPanel','room:closed','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['face','rear','horn','radio','passenger','outside','enter3','fromDeck','toDeck','decorate','roomPanel','room:closed','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','lf:nitro','duelBoost','duelNitro','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -2628,7 +2629,9 @@
       if(instant.classList.contains('rd-nitro')){
         assignTouch(e.pointerId,'w');boostSlides.add(e.pointerId);
       }else touches.set(e.pointerId,'instant');
-      act(instant.dataset.go);return;
+      if(instant.dataset.go==='rear')driveView.press(e.pointerId,performance.now());
+      else act(instant.dataset.go);
+      return;
     }
     if(e.button!==0)return;
     let btn=e.target.closest('[data-hold],#stick');
@@ -2686,6 +2689,7 @@
     const id=e.pointerId,grip=grips.get(id);
     // Implicit capture can move from the child button to the HUD.
     if(e.type==='lostpointercapture'&&e.target!==play&&play.hasPointerCapture(id))return;
+    if(touches.get(id)==='instant')driveView.release(id,performance.now(),e.type!=='pointerup');
     if(grip?.fresh&&e.type==='pointerup'&&performance.now()-grip.at<120&&grip.fresh!=='h')
       taps.set(grip.fresh,performance.now()+90);
     grips.delete(id);boostSlides.delete(id);assignTouch(id,null);
@@ -2697,7 +2701,7 @@
     if(drag?.pointerType==='touch')drag=paneTap=null;
   }
   for(const k of ['touchend','touchcancel'])window.addEventListener(k,lastFinger,{capture:true,passive:true});
-  play.addEventListener('contextmenu',e=>{if(e.target.closest('#ride,#wheel,#stick'))e.preventDefault()});
+  play.addEventListener('contextmenu',e=>{if(e.target.closest('#ride,#wheel,#stick,#driving-views'))e.preventDefault()});
   addEventListener('orientationchange',releaseInputs);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInputs()});
   for(const event of ['pointerup','pointercancel','lostpointercapture'])
@@ -2716,6 +2720,7 @@
   canvas.onpointermove=e=>{
     if(!drag||e.pointerId!==drag.pointerId)return;
     if(paneTap&&hypot(e.clientX-paneTap.clientX,e.clientY-paneTap.clientY)>8){paneTap=null;world.focusWindow()}
+    if(p.car>=0&&!p.ride&&(cam.rear||cam.driveLens?.id==='hood')){drag=e;return}
     if(p.ride&&cam.driver){KubachiRideCabin.drag(cam,e.clientX-drag.clientX,e.clientY-drag.clientY);drag=e;return}
     if(p.inside===21&&p.surveyRoom===3){
       cam.windowYaw-=(e.clientX-drag.clientX)*.005;
@@ -2764,6 +2769,9 @@
       return;
     }
     if(e.code==='Enter'&&!e.repeat&&trip.state&&!radio.visible){e.preventDefault();return act('openChat')}
+    if(e.code==='KeyB'&&p.car>=0&&!p.ride&&!e.altKey){
+      e.preventDefault();if(!e.repeat)driveView.press('key',performance.now());return;
+    }
     if(e.code==='KeyH'&&!e.repeat)return act('horn');
     if(e.code==='KeyT'&&!e.repeat)return act('radio');
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
@@ -2786,7 +2794,10 @@
     if(cmd&&!e.repeat){e.preventDefault();act(cmd);return}
     keys.add(e.code);
   });
-  addEventListener('keyup',e=>{if(keys.delete(e.code)&&p.car>=0)showHolds()});
+  addEventListener('keyup',e=>{
+    if(e.code==='KeyB')driveView.release('key',performance.now());
+    if(keys.delete(e.code)&&p.car>=0)showHolds();
+  });
   const down=(k,arrow)=>Number(keys.has('Key'+k.toUpperCase())||keys.has('Arrow'+arrow)||driveKeys.has(k)||taps.get(k)>performance.now());
   const locals=[
     [0,-18.1,14.3,-10.3,8.8],[1,-9.1,18.8,-6.2,12.3],[2,99.25,96,104,98.9],
@@ -3291,6 +3302,7 @@
   }
   function act(id){
     if(custody.active)return;
+    if(id==='rear'){const now=performance.now();driveView.press('click',now);driveView.release('click',now);return}
     if(id?.startsWith('lf:'))return live.festival.act(id);
     if(id==='stopclub')return club?.act('nb:race');
     if(id?.startsWith('nb:')&&!live.festival.driving)return club?.act(id);
@@ -3556,8 +3568,9 @@
         play.querySelector('[data-go="sprint"]')?.setAttribute('aria-pressed',String(sprint));
         return;
       case 'jump':if(!p.inside&&marsh?.wet(p.x,p.z)&&marsh.water-p.footY>.94)return;if(p.climb||cam.survey||p.drawAt||p.drawStep)return;if(p.action==='dance')stopAction();cam.show=false;if(walk.jump()){if(run&&distance(run.finish)<9)run.jumped=true;if(run?.called&&abs(p.speed)>2.5)run.keyJump=true;trip.send()}return;
+      case 'cabinView':driveView.select(true);return;
       case 'face':if(p.ride){KubachiRideCabin.toggle(cam,p,trip.state?.me);lastHUD='';return}
-        if(cam.service){cam.service=null;return}cam.show=false;if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
+        if(cam.service){cam.service=null;return}cam.show=false;if(p.car>=0)driveView.select();else cam.yaw+=PI;return;
       case 'rescue':return rescue();
       case 'cancel':run=null;close();return;
       case 'campaign':return campaign();
@@ -3882,13 +3895,15 @@
       if(live.festival.driving)actors.push(...visitors);
       actors.push(...addition,...rescuers,...(club?.actors()||[]));
       if(loaded)actors.push(...clans.tick(dt,peers),...(deals.active()?[]:usedMarket.tick(dt)));
-      if(loaded)EngineSound.scene(p,actors,dt,cam.yaw,weddingLevel,cam.driver);
+      driveView.tick(t);
+      if(loaded)EngineSound.scene(p,actors,dt,cam.rear?p.a+PI:cam.yaw,weddingLevel,cam.driver);
       const afterPlay=loaded?fun.frame(actors):null;
       world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
       EngineSound.weather(world.weather.state);
       afterPlay?.();
       phone.capture();
       if(!opened){if(live.festival.driving)live.festival.hud();else if(duel.active())duel.hud(peers);else {hud(g,visiblePeers);deals.hud(play)}}
+      if(!opened)viewControls(p.car>=0&&!p.ride&&!custody.active,t);
     }
     // Keep streaming the starting district until the first playable frame.
     // Then suspend the simulation and GPU while the viewer finishes the intro.

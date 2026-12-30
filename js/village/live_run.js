@@ -208,7 +208,7 @@ window.KubachiLiveRun=function(ui){
     if(!$('lf-time')){
       play.className='circuit';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="lf-position"></strong><span id="lf-time"></span><div id="vs-line"><i></i></div></div>'+
-        round('face','Камера','look')+b('lf:quit','Выйти')+'</div><div id="vs-count"><span id="lf-count"></span></div>'+KubachiPace.html+pack.html+
+        b('lf:quit','Выйти')+'</div><div id="vs-count"><span id="lf-count"></span></div>'+KubachiPace.html+pack.html+
         '<div id="wheel">'+round('lf:reset','На трассу','rescue')+b('lf:nitro','Нитро','rd-nitro')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
         round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';

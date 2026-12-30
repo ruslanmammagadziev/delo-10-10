@@ -142,3 +142,46 @@
  #play :is(#ride,#wheel,#stick),#ptt{-webkit-touch-callout:none;touch-action:none}
  #play #ride .rack [data-hold].held{transform:none}
 }
+
+/* The right thumb can check behind the car without moving the pedal row. */
+#driving-views{
+ position:absolute;right:var(--side,var(--edge,14px));top:calc(50% - 65px);
+ display:flex;flex-direction:column;align-items:center;padding:3px;gap:3px;
+ background:#10191de8;border:1px solid #ffffff47;border-radius:20px;
+ box-shadow:0 2px 6px #0003;-webkit-touch-callout:none;user-select:none
+}
+#play #hudbot[hidden]~#driving-views{display:none}
+#play #driving-views button{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+ padding:0;width:54px;height:48px;min-height:0;border:0;border-radius:16px;
+ background:none;color:#fff;box-shadow:none;font:800 11px/1 Nunito,sans-serif;
+ -webkit-backdrop-filter:none;backdrop-filter:none;transform:none
+}
+#driving-views button+button:before{content:'';position:absolute;top:50%;width:32px;height:1px;background:#ffffff30}
+#play #driving-views button:active,#play #driving-views button[aria-pressed=true]{background:#ffcf6b;color:#241900}
+#driving-views output{
+ position:absolute;right:calc(100% + 8px);top:50%;transform:translateY(-50%);
+ padding:7px 11px;white-space:nowrap;color:#ffe0a2;background:#10191deb;border-radius:15px;
+ font:800 13px/1.2 Nunito,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none
+}
+@media (orientation:landscape){
+ #driving-views{flex-direction:row;top:calc(var(--top) + 60px)}
+ #play:has(#driving-views) #cc-hud{right:calc(var(--side,14px) + 127px)}
+ #driving-views button+button:before{top:auto;left:50%;width:1px;height:29px}
+}
+@media (orientation:landscape) and (max-height:510px){
+ body:has(#ptt:not([hidden])) #play:has(#driving-views){--view-offset:121px}
+ #driving-views{right:calc(var(--side,14px) + var(--view-offset,0px))}
+ #play:has(#driving-views) #cc-hud{right:calc(var(--side,14px) + var(--view-offset,0px) + 127px)}
+}
+@media (orientation:portrait){
+ #driving-views output{top:auto;bottom:calc(100% + 6px);right:0;transform:none}
+ #play:has(#driving-views) #pack i:nth-child(2){right:calc(var(--edge,14px) + 70px)}
+}
+@media (orientation:landscape) and (min-height:320px){
+ #driving-views output{top:calc(100% + 6px);right:0;transform:none}
+}
+@media (orientation:landscape) and (min-height:511px){
+ #play:has(#wanted:not([hidden])) #driving-views{top:calc(var(--top) + 109px)}
+ body:has(#ptt:not([hidden])) #play:has(#wanted:not([hidden])) #driving-views{right:calc(var(--side,var(--edge,14px)) + 57px)}
+}

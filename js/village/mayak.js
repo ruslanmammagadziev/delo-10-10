@@ -207,7 +207,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     if(!$('vs-top')){
       play.className='circuit';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
-        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div>'+
+        round('openChat','Чат с друзьями','chat')+b('duelQuit','Выйти')+'</div>'+
         '<div id="vs-count"></div>'+KubachiPace.html+pack.html+
         '<div id="wheel">'+round('duelReset','На трассу','rescue')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
@@ -220,7 +220,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     const clock=()=>floor(max(0,t)/60)+':'+String(max(0,t)%60).padStart(2,'0');
     const position=d.practice?'Тренировка':(d.places[me]||1)+' / '+d.members.length;
     text($('vs-clock'),!live?'На старте':finished?'Финиш · '+price(finished):position);KubachiPace.set(p);
-    text($('vs-goal'),trip.waiting?'Связь…':finished?'Ждём остальных · '+clock():dist(rest)+'　·　'+clock());
+    text($('vs-goal'),trip.waiting?'Связь…':grid?dist(rest):finished?'Ждём остальных · '+clock():dist(rest)+'　·　'+clock());
     $('vs-line').firstChild.style.width=100*fraction+'%';
     const controls=$('wheel');
     controls.hidden=$('hudbot').hidden=!!finished||!!d.out?.[me];

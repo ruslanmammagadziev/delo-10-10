@@ -2456,6 +2456,49 @@ body:has(#rp-street:not([hidden])) #game #notify{top:calc(var(--top) + 221px);ma
  #play :is(#ride,#wheel,#stick),#ptt{-webkit-touch-callout:none;touch-action:none}
  #play #ride .rack [data-hold].held{transform:none}
 }
+
+/* The right thumb can check behind the car without moving the pedal row. */
+#driving-views{
+ position:absolute;right:var(--side,var(--edge,14px));top:calc(50% - 65px);
+ display:flex;flex-direction:column;align-items:center;padding:3px;gap:3px;
+ background:#10191de8;border:1px solid #ffffff47;border-radius:20px;
+ box-shadow:0 2px 6px #0003;-webkit-touch-callout:none;user-select:none
+}
+#play #hudbot[hidden]~#driving-views{display:none}
+#play #driving-views button{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+ padding:0;width:54px;height:48px;min-height:0;border:0;border-radius:16px;
+ background:none;color:#fff;box-shadow:none;font:800 11px/1 Nunito,sans-serif;
+ -webkit-backdrop-filter:none;backdrop-filter:none;transform:none
+}
+#driving-views button+button:before{content:'';position:absolute;top:50%;width:32px;height:1px;background:#ffffff30}
+#play #driving-views button:active,#play #driving-views button[aria-pressed=true]{background:#ffcf6b;color:#241900}
+#driving-views output{
+ position:absolute;right:calc(100% + 8px);top:50%;transform:translateY(-50%);
+ padding:7px 11px;white-space:nowrap;color:#ffe0a2;background:#10191deb;border-radius:15px;
+ font:800 13px/1.2 Nunito,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none
+}
+@media (orientation:landscape){
+ #driving-views{flex-direction:row;top:calc(var(--top) + 60px)}
+ #play:has(#driving-views) #cc-hud{right:calc(var(--side,14px) + 127px)}
+ #driving-views button+button:before{top:auto;left:50%;width:1px;height:29px}
+}
+@media (orientation:landscape) and (max-height:510px){
+ body:has(#ptt:not([hidden])) #play:has(#driving-views){--view-offset:121px}
+ #driving-views{right:calc(var(--side,14px) + var(--view-offset,0px))}
+ #play:has(#driving-views) #cc-hud{right:calc(var(--side,14px) + var(--view-offset,0px) + 127px)}
+}
+@media (orientation:portrait){
+ #driving-views output{top:auto;bottom:calc(100% + 6px);right:0;transform:none}
+ #play:has(#driving-views) #pack i:nth-child(2){right:calc(var(--edge,14px) + 70px)}
+}
+@media (orientation:landscape) and (min-height:320px){
+ #driving-views output{top:calc(100% + 6px);right:0;transform:none}
+}
+@media (orientation:landscape) and (min-height:511px){
+ #play:has(#wanted:not([hidden])) #driving-views{top:calc(var(--top) + 109px)}
+ body:has(#ptt:not([hidden])) #play:has(#wanted:not([hidden])) #driving-views{right:calc(var(--side,var(--edge,14px)) + 57px)}
+}
 </style></head><body><div id="game" inert><canvas id="land"></canvas>
 <section id="arrival" hidden><div><span class="over">Кубачи</span><h2></h2><progress max="100"></progress><p></p><button hidden>На площадь</button></div></section>
 <div id="tags"></div><main id="play" hidden></main><div id="day" hidden></div><div id="notify" hidden role="status"></div>
@@ -33849,12 +33892,19 @@ window.KubachiHighland=async function(canvas){
     // Leave room above the pedals for a long van's rear doors in portrait.
     // The full extension goes through the same obstruction sweep as the boom.
     const extraArm=car&&!cam.driver?clamp((atlas.garage[subject.car]?.[1]||0)*.001-4.45,0,1.1)*1.62*portrait:0;
-    const dist=car?6.29+extraArm+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
+    const lens=car&&!parked&&!cam.driver?cam.driveLens:null;
+    const raised=lens?.rise>0;
+    const dist=car?6.29+(lens?.extend||0)+extraArm+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
     if(!interior&&!stage){
       for(let q=.36;q<dist;q+=.28){
         const X=x-q*dx,Z=z-q*dz;
+        if(raised){
+          // Limit the raised boom along the whole ray under bridges and eaves.
+          const ceiling=walkCeiling(X,Z,y+1.25);
+          if(Number.isFinite(ceiling))roofSlope=Math.min(roofSlope,(ceiling-y-1.6)/q);
+        }
         if(underpass){
           // Keep the complete view ray below the arch when emerging from it.
           const roof=walkCeiling(X,Z,y+.61);
@@ -33912,6 +33962,7 @@ window.KubachiHighland=async function(canvas){
       high=Math.max(behind-.86,follow+cam.extraY);
     }else cam.extraY=null;
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
+    if(raised)camera.position.y+=lens.rise*Math.min(1,arm/4);
     if(car&&p.duelling&&!cam.driver)camera.position.y+=(p.patrolRide?2.85:1.19)*Math.min(1,arm/5);
     if(car)camera.position.y+=cam.pursuit*.65+cam.liftTail*3.2+cam.tailVan*3.1;
     // A wall behind the bumper can collapse the boom into the back seat.
@@ -33947,7 +33998,8 @@ window.KubachiHighland=async function(canvas){
       cam.cafeWide=(cam.cafeWide||0)+(frame*clamp(right-left,0,1)*14-(cam.cafeWide||0))*ease;
     }else cam.cafeShift=cam.cafeWide=0;
     const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02)+cam.cafeShift;
-    camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
+    const ahead=1.42+(raised?lens.lead*Math.min(1,arm/4):0);
+    camera.lookAt(x+dx*ahead-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*ahead,z+dz*ahead+dx*pan);
     const rush=car&&!cam.driver&&!chase?clamp((abs(p.speed||0)-5)/19,0,1):0;
     cam.rush=car?(cam.rush||0)+(rush-(cam.rush||0))*(1-Math.exp(-dt*2.4)):0;
     if(car&&p.duelling&&!cam.driver&&cam.packRoll)camera.rotateZ(cam.packRoll);
@@ -34087,7 +34139,8 @@ window.KubachiHighland=async function(canvas){
     }else cam.fov=cam.elevation=cam.eye=cam.depth=cam.pan=cam.orbit=null;
     if(car&&subject.car===11&&subject.hover&&!cam.driver){
       const k=clamp(p.lift/9,0,1);
-      camera.position.set(x-dx*(6.2+1.4*k),y+2.45+2.05*k+cam.pitch*5,z-dz*(6.2+1.4*k));
+      const flightArm=6.2+1.4*k+(lens?.extend||0);
+      camera.position.set(x-dx*flightArm,y+2.45+2.05*k+cam.pitch*5+(lens?.rise||0),z-dz*flightArm);
       camera.lookAt(x+dx*2,y+.55-.64*k-cam.pitch*2,z+dz*2);
     }
     if(!interior&&p.orchardSeat&&estate){
@@ -34132,7 +34185,10 @@ window.KubachiHighland=async function(canvas){
         vehicle.o.visible=true;vehicle.model.cockpit(camera,subject,guest);
       }
     }
-    if(car&&cam.driver&&!p.ride){
+    const mounted=car&&!parked&&(cam.rear||lens?.id==='hood')&&actors.get('me');
+    if(mounted)KubachiDriveView.mounted(camera,cam,p,mounted.o,atlas.garage[p.car],dt);
+    else cam.mountKey=null;
+    if(car&&cam.driver&&!p.ride&&!cam.rear){
       actors.get('me')?.model.cockpit?.(camera,p);
       // Let the driver's gaze absorb quick pitch changes without adding
       // steering lag or moving the eye through the headrest/dashboard.
@@ -34160,7 +34216,7 @@ window.KubachiHighland=async function(canvas){
     }
     // Show both rows after checking in at the hotel. A camera drag or the
     // first pedal returns control to the normal driving rig.
-    if(cam.meetView&&car&&!interior&&!cam.driver&&!p.ride&&!p.duelling){
+    if(cam.meetView&&car&&!interior&&!cam.driver&&!mounted&&!p.ride&&!p.duelling){
       const blend=cam.meetView*cam.meetView*(3-2*cam.meetView);
       const old=camera.quaternion.clone();
       const base=ground(-1588,119)??y;
@@ -34175,7 +34231,7 @@ window.KubachiHighland=async function(canvas){
     // Both actors frame the same front wing. Leave the view alone in first
     // person, in narrow lanes and as soon as either participant moves.
     const bay=p.rpWrench||p.rpHood;
-    if(bay&&!cam.driver&&!interior&&!cam.service&&!cam.shot&&!arrest?.active&&Math.abs(p.speed||0)<.7){
+    if(bay&&!cam.driver&&!mounted&&!interior&&!cam.service&&!cam.shot&&!arrest?.active&&Math.abs(p.speed||0)<.7){
       const {x:bx,z:bz,a,side,width}=bay;
       const u=cos(a),v1=sin(a),height=floorY(bx,bz);
       const aim=v(bx-v1*side*width*.9,height+1.13,bz+u*side*width*.9);
@@ -34220,7 +34276,7 @@ window.KubachiHighland=async function(canvas){
     if(interior===22)guestRoom.view(camera,p,cam,actors,peers);
     eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
-    if(!interior)weather.outside(camera,!!(car&&cam.driver));
+    if(!interior)weather.outside(camera,!!(car&&cam.driver&&!cam.rear));
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(fair)window.KubachiFestivalYard.watch(clock,camera);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
@@ -36122,6 +36178,107 @@ window.KubachiRideView=function(world){
     return peers;
   };
 };
+
+</script>
+<script>
+// A driver's lens is local. Never turn the car or its replicated camera boom
+// around for a rear check. Use the same main render pass for every view.
+window.KubachiDriveView=(()=>{
+  const views=[
+    {id:'follow',name:'За машиной'},
+    {id:'far',name:'Дальний вид',extend:3.3,rise:1.75,lead:1.5},
+    {id:'high',name:'Вид сверху',extend:.7,rise:8.6,lead:1.65},
+    {id:'hood',name:'С капота'},
+    {id:'cab',name:'Из салона'}
+  ];
+  function create(cam,p){
+    let model=-1,owner=null,pressAt=0,until=0;
+    const driving=()=>p.car>=0&&!p.ride;
+    const current=()=>cam.driver?views.length-1:Math.max(0,views.indexOf(cam.driveLens));
+    const clear=()=>{owner=null;until=0;cam.rear=false};
+    function select(cabinOnly=false){
+      if(!driving())return;
+      clear();
+      const i=cabinOnly?(cam.driver?0:views.length-1):(current()+1)%views.length;
+      cam.driveLens=views[i];cam.driver=cam.driveLens.id==='cab';
+      cam.show=false;cam.meetView=0;cam.carArm=cam.extraY=null;cam.yaw=p.a;cam.pitch=.015;
+      model=p.car;
+    }
+    function press(id,now){
+      if(!driving()||owner!==null)return;
+      if(until>now){clear();return}
+      owner=id;pressAt=now;until=0;cam.rear=true;cam.meetView=0;
+    }
+    function release(id,now,cancel=false){
+      if(owner!==id)return;
+      owner=null;
+      if(!cancel&&now-pressAt<240)until=now+1250;
+      else clear();
+    }
+    function tick(now){
+      if(model!==-1&&(!driving()||model!==p.car)){
+        clear();cam.driveLens=null;cam.carArm=cam.extraY=null;
+        if(!p.ride)cam.driver=false;
+      }
+      model=driving()?p.car:-1;
+      if(until&&now>=until)clear();
+      if(cam.driveLens?.id==='cab'&&!cam.driver)cam.driveLens=null;
+    }
+    return {select,press,release,clear,tick,current};
+  }
+
+  // This pair is attached to the persistent HUD, outside the pedal racks.
+  // Keep the nodes (and finger ownership) across contextual HUD redraws.
+  function controls(state,cam,play){
+    const panel=document.createElement('div');
+    panel.id='driving-views';
+    panel.setAttribute('role','group');panel.setAttribute('aria-label','Обзор за рулём');
+    const glyph=path=>'<svg width="24" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+    panel.innerHTML='<button data-go="face" aria-keyshortcuts="V" title="Сменить вид · V">'+
+      glyph('M5 7h3l2-3h4l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM15.5 13a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0')+'Камера</button>'+
+      '<button data-go="rear" aria-label="Посмотреть назад" aria-keyshortcuts="B" title="Посмотреть назад · удерживай или нажми B">'+
+      glyph('M12 3v4M5 7h14q2 0 2.5 2l.5 6q0 2-2.5 2h-15Q2 17 2 15l.5-6Q3 7 5 7ZM6 17l4-6m8 6-4-6M12 14v1')+'Сзади</button>'+
+      '<output aria-live="polite" hidden></output>';
+    const [lens,back,label]=panel.children;
+    let last=-1,hideAt=0;
+    return function sync(driver,now){
+      if(!driver){if(panel.parentNode)panel.remove();last=-1;return}
+      if(panel.parentNode!==play&&play.querySelector('#ride'))play.appendChild(panel);
+      const i=state.current(),next=cam.rear?views.length:i;
+      if(last!==next){
+        back.setAttribute('aria-pressed',String(!!cam.rear));
+        lens.setAttribute('aria-label','Сменить вид · '+views[i].name);
+        label.textContent=cam.rear?'Вид назад':views[i].name+' · '+(i+1)+'/'+views.length;
+        hideAt=last<0&&!cam.rear?0:now+1200;last=next;
+        label.hidden=hideAt===0;
+      }
+      if(hideAt&&now>=hideAt){label.hidden=true;hideAt=0}
+    };
+  }
+
+  // +X points forwards. Mount relative to the sprung chassis so the bonnet
+  // stays visible on grades, but filter the horizon independently of the body.
+  function mounted(camera,cam,p,body,spec,dt){
+    const rear=cam.rear,length=spec[1]*.001,height=spec[3]*.001;
+    // The short Gazelle bonnet starts much farther forward than a sedan's.
+    const nose=rear?-length*.455:length*(p.car===8?.37:.237);
+    const eye=rear?Math.max(1.34,height*.84):height*(p.car===8?.615:p.car===7?.794:.845);
+    camera.position.set(nose,eye,0);
+    body.localToWorld(camera.position);
+    const pitch=(body.rotation.z||0)*(rear?-1:1);
+    const key=p.car*2+(rear?1:0);
+    if(cam.mountKey!==key||!dt)cam.mountPitch=pitch;
+    cam.mountKey=key;
+    cam.mountPitch+=(pitch-cam.mountPitch)*(1-Math.exp(-dt*12));
+    const a=p.a+(rear?Math.PI:0),slope=cam.mountPitch-(rear?.163:.096);
+    const eyePos=camera.position;
+    camera.lookAt(eyePos.x+Math.cos(a),eyePos.y+Math.tan(slope),eyePos.z+Math.sin(a));
+    camera.fov=(camera.aspect<1?79:62)+(rear?8:cam.rush*4);
+    camera.updateProjectionMatrix();
+    body.visible=!rear;
+  }
+  return {create,controls,mounted};
+})();
 
 </script>
 <script>
@@ -44416,7 +44573,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     if(!$('vs-top')){
       play.classList.toggle('circuit',!!p.nightRound);
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
-        round('openChat','Чат с друзьями','chat')+(!foot&&!nav?round('face','Камера','look'):'')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
+        round('openChat','Чат с друзьями','chat')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+
         (foot||nav?'':KubachiPace.html)+'<div id="match-note"></div><div id="wheel"></div><div id="hudbot">'+
         (foot?'<div id="stick"><i></i></div><div id="pad">'+round('duelJump','Прыжок','jump')+'</div>':nav?
           '<div class="nav-signs">'+b('duelLeft','←')+b('duelForward','Прямо','main')+b('duelRight','→')+b('duelBrake','Стоп')+'</div>':
@@ -45385,7 +45542,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     if(!$('vs-top')){
       play.className='circuit';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
-        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div>'+
+        round('openChat','Чат с друзьями','chat')+b('duelQuit','Выйти')+'</div>'+
         '<div id="vs-count"></div>'+KubachiPace.html+pack.html+
         '<div id="wheel">'+round('duelReset','На трассу','rescue')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
@@ -45398,7 +45555,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     const clock=()=>floor(max(0,t)/60)+':'+String(max(0,t)%60).padStart(2,'0');
     const position=d.practice?'Тренировка':(d.places[me]||1)+' / '+d.members.length;
     text($('vs-clock'),!live?'На старте':finished?'Финиш · '+price(finished):position);KubachiPace.set(p);
-    text($('vs-goal'),trip.waiting?'Связь…':finished?'Ждём остальных · '+clock():dist(rest)+'　·　'+clock());
+    text($('vs-goal'),trip.waiting?'Связь…':grid?dist(rest):finished?'Ждём остальных · '+clock():dist(rest)+'　·　'+clock());
     $('vs-line').firstChild.style.width=100*fraction+'%';
     const controls=$('wheel');
     controls.hidden=$('hudbot').hidden=!!finished||!!d.out?.[me];
@@ -46474,7 +46631,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     const other=peers.find(u=>d.members.includes(u.pid)),q=d.cop?other&&[other.x,other.z]:d.gates[n];
     if(!$('vs-top')){
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
-        round('openChat','Чат с друзьями','chat')+round('face','Камера','look')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+KubachiPace.html+(d.cop?'':pack.html)+
+        round('openChat','Чат с друзьями','chat')+b('duelQuit','Выйти')+'</div><div id="vs-way"><span>↑</span><b></b></div><div id="vs-count"></div>'+KubachiPace.html+(d.cop?'':pack.html)+
         '<div id="wheel">'+b('duelTake','Угнать семёрку','main')+
         b(d.cop?'duelBoost':'duelReset',d.cop?'Форсаж':'На трассу',d.cop?'main':'')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
@@ -58383,7 +58540,7 @@ window.KubachiLiveRun=function(ui){
     if(!$('lf-time')){
       play.className='circuit';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="lf-position"></strong><span id="lf-time"></span><div id="vs-line"><i></i></div></div>'+
-        round('face','Камера','look')+b('lf:quit','Выйти')+'</div><div id="vs-count"><span id="lf-count"></span></div>'+KubachiPace.html+pack.html+
+        b('lf:quit','Выйти')+'</div><div id="vs-count"><span id="lf-count"></span></div>'+KubachiPace.html+pack.html+
         '<div id="wheel">'+round('lf:reset','На трассу','rescue')+b('lf:nitro','Нитро','rd-nitro')+'<button data-hold="h">Дрифт</button></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
         round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
@@ -59754,6 +59911,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   p.farm=farm;p.news=news;
   p.canRestoreCar=i=>i===h.auto&&h.own.includes(i)&&!p.inside&&!p.wanted&&!p.stolen;
   const cam={yaw:p.a,pitch:.015};
+  const driveView=KubachiDriveView.create(cam,p),viewControls=KubachiDriveView.controls(driveView,cam,play);
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
   const S={},ctx={S,T,weather:world.weather,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
@@ -59805,7 +59963,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   const wallet=()=>'<b>'+data.silver+' ✦</b>',para=x=>'<p>'+x+'</p>';
   const grips=new Map(),taps=new Map();
   function releaseInputs(){
-    grips.clear();taps.clear();
+    driveView.clear();grips.clear();taps.clear();
     keys.clear();touches.clear();boostSlides.clear();driveKeys.clear();showHolds();
     touchX=touchY=0;drag=null;if($('stick'))$('stick').firstChild.style.transform='';
   }
@@ -61985,7 +62143,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       const drive=p.car>=0,out=[];
       if(drive&&!p.ride&&!p.hover)out.push(['rescue','На дорогу','rescue']);
       if(drive||p.ride||p.park)out.push(['nb:manage','Машина','tune']);
-      if(drive||p.ride)out.push(['face',cam.driver?'За машиной':'Из салона','look']);
+      if(drive||p.ride)out.push([p.ride?'face':'cabinView',cam.driver?'За машиной':'Из салона','look']);
       if(nearCircle(p))out.push(['party','Свадьба','dance']);
       else if(!p.inside&&!drive&&!p.ride&&distance(0)<16)out.push(['bazaar','На площади','map']);
       else if(keep.near(p)&&!drive&&!p.inside)out.push(['towerMenu','У башни','map']);
@@ -62025,7 +62183,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       (r?.peers.length?round('openChat','Чат с друзьями','chat'):'')+
       '<button id="lv-count" data-go="liveWorld" aria-label="Игроки онлайн" hidden>'+icon('people',18)+'<span></span></button>'+
       '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):testDrive?round('phone','Телефон','phone'):'')+'</div>'+
-      (testDrive?round('face','Повернуть камеру','look'):'')+'</header>'+
+      (testDrive&&p.car<0&&!p.ride?round('face','Повернуть камеру','look'):'')+'</header>'+
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
   function hud(g,visiblePeers=peers){
@@ -62324,7 +62482,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
-  const onPress=new Set(['horn','radio','passenger','outside','enter3','fromDeck','toDeck','decorate','roomPanel','room:closed','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
+  const onPress=new Set(['face','rear','horn','radio','passenger','outside','enter3','fromDeck','toDeck','decorate','roomPanel','room:closed','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','lf:nitro','duelBoost','duelNitro','duelReset','duelJump','duelMark','duelFind']);
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
@@ -62336,7 +62494,9 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       if(instant.classList.contains('rd-nitro')){
         assignTouch(e.pointerId,'w');boostSlides.add(e.pointerId);
       }else touches.set(e.pointerId,'instant');
-      act(instant.dataset.go);return;
+      if(instant.dataset.go==='rear')driveView.press(e.pointerId,performance.now());
+      else act(instant.dataset.go);
+      return;
     }
     if(e.button!==0)return;
     let btn=e.target.closest('[data-hold],#stick');
@@ -62394,6 +62554,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     const id=e.pointerId,grip=grips.get(id);
     // Implicit capture can move from the child button to the HUD.
     if(e.type==='lostpointercapture'&&e.target!==play&&play.hasPointerCapture(id))return;
+    if(touches.get(id)==='instant')driveView.release(id,performance.now(),e.type!=='pointerup');
     if(grip?.fresh&&e.type==='pointerup'&&performance.now()-grip.at<120&&grip.fresh!=='h')
       taps.set(grip.fresh,performance.now()+90);
     grips.delete(id);boostSlides.delete(id);assignTouch(id,null);
@@ -62405,7 +62566,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     if(drag?.pointerType==='touch')drag=paneTap=null;
   }
   for(const k of ['touchend','touchcancel'])window.addEventListener(k,lastFinger,{capture:true,passive:true});
-  play.addEventListener('contextmenu',e=>{if(e.target.closest('#ride,#wheel,#stick'))e.preventDefault()});
+  play.addEventListener('contextmenu',e=>{if(e.target.closest('#ride,#wheel,#stick,#driving-views'))e.preventDefault()});
   addEventListener('orientationchange',releaseInputs);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInputs()});
   for(const event of ['pointerup','pointercancel','lostpointercapture'])
@@ -62424,6 +62585,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   canvas.onpointermove=e=>{
     if(!drag||e.pointerId!==drag.pointerId)return;
     if(paneTap&&hypot(e.clientX-paneTap.clientX,e.clientY-paneTap.clientY)>8){paneTap=null;world.focusWindow()}
+    if(p.car>=0&&!p.ride&&(cam.rear||cam.driveLens?.id==='hood')){drag=e;return}
     if(p.ride&&cam.driver){KubachiRideCabin.drag(cam,e.clientX-drag.clientX,e.clientY-drag.clientY);drag=e;return}
     if(p.inside===21&&p.surveyRoom===3){
       cam.windowYaw-=(e.clientX-drag.clientX)*.005;
@@ -62472,6 +62634,9 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       return;
     }
     if(e.code==='Enter'&&!e.repeat&&trip.state&&!radio.visible){e.preventDefault();return act('openChat')}
+    if(e.code==='KeyB'&&p.car>=0&&!p.ride&&!e.altKey){
+      e.preventDefault();if(!e.repeat)driveView.press('key',performance.now());return;
+    }
     if(e.code==='KeyH'&&!e.repeat)return act('horn');
     if(e.code==='KeyT'&&!e.repeat)return act('radio');
     if(e.code==='KeyP'&&!e.repeat)return act('phone');
@@ -62494,7 +62659,10 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     if(cmd&&!e.repeat){e.preventDefault();act(cmd);return}
     keys.add(e.code);
   });
-  addEventListener('keyup',e=>{if(keys.delete(e.code)&&p.car>=0)showHolds()});
+  addEventListener('keyup',e=>{
+    if(e.code==='KeyB')driveView.release('key',performance.now());
+    if(keys.delete(e.code)&&p.car>=0)showHolds();
+  });
   const down=(k,arrow)=>Number(keys.has('Key'+k.toUpperCase())||keys.has('Arrow'+arrow)||driveKeys.has(k)||taps.get(k)>performance.now());
   const locals=[
     [0,-18.1,14.3,-10.3,8.8],[1,-9.1,18.8,-6.2,12.3],[2,99.25,96,104,98.9],
@@ -62999,6 +63167,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   }
   function act(id){
     if(custody.active)return;
+    if(id==='rear'){const now=performance.now();driveView.press('click',now);driveView.release('click',now);return}
     if(id?.startsWith('lf:'))return live.festival.act(id);
     if(id==='stopclub')return club?.act('nb:race');
     if(id?.startsWith('nb:')&&!live.festival.driving)return club?.act(id);
@@ -63264,8 +63433,9 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
         play.querySelector('[data-go="sprint"]')?.setAttribute('aria-pressed',String(sprint));
         return;
       case 'jump':if(!p.inside&&marsh?.wet(p.x,p.z)&&marsh.water-p.footY>.94)return;if(p.climb||cam.survey||p.drawAt||p.drawStep)return;if(p.action==='dance')stopAction();cam.show=false;if(walk.jump()){if(run&&distance(run.finish)<9)run.jumped=true;if(run?.called&&abs(p.speed)>2.5)run.keyJump=true;trip.send()}return;
+      case 'cabinView':driveView.select(true);return;
       case 'face':if(p.ride){KubachiRideCabin.toggle(cam,p,trip.state?.me);lastHUD='';return}
-        if(cam.service){cam.service=null;return}cam.show=false;if(p.car>=0)cam.driver=!cam.driver;else cam.yaw+=PI;return;
+        if(cam.service){cam.service=null;return}cam.show=false;if(p.car>=0)driveView.select();else cam.yaw+=PI;return;
       case 'rescue':return rescue();
       case 'cancel':run=null;close();return;
       case 'campaign':return campaign();
@@ -63590,13 +63760,15 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       if(live.festival.driving)actors.push(...visitors);
       actors.push(...addition,...rescuers,...(club?.actors()||[]));
       if(loaded)actors.push(...clans.tick(dt,peers),...(deals.active()?[]:usedMarket.tick(dt)));
-      if(loaded)EngineSound.scene(p,actors,dt,cam.yaw,weddingLevel,cam.driver);
+      driveView.tick(t);
+      if(loaded)EngineSound.scene(p,actors,dt,cam.rear?p.a+PI:cam.yaw,weddingLevel,cam.driver);
       const afterPlay=loaded?fun.frame(actors):null;
       world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
       EngineSound.weather(world.weather.state);
       afterPlay?.();
       phone.capture();
       if(!opened){if(live.festival.driving)live.festival.hud();else if(duel.active())duel.hud(peers);else {hud(g,visiblePeers);deals.hud(play)}}
+      if(!opened)viewControls(p.car>=0&&!p.ride&&!custody.active,t);
     }
     // Keep streaming the starting district until the first playable frame.
     // Then suspend the simulation and GPU while the viewer finishes the intro.

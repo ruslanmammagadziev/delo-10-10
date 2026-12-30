@@ -1210,12 +1210,19 @@ window.KubachiHighland=async function(canvas){
     // Leave room above the pedals for a long van's rear doors in portrait.
     // The full extension goes through the same obstruction sweep as the boom.
     const extraArm=car&&!cam.driver?clamp((atlas.garage[subject.car]?.[1]||0)*.001-4.45,0,1.1)*1.62*portrait:0;
-    const dist=car?6.29+extraArm+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
+    const lens=car&&!parked&&!cam.driver?cam.driveLens:null;
+    const raised=lens?.rise>0;
+    const dist=car?6.29+(lens?.extend||0)+extraArm+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
     if(!interior&&!stage){
       for(let q=.36;q<dist;q+=.28){
         const X=x-q*dx,Z=z-q*dz;
+        if(raised){
+          // Limit the raised boom along the whole ray under bridges and eaves.
+          const ceiling=walkCeiling(X,Z,y+1.25);
+          if(Number.isFinite(ceiling))roofSlope=Math.min(roofSlope,(ceiling-y-1.6)/q);
+        }
         if(underpass){
           // Keep the complete view ray below the arch when emerging from it.
           const roof=walkCeiling(X,Z,y+.61);
@@ -1273,6 +1280,7 @@ window.KubachiHighland=async function(canvas){
       high=Math.max(behind-.86,follow+cam.extraY);
     }else cam.extraY=null;
     camera.position.set(backX,high+(car?1.24:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
+    if(raised)camera.position.y+=lens.rise*Math.min(1,arm/4);
     if(car&&p.duelling&&!cam.driver)camera.position.y+=(p.patrolRide?2.85:1.19)*Math.min(1,arm/5);
     if(car)camera.position.y+=cam.pursuit*.65+cam.liftTail*3.2+cam.tailVan*3.1;
     // A wall behind the bumper can collapse the boom into the back seat.
@@ -1308,7 +1316,8 @@ window.KubachiHighland=async function(canvas){
       cam.cafeWide=(cam.cafeWide||0)+(frame*clamp(right-left,0,1)*14-(cam.cafeWide||0))*ease;
     }else cam.cafeShift=cam.cafeWide=0;
     const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02)+cam.cafeShift;
-    camera.lookAt(x+dx*1.42-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*1.42,z+dz*1.42+dx*pan);
+    const ahead=1.42+(raised?lens.lead*Math.min(1,arm/4):0);
+    camera.lookAt(x+dx*ahead-dz*pan,follow+(car?1.02:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*ahead,z+dz*ahead+dx*pan);
     const rush=car&&!cam.driver&&!chase?clamp((abs(p.speed||0)-5)/19,0,1):0;
     cam.rush=car?(cam.rush||0)+(rush-(cam.rush||0))*(1-Math.exp(-dt*2.4)):0;
     if(car&&p.duelling&&!cam.driver&&cam.packRoll)camera.rotateZ(cam.packRoll);
@@ -1448,7 +1457,8 @@ window.KubachiHighland=async function(canvas){
     }else cam.fov=cam.elevation=cam.eye=cam.depth=cam.pan=cam.orbit=null;
     if(car&&subject.car===11&&subject.hover&&!cam.driver){
       const k=clamp(p.lift/9,0,1);
-      camera.position.set(x-dx*(6.2+1.4*k),y+2.45+2.05*k+cam.pitch*5,z-dz*(6.2+1.4*k));
+      const flightArm=6.2+1.4*k+(lens?.extend||0);
+      camera.position.set(x-dx*flightArm,y+2.45+2.05*k+cam.pitch*5+(lens?.rise||0),z-dz*flightArm);
       camera.lookAt(x+dx*2,y+.55-.64*k-cam.pitch*2,z+dz*2);
     }
     if(!interior&&p.orchardSeat&&estate){
@@ -1493,7 +1503,10 @@ window.KubachiHighland=async function(canvas){
         vehicle.o.visible=true;vehicle.model.cockpit(camera,subject,guest);
       }
     }
-    if(car&&cam.driver&&!p.ride){
+    const mounted=car&&!parked&&(cam.rear||lens?.id==='hood')&&actors.get('me');
+    if(mounted)KubachiDriveView.mounted(camera,cam,p,mounted.o,atlas.garage[p.car],dt);
+    else cam.mountKey=null;
+    if(car&&cam.driver&&!p.ride&&!cam.rear){
       actors.get('me')?.model.cockpit?.(camera,p);
       // Let the driver's gaze absorb quick pitch changes without adding
       // steering lag or moving the eye through the headrest/dashboard.
@@ -1521,7 +1534,7 @@ window.KubachiHighland=async function(canvas){
     }
     // Show both rows after checking in at the hotel. A camera drag or the
     // first pedal returns control to the normal driving rig.
-    if(cam.meetView&&car&&!interior&&!cam.driver&&!p.ride&&!p.duelling){
+    if(cam.meetView&&car&&!interior&&!cam.driver&&!mounted&&!p.ride&&!p.duelling){
       const blend=cam.meetView*cam.meetView*(3-2*cam.meetView);
       const old=camera.quaternion.clone();
       const base=ground(-1588,119)??y;
@@ -1536,7 +1549,7 @@ window.KubachiHighland=async function(canvas){
     // Both actors frame the same front wing. Leave the view alone in first
     // person, in narrow lanes and as soon as either participant moves.
     const bay=p.rpWrench||p.rpHood;
-    if(bay&&!cam.driver&&!interior&&!cam.service&&!cam.shot&&!arrest?.active&&Math.abs(p.speed||0)<.7){
+    if(bay&&!cam.driver&&!mounted&&!interior&&!cam.service&&!cam.shot&&!arrest?.active&&Math.abs(p.speed||0)<.7){
       const {x:bx,z:bz,a,side,width}=bay;
       const u=cos(a),v1=sin(a),height=floorY(bx,bz);
       const aim=v(bx-v1*side*width*.9,height+1.13,bz+u*side*width*.9);
@@ -1581,7 +1594,7 @@ window.KubachiHighland=async function(canvas){
     if(interior===22)guestRoom.view(camera,p,cam,actors,peers);
     eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
-    if(!interior)weather.outside(camera,!!(car&&cam.driver));
+    if(!interior)weather.outside(camera,!!(car&&cam.driver&&!cam.rear));
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(fair)window.KubachiFestivalYard.watch(clock,camera);
     if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
