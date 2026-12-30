@@ -2,23 +2,26 @@
 window.KubachiHighland=async function(canvas){
   const T=THREE,C=KubachiCircleScene, {sin,cos,abs,hypot,floor,PI}=Math;
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),v=(...a)=>new T.Vector3(...a);
-  const scene=new T.Scene(),renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+  const device=KubachiMobile();
+  const scene=new T.Scene(),renderer=new T.WebGLRenderer({canvas,antialias:!device.phone,alpha:false,powerPreference:device.phone?'default':'high-performance'});
   const camera=new T.PerspectiveCamera(61,1,.055,25000);
-  let pixel=Math.min(devicePixelRatio,2,Math.sqrt(2180000/(innerWidth*innerHeight)));
+  let pixel=0;
   function resize(){
-    renderer.setPixelRatio(pixel);renderer.setSize(innerWidth,innerHeight,false);
+    if(!innerWidth||!innerHeight)return;
+    pixel=device.scale(innerWidth,innerHeight,devicePixelRatio);
+    renderer.setDrawingBufferSize(innerWidth,innerHeight,pixel);
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   }
-  resize();addEventListener('resize',resize);renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  resize();addEventListener('resize',resize);renderer.shadowMap.enabled=device.shadows;
+  renderer.shadowMap.type=device.phone?T.PCFShadowMap:T.PCFSoftShadowMap;
   scene.background=new T.Color(0xcddde5);scene.fog=new T.FogExp2(0xd9e2e2,.0038);
   const warm=new T.DirectionalLight(0xffe3bf,.73),sky=new T.HemisphereLight(0xfffafe,0xc4b7ae,.67);
   scene.add(warm,sky,warm.target);warm.castShadow=true;
-  warm.shadow.mapSize.set(2048,2048);warm.shadow.bias=-.00015;warm.shadow.normalBias=.012;
+  warm.shadow.mapSize.setScalar(device.phone?1024:2048);warm.shadow.bias=-.00015;warm.shadow.normalBias=.012;
   Object.assign(warm.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:2,far:145});
   warm.shadow.camera.updateProjectionMatrix();
   const dome=KubachiSky(T,22600);scene.add(dome);
-  const lighting=KubachiLight(T,renderer);
+  const lighting=device.phone?null:KubachiLight(T,renderer);
   // Reuse one shadow-free moving beam on all night circuits. Work in the
   // road pitch so the pool of light follows a descent and reveals crests.
   const beam=new T.SpotLight(0xffefcf,1.12,29,.617,1,1.35);
@@ -43,7 +46,7 @@ window.KubachiHighland=async function(canvas){
   }
   matte.onBeforeCompile=normals;
   const loader=new T.TextureLoader();
-  const scenery=KubachiLandscape(T,scene,matte,loader),{mats}=scenery;
+  const scenery=KubachiLandscape(T,scene,matte,loader,device),{mats}=scenery;
   const weather=KubachiWeatherView(T,scene,dome,scenery.weatherSurface,warm,sky,walkCeiling);
   const mesh=(geo,mat=matte,parent=scene)=>{
     const o=new T.Mesh(geo,mat);o.castShadow=o.receiveShadow=true;parent.add(o);return o;
@@ -949,7 +952,7 @@ window.KubachiHighland=async function(canvas){
     for(const [key,entry] of tiles){
       const {g}=entry;
       if(hypot(x-g.position.x,z-g.position.z)>577&&!(key===meetingTile&&performance.now()<keepUntil)){
-        g.removeFromParent();for(const o of g.children)o.geometry?.dispose();tiles.delete(key);decor.delete(key);
+        g.removeFromParent();for(const o of g.children){if(o.isInstancedMesh)o.dispose?.();o.geometry?.dispose()}tiles.delete(key);decor.delete(key);
         lastDecorX=1e5;
       }else if(entry.retryDecor&&Date.now()>=entry.retryDecor){
         loadDecor(key,entry);
@@ -1019,6 +1022,7 @@ window.KubachiHighland=async function(canvas){
     }
   }
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
+    if(device.phone&&pixel!==device.scale(innerWidth,innerHeight,devicePixelRatio))resize();
     parkedCars=[];
     if((!p.inside||p.inside===21)&&!p.detained){
       if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<65)parkedCars.push(p.park);
@@ -1678,6 +1682,6 @@ window.KubachiHighland=async function(canvas){
     const r=canvas.getBoundingClientRect();
     return facade.tap(camera,2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height);
   }
-  return {focusWindow,previewTrim,weather,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  return {device,focusWindow,previewTrim,weather,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,preloadMeeting,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

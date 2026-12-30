@@ -136,3 +136,9 @@
    border-radius:5px;font:800 11px/1.1 Nunito,sans-serif;pointer-events:none;
  }
 }
+@media (pointer:coarse){
+ #ride .rack{pointer-events:auto;touch-action:none}
+ #play button,#stick,#play .glass{-webkit-backdrop-filter:none;backdrop-filter:none}
+ #play :is(#ride,#wheel,#stick),#ptt{-webkit-touch-callout:none;touch-action:none}
+ #play #ride .rack [data-hold].held{transform:none}
+}

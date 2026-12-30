@@ -22,7 +22,7 @@ createServer(async(req,res)=>{
       if(!name)throw {status:401};
       res.setHeader('Content-Type','application/json');res.end(JSON.stringify(await play(sql,{id:q.init,name},q)));return;
     }
-    if(!/^\/(?:index\.html|(?:circle|highland|audio)\/(?:(?:scape|fleet|studio)\/)?[a-zA-Z0-9_.-]+)?$/.test(path))throw {status:404};
+    if(!/^\/(?:index\.html|(?:circle|highland|audio)\/(?:(?:scape|fleet|studio|road|fm)\/)?[a-zA-Z0-9_.-]+)?$/.test(path))throw {status:404};
     const bytes=await readFile('site'+(path==='/'?'/index.html':path));
     res.setHeader('Content-Type',/\.(?:kz|bin)$/.test(path)?'application/octet-stream':path.endsWith('.webp')?'image/webp':path.endsWith('.mp3')?'audio/mpeg':path.endsWith('.mp4')?'video/mp4':'text/html; charset=UTF-8');
     if(path.endsWith('.mp3')||path.endsWith('.mp4')){

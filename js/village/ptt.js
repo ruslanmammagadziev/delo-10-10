@@ -102,6 +102,11 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
   button.onpointerup=button.onpointercancel=button.onlostpointercapture=e=>{if(pointer===e.pointerId)release()};
   window.addEventListener('blur',release);
   window.addEventListener('pagehide',stop);
+  window.addEventListener('kubachi-pause',stop);
+  document.addEventListener('freeze',stop);
+  for(const event of ['touchend','touchcancel'])window.addEventListener(event,e=>{
+    if(pointer!==null&&pointer>=0&&!e.touches.length)release();
+  },{capture:true,passive:true});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&key)stop()});
   window.addEventListener('pointerdown',()=>{
     for(const u of calls.values())if(u.audio.paused&&u.audio.srcObject)u.audio.play().catch(()=>{});

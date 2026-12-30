@@ -90,7 +90,9 @@
   const b=(id,label,cls='',off=false)=>'<button data-go="'+id+'" class="'+cls+'" '+(off?'disabled':'')+'>'+label+'</button>';
   const row=(...a)=>'<div class="row">'+a.join('')+'</div>',list=(...a)=>'<div class="list">'+a.join('')+'</div>';
   const wallet=()=>'<b>'+data.silver+' ✦</b>',para=x=>'<p>'+x+'</p>';
+  const grips=new Map(),taps=new Map();
   function releaseInputs(){
+    grips.clear();taps.clear();
     keys.clear();touches.clear();boostSlides.clear();driveKeys.clear();showHolds();
     touchX=touchY=0;drag=null;if($('stick'))$('stick').firstChild.style.transform='';
   }
@@ -1633,6 +1635,9 @@
       para('В гонке проведи от газа вверх до нитро или нажми N. Ручник — Shift. В салоне веди пальцем по экрану, чтобы осмотреться.')+
       (tg.canFull?.()?row(b('fullscreen',tg.fullscreen()?'Выйти из полного экрана':'На весь экран')):'')+
       row(b('subtitles','Субтитры · '+(h.subtitles?'вкл':'выкл')),b('voices','Послушать героев'))+
+      (world.device.phone?para('Графика на этом устройстве · '+world.device.rate(false)+' кадр/с максимум')+
+        row(...[['auto','Авто'],['eco','Экономия'],['fast','Плавно']].map(([key,label])=>b('render-'+key,label,world.device.mode===key?'main':'')))+
+        para('Авто меняет разрешение под нагрузкой. Если телефон греется, выбери «Экономия» и выключи тени.'):'')+
       row(b('audio','Звук · '+(h.quiet?'выкл':'вкл')),b('quality','Тени · '+(world.renderer.shadowMap.enabled?'вкл':'выкл')),b('rescueNow','Вернуть на дорогу'))+
       '<p data-moscow>'+html(world.weather.label())+'</p><small>Погода по данным <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" style="color:inherit">Open-Meteo</a> · CC BY 4.0</small>'+
       '<p data-cloud>'+cloud.label+'</p>'+(cloud.conflict?row(b('server','С сервера'),b('local','С устройства')):'')+
@@ -1911,7 +1916,9 @@
       case 'subtitles':h.subtitles=!h.subtitles;save();return settings();
       case 'voices':return startChooser();
       case 'audio':h.quiet=!h.quiet;if(h.quiet){inspector.stop();voice.stop()}EngineSound.setMuted(h.quiet);hearYard();if(!h.quiet)music.unlock();save();return settings();
-      case 'quality':world.renderer.shadowMap.enabled=!world.renderer.shadowMap.enabled;return settings();
+      case 'render-auto':case 'render-eco':case 'render-fast':
+        world.device.choose(id.slice(7));return settings();
+      case 'quality':world.device.shadows=world.renderer.shadowMap.enabled=!world.renderer.shadowMap.enabled;return settings();
       case 'rescueNow':close();return rescue();
       case 'local':case 'server':return cloud.resolve(id==='local');
       case 'faces':return dressing(p.look);
@@ -2635,11 +2642,33 @@
     if(code&&'adwsh'.includes(code))driveKeys.add(code);
     showHolds();
   }
+  function captureThumb(e){
+    try{play.setPointerCapture(e.pointerId)}catch{} // window listeners still handle release
+    const grip={touch:e.pointerType==='touch',at:performance.now()};
+    grips.set(e.pointerId,grip);
+    return grip;
+  }
   function shift(e){
-    const pad=$('stick');if(!pad)return;
-    const box=pad.getBoundingClientRect(),x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
-    const m=Math.max(box.width*.33,hypot(x,y));touchX=x/m;touchY=-y/m;
+    const pad=$('stick'),grip=grips.get(e.pointerId);if(!pad||!grip)return;
+    if(grip.pad!==pad){grip.pad=pad;grip.box=pad.getBoundingClientRect()}
+    const box=grip.box,x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
+    const len=hypot(x,y),dead=box.width*.047,m=Math.min(1,Math.max(0,len-dead)/(box.width*.33-dead))/Math.max(1,len);
+    touchX=x*m;touchY=-y*m;
     pad.firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
+  }
+  // The controls have stable positions within a HUD. Cache geometry for each
+  // gesture instead of forcing a browser layout on every touch sample.
+  function rack(grip){
+    const ride=$('ride');
+    if(!ride)return;
+    if(grip.ride!==ride||grip.w!==innerWidth||grip.h!==innerHeight){
+      grip.ride=ride;grip.w=innerWidth;grip.h=innerHeight;grip.rects={};
+      for(const btn of play.querySelectorAll('[data-hold],.rd-nitro')){
+        const b=btn.getBoundingClientRect();
+        if(b.width&&b.height)grip.rects[btn.dataset.hold||'nitro']={box:b,btn};
+      }
+    }
+    return grip.rects;
   }
   // Door and room actions must work on the very next touch after a
   // camera pan, even if WebKit suppresses the compatibility click.
@@ -2651,69 +2680,80 @@
     const pressed=e.target.closest('[data-go]');
     const instant=pressed&&(onPress.has(pressed.dataset.go)||pressed.dataset.go.startsWith('deal:do:'))?pressed:null;
     if(instant&&!instant.disabled&&e.button===0){
-      e.preventDefault();play.setPointerCapture(e.pointerId);
+      e.preventDefault();captureThumb(e);
       if(instant.classList.contains('rd-nitro')){
         assignTouch(e.pointerId,'w');boostSlides.add(e.pointerId);
       }else touches.set(e.pointerId,'instant');
       act(instant.dataset.go);return;
     }
-    const btn=e.target.closest('[data-hold],#stick');if(!btn)return;
-    e.preventDefault();play.setPointerCapture(e.pointerId);
+    if(e.button!==0)return;
+    let btn=e.target.closest('[data-hold],#stick');
+    if(!btn&&!pressed&&e.target.matches('#ride .rack')){
+      // A thumb can land in the narrow gap separating two pedals.
+      btn=[...e.target.querySelectorAll('[data-hold]')].sort((a,b)=>{
+        const dx=el=>{const r=el.getBoundingClientRect();return Math.abs(e.clientX-r.left-r.width/2)};
+        return dx(a)-dx(b);
+      })[0];
+    }
+    if(!btn||btn.disabled)return;
+    e.preventDefault();
     const code=btn.dataset.hold||'stick';
+    if(code==='stick'&&[...touches.values()].includes('stick'))return;
+    const grip=captureThumb(e);
+    if(code!=='stick'){
+      rack(grip);grip.fresh=code;
+      for(const k of ('ad'.includes(code)?'ad':'ws'))taps.delete(k);
+    }
     assignTouch(e.pointerId,code);
     if(code==='stick')shift(e);
   };
-  // Capture stays with the stable HUD even when the controls are redrawn.
-  // Treat each thumb as a separate control, including slides across the pair.
-  play.onpointermove=e=>{
-    const old=touches.get(e.pointerId);
-    if(!old||old==='instant')return;
-    if(!e.buttons&&e.pointerType==='mouse')return assignTouch(e.pointerId,null);
+  function slideThumb(e){
+    const id=e.pointerId,old=touches.get(id),grip=grips.get(id);
+    if(!old||old==='instant'||!grip)return;
+    if(!e.buttons&&e.pointerType==='mouse')return releaseThumb(e);
     if(old==='stick')return shift(e);
-    const target=document.elementFromPoint(e.clientX,e.clientY);
-    let button=target?.closest('[data-hold]');
-    if(!button&&'adL'.includes(old)){
-      // A diagonal thumb movement above the arrows still crosses the rack.
-      const rack=play.querySelector('#ride .rack'),r=rack?.getBoundingClientRect();
-      if(r&&e.clientY>=r.top-24&&e.clientY<=r.bottom+22)
-        button=document.elementFromPoint(e.clientX,r.top+r.height*.5)?.closest('[data-hold]');
+    const r=rack(grip);if(!r)return releaseThumb(e);
+    const x=e.clientX,y=e.clientY;
+    function over(k,pad=0,up=pad,below=pad){
+      const b=r[k]?.box;
+      return b&&x>=b.left-pad&&x<=b.right+pad&&y>=b.top-up&&y<=b.bottom+below;
     }
-    const code=button?.dataset.hold;
-    // Keep the accelerator held throughout one upward swipe and its return.
-    if(old==='w'){
-      const nitro=play.querySelector('.rd-nitro');
-      if(nitro){
-        const rect=nitro.getBoundingClientRect();
-        if(e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top-10&&e.clientY<=rect.bottom+14){
-          if(e.clientY<=rect.bottom-5&&!nitro.disabled&&!boostSlides.has(e.pointerId)){
-            boostSlides.add(e.pointerId);act(nitro.dataset.go);
-          }
-          return;
+    const left='adL'.includes(old);
+    let code;
+    if(left){
+      // A vertical drift of the steering thumb should not drop the turn.
+      code=over('a',-3,36,28)?'a':over('d',-3,36,28)?'d':over(old,15,36,28)?old:'L';
+    }else{
+      if(old==='w'&&over('nitro',4,10,15)){
+        const {box,btn}=r.nitro;
+        if(y<=box.bottom-5&&!btn.disabled&&!boostSlides.has(id)){
+          boostSlides.add(id);act(btn.dataset.go);
         }
-        if(code==='w')boostSlides.delete(e.pointerId);
+        return;
       }
+      code=over('h',-7)?'h':over('w',-3,3,14)?'w':over('s',-3,3,14)?'s':
+        over(old,14,old==='h'?10:22,21)?old:'R';
+      if(code==='w'&&over('w'))boostSlides.delete(id);
     }
-    // A slide from the pedals can still start a drift. Require reaching
-    // the inside of the handbrake button, not just brushing its edge.
-    if(code==='h'&&old!=='h'){
-      const b=button.getBoundingClientRect();
-      if(e.clientX<b.left+5||e.clientX>b.right-5||e.clientY<b.top+5||e.clientY>b.bottom-5)return;
-    }
-    const group='adL'.includes(old)?'adL':'wshR';
-    if(code&&group.includes(code)){
-      if(code!==old&&old!=='h'&&code!=='h'&&old!=='R'&&old!=='L'){
-        const next=button.getBoundingClientRect();
-        if(e.clientX<next.left+4||e.clientX>next.right-4)return;
-      }
-      assignTouch(e.pointerId,code);
-    }
-    else{
-      const box=play.querySelector('[data-hold="'+old+'"]')?.getBoundingClientRect();
-      if(!box||e.clientX<box.left-9||e.clientX>box.right+9||e.clientY<box.top-(old==='h'?10:24)||e.clientY>box.bottom+22)
-        assignTouch(e.pointerId,group.at(-1));
-    }
-  };
-  const releaseThumb=e=>{boostSlides.delete(e.pointerId);assignTouch(e.pointerId,null)};
+    if(old!==code){grip.fresh=null;assignTouch(id,code)}
+  }
+  window.addEventListener('pointermove',slideThumb,{capture:true,passive:true});
+  function releaseThumb(e){
+    const id=e.pointerId,grip=grips.get(id);
+    // Implicit capture can move from the child button to the HUD.
+    if(e.type==='lostpointercapture'&&e.target!==play&&play.hasPointerCapture(id))return;
+    if(grip?.fresh&&e.type==='pointerup'&&performance.now()-grip.at<120&&grip.fresh!=='h')
+      taps.set(grip.fresh,performance.now()+90);
+    grips.delete(id);boostSlides.delete(id);assignTouch(id,null);
+    if(drag?.pointerId===id&&e.type!=='pointerup')drag=paneTap=null;
+  }
+  function lastFinger(e){
+    if(e.touches.length)return;
+    for(const [pointerId,g] of grips)if(g.touch)releaseThumb({pointerId});
+    if(drag?.pointerType==='touch')drag=paneTap=null;
+  }
+  for(const k of ['touchend','touchcancel'])window.addEventListener(k,lastFinger,{capture:true,passive:true});
+  play.addEventListener('contextmenu',e=>{if(e.target.closest('#ride,#wheel,#stick'))e.preventDefault()});
   addEventListener('orientationchange',releaseInputs);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInputs()});
   for(const event of ['pointerup','pointercancel','lostpointercapture'])
@@ -2740,8 +2780,9 @@
     }
     p.surveyRoom=0;cam.show=false;cam.yaw-=(e.clientX-drag.clientX)*.006;cam.pitch=clamp(cam.pitch+(e.clientY-drag.clientY)*.003,-.3,cam.survey?1.6:.61);drag=e;
   };
-  canvas.onlostpointercapture=()=>{drag=paneTap=null};
+  canvas.onlostpointercapture=e=>{if(drag?.pointerId===e.pointerId)drag=paneTap=null};
   addEventListener('blur',reset);
+  document.addEventListener('freeze',releaseInputs);
   addEventListener('keydown',e=>{
     if(!loaded)return;
     if(radio.visible){
@@ -2802,7 +2843,7 @@
     keys.add(e.code);
   });
   addEventListener('keyup',e=>{if(keys.delete(e.code)&&p.car>=0)showHolds()});
-  const down=(k,arrow)=>Number(keys.has('Key'+k.toUpperCase())||keys.has('Arrow'+arrow)||driveKeys.has(k));
+  const down=(k,arrow)=>Number(keys.has('Key'+k.toUpperCase())||keys.has('Arrow'+arrow)||driveKeys.has(k)||taps.get(k)>performance.now());
   const locals=[
     [0,-18.1,14.3,-10.3,8.8],[1,-9.1,18.8,-6.2,12.3],[2,99.25,96,104,98.9],
     [3,-176,11,-186,21],[4,-1570,131,-1576,125],[5,-441,-919,-449,-921],
@@ -3730,8 +3771,15 @@
     }});
   clans=KubachiClans({T,world,cam,p,h,data,fleet,save,cloud,tg,trip,b,el,html,cars,carImage,phone,toast,go:act,close,enter,opened:()=>opened,blocked:outingBlocked,visit:visitClub});
   let nextCarWarm=0,nextWeatherLabel=0;
+  let minimized=false;
+  addEventListener('kubachi-pause',()=>{minimized=true;reset()});
+  addEventListener('kubachi-resume',()=>{minimized=false;last=performance.now();world.device.clear()});
   let last=0,savedAt=0,loaded=false;
   function frame(t){
+    const menu=!!opened&&!p.ride&&!convoy.active()&&!['film','chat','heroes','fitting','circle'].includes(opened);
+    if(loaded&&(minimized||document.hidden||!world.device.frame(t,menu))){
+      requestAnimationFrame(frame);return;
+    }
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=rideView(trip.frame(dt),p,dt);hearFriends();
     if(p.ride||rideShade)recoveryView(p.ride&&peers.find(q=>q.pid===p.ride));
     if(opened==='friends'&&t>=companyTick){companyTick=t+340;refreshCompany()}
@@ -3843,6 +3891,9 @@
         if(!world.pass(p,p.x,p.z))rescue(true);
       }
       update(dt);
+      // Preserve a short tap between two frames exactly once.
+      if(taps.size)taps.clear();
+      for(const g of grips.values())g.fresh=null;
       if(recovery)rescuers=recovery.step(dt);
       if(custody.active){requestAnimationFrame(frame);return}
       d.seconds+=dt;h.hour+=dt/135;
@@ -3981,7 +4032,7 @@
   }
   else startGame();
   addEventListener('visibilitychange',()=>{
-    reset();hearYard();
+    reset();hearYard();world.device.clear();last=performance.now();
     if(document.hidden){save();cloud.flush()}
     else music.unlock();
   });

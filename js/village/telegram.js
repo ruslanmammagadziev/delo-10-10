@@ -59,6 +59,9 @@ window.KubachiTG = (() => {
     if(support('7.7'))app.disableVerticalSwipes();
     if(support('8.0')){
       insets();
+      // Telegram can minimize the Mini App without hiding the WebView.
+      app.onEvent('deactivated',()=>window.dispatchEvent(new Event('kubachi-pause')));
+      app.onEvent('activated',()=>window.dispatchEvent(new Event('kubachi-resume')));
       app.onEvent('safeAreaChanged',insets);
       app.onEvent('contentSafeAreaChanged',insets);
       app.onEvent('fullscreenChanged',syncFull);

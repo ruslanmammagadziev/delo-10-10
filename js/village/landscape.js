@@ -1,6 +1,6 @@
 // Materials, survey masks, building returns and vegetation for the mobile renderer.
 // Stay in the authored vertex-color space. Surface details are deviations about 50% grey.
-window.KubachiLandscape=function(T,scene,matte,loader){
+window.KubachiLandscape=function(T,scene,matte,loader,device){
   // Wetness, snow cover, low visibility and cloud shadow. Shared by the
   // terrain, street meshes and distant passes even as sectors stream in.
   const weatherSurface={value:new T.Vector4(0,0,0,0)};
@@ -1843,7 +1843,7 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     });
     g.add(beds);
   }
-  const permanentRoots=new Map();
+  const permanentRoots=new Map(),coverPatches=new Map();
   function localGrove(g,id,locations){
     if(!locations.length)return;
     const geometry=botanicalShape(id).clone();
@@ -1859,6 +1859,8 @@ window.KubachiLandscape=function(T,scene,matte,loader){
         permanentRoots.get(g).push([g.position.x+x,g.position.z+z,w*(id===1?2.36:.856),id===1?w*.139:0]);
       }
     });
+    if(device?.phone&&id!==1&&locations.length>48)
+      coverPatches.set(m,KubachiGroundCover(m,g.position.x,g.position.z));
     g.add(m);
   }
   function prune(geo,remove){
@@ -2606,6 +2608,10 @@ window.KubachiLandscape=function(T,scene,matte,loader){
     hourOfDay.value=Number.isFinite(p.hour)?p.hour:10;
     dusk.value=1-Math.max(0,Math.min(1,1.6*Math.sin((hourOfDay.value-6)*Math.PI/13)));
     const dark=p.hour<7||p.hour>18;
+    for(const [mesh,refresh] of coverPatches){
+      if(!mesh.parent?.parent)coverPatches.delete(mesh);
+      else if(!p.inside||p.inside===21)refresh(p.x,p.z);
+    }
     chips.visible=blades.visible=!p.inside;
     wheelPass(p,dt);
     if(scree)scree.visible=!p.inside;
