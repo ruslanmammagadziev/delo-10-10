@@ -1,5 +1,11 @@
 // The room owns a single car reservation. Only the current driver may publish
 // its patrols. Passenger actions are compare-and-swap transitions, not poses.
+// Network ids are an event name and the original zero-based index (zero omitted).
+export const patrolCounts={first:18,run:20,turn:16,slope:16,lost:18,found:17,car:23,drive:20,foot:20,walk:19,idle:21,slow:19,help:18,ram:17,strip:18,flat:17,theft:17,siren:18,people:14,wedding:16,post:13,catch:15};
+function patrolVoice(key){
+  const v=typeof key==='string'&&/^([a-z]{3,7})([1-9]\d?)?$/.exec(key);
+  return v&&Object.hasOwn(patrolCounts,v[1])&&Number(v[2]||0)<patrolCounts[v[1]];
+}
 const finite=Number.isFinite;
 const xy=(x,z)=>finite(x)&&finite(z)&&x>=-2400&&x<=1600&&z>=-2400&&z<=1400;
 const tuple=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(v=>finite(v)&&Math.abs(v)<=4000);
@@ -46,7 +52,7 @@ export function roadPose(p,state){
     seen.add(u[0]);
   }
   const timer=(v,limit)=>finite(v)?round(Math.min(limit,Math.max(0,v))):0;
-  const voice=typeof s.cue==='string'&&/^(first|turn|run|lost|found|car|foot|help|slow|ram|strip|flat|theft|siren|drive|idle|slope|walk|people|wedding)[1-8]?$/.test(s.cue)?{cue:s.cue}:{};
+  const voice=patrolVoice(s.cue)?{cue:s.cue}:{};
   const trap=s.level>=3&&(tuple(s.trap,4)||tuple(s.trap,5)&&s.trap[4]>=3&&s.trap[4]<=5.1)&&xy(s.trap[0],s.trap[1])&&Math.hypot(s.trap[0]-state.x,s.trap[1]-state.z)<650&&s.trap[3]>=0&&s.trap[3]<=9?{trap:s.trap.map(round)}:{};
   const cordon=finite(s.cordon)?{cordon:timer(s.cordon,145)}:{};
   const gate=seen.has(2)&&(tuple(s.gate,2)||tuple(s.gate,3))&&s.gate[0]>=0&&s.gate[0]<=110?{gate:[Math.ceil(s.gate[0]),s.gate[1]===1?1:0,Math.sign(s.gate[2]||0)]}:{};

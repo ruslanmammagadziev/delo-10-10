@@ -531,7 +531,7 @@ window.KubachiHighland=async function(canvas){
     if(p.ride||p.inside!==inside||p.storyOnly){remove(id);return}
     if(car)orderCar(p.car);
     if(car&&!cars.has(p.car)&&(p.police||p.patrolRide||p.pid?.startsWith('lane')))return;
-    const badge=p.police||(p.stolen&&p.car===7&&p.patrolRide?'uaz':'');
+    const badge=p.police||(p.car===7&&(p.rpPatrol||p.stolen&&p.patrolRide)?'uaz':'');
     const simple=p.laneArt&&!p.portrait;
     const ready=car&&cars.has(p.car),style=badge+(ready?'c'+p.car+'-'+p.paint:simple?'dist':'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
     let item=actors.get(id);
@@ -574,6 +574,8 @@ window.KubachiHighland=async function(canvas){
     if(drawing)p={...p,drawing};
     if(!car&&p.emote==='bonnet')p={...p,sitting:true,lift:.49};
     if(!car&&p.emote==='dance')p={...p,action:'dance'};
+    // Cosmetic seat for a local fare. Never reserve a network seat or replace a real passenger.
+    if(ready&&p.rpRider&&!p.passengers?.some(Boolean))p={...p,passengers:p.rpRider};
     if(ready&&(p.instrument?.switches&16)&&!p.door&&!p.police)p={...p,door:-.94,kin:true};
     model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.liveWave?'wave':p.action,t,p.orchardSeat?{...p,sitting:true,sip:pose?.eat||p.teaLift}:p);
     if(!car){
@@ -871,6 +873,7 @@ window.KubachiHighland=async function(canvas){
   function walkCeiling(x,z,feet){return surfaceAt(x,z,feet+.25,true)}
   let parkedCars=[];
   function unpark(c){parkedCars=parkedCars.filter(q=>q!==c)}
+  let pastureBlocked;
   function footPass(p,x,z,y){
     return pass(p,x,z,y)&&walkCeiling(x,z,y)>y+1.68;
   }
@@ -898,6 +901,7 @@ window.KubachiHighland=async function(canvas){
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
     if(typeof clanGround!=='undefined'&&clanGround?.barrier(x,z,p.a||0,l,w,low,high))return false;
     if(benches?.blocked(x,z,p.a,l,w,low,high))return false;
+    if(x>134&&x<143&&z>348&&z<353&&pastureBlocked?.(p,x,z))return false;
     for(const q of parkedCars){
       if(p===q||p.pid===q.pid&&p.parked||Math.abs(x-q.x)>7||Math.abs(z-q.z)>7)continue;
       const dims=atlas.garage[q.car],dx=x-q.x,dz=z-q.z;
@@ -1682,6 +1686,6 @@ window.KubachiHighland=async function(canvas){
     const r=canvas.getBoundingClientRect();
     return facade.tap(camera,2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height);
   }
-  return {device,focusWindow,previewTrim,weather,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
+  return {device,focusWindow,previewTrim,weather,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,set pastureBlocked(fn){pastureBlocked=fn},get pastureCow(){return rooms?.get(12)},get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
     loadTower,crowdContacts,preloadMeeting,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

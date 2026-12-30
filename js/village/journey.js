@@ -52,6 +52,10 @@
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),touches=new Map(),boostSlides=new Set(),lastHUD='',lastMove=0;
   let sprint=false,guided=false;
   const icons={
+    shield:'M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM8 12l3 3 5-6',
+    gem:'M2 9l5-6h10l5 6-10 13zM2 9h20M12 3L8 9l4 13 4-13z',
+    leaf:'M20 3C17 6 8 3 5 10c-4 11 12 13 14 2zM3 22l12-12',
+    shop:'M4 12v9h16v-9M2 9l2-6h16l2 6q-2 6-7 1-3 5-6 0-5 5-7-1zM10 21v-6h4v6',
     link:'M14 2 4 14h7l-1 8 10-12h-7z',
     menu:'M4 6h16M4 12h16M4 18h16',
     quit:'M10 4H4v16h6m-2-8h12m-5-5 5 5-5 5',
@@ -631,7 +635,8 @@
       if(!u)continue;
       const direct=directState(pid),signal=linkState(pid);
       const [where,action]=peerAction(u);
-      const identity=u.name+(u.heroName&&u.heroName!==u.name?' · '+u.heroName:'');
+      const job=VillageRules.roles[club?.role(u.pid)];
+      const identity=u.name+(job?' · '+job[0]:u.heroName&&u.heroName!==u.name?' · '+u.heroName:'');
       const summary=signal==='slow'&&status==='ok'?'Задержка · '+where:where;
       const key=[identity,summary,action,direct,signal].join('|');
       if(card.dataset.render===key)continue;
@@ -3924,6 +3929,10 @@
       const presentPeers=peers.filter(u=>!u.stale||u.pid===p.ride);
       const visitors=live.active?live.festival.render(live.nearby()):[];
       const visiblePeers=pedestrians.friends(p,presentPeers.concat(visitors),oldSweep===p.sweepFrom?0:dt);
+      if(club){
+        club.outfit(p);
+        for(const v of visiblePeers)club.outfit(v);
+      }
       const actors=live.festival.driving?[]:duel.active()?presentPeers.filter(u=>trip.state.duel.members.includes(u.pid)).concat(street):sharedStreet.actors(visiblePeers).concat(street,benches.people());
       dealCars=addition.filter(u=>u.peer&&u.car>=0);
       // Public contacts use the movement solver without joining personal tasks.
@@ -3994,6 +4003,21 @@
   club=window.KubachiVillageClub?.({p,live,world,T,cloud,trip,go:act,close,opened:()=>opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam,
     allowed:()=>!outingBlocked()&&!live.festival.driving&&!club?.racing(),travel,place,home:enterFamily,visit:visitClub,meet,muted:()=>h.quiet,
     address(i){if(p.car>=0)inCar(false);if(p.car<0)kin.reside(i)},
+    say(cue){
+      const match=/^([a-z]+)(\d*)$/.exec(cue),text=match&&KubachiTown.radio[match[1]]?.[+match[2]];
+      if(text)report('Инспектор · '+text,3890,cue);
+    },
+    install(r){
+      const k='kb.repair.'+r.seat;
+      try{if(sessionStorage.getItem(k)===r.ref)return}catch{}
+      if(r.kind==='repair'){fleet.service(p.car,true);p.scars=p.damage=null;p.flatMask=0;p.disabled=false;save();live.wake()}
+      else{
+        const parts=r.kind==='sport'?{rim:3,alloy:2,sill:2,wing:1}:{seat:2,fascia:2,wheel:2,seam:3,quilt:1};
+        for(const [part,value] of Object.entries(parts))p.kit=KubachiTrim.put(p.kit,part,value);
+        (h.kits??={})[p.car]=p.kit;save();live.wake();
+      }
+      try{sessionStorage.setItem(k,r.ref)}catch{}
+    },
     hide:()=>law.distract(),fix(){if(!p.marketDemo&&!p.stolen)fleet.service(p.car,true);else {p.scars=null;p.flatMask=0;p.disabled=false}},
     lend(){inCar(false);if(!p.stolen)park.forget()},
     release(){p.marketDemo=false;p.car=-1;place(p.x,p.z,p.a)},

@@ -1,4 +1,5 @@
 import {VillageRules as rules} from './village_rules.mjs';
+import {professions,payShift} from './professions.mjs';
 import {publicName} from './live.mjs';
 
 export async function commonsSchema(sql){
@@ -127,7 +128,9 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
           check(!owner.family&&!user.family,409,'family');
           user.family=o.a;owner.family=id;
         }
-        if(o.kind==='taxi'){check(idOK(q.invite)&&me.hubKey===q.invite,409,'party');o.invite=q.invite;check(pose.car>=0&&owner.balance>=300,409,'funds');o.start=[src.x,src.z]}
+        if(o.kind==='taxi'){
+          check(!offers.some(v=>v.a===o.a&&v.kind==='taxi'&&v.ok&&!v.done&&now-v.ok<600000),409,'pending');
+          check(idOK(q.invite)&&me.hubKey===q.invite,409,'party');o.invite=q.invite;check(pose.car>=0&&owner.balance>=300,409,'funds');o.start=[src.x,src.z]}
         if(o.kind==='keys'){
           check(src.car===o.model&&!src.riding&&Math.abs(src.speed)<1.2,409,'car');
           Object.assign(o,{x:src.x,z:src.z,yaw:src.a});
@@ -145,7 +148,7 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       const o=offers.find(v=>v.ref===key&&v.b===id&&v.kind==='taxi'&&v.ok&&!v.done);
       check(o&&visible(o.a)&&now-o.ok<600000&&pose.car>=0&&players.get(o.a).pose.riding&&near(pose,players.get(o.a).pose)
         &&distance(pose,rules.places[o.spot])<30&&distance({x:o.start[0],z:o.start[1]},rules.places[o.spot])>75,409,'far');
-      spend(users[o.a],300);reward(id,300);o.done=true;story('taxi');
+      spend(users[o.a],300);reward(id,300);payShift(user,'taxi',300);o.done=true;story('taxi');
     }else if(action==='pool'||action==='take'||action==='split'){
       const mate=users[user.family];check(mate&&mate.family===id,409,'family');
       if(action==='pool'){spend(user,500);user.deposit=(user.deposit||0)+500}
@@ -158,9 +161,12 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       check(Number.isInteger(q.index)&&rules.costs[q.index]&&!user.house.includes(q.index));
       spend(user,rules.costs[q.index]);user.house.push(q.index);
     }else if(action==='service'){
-      check(target&&[3,4,5].includes(q.index)&&other.house.includes(q.index)&&distance(pose,rules.places[rules.addresses[q.index]])<35,409,'far');
+      check(target&&[3,4,5,7].includes(q.index)&&other.house.includes(q.index)&&distance(pose,rules.places[rules.addresses[q.index]])<35,409,'far');
       spend(user,150);reward(to,150);if(q.index===5)user.bouquets+=3;
-      if(q.index===3)user.bouquets++;user.service={index:q.index,at:now};
+      if(q.index===3)user.bouquets++;
+      if(q.index===7)user.bouquets+=2;
+      if(rules.businesses.includes(q.index))payShift(other,'business',150);
+      user.service={index:q.index,at:now};
     }else if(action==='stock'){
       check(Number.isInteger(q.model)&&rules.prices[q.model]&&user.garage.length<12);
       spend(user,rules.prices[q.model]);user.garage.push(entry(q.model,pose.car===q.model?pose:null));
@@ -236,22 +242,24 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       check(target&&near(pose,target.pose)&&target.pose.sos&&(!user.helped||now-user.helped>120000),409,'far');
       user.helped=now;story(target.pose.sos);reward(id,100);
       offers.push({a:id,b:to,kind:'rescue',ok:now,at:now,ref:nonce()});
-    }else check(false);
+    }else if(action!=='rp')check(false);
   }
+  const work=professions({doc,players,user,id,pose,q,now,check,nonce,name,visible,who,target,to,other,distance,reward,spend});
+  if(work.dirty)dirty=true;
   doc.offers=offers.filter(o=>now-(o.ok||o.at)<(!o.ok?30000:['radio','keys','taxi','tow'].includes(o.kind)?600000:18000));
   doc.races=races.filter(r=>!r.ended||now-r.ended<30000);
   const label=uid=>({pid:visible(uid)?who(uid):undefined,name:visible(uid)?name(uid):'Житель'});
   const exhibitor=doc.exhibit?.uid;
   const exhibition=exhibitor&&visible(exhibitor)&&now-doc.exhibit.at<300000&&distance(players.get(exhibitor).pose,rules.exhibition)<85;
-  const view={now,exhibit:exhibition?{...label(exhibitor),cars:users[exhibitor].garage.map(({model,paint,kit,livery})=>({model,paint,kit,livery}))}:null,balance:user.balance,quiet:user.quiet,garage:user.garage,house:user.house,bouquets:user.bouquets,
+  const view={now,rp:work.rp,exhibit:exhibition?{...label(exhibitor),cars:users[exhibitor].garage.map(({model,paint,kit,livery})=>({model,paint,kit,livery}))}:null,balance:user.balance,quiet:user.quiet,garage:user.garage,house:user.house,bouquets:user.bouquets,
     recent:user.recent.filter(visible).map(who),service:user.service,
     family:user.family?{...label(user.family),balance:(user.deposit||0)+(users[user.family].deposit||0)}:null,
     links:doc.offers.filter(visibleToMe).map(o=>({ref:o.ref,at:o.at,kind:o.kind,ok:o.ok,value:o.value,
       invite:o.ok&&((o.kind==='taxi'?o.a:o.b)===id)&&o.invite||undefined,spot:o.spot,done:o.done,skip:o.skip,model:o.model,paint:o.paint,kit:o.kit,livery:o.livery,x:o.x,z:o.z,a:o.yaw,incoming:o.b===id,...label(party(o))})),
     sales:sales.filter(s=>!blocked.has(s.uid)).slice(-80).map(({uid,bids,...s})=>({...s,...label(uid),mine:id===uid,
       bids:id===uid?bids.filter(b=>visible(b.uid)).map(b=>({...label(b.uid),price:b.price})):[]})),
-    shops:rows.filter(v=>v.uid!==id&&visible(v.uid)&&users[v.uid]?.house.some(j=>j>=3&&j<6))
-      .map(v=>({...label(v.uid),items:users[v.uid].house.filter(j=>j>=3&&j<6)})),
+    shops:rows.filter(v=>v.uid!==id&&visible(v.uid)&&users[v.uid]?.house.some(j=>j>=3&&j!==6))
+      .map(v=>({...label(v.uid),items:users[v.uid].house.filter(j=>j>=3&&j!==6)})),
     stories:stories.filter(s=>!blocked.has(s.uid)&&!users[s.uid]?.quiet&&now-s.at<86400000).map(({uid,...s})=>({...s,...label(uid)})),
     races:doc.races.filter(r=>!blocked.has(r.ids[0])||r.ids.includes(id)).map(r=>({ref:r.ref,price:r.price,go:r.go,until:r.until,
       spot:r.spot,start:r.start,host:r.ids[0]===id,invited:r.invited===id,joined:r.ids.includes(id),out:r.track[id]?.out,
@@ -270,7 +278,7 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
 const pendingReads=new WeakMap();
 function snapshot(sql,now){
   return sql`SELECT rev,doc,
-      (SELECT jsonb_agg(z) FROM (SELECT l.uid,l.seat,l.slot,CASE WHEN l.named THEN s.nick END AS first,
+      (SELECT jsonb_agg(z) FROM (SELECT l.uid,l.seat,l.slot,l.seen,CASE WHEN l.named THEN s.nick END AS first,
          (SELECT g.invite FROM kb_trips g WHERE g.village AND g.owner=l.uid AND g.expires>now() LIMIT 1) AS "hubKey",
          l.pose-ARRAY['district','scars','park','instrument','talk'] AS pose
          FROM kb_live l JOIN kb_social s USING(uid) WHERE l.slot IS NOT NULL AND l.seen>${now-12000}
@@ -301,6 +309,14 @@ export async function commons(sql,{id},q,check,nonce){
     const {view,save,repeat}=simulate(doc,row.people||[],id,q,now,check,nonce,blocked);
     if(repeat){q={action:'view',seat:q.seat};continue}
     if(!save)return view;
+    if(q.action==='fare'){
+      // A passenger in a different nearby car is not a paying customer.
+      const booking=doc.offers.find(v=>v.ref===q.ref&&v.b===id&&v.kind==='taxi');
+      const [ticket]=await sql`SELECT 1 AS seated FROM kb_trips
+        WHERE owner=${id} AND village AND invite=${booking.invite} AND expires>now()
+        AND players->${booking.a}::text->>'ride'=players->owner->>'pid'`;
+      check(ticket?.seated,409,'passenger');
+    }
     const result=await sql`UPDATE kb_commons SET doc=${JSON.stringify(doc)}::jsonb,rev=rev+1
       WHERE village=1 AND rev=${row.rev} AND EXISTS(SELECT 1 FROM kb_live WHERE uid=${id} AND seat=${q.seat} AND slot IS NOT NULL)
       RETURNING rev`;

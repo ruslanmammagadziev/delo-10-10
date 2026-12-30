@@ -1,0 +1,153 @@
+import {PGlite} from '@electric-sql/pglite';
+import {test,before,after} from 'node:test';
+import {schema,play} from '../server/kubachi.mjs';
+import {VillageRules as R} from '../server/village_rules.mjs';
+import assert from 'node:assert/strict';
+const db=new PGlite(),clock=Date.now,seat={};
+let now=clock(),seq=now-80000;
+const sql=async(parts,...vals)=>(await db.query(parts.reduce((q,p,i)=>q+(i?'$'+i:'')+p,''),vals)).rows;
+const api=(i,q)=>play(sql,{id:'PrivateAccountNumber'+i,name:'Test'+i},q);
+const visit=async(i,car=-1,spot=0,dx=0,speed=0,riding=false)=>{
+  const [x,z]=R.places[spot];
+  const r=await api(i,{op:'live',action:seat[i]?'sync':'arrive',seat:seat[i],seq:++seq,directory:true,pose:{x:x+dx,z,a:0,car,speed,riding}});
+  seat[i]=r.seat;
+};
+function req(i,cmd,q={},action=cmd?'rp':'view'){
+  now+=260;
+  return api(i,{op:'commons',seat:seat[i],action,opId:String(++seq).padStart(24,'a'),cmd,...q});
+}
+const reject=p=>assert.rejects(p,e=>e.status>=400&&e.status<500);
+const shift=(i,role)=>req(i,'shift',{role});
+before(async()=>{Date.now=()=>now;await schema(sql)});
+after(async()=>{Date.now=clock;await db.close()});
+
+test('Police check, consensual pursuit, collision range and single payout',async()=>{
+  await visit(1,7);await visit(2,0,0,2);await visit(3);
+  assert.equal((await shift(1,'patrol')).rp.role,'patrol');
+  await reject(shift(2,'supervisor'));
+  const from=(await req(1,'offer',{peer:seat[2],kind:'stop'})).rp.contacts[0];
+  const {ref}=from;
+  assert.equal((await req(2)).rp.contacts[0].cue,from.cue);
+  assert.equal((await req(3)).rp.contacts.length,0);
+  await reject(req(3,'chase',{ref}));await reject(req(1,'accept',{ref}));
+  const go=(await req(2,'chase',{ref})).rp.contacts[0].go;
+  await reject(shift(1,''));
+  now=go;
+  await visit(1,7);await visit(2,0,0,2);
+  await req(1);now+=3200;
+  assert(!(await req(2)).rp.contacts[0].done,'one stale sample cannot arrest');
+  await visit(2,0,0,23);assert(!(await req(1)).rp.contacts[0].hold);
+  await visit(2,0,0,4);await req(1);
+  for(let i=0;i<4;i++){now+=700;await visit(1,7);await visit(2,0,0,4);await req(i%2+1)}
+  const a=await req(1),b=await req(2);
+  assert.equal(a.rp.contacts[0].done,'caught');assert.equal(a.rp.contacts[0].cue,b.rp.contacts[0].cue);
+  assert.equal(a.balance,12360);assert.equal(b.balance,12000);
+  await reject(req(2,'chase',{ref}));assert.equal((await req(1)).balance,a.balance);
+  assert(!JSON.stringify(b.rp).includes('PrivateAccountNumber'));
+  assert.equal((await req(1,'post')).balance,12505);
+  await reject(req(1,'post'));
+});
+test('Patrol can be declined. A driver still moving after a minute escapes',async()=>{
+  now+=30000;
+  const stop=async()=>{
+    await visit(1,7);await visit(2,1,0,3);
+    return (await req(1,'offer',{peer:seat[2],kind:'stop'})).rp.contacts.at(-1).ref;
+  };
+  let ref=await stop();
+  assert.equal((await req(2,'cancel',{ref})).rp.contacts.at(-1).done,'cancel');
+  await reject(req(1,'offer',{peer:seat[2],kind:'stop'}));
+  now+=31000;ref=await stop();
+  assert.equal((await req(2,'accept',{ref})).rp.contacts.at(-1).done,'checked');
+  now+=31000;ref=await stop();
+  const chase=(await req(2,'chase',{ref})).rp.contacts.at(-1);
+  now+=30000;await visit(1,7);await visit(2,1,0,3,10);
+  const cue=(await req(1)).rp.contacts.at(-1).voice;
+  assert.match(cue,/^drive/);assert.equal((await req(2)).rp.contacts.at(-1).voice,cue);
+  now=chase.until;
+  await visit(1,7);await visit(2,1,0,3,10);
+  assert.equal((await req(2)).rp.contacts[0].done,'escaped');
+});
+test('Mechanic needs nearby stationary client, correct model and express acceptance',async()=>{
+  await visit(1);await visit(2,2,0,3);
+  await shift(1,'mechanic');
+  for(const kind of ['sport','trim','repair']){
+    now+=31000;
+    await visit(1);await visit(2,2,0,18);
+    await reject(req(1,'offer',{peer:seat[2],kind}));
+    await visit(2,2,0,3);
+    const a=await req(1,'offer',{peer:seat[2],kind}),ref=a.rp.contacts.at(-1).ref;
+    await visit(2,3,0,3);await reject(req(2,'accept',{ref}));
+    await visit(2,2,0,3);const b=await req(2),cost=R.jobs[kind][1];
+    const paid=await req(2,'accept',{ref,price:1});
+    assert.equal(paid.balance,b.balance-cost);assert.equal(paid.rp.receipt.kind,kind);
+    assert.equal((await req(1)).balance,a.balance+cost);
+    await reject(req(2,'accept',{ref}));
+  }
+});
+test('Village taxi checks both endpoints and matching car',async()=>{
+  await visit(4,0);await shift(4,'taxi');
+  const start=await req(4,'fare');
+  await reject(req(4,'fare'));now+=26000;await visit(4,1,9);
+  await reject(req(4,'fare'));await visit(4,0,9);
+  const paid=await req(4,'fare');
+  assert.equal(paid.balance,start.balance+260);assert.equal(paid.rp.record.taxi.count,1);
+});
+test('Real taxi only pays for the actual host seat, never a different car or a repeated claim',async()=>{
+  await visit(7,2);await visit(8);
+  await shift(7,'taxi');
+  const pose=extra=>({x:-8.72,z:13.44,a:0,car:-1,seq:++seq,...extra});
+  const order=await req(8,null,{peer:seat[7],spot:4,kind:'taxi'},'ask');
+  const ref=order.links.find(o=>o.kind==='taxi').ref;
+  const host=await api(7,{op:'tripOpen',social:true,village:true,pose:pose({car:2})});
+  const accepted=await req(7,null,{ref,invite:host.invite},'yes');
+  const ticket=(await req(8)).links.find(o=>o.ref===ref);
+  assert.equal(ticket.invite,host.invite);
+  await visit(7,2,4);await visit(8,-1,4,0,0,true);
+  await reject(req(7,null,{ref},'fare'));
+  const seatB=await api(8,{op:'tripJoin',social:true,invite:ticket.invite,pose:pose()});
+  const seated=await api(8,{op:'tripSync',social:true,room:host.room,seat:seatB.me,pose:pose({ride:host.me})});
+  assert.equal(seated.ride,host.me);
+  const completed=await req(7,null,{ref},'fare');
+  assert.equal(completed.balance,accepted.balance+300);
+  assert.equal(completed.rp.record.taxi.total,300);
+  await reject(req(7,null,{ref},'fare'));
+  assert.equal((await req(8)).balance,order.balance-300);
+});
+test('Jeweller engraves at the factory and sells a unique, price-locked piece once',async()=>{
+  await visit(5);await shift(5,'silver');
+  const order={index:3,design:0,pattern:'0102'};
+  await reject(req(5,'forge',order));
+  await visit(5,-1,6);await reject(req(5,'forge',{...order,pattern:'wrong'}));
+  const item=(await req(5,'forge',order)).rp.bag[0];
+  await reject(req(5,'forge',order));
+  const a=await req(5,'list',{ref:item.ref,price:625});
+  delete seat[3];await visit(3,-1,6);await visit(4,-1,6);
+  const b=await req(3);const buy={peer:seat[5],ref:b.rp.listings[0].listing};
+  assert(!JSON.stringify(b.rp).includes(item.ref));
+  const results=await Promise.allSettled([req(3,'buy',buy),req(4,'buy',buy)]);
+  assert.equal(results.filter(v=>v.status==='fulfilled').length,1);
+  const sold=await req(5);
+  assert.equal(sold.balance,a.balance+625);assert.equal(sold.rp.bag.length,0);
+  const winner=results.find(v=>v.status==='fulfilled').value;
+  assert.equal(winner.rp.bag[0].no,item.no);
+});
+test('Feed, water, harvest on the server clock, supply the hotel, sell at market',async()=>{
+  await visit(6,-1,8);await shift(6,'farm');
+  await req(6,'plant');await req(6,'water');await req(6,'feed');
+  await reject(req(6,'milk'));await reject(req(6,'pick'));
+  now+=30000;await visit(6,-1,8);now+=31000;await visit(6,-1,8);await req(6,'pick');
+  const milk=await req(6,'milk');assert.equal(milk.rp.bag.length,2);
+  await reject(req(6,'market',{ref:milk.rp.bag[0].ref}));
+  await visit(6);await req(6,'market',{ref:milk.rp.bag[0].ref});
+  await shift(6,'business');await visit(6,-1,5);
+  await req(6,null,{index:7},'estate');
+  const s=await req(6,'stock',{index:7,ref:milk.rp.bag[1].ref});assert.equal(s.rp.bag.length,0);
+  const served=await req(6,'serve',{index:7});assert.equal(served.balance,s.balance+395);
+  await reject(req(6,'serve',{index:7}));
+  await req(6,'upgrade',{index:7});delete seat[5];await visit(5,-1,5);
+  const guest=await req(5,null,{peer:seat[6],index:7},'service');
+  assert.equal(guest.bouquets,4);
+  const end=await shift(6,'');
+  assert.equal(end.rp.record.farm.count,1);assert.equal(end.rp.record.business.count,2);
+  assert.equal(end.rp.stalls[7].level,2);assert.equal(end.rp.role,'');
+});

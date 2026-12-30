@@ -4,7 +4,7 @@ import {compileFunction} from 'node:vm';
 import {gunzipSync} from 'node:zlib';
 import {roadPose} from '../server/chase.mjs';
 global.window=global;global.addEventListener=()=>{};
-for(const n of ['voice_index','voices','town','drive_motion','pursuit'])
+for(const n of ['voice_index','voices','town','patrol_lines','drive_motion','pursuit'])
   compileFunction(read('js/village/'+n+'.js','utf8'))();
 const voice=KubachiVoices({},{}),files=new Set(),takes=new Set();
 function hear(id,text){
@@ -90,12 +90,12 @@ const setup=()=>{
 }
 
 // The first call must match what the patrol sees at that instant.
-for(const [car,speed,group] of [[-1,0,'idle'],[-1,2,'walk'],[-1,6,'walk'],[7,0,'idle'],[7,7,'siren'],[0,7,'first'],[0,17,'run']]){
+for(const [car,speed,group] of [[-1,0,'idle'],[-1,2,'walk'],[-1,6,'foot'],[7,0,'idle'],[7,7,'siren'],[0,7,'first'],[0,17,'run']]){
   const {law,p,lines}=setup();
   Object.assign(p,{car,speed,patrolRide:car===7});
   law.raise('test',2);
   for(let j=0;j<80;j++)law.step(1/30);
-  assert.equal(lines[0],group,'car '+car+' speed '+speed);
+  assert.equal(lines[0].replace(/\d+$/,''),group,'car '+car+' speed '+speed);
 }
 {
   const {law,p,lines}=setup();
@@ -110,7 +110,7 @@ for(const [incident,expected] of [['Наезд','people'],['Наезд на св
   const {law,lines}=setup();
   law.raise(incident,2);
   for(let j=0;j<60;j++)law.step(1/30);
-  assert.equal(lines[0],expected);
+  assert.equal(lines[0].replace(/\d+$/,''),expected);
 }
 // An approaching driver encounters a physical officer already on patrol.
 // A strip cast from the verge must span the driving lane before impact.

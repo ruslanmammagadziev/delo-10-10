@@ -17,6 +17,42 @@ window.KubachiPursuitLabel=function(s){
   return '';
 };
 
+// Save only remaining indices, never names, positions or dialogue.
+function KubachiPatrolDeck(bank){
+  const decks=new Map();
+  return key=>{
+    const n=bank[key]?.length;
+    if(!n)return;
+    const slot='kb.patrol.2.'+key;
+    let deck=decks.get(key);
+    if(!deck){
+      try{deck=JSON.parse(localStorage.getItem(slot))}catch{}
+      if(deck?.n!==n||!Array.isArray(deck.left)||deck.left.length>n||new Set(deck.left).size!==deck.left.length||
+        !deck.left.every(i=>Number.isInteger(i)&&i>=0&&i<n))deck={n,left:[]};
+      decks.set(key,deck);
+    }
+    const a=deck.left;
+    if(!a.length){
+      for(let i=0;i<n;i++)a.push(i);
+      for(let i=n-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];
+      }
+      if(Array.isArray(deck.recent)&&deck.recent.length<n){
+        for(let i=n-1;i>=n-1-Math.min(5,n-2);i--){
+          if(!deck.recent.includes(a[i]))continue;
+          const j=a.findIndex((v,k)=>k<i&&!deck.recent.includes(v));
+          if(j>=0)[a[i],a[j]]=[a[j],a[i]];
+        }
+      }
+      if(n>1&&a[n-1]===deck.last)[a[n-1],a[0]]=[a[0],a[n-1]];
+    }
+    deck.last=a.pop();
+    deck.recent=[deck.last,...Array.isArray(deck.recent)?deck.recent.slice(0,5):[]];
+    try{localStorage.setItem(slot,JSON.stringify(deck))}catch{}
+    return key+(deck.last||'');
+  };
+}
+
 // Index the actual map once. The rolling cordon follows connected road segments,
 // including hairpins. At junctions prefer the through road, not a nearby roof.
 function KubachiRadioRoads(roads){
@@ -237,7 +273,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     }
     target='';changeAt=lock=0;said=0;cue=priority='';spoke=lastCut=-20;lost=false;strip=null;cool=0;
     units.length=trail.length=0;
-    level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;hold=0;recent.length=0;nearest='';p.chopper=null;
+    level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;hold=0;nearest='';p.chopper=null;
   }
   function canTake(c){
     if(c&&p.hiddenTraffic?.(c))return false;
@@ -570,7 +606,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     c.order={steer:clamp(turn*1.75,-1,1)*(c.reverse?-1:1),speed:c.reverse?-3.3:goal};
   }
   const bank=window.KubachiTown?.radio||{first:['Стой!'],lost:['Где машина?']};
-  const calls={},cursors={},recent=[];
+  const calls={},draw=KubachiPatrolDeck(bank);
   for(const [k,lines] of Object.entries(bank))lines.forEach((txt,i)=>calls[k+(i||'')]=txt);
   let spoke=-20,lost=false,cue='',remoteCue='',remoteAt=-10,said=0,lastCut=-10,priority='',hold=0;
   function listen(remote){
@@ -586,17 +622,11 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   function bark(...keys){
     if(time-spoke<4.6||time<hold)return false;
     for(const key of keys){
-      const n=bank[key]?.length;
-      if(!n)continue;
-      const start=cursors[key]??0;
-      for(let j=0;j<n;j++){
-        const i=(start+j)%n,id=key+(i||'');
-        if(recent.includes(id))continue;
-        cursors[key]=(i+1)%n;
-        cue=id;recent.push(id);if(recent.length>6)recent.shift();
-        spoke=time;said++;notify('Инспектор · '+calls[cue],3890,cue);
-        return true;
-      }
+      const id=draw(key);
+      if(!id)continue;
+      cue=id;
+      spoke=time;said++;notify('Инспектор · '+calls[cue],3890,cue);
+      return true;
     }
     return false;
   }
@@ -623,11 +653,11 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     if(said&&time-spoke<6.2+(said%4)*.61)return;
     if(!car){
       if(!moving)return bark('idle');
-      return speed<3||!(said%3)?bark('walk','idle'):bark('foot','walk');
+      return speed<3?bark('walk'):bark('foot');
     }
-    if(!moving)return bark('idle','slow');
+    if(!moving)return bark('idle');
     if(p.patrolRide&&(!said||said%4===1)&&bark('siren'))return;
-    if(!said)return speed>11?bark('run','first'):bark('first');
+    if(!said)return speed>11?bark('run','first'):bark('first','post');
     if(p.flatMask&&said%3===1&&bark('flat'))return;
     if(level>2&&said%5===2&&bark('help'))return;
     if(speed>11&&p.roadPitch<-.095&&p.speed>0&&!p.flatMask&&bark('slope'))return;
