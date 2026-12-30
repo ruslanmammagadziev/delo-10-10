@@ -20,7 +20,16 @@ export function buildHighland(out,fonts){
   const modules=['telegram','cloud','ring','races','circle_scene','circle','memory','family','mystery','engraving','courier','panel_damage','crash','hood','bumpers','parking','fleet','bonnet','atelier','race_desk','customize','coachwork','vehicle_extras','special_cars','gait','hands','feast','portrait','markharai_sign','markharai','coffee','market_row','landscape','combine','festival_yard','old_survey','old_quarter','resort','shamova','neighbours','marsh','school','burial_path','lantern_lane','weather','weather_view','sky','light','mobile','solids','fruit','family_estate','estate_site','yard_art','house_windows','house_rooms','house_facade','footing','yard_music','paltars','wedding_floor','pavilion','skyline','tower','stage','patrol_art','highland','direct','trip','ride_view','drive_motion','voice_index','acting','knitting','voices','road_lines','roadside','inspector','town','patrol_lines','pursuit','convoy','arrest','pedestrian_impact','wedding_incident','missions','turns','crew','encounters','news','phone','rounds','race_motion','race_pack','night_stage','night_run','mayak','cup','track_map','my_tracks','duel','yard','orchard','life_lanes','life_art','life_cases','life_stories','life','guest_room','kin_roads','kin_walks','kin_travel','kin','big_cases','errands','rescue_deal','feast_deal','service_deal','clan_stories','trail_deal','deal_rules','deal_art','deals','clan_ground','clans','courtyard_games','used_market','ptt','professions','village_club','square_chat','together','live_run','festival','live_world','shared_street','journey'];
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<link rel="icon" href="data:,"><meta name="theme-color" content="#22231f"><title>Кубачи · Вместе в горах</title>
+<link rel="icon" type="image/jpeg" href="/brand/icon.jpg"><meta name="theme-color" content="#142b30"><title>Кубачи RP · Жизнь в горах</title>
+<meta name="description" content="Гонки, погони и жизнь в горах Дагестана. Играй с друзьями в одном селе.">
+<meta property="og:title" content="Кубачи RP">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:description" content="Гонки, погони и жизнь в горах Дагестана. Играй с друзьями в одном селе.">
+<meta property="og:image" content="https://delo-10-10-seven.vercel.app/brand/kubachi-rp.jpg">
+<meta property="og:image:width" content="1280"><meta property="og:image:height" content="720">
+<meta property="og:image:alt" content="Бордовая семёрка и вид на село Кубачи на закате">
+<meta name="twitter:card" content="summary_large_image">
 <script async src="https://telegram.org/js/telegram-web-app.js?65" onload="window.KubachiTG?.attach()"></script>
 ${['atlas','people','d7_7','rooms','../circle/square'].map(k=>'<link rel="preload" as="fetch" crossorigin="anonymous" href="highland/'+k+'.kz?v='+(k==='atlas'?'garage3':'15')+'">').join('')}
 <script>
