@@ -531,7 +531,7 @@ window.KubachiHighland=async function(canvas){
     if(p.ride||p.inside!==inside||p.storyOnly){remove(id);return}
     if(car)orderCar(p.car);
     if(car&&!cars.has(p.car)&&(p.police||p.patrolRide||p.pid?.startsWith('lane')))return;
-    const badge=p.police||(p.car===7&&(p.rpPatrol||p.stolen&&p.patrolRide)?'uaz':'');
+    const badge=p.police||(!car&&p.rpPatrol?'officer':'')||(p.car===7&&(p.rpPatrol||p.stolen&&p.patrolRide)?'uaz':'');
     const simple=p.laneArt&&!p.portrait;
     const ready=car&&cars.has(p.car),style=badge+(ready?'c'+p.car+'-'+p.paint:simple?'dist':'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
     let item=actors.get(id);
@@ -575,6 +575,7 @@ window.KubachiHighland=async function(canvas){
     if(!car&&p.emote==='bonnet')p={...p,sitting:true,lift:.49};
     if(!car&&p.emote==='dance')p={...p,action:'dance'};
     // Cosmetic seat for a local fare. Never reserve a network seat or replace a real passenger.
+    if(ready&&p.rpHood)p={...p,hood:true};
     if(ready&&p.rpRider&&!p.passengers?.some(Boolean))p={...p,passengers:p.rpRider};
     if(ready&&(p.instrument?.switches&16)&&!p.door&&!p.police)p={...p,door:-.94,kin:true};
     model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.liveWave?'wave':p.action,t,p.orchardSeat?{...p,sitting:true,sip:pose?.eat||p.teaLift}:p);
@@ -582,6 +583,18 @@ window.KubachiHighland=async function(canvas){
       o.children[0].visible=true;
       window.KubachiMarsh?.pose(model,p,t,o);
       if(p.pull)window.KubachiMarsh?.strain(model,p);
+      if(item.tool)item.tool.visible=!!p.rpWrench;
+      if(p.rpWrench&&model.limbs&&model.body){
+        item.tool??=patrolArt.wrench(model.limbs.find(l=>l.d>0).wrist);
+        const target=p.rpWrench;
+        o.rotation.y=-Math.atan2(target.z-z,target.x-x);
+        for(const l of model.limbs){
+          const stroke=l.d>0?sin(8*t):0;
+          l.arm.rotation.set(-.19*l.d,0,1.56+.24*stroke);
+          l.hand.rotation.z=.47-.22*stroke;
+          l.wrist.rotation.z=-.2+.31*stroke;l.tailor();
+        }
+      }
     }
     if(pose?.bite&&model.limbs&&pose.show){
       const arm=model.limbs.find(l=>l.d===1),piece=pose.bite;
@@ -1520,6 +1533,25 @@ window.KubachiHighland=async function(canvas){
     frameStage(cam.shot?.waiting?null:cam.shot,actors,camera,dt);
     const serviceCar=cam.service?.showroom?cam.service.car:p.park;
     if(cam.service&&serviceCar&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,serviceCar,dt,actors,atlas,ground);
+    // Both actors frame the same front wing. Leave the view alone in first
+    // person, in narrow lanes and as soon as either participant moves.
+    const bay=p.rpWrench||p.rpHood;
+    if(bay&&!cam.driver&&!interior&&!cam.service&&!cam.shot&&!arrest?.active&&Math.abs(p.speed||0)<.7){
+      const {x:bx,z:bz,a,side,width}=bay;
+      const u=cos(a),v1=sin(a),height=floorY(bx,bz);
+      const aim=v(bx-v1*side*width*.9,height+1.13,bz+u*side*width*.9);
+      const over=camera.aspect<1?3.05:2.38,out=side*(camera.aspect<1?2.03:1.68);
+      const eye=v(aim.x+u*over-v1*out,height+2.32,aim.z+v1*over+u*out);
+      let clear=true;
+      for(let k=.18;k<=1;k+=.16){
+        const m=aim.clone().lerp(eye,k);
+        if(barrier(m.x,m.z,.18,m.y)||(ground(m.x,m.z)??height)>m.y-.28){clear=false;break}
+      }
+      if(clear){
+        const start=camera.quaternion.clone(),alpha=cam.serviceBlend=Math.min(1,(cam.serviceBlend||0)+dt*2.8);
+        camera.position.lerp(eye,alpha);camera.lookAt(aim);camera.quaternion.slerp(start,1-alpha);
+      }
+    }else cam.serviceBlend=0;
     if(arrest?.active)arrest.view(camera);
     else if(cam.bench)cam.bench(camera,dt,actors);
     if(p.court||p.yardCase){

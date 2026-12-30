@@ -37,7 +37,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     return {district:busyStreet?p.readDistrict?.(true):undefined,people:busyStreet?p.people:undefined,
       park:park&&{x:park.x,z:park.z,a:park.a,car:park.car,kit:park.kit,paint:park.paint,livery:park.livery,hood:park.hood,scars:park.scars,flatMask:park.flatMask},
       instrument:p.instrument,scars:p.scars,flatMask:p.flatMask,disabled:p.disabled,emote:p.emote,sos:p.park?.salvage?'bog':p.wanted?'police':undefined,
-      talk:p.villageKey,riding:!!p.ride,x:p.x,z:p.z,a:p.a,car:p.car,paint:p.paint||0,kit:p.kit||0,livery:p.livery||0,hero:p.hero,look:p.look,run:!!p.run,
+      talk:p.villageKey,band:p.bandKey,riding:!!p.ride,x:p.x,z:p.z,a:p.a,car:p.car,paint:p.paint||0,kit:p.kit||0,livery:p.livery||0,hero:p.hero,look:p.look,run:!!p.run,
       speed:p.speed||0,lift:p.lift||0,inside:indoors?10:0,ix:indoors?p.ix:0,iz:indoors?p.iz:0,
       sitting:!!p.sitting,action:p.action==='dance'?'dance':'',gesture,gestureAt};
   }
@@ -199,7 +199,8 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     }
     const at=now();
     festival?.tick(t,dt);
-    if(p.villageKey!==lastTalk){lastTalk=p.villageKey;due=0}
+    const channel=p.bandKey||p.villageKey;
+    if(channel!==lastTalk){lastTalk=channel;due=0}
     if(gesture&&(selfOutside()||at-gestureAt>6500)){gesture='';gestureAt=0;due=0}
     p.liveWave=gesture==='wave'&&at-gestureAt<2700&&p.car<0&&!p.action&&!p.hit;
     if(t-seen>12000){
@@ -363,7 +364,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
         (roster.length>3?button('people','Все игроки · '+roster.length,'lv-sub'):'')+'</section>':
         note(down?'Проверяем соединение':'Ты здесь первым. Остальные появятся на карте, как только зайдут в игру.'))+
       (mail?.available?mail.tabs():'')+
-      b('nb:start','Жизнь села　·　Кубачи RP, гонки, рынок　›','lv-sub')+
+      '<div class="lv-duo">'+b('nb:rp','Кубачи RP','lv-sub')+b('nb:start','Жизнь села　›','lv-sub')+'</div>'+
       (radio?button('talk',radio.street()?'Голос рядом · включён':'Голос рядом　›','lv-sub'):'')+
       '<div class="lv-commands"><div class="lv-duo">'+button('wave',icon('hand',18)+' Привет')+button('gestures','Позвать　›')+'</div>'+
       '<div class="lv-duo">'+b('map','Карта')+button('friends','С друзьями')+'</div></div>'+

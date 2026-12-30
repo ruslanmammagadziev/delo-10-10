@@ -753,7 +753,7 @@
       }else if(heist==='story')crew.click('crewList');else if(typeof heist==='string')duel.act(heist);else if(heist)convoy.act('convoyOpen');else friends();
     }catch(e){sheet('Не удалось войти',para(e.message==='closed'?'Все места заняты или поездка уже закончилась.':'Проверь связь и попробуй ещё раз.')+b(invite?'accept':'host','Повторить'))}
   }
-  function meet(u,arriving=false){
+  function meet(u,arriving=false,taxi=false){
     if(!peerReady(u)||inVehicle(u)||p.ride)return friends();
     u=drivingPeer(u);
     if(!peerReady(u))return friends();
@@ -768,6 +768,7 @@
       if(!spot&&world.ready(u.x,u.z)){close();return toast('У дверей тесно. Попроси остановиться на открытом месте.')}
       const off=world.atlas.garage[u.car][2]/2000+.82;
       close();place(spot?.x??u.x-sin(u.a)*off,spot?.z??u.z+cos(u.a)*off,u.a,spot?.y,true);
+      if(taxi)return true;
       return toast('У машины · нажми «Сесть»',2300);
     }
     if(u.inside===22)return kin.meet(u);
@@ -1942,6 +1943,7 @@
       case 'heroZoom':fullFigure=!fullFigure;return chooseHero(selectedHero,firstChoice);
       case 'rename':return editHeroName();
       case 'heroGo':
+        if(firstChoice&&entryRole)club?.startRole(entryRole);
         h.heroNames=draftNames;
         return chooseLook(KubachiHeroes[selectedHero].look,selectedHero);
       case 'garage':return garage();
@@ -2401,7 +2403,7 @@
     const marketAction=!deals.active()&&usedMarket?.near(),demo=drive&&marketAction?.[0]==='um:home';
     play.classList.toggle('clan-area',!!(marketAction||clans?.near()));
     races.tick(!marketAction&&!clans?.near()&&!testDrive&&!drive&&!routed&&!deals?.playing()&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!roadside.choosing&&!keep.roof(p)&&!nearCircle(p)&&!carryRoute()&&!benchLine,
-      loaded?!tg.param&&!r&&!ring.open&&!touchX&&!touchY&&Math.abs(p.speed||0)<.2&&!p.lift&&!drive&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!deals.playing()&&!roadside.choosing&&!benchLine:null);
+      loaded?!tg.param&&!entryRole&&!club?.role()&&!r&&!ring.open&&!touchX&&!touchY&&Math.abs(p.speed||0)<.2&&!p.lift&&!drive&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!deals.playing()&&!roadside.choosing&&!benchLine:null);
     const target=routed?targetOf(g):null,arrived=routed&&!run&&marker==null&&within(g);
     const page=crewCar?'convoy':run?'runPanel':marker!=null?'stop'+marker:story?'map':g?.page||(chaseDemo?'demoMenu':testDrive?'teslaHelp':'board');
     const task=run?.tasks[run.leg];
@@ -2591,7 +2593,8 @@
       const xy=u.publicGuest?projected.get(u)?.slice():world.label(sharedStreet.nameplate(fun.label(u)));tag.hidden=!xy||p.inside!==u.inside||p.inside===22&&p.visit!==u.visit||p.ride===u.pid||dist(u.x,u.z)>62||!!u.ride;
       if(yard&&world.floorFrame?.joke||u.publicGuest&&cam.festivalArch>0)tag.hidden=true;
       if(!tag.hidden){
-        const label=u.publicGuest?(u.voiceLevel>.04?'◖))  ':'')+u.name+(u.relation==='incoming'?' · заявка':u.gesture?' · '+live.caption(u):''):(u.voiceLevel>.04?'◖))  ':'')+(u.heroName||u.name)+(u.stale?' · ждём связь':u.disabled?' · заглох':u.park?.hood?' · у капота':u.action==='dance'?' · ♫':'');
+        const job=VillageRules.roles[club?.role(u.pid)];
+        const label=(job?job[0]+' · ':'')+(u.publicGuest?(u.voiceLevel>.04?'◖))  ':'')+u.name+(u.relation==='incoming'?' · заявка':u.gesture?' · '+live.caption(u):''):(u.voiceLevel>.04?'◖))  ':'')+(u.heroName||u.name)+(u.stale?' · ждём связь':u.disabled?' · заглох':u.park?.hood?' · у капота':u.action==='dance'?' · ♫':''));
         if(tag.textContent!==label){
           if(u.publicGuest){const text=document.createElement('i');text.textContent=label;tag.replaceChildren(text)}
           else tag.textContent=label;
@@ -3209,7 +3212,7 @@
     if(!park)toast('Снова на дороге');
   }
   let gallery,previewIndex=0,fullFigure=false,turn=.18;
-  let selectedHero=1,firstChoice=false,draftNames,anonymousVisit=false;
+  let selectedHero=1,firstChoice=false,entryRole='',draftNames,anonymousVisit=false;
   const displayName=i=>draftNames[i]||KubachiHeroes[i].name;
 
   function editHeroName(){
@@ -3287,8 +3290,12 @@
       '<div class="cast-strip" aria-label="Герои">'+portraits+'</div>'+
       (welcome&&cloud.ready?'<button class="lv-display" data-go="publicName" aria-label="Показывать имя из Telegram в общем селе" aria-pressed="'+!anonymousVisit+'">'+
         '<i></i><span>'+(anonymousVisit?'В селе виден псевдоним':'В селе видно имя из Telegram')+'</span></button>':'')+
+      (welcome&&cloud.ready?'<label class="rp-start">'+icon('jobs',19)+'<select aria-label="Профессия при входе" id="rp-pick">'+
+        '<option value="">Выбрать профессию · по желанию</option>'+
+        Object.entries(VillageRules.roles).map(([k,[name]])=>'<option value="'+k+'"'+(entryRole===k?' selected':'')+'>'+name+'</option>').join('')+'</select></label>':'')+
       row(b('listen','▶ Голос'),b('heroGo',welcome?'Войти в село':'Выбрать героя','main'))+'</div>');
     el.dataset.mode='heroes';
+    const select=el.querySelector('#rp-pick');if(select)select.onchange=()=>{entryRole=select.value};
     const view=el.querySelector('.cast-drag');
     let lastX;
     view.onpointerdown=e=>{lastX=e.clientX;view.setPointerCapture(e.pointerId)};
@@ -3998,7 +4005,8 @@
       canMove:()=>!p.stolen&&!law.rank()&&!p.ride&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&(!trip.state||trip.state.village&&!p.court&&!crew.open()&&!convoy.open()&&!trip.state.peers.some(v=>v.ride===trip.state.me)),
       drag:()=>drag,playHorn},cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
     blocked:()=>testDrive||!!(duel.active()||run||custody.active||p.court||S.circle)});
-  club=window.KubachiVillageClub?.({p,live,world,T,cloud,trip,go:act,close,opened:()=>opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam,
+  club=window.KubachiVillageClub?.({p,live,ptt:social.radio,world,T,cloud,trip,go:act,close,opened:()=>opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam,
+    boardTaxi(pid){if(!nearCar(pid))return false;boardPassenger(pid);return !!p.ride},
     allowed:()=>!outingBlocked()&&!live.festival.driving&&!club?.racing(),travel,place,home:enterFamily,visit:visitClub,meet,muted:()=>h.quiet,
     address(i){if(p.car>=0)inCar(false);if(p.car<0)kin.reside(i)},
     say(cue){

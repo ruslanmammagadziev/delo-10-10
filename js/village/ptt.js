@@ -13,8 +13,8 @@ window.KubachiRelay=(()=>{
 })();
 window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
   let room,key,range=false,pointer=null,generation=0,mic,checking=0,safety;
-  let street=false,village,indoor=false;
-  const state=()=>street&&!indoor?village?.():trip.state;
+  let street=false,village,indoor=false,band=null;
+  const state=()=>band?band():street&&!indoor?village?.():trip.state;
   const inReach=v=>!!v&&!v.stale&&(p.inside||0)===(v.inside||0)&&
     (p.inside!==22||p.visit===v.visit)&&Math.hypot((p.inside?p.ix:p.x)-(p.inside?v.ix:v.x),(p.inside?p.iz:p.z)-(p.inside?v.iz:v.z))<30;
   let handsFree=false,meter;
@@ -56,9 +56,18 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
     button.classList.remove('live');
   }
   function stop(){
-    release();key=room=p.radioKey=p.villageKey=null;button.hidden=true;street=indoor=false;
+    release();band=null;key=room=p.radioKey=p.villageKey=p.bandKey=null;button.hidden=true;street=indoor=false;
     for(const u of calls.values())end(u);
     retry.clear();if(trip.state)trip.send();
+  }
+  function patrol(provider){
+    if(band){stop();return}
+    if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)return toast('Голосовая связь недоступна на этом устройстве');
+    const initial=provider();
+    if(!initial)return toast('Выйди на улицу и проверь связь с селом');
+    if(key)stop();
+    band=provider;room=initial.room;key=p.bandKey=nonce();checking=0;
+    toast('Патруль · удерживай микрофон, чтобы говорить');
   }
   function enable(local=false){
     if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)return toast('Голосовая связь недоступна на этом устройстве');
@@ -112,12 +121,13 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
     for(const u of calls.values())if(u.audio.paused&&u.audio.srcObject)u.audio.play().catch(()=>{});
   },{passive:true});
   function proximity(u,v){
+    if(band){u.audio.muted=!v;u.audio.volume=1;return}
     const d=v?street&&p.inside?Math.hypot(p.ix-v.ix,p.iz-v.iz):Math.hypot(p.x-v.x,p.z-v.z):Infinity;
     u.audio.volume=(range||street)?Math.min(1,Math.max(0,(30-d)/22)):1;
     u.audio.muted=(range||street)&&(!v||d>=30||(p.inside||0)!==(v.inside||0)||p.inside===22&&p.visit!==v.visit);
   }
-  async function connect(v){
-    const me=state().me,onStreet=street&&!indoor,offer=me<v.pid,post={room,seat:me,peer:v.pid,key,other:v.radioKey};
+  async function connect(v,me){
+    const onStreet=!!band||street&&!indoor,offer=me<v.pid,post={room,seat:me,peer:v.pid,key,other:v.radioKey,...(band?{channel:'patrol'}:{})};
     let pc;
     try{pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]})}
     catch{stop();toast('Рация недоступна');return}
@@ -137,7 +147,7 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
     };
     pc.ontrack=({track})=>{
       if(!current(u)||track.kind!=='audio')return;
-      proximity(u,state().peers.find(p=>p.pid===u.id));
+      proximity(u,state()?.peers.find(p=>p.pid===u.id));
       u.audio.srcObject=new MediaStream([track]);u.meter=analyze(u.audio.srcObject);
       u.audio.play().catch(()=>{if(current(u))toast('Коснись экрана, чтобы слышать друзей')});
     };
@@ -186,13 +196,14 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
       indoor=!indoor;room=state().room;key=nonce();retry.clear();
       p.radioKey=indoor?key:null;p.villageKey=indoor?null:key;trip.send();
     }
-    if(!room||room!==state()?.room||document.hidden||(!street||indoor)&&trip.linkState()==='lost')return stop();
+    const channel=state();
+    if(!room||room!==channel?.room||document.hidden||!band&&(!street||indoor)&&trip.linkState()==='lost')return stop();
     button.hidden=!!opened();if(button.hidden&&pointer!==null)release();
-    const roster=state().peers.filter(v=>v.radioKey&&(street?inReach(v):trip.linkState(v.pid)!=='lost'));
+    const roster=channel.peers.filter(v=>v.radioKey&&(band||(street?inReach(v):trip.linkState(v.pid)!=='lost')));
     for(const u of calls.values())if(!roster.some(v=>u.id===v.pid&&u.remote===v.radioKey))end(u);
     for(const v of roster){
       const u=calls.get(v.pid);
-      if(!u){if(t>(retry.get(v.pid)||0))connect(v);continue}
+      if(!u){if(t>(retry.get(v.pid)||0))connect(v,channel.me);continue}
       proximity(u,v);
     }
     p.voiceLevel=mic?(meter?.read()??.45):0;
@@ -202,8 +213,8 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
       levels.set(u.id,level);speaking=Math.max(speaking,level);
     }
     if(speaking>.07&&typeof EngineSound!=='undefined')EngineSound.duck?.(.42,.28);
-    const label=(handsFree?'ВКЛ · ':'')+peers().length;
+    const label=band?'ДПС · '+peers().length:(handsFree?'ВКЛ · ':'')+peers().length;
     if(button.lastChild.textContent!==label)button.lastChild.textContent=label;
   }
-  return {enable,stop,tick,openMic,level:id=>levels.get(id)||0,handsFree:()=>handsFree,bind(get){village=get},street:()=>street,enabled:()=>!!key,near:()=>range,toggle(){range=!range}};
+  return {patrol,onPatrol:()=>!!band,enable,stop,tick,openMic,level:id=>levels.get(id)||0,handsFree:()=>handsFree,bind(get){village=get},street:()=>street,enabled:()=>!!key,near:()=>range,toggle(){range=!range}};
 };

@@ -60,7 +60,7 @@ function publicPose(p,now,check){
   const gesture=['wave','tea','ride','race','photo','tower','fire','show','horn'].includes(p.gesture)&&Number.isSafeInteger(p.gestureAt)&&
     p.gestureAt>now-8000&&p.gestureAt<=now+2000?p.gesture:'';
   const sitting=inside===10&&p.sitting===true;
-  return {...localScene(p,now),...(token(p.talk)?{talk:p.talk}:{}),...(p.riding===true?{riding:true}:{}),x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
+  return {...localScene(p,now),...(token(p.band)?{band:p.band}:token(p.talk)?{talk:p.talk}:{}),...(p.riding===true?{riding:true}:{}),x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
     car,paint:index(p.paint,6),look:index(p.look,5),hero:index(p.hero,5),inside,
     kit:car>=0?index(p.kit,2**48-1):0,livery:car>=0?index(p.livery,3):0,
     ix:inside?bounded(p.ix,-5,5):0,iz:inside?bounded(p.iz,-6,6):0,sitting,
@@ -292,7 +292,7 @@ export async function live(sql,user,q,check,nonce){
       SELECT sender,recipient,stamp,body FROM kb_live_notes
         WHERE (recipient=${seat} OR sender=${seat}) AND stamp>=${since}
         ORDER BY stamp DESC,sender LIMIT 48) n) AS notes,
-    (SELECT jsonb_agg(jsonb_build_object('pid',v.seat,'slot',v.slot,'at',v.seen,'p',v.pose,'together',s.hub IS NOT NULL AND s.hub=u.hub
+    (SELECT jsonb_agg(jsonb_build_object('pid',v.seat,'slot',v.slot,'at',v.seen,'p',v.pose-'band','together',s.hub IS NOT NULL AND s.hub=u.hub
         AND EXISTS(SELECT 1 FROM kb_trips g WHERE g.room=s.hub AND g.village AND g.expires>now() AND g.players ? s.uid AND g.players ? v.uid),'handle',v.handle,'first',CASE WHEN v.named THEN u.nick END,
         'friendCode',CASE WHEN f.status='friend' THEN u.code END,
         'relation',CASE WHEN f.status='friend' THEN 'friend'

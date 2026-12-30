@@ -235,6 +235,7 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
     if(op==='known')return known();
     if(op==='talk'){
       if(!radio)return;
+      if(radio.onPatrol?.())return page('Рация патруля','<p>Ты на связи с патрулём. При переходе на частоту компании связь с патрулём отключится.</p>'+actions(main('listen','Перейти к компании'),btn('silence','Выключить')));
       return page('Рация',radio.enabled()&&!radio.street?.()?'<p>Удерживай микрофон, чтобы говорить с участниками, включившими рацию. Отпусти, чтобы выключить микрофон.</p>'+
         '<p>'+(radio.near()?'Ты слышишь только тех, кто рядом.':'Ты слышишь всю компанию.')+' Тебя слышат участники с включённой рацией.</p>'+
         actions(btn('near',radio.near()?'Всю компанию':'Только рядом'),btn('silence','Выключить')):

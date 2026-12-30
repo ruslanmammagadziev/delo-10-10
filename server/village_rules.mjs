@@ -12,7 +12,44 @@ export const VillageRules={
     mechanic:['Механик','Выездной ремонт и тюнинг','tune'],
     silver:['Ювелир','Гравировка и продажа серебра','gem'],
     farm:['Фермер','Урожай, молоко и поставки','leaf'],
-    business:['Хозяин дела','Кафе, лавка или отель','shop']
+    business:['Хозяин дела','Кафе, лавка или отель','shop'],
+    courier:['Теневой курьер','Доставь тайный груз за 3 минуты','jobs'],
+    getaway:['Угонщик','Уведи заказное авто от патруля','auto']
+  },
+  grades:{
+    patrol:['Стажёр','Инспектор','Старший инспектор','Начальник смены'],
+    taxi:['Стажёр','Водитель','Профессионал','Ас дорог'],
+    mechanic:['Ученик','Слесарь','Мастер','Главный механик'],
+    silver:['Ученик','Подмастерье','Гравёр','Мастер Кубачи'],
+    farm:['Помощник','Садовод','Хозяин двора','Агроном'],
+    business:['Продавец','Управляющий','Предприниматель','Купец'],
+    courier:['Посыльный','Курьер','Связной','Невидимка'],
+    getaway:['Новичок','Перегонщик','Пилот','Призрак гор']
+  },
+  career(role,job={}){
+    const count=job.count||0,rep=job.rep??Math.min(100,count*4);
+    const step=rep>=100?3:rep>=40?2:rep>=12?1:0;
+    return {count,rep,step,title:this.grades[role][step],next:[12,40,100][step],
+      left:4-count%4,salary:[120,180,260,380][step]};
+  },
+  repairMs:5500,
+  // Longitudinal service point and outer fender, metres from chassis centre.
+  // Approach from either side, clear of the forward-opening 2107 and Niva lids.
+  bays:[[1.44,.81],[1.52,.825],[1.58,.84],[1.27,.84],[1.81,.92],[1.83,.99],
+    [1.85,.95],[1.52,.89],[2.32,1.04],[1.77,.87],[1.72,.94],[1.69,1.03]],
+  bay(p,mechanic){
+    const [d,width]=this.bays[p.car]||this.bays[0],u=Math.cos(p.a),v=Math.sin(p.a);
+    const side=mechanic&&(mechanic.z-p.z)*u-(mechanic.x-p.x)*v<0?-1:1;
+    return {x:p.x+u*d,z:p.z+v*d,a:p.a,side,width};
+  },
+  hood(p,mechanic){
+    const {x,z,a,side,width}=this.bay(p,mechanic),offset=side*(width+.44);
+    return [x-Math.sin(a)*offset,z+Math.cos(a)*offset];
+  },
+  signals:['Нужна подмога','Начинаю погоню','На месте','Всё спокойно'],
+  runs:{
+    courier:[[0,9],[9,6],[6,0]],
+    getaway:[[4,5,0],[5,6,2],[6,4,1]]
   },
   pasture:[138.7,350.8],
   patrol:[0,4,9,6,5],

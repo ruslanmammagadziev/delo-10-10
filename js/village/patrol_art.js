@@ -119,6 +119,7 @@ window.KubachiPatrolArt=function(T,scene){
     const jacket=model.body.children[0]?.material,sleeve=model.limbs[0].sleeve.material;
     const navy=new T.MeshPhongMaterial({color:0x34455c,shininess:7,specular:0x101415,side:T.DoubleSide});
     model.body.traverse(o=>{if(o.material===sleeve||o.material===jacket)o.material=navy});
+    if(model.gown)model.gown.material=navy;
     const cleanup=()=>{};
     cleanup.dispose=()=>navy.dispose();
     batch(model.head,'peak',(box,ball,cyl)=>{
@@ -368,5 +369,17 @@ window.KubachiPatrolArt=function(T,scene){
     if(p.police==='uaz')patrol469(model);
     if(p.police==='tank')return armor(o,model);
   }
-  return {decorate,update};
+  // Shared geometry, attached to the palm only while a service order is active.
+  function wrench(wrist){
+    return batch(wrist,'spanner',(box,ball,cyl,rod)=>{
+      rod(silver,-.06,-.079,0,.185,-.092,0,.014);
+      rod(ink,-.04,-.08,0,.077,-.086,0,.017);
+      for(const s of sides){
+        rod(silver,.17,-.092,0,.19,-.092,s*.029,.012);
+        rod(silver,.19,-.092,s*.029,.23,-.092,s*.029,.012);
+      }
+      cyl(steel,-.061,-.079,0,.024,.018,.024);
+    });
+  }
+  return {decorate,update,wrench};
 };

@@ -7,9 +7,9 @@ const db=new PGlite(),clock=Date.now,seat={};
 let now=clock(),seq=now-80000;
 const sql=async(parts,...vals)=>(await db.query(parts.reduce((q,p,i)=>q+(i?'$'+i:'')+p,''),vals)).rows;
 const api=(i,q)=>play(sql,{id:'PrivateAccountNumber'+i,name:'Test'+i},q);
-const visit=async(i,car=-1,spot=0,dx=0,speed=0,riding=false)=>{
+const visit=async(i,car=-1,spot=0,dx=0,speed=0,riding=false,dz=0)=>{
   const [x,z]=R.places[spot];
-  const r=await api(i,{op:'live',action:seat[i]?'sync':'arrive',seat:seat[i],seq:++seq,directory:true,pose:{x:x+dx,z,a:0,car,speed,riding}});
+  const r=await api(i,{op:'live',action:seat[i]?'sync':'arrive',seat:seat[i],seq:++seq,directory:true,pose:{x:x+dx,z:z+dz,a:0,car,speed,riding}});
   seat[i]=r.seat;
 };
 function req(i,cmd,q={},action=cmd?'rp':'view'){
@@ -82,7 +82,16 @@ test('Mechanic needs nearby stationary client, correct model and express accepta
     const a=await req(1,'offer',{peer:seat[2],kind}),ref=a.rp.contacts.at(-1).ref;
     await visit(2,3,0,3);await reject(req(2,'accept',{ref}));
     await visit(2,2,0,3);const b=await req(2),cost=R.jobs[kind][1];
-    const paid=await req(2,'accept',{ref,price:1});
+    let paid=await req(2,'accept',{ref,price:1});
+    if(kind==='repair'){
+      assert.equal(paid.balance,b.balance);
+      await reject(req(1,'begin',{ref}));
+      await visit(1,-1,0,4.58,0,false,1.3);await req(1,'begin',{ref});
+      for(let i=0;i<6;i++){
+        now+=760;await visit(1,-1,0,4.58,0,false,1.3);await visit(2,2,0,3);
+        paid=await req(2);
+      }
+    }
     assert.equal(paid.balance,b.balance-cost);assert.equal(paid.rp.receipt.kind,kind);
     assert.equal((await req(1)).balance,a.balance+cost);
     await reject(req(2,'accept',{ref}));
@@ -111,6 +120,11 @@ test('Real taxi only pays for the actual host seat, never a different car or a r
   const seatB=await api(8,{op:'tripJoin',social:true,invite:ticket.invite,pose:pose()});
   const seated=await api(8,{op:'tripSync',social:true,room:host.room,seat:seatB.me,pose:pose({ride:host.me})});
   assert.equal(seated.ride,host.me);
+  await visit(7,2,4,0,9);
+  assert.equal(!!(await req(7)).links.find(o=>o.ref===ref).arrived,false);
+  await reject(req(7,null,{ref},'fare'));
+  await visit(7,2,4);
+  assert.equal((await req(7)).links.find(o=>o.ref===ref).arrived,true);
   const completed=await req(7,null,{ref},'fare');
   assert.equal(completed.balance,accepted.balance+300);
   assert.equal(completed.rp.record.taxi.total,300);
@@ -168,4 +182,93 @@ test('A patrol shift uses every post greeting once across shifts, shared by offi
     assert(!seen.has(cue));seen.add(cue);
     await req(8,'cancel',{ref});await shift(7,'');
   }
+});
+
+test('Service call travels to the customer, stays at hood and cancels without a charge on departure',async()=>{
+  now+=60000;
+  await visit(11,1,9);await visit(12,4);await visit(13);
+  await shift(11,'mechanic');
+  const start=await req(12,'call',{peer:seat[11]}),ref=start.rp.contacts[0].ref;
+  await reject(req(13,'respond',{ref}));
+  await req(11,'respond',{ref});
+  await reject(req(11,'begin',{ref}));
+  await visit(11,-1,0,1.81,0,false,1.35);
+  assert.ok((await req(11,'begin',{ref})).rp.wrench);
+  assert.ok((await req(12)).rp.hood);
+  const shown=(await req(13)).rp.peers;
+  assert.ok(shown.find(v=>v.pid===seat[11])?.wrench);
+  assert.ok(shown.find(v=>v.pid===seat[12])?.hood);
+  now+=2700;await visit(12,4);await visit(11,-1,0,1.81,0,false,1.35);
+  assert.equal((await req(11)).rp.contacts[0].phase,'arrive');
+  await req(11,'begin',{ref});
+  await visit(11,-1,0,-2.6);
+  assert.equal((await req(12)).rp.hood,undefined);
+  await visit(12,4,0,0,5);
+  const done=await req(12);
+  assert.equal(done.rp.contacts[0].done,'cancel');
+  assert.equal(done.balance,start.balance);
+  assert.equal(done.rp.receipt,undefined);
+});
+test('Patrol credentials stay local and dispatch stays on duty',async()=>{
+  await visit(21,7);await visit(22,-1,4);await visit(23);
+  await shift(21,'patrol');await shift(22,'patrol');
+  await req(21,'badge');await req(21,'radio',{index:1});
+  await reject(req(23,'radio',{index:2}));
+  await reject(req(21,'radio',{index:2}));
+  const patrol=(await req(22)).rp,visitor=(await req(23)).rp;
+  assert.equal(patrol.radio[0].index,1);assert.equal(visitor.radio.length,0);
+  assert.equal(patrol.peers.find(v=>v.pid===seat[21]).badge,undefined);
+  assert.equal(visitor.peers.find(v=>v.pid===seat[21]).badge.title,'Стажёр');
+  assert.doesNotMatch(JSON.stringify(visitor),/PrivateAccountNumber/);
+});
+test('Wanted courier is visible to patrol only. Intercept requires fresh contact, pays once and stops delivery',async()=>{
+  now+=35000;await visit(24,7);await visit(25,2);await visit(26);
+  await shift(24,'patrol');await shift(25,'courier');
+  const start=await req(25,'run'),ref=start.rp.run.ref;
+  assert.equal((await req(26)).rp.alerts.length,0);
+  const officer=await req(24);
+  assert.equal(officer.rp.alerts[0].pid,seat[25]);
+  await reject(req(24,'intercept',{peer:seat[25]}));
+  await reject(shift(25,''));
+  now+=6100;await visit(24,7,0,4);await visit(25,2);
+  await req(24,'intercept',{peer:seat[25]});
+  for(let i=0;i<5;i++){now+=700;await visit(24,7,0,4);await visit(25,2);await req(24)}
+  const caught=await req(25);
+  assert.equal(caught.rp.outcome.result,'caught');assert.equal(caught.balance,start.balance);
+  await reject(req(25,'deliver',{ref}));
+  assert.equal((await req(24)).balance,officer.balance+360);
+});
+test('Getaway car and route, reputation, promotion and payroll survive new shifts',async()=>{
+  await visit(27,1,4);await shift(27,'getaway');await reject(req(27,'run'));
+  let cash;
+  for(let i=0;i<4;i++){
+    now+=35000;
+    const [from,to,model]=R.runs.getaway[i%3];
+    await visit(27,model,from);
+    const started=await req(27,'run'),ref=started.rp.run.ref;cash??=started.balance;
+    await reject(req(27,'deliver',{ref}));
+    now+=50000;await visit(27,model,to);
+    const s=await req(27,'deliver',{ref});await reject(req(27,'deliver',{ref}));
+    assert.equal(s.balance,cash+(i+1)*650+(i===3?180:0));
+  }
+  await shift(27,'farm');const r=(await shift(27,'getaway')).rp.record.getaway;
+  assert.equal(r.count,4);assert.equal(r.rep,16);assert.equal(r.pay.amount,180);
+  assert.equal(R.career('getaway',r).step,1);
+});
+
+test('Long-distance patrol audio requires two opt-ins, current patrol shifts, correct channel and matching key',async()=>{
+  const keys=['x'.repeat(24),'y'.repeat(24),'z'.repeat(24)];
+  const sync=(i,band=keys[i-30])=>api(i,{op:'live',action:'sync',seat:seat[i],seq:++seq,directory:true,pose:{x:(i-30)*350,z:0,a:0,car:-1,band}});
+  for(let i=30;i<33;i++){await visit(i);await sync(i)}
+  const radio=(i,channel='patrol')=>api(30,{op:'square',action:'voice',seat:seat[30],peer:seat[i],key:keys[0],other:keys[i-30],channel});
+  assert.equal((await radio(31)).allowed,false);
+  await shift(30,'patrol');await shift(31,'patrol');await shift(32,'taxi');
+  assert.equal((await radio(31)).allowed,true);
+  assert.equal((await radio(31,'street')).allowed,false);
+  assert.equal((await radio(32)).allowed,false);
+  assert.equal((await req(32)).rp.squad.length,0);
+  assert.equal((await req(30)).rp.squad[0].pid,seat[31]);
+  assert.ok(!JSON.stringify(await sync(32)).includes(keys[1]));
+  await sync(31,null);assert.equal((await radio(31)).allowed,false);
+  await sync(31);await shift(31,'');assert.equal((await radio(31)).allowed,false);
 });

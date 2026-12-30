@@ -16,7 +16,7 @@ export async function squareSchema(sql){
     upto bigint NOT NULL,PRIMARY KEY(uid,thread))`;
 }
 
-async function voice(sql,id,{seat,peer,key,other,sdp},now,check){
+async function voice(sql,id,{seat,peer,key,other,sdp,channel},now,check){
   check([seat,peer,key,other].every(valid)&&seat!==peer);
   if(sdp!=null)check(voiceOnly(sdp));
   const [r]=await sql`WITH pair AS (
@@ -25,11 +25,18 @@ async function voice(sql,id,{seat,peer,key,other,sdp},now,check){
       WHERE a.uid=${id} AND a.seat=${seat} AND a.slot IS NOT NULL AND b.slot IS NOT NULL
         AND x.policy IN ('ask','open') AND y.policy IN ('ask','open')
         AND least(a.seen,b.seen)>${now-4500}
-        AND a.pose->>'talk'=${key} AND b.pose->>'talk'=${other}
+        AND CASE WHEN ${channel==='patrol'}::boolean THEN
+          a.pose->>'band'=${key} AND b.pose->>'band'=${other}
+          AND EXISTS(SELECT 1 FROM kb_commons c WHERE c.village=1
+            AND c.doc->'users'->a.uid->'work'->>'seat'=a.seat
+            AND c.doc->'users'->b.uid->'work'->>'seat'=b.seat
+            AND c.doc->'users'->a.uid->'work'->>'role'='patrol'
+            AND c.doc->'users'->b.uid->'work'->>'role'='patrol')
+        ELSE a.pose->>'talk'=${key} AND b.pose->>'talk'=${other}
         AND a.pose->>'inside'=b.pose->>'inside'
         AND CASE WHEN a.pose->>'inside'='10'
           THEN ((a.pose->>'ix')::float-(b.pose->>'ix')::float)^2+((a.pose->>'iz')::float-(b.pose->>'iz')::float)^2
-          ELSE ((a.pose->>'x')::float-(b.pose->>'x')::float)^2+((a.pose->>'z')::float-(b.pose->>'z')::float)^2 END < 900
+          ELSE ((a.pose->>'x')::float-(b.pose->>'x')::float)^2+((a.pose->>'z')::float-(b.pose->>'z')::float)^2 END < 900 END
         AND NOT EXISTS(SELECT 1 FROM kb_live_blocks WHERE (actor=a.uid AND subject=b.uid) OR (actor=b.uid AND subject=a.uid))
   ), clean AS (DELETE FROM kb_direct WHERE room='square' AND expires<=now()
      AND NOT (sender=${seat} AND target=${peer})),

@@ -1443,10 +1443,10 @@ window.KubachiPortraits=function(T,library,loader){
       springing=active>0;
       const walkWeight=stride*step,turn=cos(phase)*walkWeight;
       const incline=w?.007-at(2)*(.119+.052*pace)*walkWeight:-.012-.37*at(2)*walkWeight;
-      const bend=actor?.drawing?.bend||0;
+      const bend=actor?.rpWrench ? .59-.045*sin(time*6):actor?.drawing?.bend||0;
       const tilt=incline-bend-(hero===3?.029:hero===4?.023:0)*step-.168*crouch-.047*up-.019*fall-.184*land;
       const yaw=-at(3)*(.59-.12*pace)*walkWeight-.109*lead*up+.047*lead*fall;
-      const drop=.131*crouch+.139*land+(actor?.drawing?.crouch||0);
+      const drop=.131*crouch+.139*land+(actor?.rpWrench ? .047 : actor?.drawing?.crouch||0);
       body.position.set(-.048*compress,.896+.003*sin(time*2.2)+walkWeight*(.76*at(0)-.025-.02*pace)-drop,
         (w?.526:.69)*(at(1)-.02+.04*pace)*walkWeight);
       body.rotation.set(clamp(-at(4)*.23,-.066,.066)*walkWeight+.029*lead*up,yaw,tilt);
