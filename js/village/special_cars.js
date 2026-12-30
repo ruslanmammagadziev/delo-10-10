@@ -430,7 +430,9 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
   }
   }
   const column=new T.Group();shell.add(column);
-  column.position.set(.267,ev?.851:.987,-.35);
+  // Keep the dashboard and the eye fixed when adjusting reach to the wheel.
+  const dashX=-.146,dashY=ev?1.087:1.223;
+  column.position.set(dashX+(ev?.348:.322),dashY-(ev?.236:.222),-.35);
   column.rotation.z=-.314;
   const bracket=new T.Group();shell.add(bracket);if(ev)bracket.position.set(-.137,-.074,0);
   box(black,.365,H-.149,0,.045,.072,.239,0,bracket);
@@ -700,7 +702,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     const p=frontTag.geometry.attributes.position;
     for(let i=0;i<p.count;i++)p.setXYZ(i,...coach.front(-.521-p.getX(i),.498+p.getY(i),.037));
     frontTag.rotation.y=0;frontTag.position.set(0,0,0);shell.add(frontTag)}
-  const fit=fitDriver?.casting?.(n,shell,column,column.position.x-.413,column.position.y+.236,.163,.02);
+  const fit=fitDriver?.casting?.(n,shell,column,dashX,dashY,.163,.02);
   // Seat height leaves room under the curved headliner, including the papakha.
   const seatDrop=hero=>hero===4?.066:hero===2?.018:0;
   let steerHands,instruments,speedBefore=0,step=.016;const hidden=[];
@@ -815,7 +817,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
   function cockpit(camera,p,guest){
     if(!guest)for(const item of hidden)item.visible=false;
     seatPad.visible=!!guest;inSeat.value=1;glass.opacity=.065;
-    const y=column.position.y+.236,x=column.position.x-.413;
+    const y=dashY,x=dashX;
     instruments??=fitDriver?.cabin?.(n,shell,column,x,y,.163,.02,fit);
     instruments?.refresh(speedBefore,p.hour??12,step,(p.turn||0)*.91,p);
     shell.updateWorldMatrix(true,false);
@@ -826,10 +828,10 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
       for(let j=0;j<guests.length;j++)fitDriver?.interior?.(guests[j],j===i,max(0,-(guest.s.ax||0)*.1));
       KubachiRideCabin.view(camera,p,shell,i?-.526:x-.015,y-(i?.13:ev?.05:.036),i?(i===1?-.033:.033):.379,guest,step);
     }else{
-      const tallEV=ev&&camera.aspect<1;
-      camera.position.set(x-(tallEV?.136:.091),y+(tallEV?-.002:.024),tallEV?-.277:-.332).applyMatrix4(shell.matrixWorld);
-      camera.lookAt(V(x+3.6,y-(tallEV?.83:camera.aspect<1?.6:.829),(tallEV?.108:-.03)+.16*(p.turn||0)).applyMatrix4(shell.matrixWorld));
-      camera.fov=tallEV?89:camera.aspect<1?85:74;camera.updateProjectionMatrix();
+      const tall=camera.aspect<1,tallEV=ev&&tall;
+      camera.position.set(x-(tallEV?.136:tall?.122:.105),y+(tallEV?-.002:.024),tallEV?-.277:tall?-.35:-.332).applyMatrix4(shell.matrixWorld);
+      camera.lookAt(V(x+3.6,y-(tallEV?.83:tall?.6:.829),(tallEV?.108:tall?-.35:-.03)+(tall&&!ev?.08:.16)*(p.turn||0)).applyMatrix4(shell.matrixWorld));
+      camera.fov=tallEV?89:tall?91:76;camera.updateProjectionMatrix();
       bracket.position.z=camera.aspect<1?-.148:0;
     }
     if(rearView&&!p.preview){

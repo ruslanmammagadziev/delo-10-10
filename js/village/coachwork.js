@@ -823,12 +823,16 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       }
     }
     // Column, ignition barrel and independent light / wiper stalks.
-    const hubY=(eye-column.position.y)*1000;
-    line(dark,44,[driver,hubY,uaz?344:422],[driver,hubY+80,585]);
+    // Follow the physical hub all the way to the bulkhead. Only the shaft
+    // should run back into the dashboard, never the rotating rim or grips.
+    const hubX=(column.position.x-seat)*1000,hubY=(eye-column.position.y)*1000;
+    const drop=-Math.tan(column.rotation.z);
+    line(dark,41,[driver,hubY+8*drop,hubX+8],[driver,hubY+(585-hubX)*drop,585]);
+    const stalkY=hubY+(469-hubX)*drop;
     for(const d of (uaz||benz?[-1]:[-1,1])){
-      line(black,7,[driver+d*37,hubY+12,469],[driver+d*150,hubY-11,483],[driver+d*221,hubY-23,469]);
-      line(trim,14,[driver+d*165,hubY-14,480],[driver+d*225,hubY-23,469]);
-      for(const a of [183,207,218])line(metal,14.3,[driver+d*a,hubY+11-a*.15,511-a*.19],[driver+d*(a+2),hubY+11-a*.15,511-a*.19]);
+      line(black,7,[driver+d*37,stalkY,469],[driver+d*150,stalkY-11,483],[driver+d*221,stalkY-23,469]);
+      line(trim,14,[driver+d*165,stalkY-14,480],[driver+d*225,stalkY-23,469]);
+      for(const a of [183,207,218])line(metal,14.3,[driver+d*a,stalkY+11-a*.15,511-a*.19],[driver+d*(a+2),stalkY+11-a*.15,511-a*.19]);
     }
     if(lux&&!ev&&!alfa&&!benz){disc(metal,driver+194,272,467,21,27);disc(black,driver+194,272,451,17,9)}
     if(n===8){
@@ -1247,10 +1251,10 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           gauge(134,0,54,'×1000',7,1);gauge(134,23,17,'clock',12,1);
         }else if(classic){
           gauge(-107,-3,74,'км/ч',180,20);gauge(107,-3,74,'×1000',8,1);
-          for(let i=0;i<3;i++)gauge(0,-52+47*i,17,['°C','Б','V'][i],6,1);
+          for(let i=0;i<3;i++)gauge(0,-23+36*i,16,['°C','Б','V'][i],6,1);
         }else{
           const split=n===1||n===2||n===3||cargo;
-          const gap=split?(cargo?71:n===2?82:n===1?76:67):n===5?99:rx?113:110,r=split?(cargo?66:n===2?65:60):n===5?56:rx?72:70;
+          const gap=split?(cargo?77:n===2?82:n===1?78:73):n===5?99:rx?113:110,r=split?(cargo?66:n===2?65:60):n===5?56:rx?72:70;
           gauge(-gap,-2,r,'×1000',n===5?6:8,1);
           gauge(gap,-2,r,'km/h',[0,200,200,200,240,220,240,0,200,0,330][n],alfa?30:20);
           if(split)for(const d of [-1,1]){
@@ -1291,8 +1295,12 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         ptr.m.scale.setScalar(q);
       }
     }
-    const loc=ev?[.38,-.199,.35]:uaz?[clusterX-.004,-.356,.467]:benz?[clusterX-.004,-.14,0]:[clusterX-.004,clusterY+(modern?.007:-.045),0];
+    // The small speed display sits in the gap above the hub, between the
+    // dials. The UAZ and Tesla have their instruments off to the right.
+    const loc=ev?[.38,-.199,.35]:uaz?[clusterX-.004,-.356,.467]:
+      [clusterX-.004,clusterY+(modern?.007:benz?.041:.047),0];
     readout=card(modern?60:56,modern?31:17,...loc,panel,4);
+    readout.o.name='Speed '+n;
     const depth=(fit.z-9)*.001;
     const center=card(436,468,depth,-.257,-column.position.z);
     g=center.c;g.translate(0,-257);
@@ -1541,7 +1549,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
   // points outwards. Oppose the thumb on the near face, fingers on the far.
   // The result is rigid in this frame so no per-frame mesh updates are needed.
   const gripCache=new WeakMap();
-  const wristF=-.066,wristT=-.041,wristR=.024;
+  // The scan's wrist ends 66 mm behind the rim. Fit the rotating cuff
+  // over the last 12 mm of skin so bending the elbow cannot expose that cut.
+  const scanF=-.066,wristF=scanF+.012,wristT=-.041,wristR=.024;
   function clasp(base,size,tube,scale){
     let shapes=gripCache.get(base);
     if(!shapes)gripCache.set(base,shapes=new Map());
@@ -1604,7 +1614,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const wheel=size/scale,delta=tube/scale-.018;
     for(let i=0;i<pos.count;i++){
       const tr=pos.getX(i)+wristT,z=.18+pos.getZ(i)+wristR;
-      let f=wristF-pos.getY(i),r=hypot(tr,z)-.18;
+      let f=scanF-pos.getY(i),r=hypot(tr,z)-.18;
       const d=hypot(f,r);
       const t=clamp((.067-d)/.031,0,1);
       const k=1+delta*t*t*(3-2*t)/d;
@@ -1950,7 +1960,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     }
     const column=new T.Group();
     const broadHub=[2,4,5,6,9].includes(n);
-    column.position.set(seat+(n===7?.341:.413),eye-(n===7?.242:broadHub?.257:.248),-.39);
+    // Leave space for the top of the tilted rim and the driver's fingers
+    // in front of the projecting visor, even at full steering lock.
+    column.position.set(seat+(n===7?.298:.322),eye-(n===7?.242:broadHub?.235:.228),-.39);
     column.rotation.z=-.314;shell.add(column);
     if(n===7)surface(g.get(4),spans[n][3]);
     const steeringWheel=mesh(n===7?g.get(4):instrumentsByModel[dashboardIndex[n]],column,gloss,false);
@@ -2162,16 +2174,17 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         return;
       }
       const portrait=clamp((.94-cam.aspect)*2,0,1);
-      const dx=mount.x-seat+.091;
+      const wide469=n===7?portrait:0,center=portrait-wide469;
+      const eyeX=seat-.108-.012*portrait-.089*wide469;
+      const dx=mount.x-eyeX;
       // Keep the physical bezel inside a narrow phone viewport.
       uniforms.remount.value.set(.084*portrait,clamp(eye+.023+.182*dx-mount.y+.026*portrait-([2,9].includes(n)?.026:0),-.25,.058),
         Math.min(-.055,(.42-.101*portrait)*dx*cam.aspect-.39));
       instrumentsPanel.mountMirror(mount,uniforms.remount.value);
-      const wide469=n===7?portrait:0;
-      eyePoint.set(seat-.091+.016*portrait-.125*wide469,eye+.024-.009*portrait,-.372+.048*wide469).applyMatrix4(root.matrixWorld);
-      target.set(seat+3.6,eye-.833+.26*portrait,-.086+.16*turn+.515*wide469).applyMatrix4(root.matrixWorld);
+      eyePoint.set(eyeX,eye+.024-.009*portrait,-.372-.018*center+.048*wide469).applyMatrix4(root.matrixWorld);
+      target.set(seat+3.6,eye-.833+.26*portrait,-.086-.304*center+(.16-.08*center)*turn+.515*wide469).applyMatrix4(root.matrixWorld);
       cam.position.copy(eyePoint);cam.lookAt(target);
-      cam.fov=cam.aspect<1?88-3.85*portrait+13*wide469:74;cam.updateProjectionMatrix();
+      cam.fov=cam.aspect<1?88+3*center+9.15*wide469:76;cam.updateProjectionMatrix();
       if(!p.preview)capture(root,L,W,eye,abs(speedBefore)>.21,mount,cam,uniforms);
     }
     return {root,animate,cockpit,dispose(){service?.dispose();mods?.dispose();hood?.dispose();bumpers?.dispose();if(lastCar===root)lastCar=null;fit.dispose();instrumentsPanel?.dispose();rider?.dispose?.();passengerSeats(null,false,0);gloss.dispose();glass.dispose()}};

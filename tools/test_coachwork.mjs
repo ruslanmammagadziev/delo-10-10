@@ -66,6 +66,37 @@ function verifyGrip(palm,column,radius,tube){
   assert(nearest>=0&&nearest<.007,'Unexpected palm-to-wheel clearance '+nearest);
   clearance=Math.min(nearest,clearance);
 }
+// Sample the rendered meshes, including the tilted upper arc and fingertips,
+// in fascia space. A flat depth test at the hub misses the visor at full lock.
+let visorGap=Infinity;
+function verifySpacing(car,n,wheel,cam){
+  const fascia=car.root.getObjectByName('Fascia '+n),gauge=car.root.getObjectByName('Speed '+n);
+  const inverse=fascia.matrixWorld.clone().invert();
+  const offAxis=n===7||n===11,axis=offAxis?'z':'x';
+  const display=gauge.getWorldPosition(new T.Vector3());
+  const limit=display.clone().applyMatrix4(inverse)[axis]-(offAxis?gauge.geometry.parameters.width*.5:0);
+  let edge=-Infinity;
+  for(const mesh of [wheel,...rider.limbs.map(l=>l.wrist.children[0])]){
+    const transform=new T.Matrix4().multiplyMatrices(inverse,mesh.matrixWorld);
+    const pos=mesh.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++)edge=Math.max(edge,probe.fromBufferAttribute(pos,i).applyMatrix4(transform)[axis]);
+  }
+  assert(limit-edge>.03,'Driver grip reaches speed display on '+n);
+  if(!offAxis){
+    const vertices=fascia.geometry.attributes.position;
+    let visor=Infinity;
+    for(let i=0;i<vertices.count;i++){
+      const pt=probe.fromBufferAttribute(vertices,i);
+      if(pt.y<-.03&&pt.y>-.15&&Math.abs(pt.z-wheel.parent.position.z)<.17)visor=Math.min(visor,pt.x);
+    }
+    assert(Number.isFinite(visor)&&visor-edge>.012,'Wheel or hand reaches visor on '+n);
+    visorGap=Math.min(visorGap,visor-edge);
+  }
+  // Also catch a clear physical gap with a blocked sight line in the cabin.
+  const dir=display.sub(cam.position);
+  const ray=new T.Raycaster(cam.position,dir.clone().normalize(),0,dir.length()-.001);
+  assert(!ray.intersectObjects([wheel,fascia],false).length,'Speed hidden on '+n+' at '+wheel.rotation.x);
+}
 let maxFittings=0;
 function verifyCabin(car,n){
   const fascia=car.root.getObjectByName('Fascia '+n),wheel=car.root.getObjectByName('Steering '+n);
@@ -103,6 +134,7 @@ for(let n=0;n<garage.garage.length;n++){
         special.animate(.5,9,'',.21,p);
         cam.aspect=turn?2.8:.55;
         special.cockpit(cam,p);special.root.updateMatrixWorld(true);
+        verifySpacing(special,n,wheel,cam);
         assert(Math.abs(wheel.rotation.x-turn*.91)<.001);
         assert(cam.projectionMatrix.elements.every(Number.isFinite));
         for(const l of rider.limbs)verifyGrip(l.wrist.children[0],wheel.parent,.163,.02);
@@ -267,6 +299,7 @@ for(let n=0;n<garage.garage.length;n++){
     cam.aspect=turn?2.8:.55;
     car.cockpit(cam,{hour:6.75});
     car.root.updateMatrixWorld(true);
+    verifySpacing(car,n,wheel,cam);
     assert(wheel.visible&&fascia.visible);
     assert(Math.abs(wheel.rotation.x-turn*.91)<.011);
     for(const l of rider.limbs)verifyGrip(l.wrist.children[0],column,radius,tube);
@@ -297,4 +330,4 @@ for(let n=0;n<garage.garage.length;n++){
 assert.equal(mirrors.size,3);
 console.log('Fleet OK · '+garage.garage.length+' vehicles × 6 drivers × 3 turns · '+triangles+
   ' hand triangles sampled · minimum rim clearance '+(clearance*1000).toFixed(2)+
-  ' mm · lowest visible driver point '+lowest.toFixed(3)+' m · 3 rear views · '+maxFittings+' triangles in largest cabin casting');
+  ' mm · minimum visor gap '+(visorGap*1000).toFixed(1)+' mm · lowest visible driver point '+lowest.toFixed(3)+' m · 3 rear views · '+maxFittings+' triangles in largest cabin casting');
