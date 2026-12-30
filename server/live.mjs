@@ -1,5 +1,6 @@
 // Public village presence is independent of private trips. A slot belongs to
 // exactly one account. Everyone visible shares the same map.
+import {Shuttle} from './shuttle.mjs';
 import {localScene} from './district.mjs';
 import {frame} from './presence.mjs';
 import {liveRaceSchema,raceSummary} from './live_race.mjs';
@@ -20,6 +21,8 @@ export async function liveSchema(sql){
   await sql`CREATE TABLE IF NOT EXISTS kb_live(
     uid text PRIMARY KEY, seat text UNIQUE NOT NULL, slot integer UNIQUE CHECK(slot>=0),
     seq bigint NOT NULL, seen bigint NOT NULL, pose jsonb)`;
+  await sql`CREATE TABLE IF NOT EXISTS kb_live_shuttle(
+    service integer PRIMARY KEY CHECK(service=1), seat text NOT NULL, expires bigint NOT NULL)`;
   // A null preference keeps older opted-in clients pseudonymous.
   await sql`ALTER TABLE kb_live ADD COLUMN IF NOT EXISTS named boolean,
     ADD COLUMN IF NOT EXISTS recent_slot integer, ADD COLUMN IF NOT EXISTS list_visit boolean`;
@@ -244,6 +247,34 @@ export async function live(sql,user,q,check,nonce){
   const automatic=action==='arrive',enter=automatic||action==='enter',send=action==='sync';
   check(enter||token(seat));
   if(enter||send||action==='leave')check(Number.isSafeInteger(seq)&&seq>0);
+  // A single short lease, never one copy per player. Validate the stop
+  // against the server timetable and the caller's last admitted position.
+  if(action==='shuttle'){
+    const until=now+15000;
+    if(q.mode==='release'){
+      await sql`DELETE FROM kb_live_shuttle b USING kb_live l WHERE b.seat=l.seat
+        AND l.uid=${id} AND l.seat=${seat}`;
+      return {released:true};
+    }
+    if(q.mode==='hold'){
+      const [held]=await sql`UPDATE kb_live_shuttle b SET expires=${until}
+        FROM kb_live l WHERE b.seat=l.seat AND l.uid=${id} AND l.seat=${seat}
+          AND l.slot IS NOT NULL AND l.seen>${now-10000} AND l.pose->>'car'='8'
+          AND b.expires>${now} RETURNING b.seat`;
+      return {until:held?until:0};
+    }
+    const bus=Shuttle.sample(now);
+    check(q.mode==='take'&&bus.wait>0,409,'away');
+    const [claimed]=await sql`INSERT INTO kb_live_shuttle(service,seat,expires)
+      SELECT 1,l.seat,${until} FROM kb_live l WHERE l.uid=${id} AND l.seat=${seat}
+        AND l.slot IS NOT NULL AND l.seen>${now-6500} AND l.pose->>'car'='-1'
+        AND l.pose->>'inside'='0' AND
+        ((l.pose->>'x')::float8-${bus.x})^2+((l.pose->>'z')::float8-${bus.z})^2<25
+      ON CONFLICT(service) DO UPDATE SET seat=excluded.seat,expires=excluded.expires
+        WHERE kb_live_shuttle.expires<=${now}
+      RETURNING seat`;
+    return {until:claimed?until:0};
+  }
   if(action==='visits'){
     // One row per account, visible only to a current member. Do not retain
     // a trail of visits or return a seat, handle, coordinates or exact time.
@@ -322,6 +353,7 @@ export async function live(sql,user,q,check,nonce){
         WHERE p.recipient=${id} AND p.id>coalesce(r.upto,0) AND NOT EXISTS(SELECT 1 FROM kb_live_blocks
           WHERE (actor=${id} AND subject=p.sender) OR (actor=p.sender AND subject=${id}))
         ORDER BY p.thread,p.id DESC LIMIT 60) m) AS unread,
+    (SELECT jsonb_build_array(seat,expires) FROM kb_live_shuttle WHERE expires>${now}) AS shuttle,
     (SELECT race FROM kb_live_race WHERE pool=0) AS race,
     (SELECT jsonb_agg(n) FROM (
       SELECT sender,recipient,stamp,body FROM kb_live_notes
@@ -357,5 +389,6 @@ export async function live(sql,user,q,check,nonce){
   for(const v of outlying)visible.add(v[0]);
   const notes=(r.notes||[]).reverse().filter(n=>visible.has(n.sender===seat?n.recipient:n.sender));
   return {seat,...(enter||action==='listing'?{listing:!!r.listing}:{}),...(q.directory?{square:true,latest:Number(r.latest||0),unread:r.unread||[],profile:!!r.handle,canShare:!!user.username}:{}),slot:r.slot%12,...(enter?{spawn:r.slot}:{}),seq:Number(r.seq),now,named:!!r.named,name:publicName(seat,r.slot,r.named?user.name:''),peers,...(outlying.length?{outlying}:{}),count:1+peers.length+outlying.length,notes,
+    shuttle:r.shuttle?[visible.has(r.shuttle[0])||r.shuttle[0]===seat?r.shuttle[0]:'',Number(r.shuttle[1])]:null,
     blocked,race,event,...(r.stale?{stale:true}:{})};
 }

@@ -8,7 +8,7 @@ export function readDistrict(packet, state, now){
     if(!Array.isArray(row)||(row.length!==11&&row.length!==13&&row.length!==18)||!row.every(Number.isFinite))continue;
     const [id,x,z,a,car,v,paint,look,hero,turn,sway,police,active,door,signal,exit,throwing,fall]=row;
     const code=(n,top)=>Number.isInteger(n)&&n>=0&&n<=top;
-    if(!code(id,1000000000)||ids.has(id)||Math.hypot(x-state.x,z-state.z)>105||
+    if(!code(id,1000000000)||ids.has(id)||Math.hypot(x-state.x,z-state.z)>144||
        Math.abs(a)>3.15||Math.abs(v)>50||!code(paint,6)||!code(look,5)||!code(hero,5)||
        Math.abs(turn)>1||Math.abs(sway)>24)continue;
     if(row.length!==18){
@@ -19,6 +19,17 @@ export function readDistrict(packet, state, now){
     ids.add(id);
   }
   const sample={at:now,rows};
+  if(Array.isArray(area.herd)&&packet.car>=0){
+    const unique=new Set();
+    const animals=area.herd.slice(0,6).filter(r=>{
+      if(!Array.isArray(r)||r.length!==8||!r.every(Number.isFinite))return false;
+      const [id,x,z,a,speed,fall,rest,step]=r;
+      if(!Number.isInteger(id)||id<0||id>84||unique.has(id)||Math.hypot(x-state.x,z-state.z)>144||
+         Math.abs(a)>3.15||speed<0||speed>14||Math.abs(fall)>1||rest<0||rest>1||Math.abs(step)>6.29)return false;
+      unique.add(id);return true;
+    }).map(r=>r.map(n=>Math.round(n*100)/100));
+    if(animals.length)sample.herd=animals;
+  }
   const cut=area.stop;
   if(Array.isArray(cut)&&cut.length===3&&cut.every(Number.isInteger)&&cut[0]>=0&&cut[0]<=13100&&
      Math.abs(cut[1])===1&&cut[2]>=0&&cut[2]<=3800)sample.stop=cut;

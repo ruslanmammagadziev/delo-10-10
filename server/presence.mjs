@@ -47,6 +47,7 @@ async function flush(sql,batch){
     (SELECT jsonb_agg(n) FROM kb_live_notes n WHERE stamp>=${Math.min(...requests.map(r=>r.since))}
       AND (sender IN (SELECT seat FROM input) OR recipient IN (SELECT seat FROM input))) AS notes,
     (SELECT max(id) FROM kb_posts WHERE thread='square') AS latest,
+    (SELECT jsonb_build_array(seat,expires) FROM kb_live_shuttle WHERE expires>${now}) AS shuttle,
     (SELECT race FROM kb_live_race WHERE pool=0) AS race`;
   const list=state.visitors||[],people=new Map(list.map(v=>[v.uid,v]));
   const mutual=(array,a,b)=>{
@@ -84,7 +85,7 @@ async function flush(sql,batch){
       const friend=friends?.has(v.uid),k=(incoming.size||sent.size)?me.seat+'/'+v.seat:'';
       const together=!!me.hub&&me.hub===v.hub,relation=friend?'friend':incoming.get(k)||sent.get(k);
       const far=r.compact&&!v.pose.away&&!v.pose.gesture&&!v.pose.inside&&
-        (me.pose.away||(me.pose.x-v.pose.x)**2+(me.pose.z-v.pose.z)**2>145**2);
+        (me.pose.away||(me.pose.x-v.pose.x)**2+(me.pose.z-v.pose.z)**2>185**2);
       const sheet=sheets.get(v.uid);
       if(far&&r.pack&&!relation&&!together&&!state.race){outlying.push(sheet.row);continue}
       const publicRow=far?sheet.far:sheet.full;
@@ -96,6 +97,6 @@ async function flush(sql,batch){
     const notes=(state.notes||[]).filter(n=>n.stamp>=r.since&&(n.sender===me.seat||n.recipient===me.seat))
       .sort((a,b)=>b.stamp-a.stamp).slice(0,48);
     resolve({slot:me.slot,seq:me.seq,stale:!me.moved||Number(me.seq)!==r.seq,named:me.named,handle:me.handle,
-      policy:me.policy,race:state.race,latest:state.latest,unread,peers,outlying,blocked:blocks,notes});
+      policy:me.policy,shuttle:state.shuttle,race:state.race,latest:state.latest,unread,peers,outlying,blocked:blocks,notes});
   }
 }

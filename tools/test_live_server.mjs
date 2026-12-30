@@ -366,3 +366,32 @@ test('Public visit list only returns offline display names and coarse time, neve
   const later=await arrive(509,'Новый');
   assert.equal((await live(509,'visits',{seat:later.seat})).total,0);
 });
+
+test('The only scheduled shuttle can be taken once, at its door, and released or recovered after disconnect',async()=>{
+  const {Shuttle}=await import('../server/shuttle.mjs');
+  now=Math.round(1000*(Math.ceil(now/(1000*Shuttle.period))*Shuttle.period+Shuttle.halts[1].time+1));
+  seq=now-10000;
+  const {x,z,wait}=Shuttle.sample(now);
+  assert(wait>16);
+  const here={...pose,x,z,inside:0};
+  const a=await enter(931,{pose:here}),b=await enter(932,{pose:here}),far=await enter(933);
+  const request=(i,s,mode)=>live(i,'shuttle',{seat:s.seat,mode});
+  assert.equal((await request(933,far,'take')).until,0);
+  const result=await Promise.all([request(931,a,'take'),request(932,b,'take')]);
+  assert.equal(result.filter(r=>r.until>now).length,1);
+  const [owner,one,other,two]=result[0].until?[931,a,932,b]:[932,b,931,a];
+  await request(other,two,'release');
+  assert.equal((await request(other,two,'take')).until,0);
+  now+=2000;
+  await send(owner,one,{...here,car:8});
+  const held=await request(owner,one,'hold');
+  assert.equal(held.until,now+15000);
+  const state=await live(other,'sync',{seat:two.seat,directory:true,compact:true,pack:1,pose:here,seq:next()});
+  assert.deepEqual(state.shuttle,[one.seat,held.until]);
+  await request(owner,one,'release');
+  assert.equal((await request(other,two,'take')).until,now+15000);
+  now+=16000;
+  assert.equal((await request(other,two,'hold')).until,0);
+  assert.equal((await send(owner,one,here)).shuttle,null);
+  await assert.rejects(request(owner,one,'take'));
+});

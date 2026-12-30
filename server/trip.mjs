@@ -83,6 +83,8 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
     look:Number.isInteger(p.look)&&p.look>=0&&p.look<6?p.look:0,
     ride:op!=='tripOpen'&&op!=='tripJoin'&&token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
     inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};
+  if(p.busSeat&&state.car<0&&!state.inside&&!state.ride)state.busSeat=true;
+  if(p.minibus&&state.car===8&&!state.inside)state.minibus=true;
   // Cooperative errands transmit address IDs and an answer, never dialogue or rewards.
   if(Array.isArray(p.errand)&&p.errand.length===4&&p.errand.every(Number.isInteger)){
     const [a,d,k,side]=p.errand;

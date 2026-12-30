@@ -404,6 +404,17 @@ window.EngineSound=(()=>{
     set(env.group.pan,.57*side/Math.max(.01,people),.37);
     return {traffic,village,crowd};
   }
+  function moo(x,z,yaw,bull,id){
+    if(!ac||!live||muted||hidden)return false;
+    const sample=buffer('herd');if(!sample)return false;
+    const panNode=pan(street),d=Math.hypot(x,z);
+    const amp=gain(low(panNode,own?1150:2900),(.28/(1+(d/11)**2))*(own?.53:1));
+    set(panNode.pan,(z*Math.cos(yaw)-x*Math.sin(yaw))/Math.hypot(d,2));
+    const s=source(sample,amp,false);
+    s.playbackRate.value=bull?.78:.92+.045*(id%5);
+    s.onended=()=>panNode.disconnect();
+    return true;
+  }
   function birds(x,z,yaw){
     if(!ac||!live||muted||hidden||now()<nextCall||Math.hypot(x,z)>38)return;
     const b=buffer('eagle');if(!b)return;
@@ -535,7 +546,7 @@ window.EngineSound=(()=>{
     }
     s.stop(t+tail+.05);s.onended=()=>stereo.disconnect();
   }
-  return {context,output:()=>out,radioBus:()=>radio,scene,weather,stop,birds,duck,volume,impact,rub,horn,
+  return {context,output:()=>out,radioBus:()=>radio,scene,weather,stop,moo,birds,duck,volume,impact,rub,horn,
     update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i);buffer(hornKey(i))}},
     preview,stopPreview,
     setMuted(v){if(v)stopPreview();const wake=muted&&!v;muted=!!v;master();if(wake)context()},

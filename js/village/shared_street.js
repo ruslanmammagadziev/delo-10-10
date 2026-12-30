@@ -30,9 +30,9 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     // the units. Keep the vans at the scene throughout the shot.
     const ownBait=!visitors&&trip.state?.chase?.driver===trip.state?.me&&trip.state.chase.phase==='invite';
     const all=motion.traffic().concat(law.actors()).filter(q=>
-      (q.car>=0||q.police)&&(!scripted(q)||ownBait)&&near(q)<104&&!(stop&&q.car<0&&near(q)<3));
+      (q.car>=0||q.police)&&(!scripted(q)||ownBait)&&near(q)<143&&!(stop&&q.car<0&&near(q)<3));
     const score=q=>near(q)-(q.police?115:0);
-    return {rows:all.sort((a,b)=>score(a)-score(b)).slice(0,16).map(q=>row(q,stop)),stop};
+    return {herd:p.herd,rows:all.sort((a,b)=>score(a)-score(b)).slice(0,16).map(q=>row(q,stop)),stop};
   };
   // Local active units still intercept their own target. An ambient copy
   // hidden by the other driver's street must not hit or be stolen by us.
@@ -105,7 +105,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     // and chasing). Source all idle uniforms from the lead chase seat.
     const driver=state.chase?.phase==='live'&&state.chase.driver;
     let patrol=choice;
-    if(driver===state.me||sources.some(q=>q.pid===driver&&near(q)<104))patrol=driver;
+    if(driver===state.me||sources.some(q=>q.pid===driver&&near(q)<143))patrol=driver;
     else if(p.detained||law.rank?.())patrol=state.me;
     else{
       const active=sources.filter(q=>near(q)<76&&(q.district.stop||q.district.rows.some(r=>r.length===18&&r[12])));
@@ -145,7 +145,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
           if(convoy&&peer?.patrol?.units?.some(([i,x,z])=>
             (i?7:-1)===row[4]&&hypot(x-row[1],z-row[2])<5))continue;
         }else if(choice!==source.pid)continue;
-        if(hypot(row[1]-p.x,row[2]-p.z)>105)continue;
+        if(hypot(row[1]-p.x,row[2]-p.z)>176)continue;
         // As for locally spawned cars, stream the model before allowing
         // it to participate in either foot or chassis contact.
         if(row[4]>=0&&world?.orderCar?.(row[4])===false)continue;

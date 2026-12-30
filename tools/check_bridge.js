@@ -25,7 +25,7 @@ const result=await page.evaluate(()=>{
   }
   function go(n,mode='run',fps=60){
     if(mode!=='stop')keys.add('KeyW');
-    if(mode==='walk')keys.add('ShiftLeft');
+    if(mode==='walk')keys.add('KeyZ');
     for(let i=0;i<n;i++)update(1/fps);
     keys.clear();
   }

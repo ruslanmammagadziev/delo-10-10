@@ -36,9 +36,9 @@
 #play.village-hud .v-top #ride-offer[hidden]{display:none}
 #play.village-hud .v-top #ride-offer{color:#292115;background:var(--sun)}
 #play:has(.ride-strip)~#ring .ring-tip{display:none}
-#ride-driver{min-width:0;line-height:1.25}
-#ride-driver :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#ride-driver small{color:var(--sun);font-size:11px}
+:is(#ride-driver,#bus-next){min-width:0;line-height:1.25}
+:is(#ride-driver,#bus-next) :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(#ride-driver,#bus-next) small{color:var(--sun);font-size:11px}
 #play [data-go=passenger]{overflow-wrap:anywhere}
 @media(max-width:359px){#play.village-hud .ride-strip button{padding:6px 10px;font-size:13px}#play .ride-strip :is([data-go=friends],[data-go=rideLink]){gap:6px}}
 .village-hud #pad .rack{gap:7px}
@@ -149,3 +149,12 @@ body:has(#play.village-hud :is(#wanted:not([hidden]),#quick,.test-links,#jest)) 
   #play.circuit #match-note,#play.circuit #vs-count{top:calc(var(--top) + 69px);transform:none;left:12px;font-size:12px;max-width:42%;min-width:0;padding:6px 9px}
   #play.circuit #vs-way{top:var(--top);left:min(45vw,242px);min-width:76px}
 }
+
+#play #herd-alert:not([hidden]){position:absolute;top:var(--top);left:50%;transform:translateX(-50%);pointer-events:none;display:flex;align-items:center;gap:8px;isolation:isolate;overflow:hidden;padding:7px 16px 9px 10px;border-radius:17px;border:1px solid #fff3;background:#1a2228ec;color:#ffcf77;text-align:left;box-shadow:0 3px 14px #0003;white-space:nowrap;line-height:1.26}
+#herd-alert strong,#herd-alert small{display:block;font-variant-numeric:tabular-nums}
+#herd-alert strong{font-size:13px;font-weight:900;color:#fff}
+#herd-alert small{font-size:12px;font-weight:800}
+#herd-alert i{position:absolute;left:0;bottom:0;right:0;height:3px;background:currentColor;transform-origin:left}
+#play #herd-alert[data-phase=danger]:not([hidden]){color:#ff9878}
+#play #herd-alert[data-phase=away]:not([hidden]){color:#9fe0c5}
+@media(max-width:680px){#play #herd-alert:not([hidden]){top:calc(var(--top) + 60px);left:var(--edge);transform:none}}

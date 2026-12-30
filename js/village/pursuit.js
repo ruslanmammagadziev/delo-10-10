@@ -304,10 +304,10 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     units.length=trail.length=0;
     level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;hold=0;nearest='';p.chopper=null;
   }
-  function canTake(c){
-    if(c&&p.hiddenTraffic?.(c))return false;
+  function canTake(c,shuttle=false){
+    if(c&&!shuttle&&p.hiddenTraffic?.(c))return false;
     if(!c||c.parked||c.door||c.police&&!(c.police==='uaz'&&(beat.includes(c)||units.includes(c)))||c.dispute||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
-       c.lift>.16||abs(c.speed)>6.7||!motion.traffic().includes(c))return false;
+       c.lift>.16||abs(c.speed)>6.7||!shuttle&&!motion.traffic().includes(c))return false;
     const dx=p.x-c.x,dz=p.z-c.z,car=world.atlas.garage[c.car];
     if(abs(dx*cos(c.a)+dz*sin(c.a))>car[1]/2000+.85||
        abs(dz*cos(c.a)-dx*sin(c.a))>car[2]/2000+1.35)return false;
@@ -320,8 +320,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     for(const car of motion.traffic())if(canTake(car)&&(!best||distance(car)<distance(best)))best=car;
     return best;
   }
-  function take(car,minimum=1,owner){
-    if(!canTake(car)||!motion.remove(car))return false;
+  function take(car,minimum=1,owner,shuttle=false){
+    if(!canTake(car,shuttle)||!shuttle&&!motion.remove(car))return false;
     if(post?.van===car)releasePost();
     cordon=max(cordon,time+120);
     const a=atan2(car.z-p.z,car.x-p.x);
@@ -355,7 +355,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     const foot=type==='officer',car=foot?-1:7;
     if(!foot&&!world.orderCar(7))return;
     const live=!!world.atlas.roads?.length;
-    const range=live?(idle&&time<2?(foot?18:25):foot?40:index===2?62:48):foot?13:index===2?24:19;
+    const driving=live&&!foot&&(p.car>=0||p.ride);
+    const range=driving?105:live?(idle&&time<2?(foot?18:25):foot?40:index===2?62:48):foot?13:index===2?24:19;
     for(const offset of [0,.36,-.36,.86,-.86,1.46,-1.46,2.19,-2.19,PI]){
       const direction=p.a+(index===2?.12:index===3?1.6:foot&&idle&&time<2?.23:PI)+offset;
       for(const r of [range,range*.72,range*1.4]){
@@ -366,7 +367,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         const dist=hypot(x-p.x,z-p.z);
         // Do not park an off-duty patrol in the starting lane at the bazaar.
         if(live&&idle&&inDepartureLane(x,z))continue;
-        if(dist<range*.68||dist>range*1.54)continue;
+        if(dist<range*.68||dist>range*1.54||driving&&(dist<90||dist>130))continue;
         if(live&&(!idle||time>2)&&dist<((x-p.x)*cos(p.a)+(z-p.z)*sin(p.a)>0?51:32))continue;
         if(!world.ready(x,z)||!world.pass({x,z,a,car,police:type},x,z)||
            [...beat,...units].some(u=>hypot(u.x-x,u.z-z)<6)||motion.traffic().some(u=>hypot(u.x-x,u.z-z)<5))continue;
@@ -385,7 +386,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     scan-=dt;
     for(let i=beat.length-1;i>=0;i--){
       const c=beat[i];
-      if(distance(c)>112||c.car>=0&&!motion.traffic().includes(c)){
+      if(distance(c)>153||c.car>=0&&!motion.traffic().includes(c)){
         beat.splice(i,1);if(c.car>=0)motion.remove(c);continue;
       }
       if(c.hit||!world.ready(c.x,c.z))continue;
@@ -890,5 +891,5 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       officer:o?[o.x,o.z,o.a,o.speed,o.exit,o.throwing||0,o.signal||0,o.hit?.age??-1]:undefined,...(time-spoke<2.7&&cue?{cue}:{}),target:target||lead,units:units.map(encode),
       trap,heli:null};
   }
-  return {step,cross,roadStrip,listen,chaseTeam,distract,snapshot,nearby,take,protest,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};
+  return {step,cross,roadStrip,listen,chaseTeam,distract,snapshot,nearby,canTake,take,protest,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};
 };

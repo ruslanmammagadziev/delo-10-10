@@ -125,12 +125,31 @@ window.KubachiHighland=async function(canvas){
   }
   const focus=[],decor=new Map();
   const mountCafe=KubachiCafe.create(T,mats);
+  // The bazaar uses a one-metre terrain grid. Adjacent tiles share its
+  // even edge vertices but omit the midpoints. Match their linear edges
+  // before both rendering and road-height lookup so no sky leaks through.
+  function joinBazaarEdges(geo){
+    const p=geo?.attributes.position;
+    if(!p||p.count!==301*301)return;
+    const ring=new Map();
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i);
+      if(abs(x)===150||abs(z)===150)ring.set(x*1024+z,i);
+    }
+    for(const [key,i] of ring){
+      const step=abs(p.getX(i))===150?1:1024;
+      if((step===1?p.getZ(i):p.getX(i))%2===0)continue;
+      const a=ring.get(key-step),b=ring.get(key+step);
+      if(a!=null&&b!=null)p.setY(i,(p.getY(a)+p.getY(b))*.5);
+    }
+  }
   async function request(key){
     if(tiles.has(key)||waiting.has(key)||errors.get(key)>Date.now())return;
     waiting.add(key);
     try{
       const [x,z]=key.split('_').map(Number),g=group();
       const shapes=await fetchData('d'+key);
+      if(key==='7_7')joinBazaarEdges(shapes.get(4));
       g.position.set(x*300-2050,0,z*300-2050);
       for(const [i,geo] of shapes)mesh(geo,mats[i],g);
       KubachiLantern.strip(g,key,mats[4]);
@@ -178,7 +197,7 @@ window.KubachiHighland=async function(canvas){
     const lists=new Map();
     function consider(row){
       const [i,X,,Z]=row,d=(x-X)**2+(z-Z)**2;
-      if(d>(i===1?10000:i===2?3600:i<5?1936:10000)||!batches.has(i)||skipPlant(X,Z))return;
+      if(d>(i===1?25600:i===2?12100:i<5?4225:25600)||!batches.has(i)||skipPlant(X,Z))return;
       if(i===1&&scenery.underRoof(X,Z,2.49)){skyline.reject(X,Z);return}
       if(!lists.has(i))lists.set(i,[]);
       lists.get(i).push({row,d});
@@ -189,7 +208,7 @@ window.KubachiHighland=async function(canvas){
       const m=batches.get(i);
       rows.sort((a,b)=>a.d-b.d||a.row[1]-b.row[1]||a.row[3]-b.row[3]);
       for(const {row:[,X,Y,Z,a,s=1,t=1,h=1]} of rows){
-        if(m.count>=(i===1?56:i===2?120:160))break;
+        if(m.count>=(i===1?92:160))break;
         o.position.set(X,Y,Z);o.rotation.y=-a*PI/180;o.scale.set(s,h,t);o.updateMatrix();m.setMatrixAt(m.count++,o.matrix);
       }
     }
@@ -530,14 +549,14 @@ window.KubachiHighland=async function(canvas){
     const id=p.pid||'me',car=p.car>=0;
     if(p.ride||p.inside!==inside||p.storyOnly){remove(id);return}
     if(car)orderCar(p.car);
-    if(car&&!cars.has(p.car)&&(p.police||p.patrolRide||p.pid?.startsWith('lane')))return;
+    if(car&&!cars.has(p.car)&&(p.remote||p.peer||p.police||p.patrolRide||p.pid?.startsWith('lane'))){remove(id);return}
     const badge=p.police||(!car&&p.rpPatrol?'officer':'')||(p.car===7&&(p.rpPatrol||p.stolen&&p.patrolRide)?'uaz':'');
     const simple=p.laneArt&&!p.portrait;
-    const ready=car&&cars.has(p.car),style=badge+(ready?'c'+p.car+'-'+p.paint:simple?'dist':'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
+    const ready=car&&cars.has(p.car),style=badge+(p.minibus?'bus':'')+(ready?'c'+p.car+'-'+p.paint:simple?'dist':'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,tyreGround):coach(p.car,p.paint,badge==='uaz')):simple?p.laneArt.distant(p):person(p.look,p.profile,p.hero,p.knitter),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,tyreGround):coach(p.car,p.paint,badge==='uaz',!!p.minibus)):simple?p.laneArt.distant(p):person(p.look,p.profile,p.hero,p.knitter),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
       if(badge)item.patrol=patrolArt.decorate(o,model,{...p,police:badge});
@@ -907,6 +926,11 @@ window.KubachiHighland=async function(canvas){
     }
     if(feet==null&&p.car<0&&!p.lift&&hypot(p.x-x,p.z-z)<.45&&
         scenery.rockSurface(x,z,base)-scenery.rockSurface(p.x,p.z,ground(p.x,p.z)??base)>.49)return false;
+    if(p.car<0&&p.cattle)for(const cow of p.cattle){
+      const dx=x-cow.x,dz=z-cow.z,u=cos(cow.a),v=sin(cow.a);
+      const dist=(a,b)=>((a*u+b*v)/1.17)**2+((b*u-a*v)/.59)**2;
+      if(dist(dx,dz)<1&&dist(dx,dz)<=dist(p.x-cow.x,p.z-cow.z))return false;
+    }
     const car=p.car>=0,dim=car?atlas.garage[p.car]:null;
     const radius=feet==null?.233:.18;
     const l=dim?dim[1]/2000:radius,w=p.police==='tank'?1.23:dim?dim[2]/2000:radius;
@@ -964,7 +988,7 @@ window.KubachiHighland=async function(canvas){
     const cx=cell(x),cz=cell(z);
     for(let i=Math.max(0,cx-1);i<=Math.min(11,cx+1);i++)
     for(let j=Math.max(0,cz-1);j<=Math.min(11,cz+1);j++){
-      if(hypot(Math.max(0,abs(x-i*300+2050)-150),Math.max(0,abs(z-j*300+2050)-150))<193)request(i+'_'+j);
+      if(hypot(Math.max(0,abs(x-i*300+2050)-150),Math.max(0,abs(z-j*300+2050)-150))<248)request(i+'_'+j);
     }
     for(const [key,entry] of tiles){
       const {g}=entry;
@@ -1042,8 +1066,8 @@ window.KubachiHighland=async function(canvas){
     if(device.phone&&pixel!==device.scale(innerWidth,innerHeight,devicePixelRatio))resize();
     parkedCars=[];
     if((!p.inside||p.inside===21)&&!p.detained){
-      if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<65){p.park.rpService=p.rpService;parkedCars.push(p.park)}
-      for(const q of peers)if(q.park&&q.car<0&&hypot(q.park.x-p.x,q.park.z-p.z)<65){
+      if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<150){p.park.rpService=p.rpService;parkedCars.push(p.park)}
+      for(const q of peers)if(q.park&&q.car<0&&hypot(q.park.x-p.x,q.park.z-p.z)<150){
         const c=q.park,y=ground(c.x,c.z);
         if(y!=null)parkedCars.push({...c,rpService:q.rpService,instrument:q.instrument,pid:'park-'+q.pid,parked:true,inside:0,speed:0,roadY:y,roadPitch:c.roadPitch||0,roadRoll:c.roadRoll||0});
       }
@@ -1696,7 +1720,7 @@ window.KubachiHighland=async function(canvas){
     return true;
   }
   if(!tiles.has('7_7'))throw Error('Участок площади не загрузился');
-  loadDecor('7_7',tiles.get('7_7'));orderCar(0);
+  loadDecor('7_7',tiles.get('7_7'));orderCar(0);for(const n of [1,3,7])orderCar(n);
   function loadProps(){
     fetchData('detail').then(g=>{decorMeshes=g;lastDecorX=1e5}).catch(()=>setTimeout(loadProps,4500));
   }

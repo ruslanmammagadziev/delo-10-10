@@ -238,7 +238,9 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
   }
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
-    const packet={seq:nextSample(),x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride};
+    const packet={seq:nextSample(),x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride:ride==='@bus'?'':ride};
+    if(ride==='@bus')packet.busSeat=true;
+    if(player.minibus&&car===8)packet.minibus=true;
     if(ride&&player.rideVehicle)packet.rideVehicle=player.rideVehicle;
     if(player.rally?.[1]>Date.now()+offset-180000)packet.rally=player.rally;
     if(player.radioKey)packet.radioKey=player.radioKey;
@@ -494,7 +496,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     player.rally=null;fast?.clear();pending.length=0;anchors.clear();presence.clear();trail.length=ridePath.length=0;
     state=room=savedSeat=null;view.clear();busy=kick=false;movingUntil=0;errors=0;
     remember();if(old)onChange(null,previous);
-    player.ride='';player.rideConfirmed=false;player.rideVehicle=null;player.passengers=null;
+    if(player.ride!=='@bus')player.ride='';
+    player.rideConfirmed=false;player.rideVehicle=null;player.passengers=null;
     return old;
   }
   function schedule(ms){clearTimeout(timer);if(room&&!document.hidden)timer=setTimeout(sync,ms)}

@@ -220,7 +220,7 @@ window.KubachiKinTravel=({life,world,motion,p,trip,family,between,routes,ui})=>{
   function dispatch(s,v){
     if(!motion||rides.size>=3||lost.get(s.i)===s.cycle||!world.ready(v.x,v.z))return;
     const d=distance(v.x,v.z);
-    if(d>73||d<(v.v>0?11:3.25))return;
+    if(d>161||d<(p.car>=0||p.ride?min(128,91+abs(p.speed||0)):v.v>0?11:3.25))return;
     if(motion.traffic().some(c=>hypot(c.x-v.x,c.z-v.z)<7||c.kin&&(c.kin.id^1)===v.lane.id))return;
     const {x,z,a,lane}=v;
     if(world.orderCar?.(s.car)===false||!world.pass({x,z,a,car:s.car},x,z))return;
@@ -246,7 +246,7 @@ window.KubachiKinTravel=({life,world,motion,p,trip,family,between,routes,ui})=>{
     const clockNow=clock(),list=[],seen=new Set();
     if(clockNow.time>=scan||scan-clockNow.time>1||distance(oldX,oldZ)>9){
       const key=bin(p.x,p.z),area=new Set();
-      for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
+      for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++){
         const cell=streets.get(key+x*1024+z);
         if(cell)for(const i of cell)area.add(i);
       }
@@ -256,7 +256,7 @@ window.KubachiKinTravel=({life,world,motion,p,trip,family,between,routes,ui})=>{
         if(s.phase==='home')continue;
         const {vehicle,walker}=track(s);
         const d=vehicle?distance(vehicle.x,vehicle.z):walker?distance(walker.x,walker.z):distance(...sites[s.to]);
-        if(d<84)near.push({i,d});
+        if(d<(vehicle?170:84))near.push({i,d});
       }
       near.sort((a,b)=>a.d-b.d);
       near=near.slice(0,22);
@@ -265,12 +265,12 @@ window.KubachiKinTravel=({life,world,motion,p,trip,family,between,routes,ui})=>{
     for(const [i,c] of rides){
       if(!motion.traffic().includes(c)){drop(i,c);continue}
       const d=distance(c.x,c.z);
-      if(d>87||!world.ready(c.x,c.z)){drop(i,c);continue}
+      if(d>182||!world.ready(c.x,c.z)){drop(i,c);continue}
       const s=state(i,clockNow),t=track(s),v=t.vehicle;
       if(atKerb(c,s,t))continue;
       const atEnd=!v||v.lane.id!==c.kin.id||t.stage==='arrival'||t.stage==='exit';
       if(atEnd){
-        if(d>31&&!c.dispute){drop(i,c);continue}
+        if(d>140&&!c.dispute){drop(i,c);continue}
         const end=c.kin.path.len;
         const arrived=abs(c.speed)<.22&&(end-c.kin.at<.8||c.finished);
         target(c,{pos:end,v:0,empty:arrived&&(t.stage!=='exit'||!!t.walker),door:arrived&&t.stage==='exit'?v.door:0});

@@ -208,7 +208,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
   }
   // Render the dashboard and the wheel trim in the same light as the body.
   // Enamel, tyres, chrome, glazing, optics and upholstery keep separate BRDFs.
-  function finishMaterial(params,windowPane=false){
+  function finishMaterial(params,windowPane=false,bus=false){
     const m=new T.MeshPhongMaterial({
       side:T.DoubleSide,vertexColors:true,specular:0x292929,shininess:76,
       transparent:windowPane,depthWrite:!windowPane
@@ -218,7 +218,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     // Compiling identical Phong programs again for each passing model can
     // block WebGL for hundreds of ms during an otherwise healthy ride.
     m.doorClip=window.KubachiDoorShader;
-    m.customProgramCacheKey=()=>windowPane?'coach-glass-v3':'coach-paint-v3';
+    m.customProgramCacheKey=()=>(windowPane?'coach-glass-v3':'coach-paint-v3')+(bus?'-bus':'');
     m.onBeforeCompile=s=>{
       const {panels,crash,...uniforms}=params;Object.assign(s.uniforms,uniforms);
       s.vertexShader='attribute float coach; varying float part; varying vec3 hardpoint; uniform vec3 remount, pivot; uniform float inside,model;\n'+s.vertexShader.replace('#include <begin_vertex>',
@@ -240,6 +240,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         .replace('#include <lights_phong_fragment>',`
         #include <lights_phong_fragment>
         float kind=floor(part+.5);
+        ${bus?KubachiRoadArt.holes:''}
         vec2 fitting=hardpoint.xy-dashMount;
         if(passengerSeat>.5&&(kind==6.||kind==2.)&&abs(hardpoint.z)>.119&&abs(hardpoint.z)<.64&&
           fitting.y<.132&&((fitting.x>-.39&&fitting.x<.354&&fitting.y>-.747)||
@@ -290,6 +291,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           float spray=(1.-smoothstep(.10,.75,local.y))*(.36+.64*(1.-smoothstep(.0,.47,wheel))) * (.40+.60*grit);
           float trim=(model==7.||model==5.)?1.:smoothstep(.19,.25,max(tint.r,max(tint.g,tint.b)));
           tint=mix(tint,paintColor,repaint*trim);
+          ${bus?KubachiRoadArt.patina:''}
           if(livery>.5&&local.y>.42){
             float width=abs(abs(local.z)-.125);
             float band=1.-smoothstep(.079,.086,width);
@@ -429,6 +431,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           if(model==7.)material.diffuseColor+=vec3(.094,.073,.048)*smoothstep(.79,.99,y)*(.49+.51*pore);
           gloss=.019+.027*sidewall*fresnel;
         }
+        ${bus?`${KubachiRoadArt.moulding}`:''}
         material.specularColor=vec3(highlight);
         `)
         .replace('#include <output_fragment>',windowPane?`
@@ -1912,7 +1915,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     }
     return item;
   };
-  const vehicle=(n,paint,patrol=false)=>{
+  const vehicle=(n,paint,patrol=false,bus=false)=>{
     const g=cars.get(n),spec=atlas.garage[n];
     const [L,W,H,B,F,R,O,r,width]=spec.slice(1,10).map(i=>i/1000);
     const [seat,eye]=spec.slice(13).map(i=>i/1000);
@@ -1933,7 +1936,8 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     };
     const service=window.KubachiWorkCar?.equip(T,shell,n,L,W);
     if(service)uniforms.workCar=service.uniform;
-    const gloss=finishMaterial(uniforms),glass=finishMaterial(uniforms,true);
+    const gloss=finishMaterial(uniforms,false,bus),glass=finishMaterial(uniforms,true,bus);
+    if(bus)KubachiRoadArt.salon(T,shell);
     function mesh(geo,parent,mat=gloss,shadow=true){
       const o=new T.Mesh(geo,mat);o.castShadow=shadow;o.receiveShadow=true;parent.add(o);return o;
     }
@@ -1981,7 +1985,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         twin.position.z=-side*.214;
       }
       const shadow=mesh(stampGeo,root,stampMaterial,false);
-      shadow.scale.set(r*3.14,1,width*2.43);shadow.receiveShadow=false;
+      shadow.scale.set(r*(bus?4.5:3.14),1,width*(bus?4.75:2.43));shadow.receiveShadow=false;
       wheels.push({x,z,side,j,axle,tyre,shadow});
     }
     const mods=window.KubachiTrim?.setup(T,n,shell,root,wheels,L,W,H,B,F,R,O,r,width);
@@ -1997,21 +2001,22 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const fit=casting(n,shell,column,seat,eye,size,tube);
     let steerHands;
     // Remote and local drivers use the same room seat order.
-    const occupants=[];
+    const occupants=[],regulars=bus?[{look:1},{look:3},{look:4},{look:2}]:null;
     function passengerSeats(roster,near,t){
-      for(let i=0;i<4;i++){
-        const u=roster?.[i],key=u&&[u.look,u.hero].join(':');
+      for(let i=0;i<(bus?7:4);i++){
+        const u=bus&&i>=3&&roster?regulars[i-3]:roster?.[i],key=u&&[u.look,u.hero].join(':');
         let item=occupants[i];
         if(item&&item.key!==key){
           item.root.removeFromParent();item.dispose?.();item=occupants[i]=null;
         }
         if(!u)continue;
         if(!item&&near){
-          const side=i===1?-1:1;
+          const side=bus&&i>=3?i%2?-1:1:i===1?-1:1;
           item=fitDriver.passenger(u,side);
           if(!item)continue;
           item.key=key;occupants[i]=item;
           item.root.position.set(seat-(i?.81:.013),eye-(i?.693:n===5?.566:.638),i===3?0:side*(i?.343:.39));
+          if(bus&&i>0)item.root.position.set([0,-.415,-.415,-1.29,-1.29,-2.14,-2.14][i],.921,side*.57);
           shell.add(item.root);
         }
         if(item){
@@ -2058,6 +2063,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         uniforms.paintColor.value.setHex(window.KubachiTrim.hex(paint,p.kit));
         uniforms.repaint.value=window.KubachiTrim.paint(paint,p.kit)>0?1:0;
       }
+      if(bus){uniforms.paintColor.value.setHex(0xff9a0a);uniforms.repaint.value=1;uniforms.livery.value=0}
       uniforms.passengerSeat.value=uniforms.inside.value=0;uniforms.rearImage.value=uniforms.leftImage.value=uniforms.rightImage.value=sky;
       step=dt;instrumentsPanel?.hide();steeringWheel.visible=pin.visible=!distant;
       const own=!p.pid;
@@ -2094,16 +2100,18 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       const far=!p.hood&&!p.damage?.front&&distance>(distant?19:23);
       if(far!==distant){
         distant=far;
-        hull.geometry=far?roadLOD(hullGeo,18):hullGeo;
-        for(const wh of wheels)wh.tyre.geometry=far?roadLOD(g.get(2),37):g.get(2);
+        // The shuttle has apertures cut across the original sheet metal.
+        // Clustering its vertices opens the window seams at mid range.
+        hull.geometry=far&&!bus?roadLOD(hullGeo,18):hullGeo;
+        for(const wh of wheels)wh.tyre.geometry=far&&!bus?roadLOD(g.get(2),37):g.get(2);
         steeringWheel.visible=pin.visible=!far;
       }
       fit.update(steeringWheel.rotation.x,day,!far,p.kit);steeringWheel.visible=pin.visible=false;
       hood?.update(p,dt);bumpers?.update(p,dt);
-      const driver=!p.parked&&distance<12;
+      const driver=!p.parked&&distance<(bus?31:12);
       if(driver)drivePose(p.cabDriver?.look??p.look??(p.paint||0)%6,p.cabDriver?0:p.hero||0,t);
       if(rider)rider.root.visible=driver;
-      if(person&&(p.passengers||occupants.length))passengerSeats(p.passengers,driver,t);
+      if(person&&(bus||p.passengers||occupants.length))passengerSeats(p.passengers||(bus?[]:null),driver||bus&&distance<31,t);
       if(!far&&root.parent){
         // Project each contact patch onto the same triangle sampled for the road.
         // Keep the body roll separate from unsprung wheel height and steering.
@@ -2140,7 +2148,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             // Clipping a tyre's travel here buries it below the surface.
             if(!reach)bumpStop=Math.max(bumpStop,offset-.071);
             point.y=h;point.applyMatrix4(inv);
-            shadow.position.copy(point).addScaledVector(normal,.012);
+            shadow.position.copy(point).addScaledVector(normal,bus?.04:.012);
             shadow.quaternion.setFromUnitVectors(up,normal);
             shadow.rotateY(axle.rotation.y);shadow.visible=travel>offset-.017;
           }else shadow.visible=false;

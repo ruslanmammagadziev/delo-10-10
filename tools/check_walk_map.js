@@ -26,7 +26,7 @@ await page.evaluate(()=>{
     const walk=live?null:KubachiWalk(world,p);
     if(live){
       qa.place(x,z,a);
-      qa.keys.add('KeyW');if(speed<3)qa.keys.add('ShiftLeft');
+      qa.keys.add('KeyW');if(speed<3)qa.keys.add('KeyZ');
     }else walk.reset();
     let gap=0,peak=0,at=0;
     try{

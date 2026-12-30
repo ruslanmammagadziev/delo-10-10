@@ -694,26 +694,30 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     for(let i=active.length-1;i>=0;i--){
       const c=active[i],d=hypot(c.x-p.x,c.z-p.z);
       if(c.police||c.kin)continue;
-      if(d>87||d>35&&(c.stalled>2||c.finished)||!world.ready(c.x,c.z)){
+      if(d>184||d>148&&(c.stalled>2||c.finished)||!world.ready(c.x,c.z)){
         active.splice(i,1);lastSeen.set(c.id,clock+9);
       }
     }
-    let slots=3-active.filter(c=>!c.police).length;
+    // Allocate cars beyond the driver's reaction horizon, even if a slot
+    // opens at a junction or a model finishes loading late.
+    const radius=164,clear=p.car>=0||p.ride?min(132,94+abs(p.speed||0)*1.25):48;
+    let slots=5-active.filter(c=>!c.police&&!c.kin).length;
     if(slots<=0)return;
     const candidates=[];
     for(const lane of lanes){
       const {id,x0,z0,x1,z1,speed,points}=lane;
-      if(p.x<x0-76||p.x>x1+76||p.z<z0-76||p.z>z1+76)continue;
+      if(p.x<x0-radius||p.x>x1+radius||p.z<z0-radius||p.z>z1+radius)continue;
       if(lastSeen.get(id)>clock||active.some(c=>c.id===id))continue;
       const at=(t*speed/4.5+id*52.75)%(points.length+31);
       if(at>=points.length-2)continue;
       const i=Math.floor(at),[x,z]=points[i],[X,Z]=points[i+1];
       const u=x+(X-x)*(at-i),v=z+(Z-z)*(at-i),a=atan2(Z-z,X-x);
       const d=hypot(u-p.x,v-p.z);
-      if(d<16||d>76||!world.ready(u,v)||hypot(u+6,v+1)<10)continue;
+      if(d<clear||d>radius||!world.ready(u,v)||hypot(u+6,v+1)<10)continue;
       candidates.push({x:u,z:v,a,car:[0,3,1][id%3],lane,i,d});
     }
-    candidates.sort((a,b)=>a.d-b.d);
+    const weight=c=>c.d-.39*((c.x-p.x)*cos(p.a)+(c.z-p.z)*sin(p.a));
+    candidates.sort((a,b)=>weight(a)-weight(b));
     for(const c of candidates){
       if(active.some(u=>hypot(c.x-u.x,c.z-u.z)<9)||!world.pass(c,c.x,c.z))continue;
       // An unstreamed model must never become an invisible roadblock.
@@ -829,13 +833,34 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     }
   }
   let think=0;
+  // A soft yield, independent of steering. Use a short sweep to
+  // anticipate the muzzle and hindquarters crossing either tyre track.
+  function herdLimit(c){
+    if(!p.cattle?.length||c.hover||c.lift>.28||c.duelling)return Infinity;
+    const sign=c.speed<0?-1:1,u=cos(c.a)*sign,v=sin(c.a)*sign,A=hull(c);
+    let limit=Infinity;
+    for(const cow of p.cattle){
+      if(cow.remote||c===p&&(cow.returning||cow.struck||p.herd))continue;
+      const x=cow.x-c.x,z=cow.z-c.z,across=sin(cow.a-c.a),along=cos(cow.a-c.a);
+      const d=x*u+z*v;
+      if(d<0||d>92)continue;
+      const side=z*u-x*v,edge=A.width+.65+.84*abs(across);
+      const sweep=side+sign*across*cow.walk*min(1.45,d/max(1,abs(c.speed)));
+      const convoy=cow.crossing&&abs(side)<10&&abs(sin(cow.road-c.a))<.32;
+      if(!convoy&&min(abs(side),abs(sweep))>edge&&side*sweep>0)continue;
+      const gap=max(0,d-A.length-(convoy?2.16:1.42+.72*abs(along)));
+      limit=min(limit,Math.sqrt(12.5*gap),gap<.13?0:gap*1.14);
+    }
+    return limit;
+  }
   function plan(){
     const cars=active.filter(c=>c.lane&&!c.finished&&!c.dispute);
     for(const c of cars){
       c.limit=c.lane.speed;c.offset=0;c.back=false;
       c.encounter=null;
     }
-    const nearby=p.car>=0&&!p.ride?[...active,p]:active;
+    const nearby=p.car>=0&&!p.ride?[...active,p]:p.serviceBus?[...active]:active;
+    if(p.serviceBus)nearby.push(p.serviceBus);
     for(const c of cars){
       const q=path(c);
       if(!q)continue;
@@ -970,7 +995,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       if(back)speed=max(speed,-max(0,gap));
       else speed=min(speed,max(0,gap*1.32+max(0,b.speed*dir)*.62));
     }
-    speed=back?speed:yieldToWalker(c,h,speed);
+    speed=back?speed:min(herdLimit(c),yieldToWalker(c,h,speed));
     c.speed+=clamp(speed-c.speed,-6.85*h,2.69*h);
     return clamp(yaw*2.24,-1,1)*(back?-1:1);
   }
@@ -1045,7 +1070,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(gate.length)for(const c of active)if(c.police)patrolLane(c);
     think-=dt;if(think<=0){think=.1;plan()}
     const driver=p.car>=0&&!p.ride;
-    const incoming=p.speed;
+    // Give way on overrun. A driver deliberately holding the throttle
+    // can still make contact, unlike ambient traffic.
+    const incoming=p.speed,herdSpeed=driver&&(brake||abs(gas)<.65)?herdLimit(p):Infinity;
+    p.yieldingHerd=herdSpeed<1;
     if(driver&&p.vy==null)groundCar(p);
     p.ramDelay=max(0,(p.ramDelay||0)-dt);
     p.handbrake=driver&&brake&&!p.hover;
@@ -1164,6 +1192,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         }
         const ox=p.x,oz=p.z,contact=!p.hover&&(p.airY==null||p.supported);
         if(p.engineDead&&contact){p.speed-=clamp(p.speed,-h*8,h*8);p.sway*=exp(-h*8)}
+        if(contact&&abs(p.speed)>herdSpeed){
+          p.speed=Math.sign(p.speed)*max(herdSpeed,abs(p.speed)-h*10.4);
+        }
         if(contact&&p.trailGrip&&!p.engineDead)p.trailGrip(h,gas);
         move(p,h,steering,gas,limits);
         for(const c of contacts){

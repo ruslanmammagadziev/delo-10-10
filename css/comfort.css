@@ -7,7 +7,7 @@
 @media(max-width:380px){
  #play.village-hud .ride-strip,#play.village-hud .ride-crew{gap:5px}
  #play.village-hud .ride-strip button,#play.village-hud .ride-crew button{gap:4px;padding:6px 9px;font-size:13px}
- #play .ride-strip button:has(#ride-driver) svg{display:none}
+ #play .ride-strip button:has(#ride-driver,#bus-next) svg{display:none}
 }
 @media(min-width:840px) and (max-height:520px){
  #play.ringed:has(.ride-strip,.ride-crew) #hudbot{right:calc(50% + 46px);bottom:var(--bottom);justify-content:flex-start}
