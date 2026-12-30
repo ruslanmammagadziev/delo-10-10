@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib';
 import vm from 'node:vm';
 
 const game={};
-for(const name of ['drive_motion','pursuit','pedestrian_impact']){
+for(const name of ['drive_motion','patrol_draw','pursuit','pedestrian_impact']){
   vm.compileFunction(file('js/village/'+name+'.js','utf8'),['window'])(game);
 }
 const {garage}=JSON.parse(gunzipSync(file('site/highland/atlas.kz')));

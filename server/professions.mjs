@@ -1,6 +1,7 @@
 // All transfers and state transitions run in the same revision as the village wallet.
 import {VillageRules as R} from './village_rules.mjs';
 import {patrolCounts} from './chase.mjs';
+import draw from '../js/village/patrol_draw.js';
 
 export function payShift(user,role,amount){
   const w=user.work;
@@ -14,7 +15,13 @@ const rider=(w,p)=>w?.trip%2&&p.car===w.driver?Math.floor(w.trip/2)+1:0;
 const parked=p=>driver(p)&&Math.abs(p.speed||0)<1.2;
 const gap=(p,t)=>p&&t&&!p.away&&!t.away&&!p.inside&&!t.inside?Math.hypot(p.x-t.x,p.z-t.z):Infinity;
 const duty=(v,u)=>v&&worker(u)?.seat===v.seat&&!v.pose.away?u.work.role:'';
-const label=(s,n)=>s+(n%patrolCounts[s]||'');
+// Pick once per event in the shared revision. Both clients read the same
+// cue, including on reconnect. Each officer keeps an independent history.
+function label(record,key){
+  const decks=record.patrolDecks??={};
+  const index=draw(decks[key]??={},patrolCounts[key]);
+  return key+(index||'');
+}
 
 export function professions({doc,players,user,id,pose,q,now,check,nonce,name,visible,who,target,to,other,distance,reward,spend}){
   const {users}=doc,active=q.action==='rp',cmd=q.cmd;
@@ -38,7 +45,7 @@ export function professions({doc,players,user,id,pose,q,now,check,nonce,name,vis
     o.done=result;o.until=now+12000;dirty=true;
     if(result==='caught'){
       const cop=users[o.a],c=state(cop);
-      o.cue=label('catch',c.catches||0);c.catches=(c.catches||0)+1;
+      o.cue=label(c,'catch');
       reward(o.a,360);payShift(cop,'patrol',360);
     }
   };
@@ -58,11 +65,14 @@ export function professions({doc,players,user,id,pose,q,now,check,nonce,name,vis
     const close=now-a.seen<3000&&now-b.seen<3000&&gap(p,t)<8&&parked(t)&&Math.abs(p.speed||0)<4;
     // Choose once per interval on the server, including the event type.
     // A late client must hear the same line, not draw a different random variant.
-    if(!close&&now-o.go>=7500&&now-(o.spoke||0)>=10000&&gap(p,t)<48&&Math.abs(t.speed)>2){
-      const record=state(users[o.a]),event=Math.abs(t.speed)>11?'run':'drive';
-      const calls=record.calls??={};
-      o.voice=label(event,calls[event]||0);calls[event]=(calls[event]||0)+1;
-      o.spoke=now;dirty=true;
+    if(!close&&now-o.go>=7500&&now>=(o.nextCall||0)&&gap(p,t)<48&&Math.abs(t.speed)>2){
+      const record=state(users[o.a]),speed=Math.abs(t.speed);
+      const primary=speed<3?'slow':speed>11?'run':'drive';
+      const topics=[primary,'car',speed>11?'drive':'first'];
+      const options=topics.filter(k=>!o.voice?.startsWith(k));
+      const event=!o.spoke?primary:options[Math.floor(Math.random()*options.length)];
+      o.voice=label(record,event);
+      o.spoke=now;o.nextCall=now+8200+Math.floor(Math.random()*3600);dirty=true;
     }
     if(close){
       if(!o.hold||now-o.sample>2300)o.hold=now;
@@ -108,7 +118,7 @@ export function professions({doc,players,user,id,pose,q,now,check,nonce,name,vis
       check(!(w.sent>now||other.work?.answered>now),409,'early');
       w.sent=now+10000;
       let cue;
-      if(stop){cue=label('post',w.stops||0);w.stops=(w.stops||0)+1}
+      if(stop)cue=label(w,'post');
       doc.jobs.push({ref:nonce(),kind:q.kind,a:id,b:to,from:q.seat,to:target.seat,car:t.car,at:now,until:now+35000,cue});
     }else if(['accept','chase','cancel'].includes(cmd)){
       const o=doc.jobs.find(v=>v.ref===q.ref&&involved(v)&&!v.done&&pair(v));

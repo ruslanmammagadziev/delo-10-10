@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import {roadPose} from '../server/chase.mjs';
 const game={}, {routes,garage}=JSON.parse(gunzipSync(file('site/highland/atlas.kz')));
-for(const name of ['drive_motion','road_lines','roadside','town','pursuit'])
+for(const name of ['drive_motion','road_lines','roadside','town','patrol_draw','pursuit'])
   compileFunction(file('js/village/'+name+'.js','utf8'),['window'])(game);
 
 for(const fps of [15,30,60,120])for(const reply of [-1,0,1,2]){

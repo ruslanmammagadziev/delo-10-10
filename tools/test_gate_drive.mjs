@@ -64,6 +64,7 @@ for(let z=55;z<83;z+=.2){
 }
 // Insert an idle patrol on a known bearing. Disable random patrols and
 // traffic so the rendezvous is deterministic at each simulation rate.
+vm.compileFunction(source('patrol_draw'),['window'])(hooks);
 const pursuit=source('pursuit').replace('let scan=0;','let scan=60;')
   .replace('return {step,cross,','return {beat,neighbourhood,step,cross,');
 vm.compileFunction(pursuit,['window'])(hooks);

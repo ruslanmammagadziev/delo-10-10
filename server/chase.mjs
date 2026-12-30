@@ -111,6 +111,9 @@ function change(row,id,event,now,nonce){
       g.fine=Number.isInteger(event.fine)?Math.min(200,Math.max(0,event.fine)):0;
       g.stars=Number.isInteger(event.stars)?Math.min(5,Math.max(1,event.stars)):1;
       const subject=g.escorts.includes(event.target)?all.find(u=>u.pid===event.target):seat;
+      // Only local pool offsets can be mirrored, never dialogue text or audio URLs.
+      if(subject===seat&&Array.isArray(event.stopTakes)&&event.stopTakes.length===5&&
+         event.stopTakes.every(i=>Number.isInteger(i)&&i>=0&&i<32))g.stopTakes=event.stopTakes;
       g.target=subject.pid;g.car=subject.car;g.paint=subject.paint;g.x=subject.x;g.z=subject.z;g.a=subject.a;
     }
   }else return;

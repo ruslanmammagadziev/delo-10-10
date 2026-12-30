@@ -17,40 +17,66 @@ window.KubachiPursuitLabel=function(s){
   return '';
 };
 
-// Save only remaining indices, never names, positions or dialogue.
+// One pool per situation. Save indices only, with an in-memory fallback for
+// WebViews where storage is unavailable. Keep stable cue IDs for passengers.
 function KubachiPatrolDeck(bank){
   const decks=new Map();
-  return key=>{
-    const n=bank[key]?.length;
-    if(!n)return;
+  let lastOpening,storageFailed=false;
+  const opening=s=>s?.toLowerCase().match(/^[а-яё]+/)?.[0];
+  function pick(key,lines,freshFrom=0){
+    if(!lines?.length)return;
     const slot='kb.patrol.2.'+key;
     let deck=decks.get(key);
-    if(!deck){
-      try{deck=JSON.parse(localStorage.getItem(slot))}catch{}
-      if(deck?.n!==n||!Array.isArray(deck.left)||deck.left.length>n||new Set(deck.left).size!==deck.left.length||
-        !deck.left.every(i=>Number.isInteger(i)&&i>=0&&i<n))deck={n,left:[]};
-      decks.set(key,deck);
-    }
-    const a=deck.left;
-    if(!a.length){
-      for(let i=0;i<n;i++)a.push(i);
-      for(let i=n-1;i>0;i--){
-        const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];
-      }
-      if(Array.isArray(deck.recent)&&deck.recent.length<n){
-        for(let i=n-1;i>=n-1-Math.min(5,n-2);i--){
-          if(!deck.recent.includes(a[i]))continue;
-          const j=a.findIndex((v,k)=>k<i&&!deck.recent.includes(v));
-          if(j>=0)[a[i],a[j]]=[a[j],a[i]];
-        }
-      }
-      if(n>1&&a[n-1]===deck.last)[a[n-1],a[0]]=[a[0],a[n-1]];
-    }
-    deck.last=a.pop();
-    deck.recent=[deck.last,...Array.isArray(deck.recent)?deck.recent.slice(0,5):[]];
-    try{localStorage.setItem(slot,JSON.stringify(deck))}catch{}
-    return key+(deck.last||'');
-  };
+    if(!deck)try{deck=JSON.parse(localStorage.getItem(slot)??'null')}catch{}
+    if(!deck||typeof deck!=='object'||Array.isArray(deck))deck={};
+    const i=window.KubachiPatrolDraw(deck,lines.length,{
+      freshFrom,avoid:j=>lastOpening&&opening(lines[j])===lastOpening
+    });
+    lastOpening=opening(lines[i]);
+    decks.set(key,deck);
+    if(!storageFailed)try{localStorage.setItem(slot,JSON.stringify(deck))}catch{storageFailed=true}
+    return i;
+  }
+  function draw(key){
+    if(!Object.hasOwn(bank,key))return;
+    const lines=bank[key],fresh=window.KubachiPatrolLines?.[key]?.length||0;
+    const i=pick(key,lines,fresh?lines.length-fresh:0);
+    if(i!=null)return key+(i||'');
+  }
+  draw.pick=(key,lines,freshFrom)=>lines[pick(key,lines,freshFrom)];
+  return draw;
+}
+window.KubachiPatrolDeck=KubachiPatrolDeck;
+
+// Only mix lines that describe the current action. Prefer the most specific
+// topic on a change of pace, then vary it while the chase continues.
+function KubachiPatrolTopic(p,level,first,atPost,last,random=Math.random){
+  const speed=Math.abs(p.speed||0);
+  if(speed<=1.1)return 'idle';
+  if(p.car<0)return speed<3?'walk':'foot';
+  const flat=!!p.flatMask,fast=speed>10&&!flat;
+  const slope=fast&&speed>11&&p.speed>0&&p.roadPitch<-.095;
+  if(first){
+    if(p.patrolRide)return 'siren';
+    if(flat)return 'flat';
+    if(slope)return 'slope';
+    if(atPost)return 'post';
+    if(speed<3)return 'slow';
+    return fast?'run':'first';
+  }
+  const pool=[['drive',3],['car',3]];
+  if(speed<3)pool.push(['slow',10]);
+  if(fast)pool.push(['run',6]);
+  if(slope)pool.push(['slope',15]);
+  if(flat)pool.push(['flat',8]);
+  if(p.patrolRide)pool.push(['siren',7]);
+  if(level>=3)pool.push(['help',3]);
+  if(atPost&&speed<8)pool.push(['post',8]);
+  else if(!flat)pool.push(['first',1.5]);
+  const options=pool.filter(([k])=>k!==last);
+  let ticket=random()*options.reduce((sum,[,weight])=>sum+weight,0);
+  for(const [topic,weight] of options)if((ticket-=weight)<0)return topic;
+  return options[0][0];
 }
 
 // Index the actual map once. The rolling cordon follows connected road segments,
@@ -135,7 +161,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     lastSeen.x=q.x;lastSeen.z=q.z;
     heading=q.a+(q.speed<0?PI:0);pace=min(abs(q.speed||0),30);
   }
-  let crimeAt=-10,crimeKind='',sweep=0;
+  let crimeAt=-10,crimeKind='',sweep=0,incident=null;
   function distract(){
     if(!level)return;
     diversion=3.2;
@@ -255,6 +281,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   function raise(reason,minimum=1){
     // One pile-up is a single offence, even if several guests fall at once.
     if(level&&reason===crimeKind&&time-crimeAt<1.65)return;
+    if(reason==='Наезд на свадьбе')incident={kind:'wedding',at:time};
+    else if(reason==='Наезд'&&!(incident?.kind==='wedding'&&time-incident.at<1.65))incident={kind:'people',at:time};
     crimeKind=reason;crimeAt=time;
     const was=level;
     level=min(max(level+1,minimum),5);hidden=0;next=0;sweep=0;
@@ -268,6 +296,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   function clear(){
     releasePost();cordon=wave=postAt=0;
+    lastTopic='';nextTalk=0;incident=null;
     for(const c of units){
       c.idle=true;c.visible=false;c.throwing=0;c.nav=0;c.order={steer:0,speed:0};beat.push(c);
     }
@@ -617,53 +646,45 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     remoteAt=performance.now()/1000;
     notify('Инспектор · '+calls[remoteCue],3890,remoteCue);
   }
-  // Rotate within the event, then try another compatible event. Never fill
-  // a silence with a command meant for a different vehicle or an old pursuit.
-  function bark(...keys){
-    if(time-spoke<4.6||time<hold)return false;
-    for(const key of keys){
-      const id=draw(key);
-      if(!id)continue;
-      cue=id;
-      spoke=time;said++;notify('Инспектор · '+calls[cue],3890,cue);
-      return true;
-    }
-    return false;
+  let lastTopic='',nextTalk=0;
+  function protest(role){
+    if(role==='cop')return calls[draw('theft')];
+    return draw.pick('owner.'+role,window.KubachiTown.owners[role]);
+  }
+  function bark(key){
+    const id=draw(key);
+    if(!id)return;
+    cue=id;lastTopic=key;spoke=time;said++;
+    nextTalk=time+5.9+Math.random()*2.7;
+    notify('Инспектор · '+calls[cue],3890,cue);
   }
   function radio(watched,close){
-    const car=p.car>=0,speed=abs(p.speed||0),moving=speed>1.1;
+    const car=p.car>=0,moving=abs(p.speed||0)>1.1;
     if(!units.length||p.inside||time<hold||time-spoke<4.6)return;
-    const event=priority;priority='';
     if(!watched){
       if(hidden>1.6&&!lost&&said){lost=true;bark('lost')}
       return;
     }
     if(close)return;
-    if(car&&event==='flat'&&p.flatMask&&bark('flat'))return;
-    if(car&&event==='strip'&&strip?.age<1.12&&moving&&bark('strip'))return;
-    if(car&&event==='theft'&&p.patrolRide&&bark('theft'))return;
-    if(lost){lost=false;if(bark('found'))return}
-    if(car&&time-crimeAt<4.2&&time-crimeAt>.32){
-      if(crimeKind==='Наезд на свадьбе'&&bark('wedding'))return;
-      if(crimeKind==='Наезд'&&bark('people'))return;
+    const event=priority;priority='';
+    const seenAgain=lost;lost=false;
+    // Let simultaneous reports settle (a wedding guest can also be a pedestrian).
+    // Urgent reports displace chatter, never play them against stale state.
+    if(car&&incident&&time-incident.at<5.1){
+      if(time-incident.at<.32)return;
+      const kind=incident.kind;incident=null;
+      return bark(kind);
     }
-    if(car&&time-lastRam<3&&bark('ram'))return;
-    if(car&&time-lastCut<3&&bark('turn'))return;
-    if(!said&&time-crimeAt<.82)return;
-    if(said&&time-spoke<6.2+(said%4)*.61)return;
-    if(!car){
-      if(!moving)return bark('idle');
-      return speed<3?bark('walk'):bark('foot');
-    }
-    if(!moving)return bark('idle');
-    if(p.patrolRide&&(!said||said%4===1)&&bark('siren'))return;
-    if(!said)return speed>11?bark('run','first'):bark('first','post');
-    if(p.flatMask&&said%3===1&&bark('flat'))return;
-    if(level>2&&said%5===2&&bark('help'))return;
-    if(speed>11&&p.roadPitch<-.095&&p.speed>0&&!p.flatMask&&bark('slope'))return;
-    if(speed>10&&!p.flatMask&&said%2&&bark('run'))return;
-    if(speed<3&&said%2&&bark('slow'))return;
-    return said%2?bark('car','drive','first'):bark('drive','first','car');
+    if(car&&event==='flat'&&p.flatMask)return bark('flat');
+    if(car&&event==='strip'&&strip?.age<1.12&&moving)return bark('strip');
+    if(car&&event==='theft'&&p.patrolRide)return bark('theft');
+    if(seenAgain)return bark('found');
+    if(car&&time-lastRam<3)return bark('ram');
+    if(car&&time-lastCut<3)return bark('turn');
+    if(!said&&time-crimeAt<.82||time<nextTalk)return;
+    const atPost=post?.officer?.signal>0&&gateInfo()?.[0]<38;
+    const topic=KubachiPatrolTopic(p,level,!said,atPost,lastTopic);
+    bark(bank[topic]?topic:'first');
   }
   // A throw has a visible wind-up, travels from the officer to the verge
   // and only punctures the swept contact patches after touching the road.
@@ -869,5 +890,5 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       officer:o?[o.x,o.z,o.a,o.speed,o.exit,o.throwing||0,o.signal||0,o.hit?.age??-1]:undefined,...(time-spoke<2.7&&cue?{cue}:{}),target:target||lead,units:units.map(encode),
       trap,heli:null};
   }
-  return {step,cross,roadStrip,listen,chaseTeam,distract,snapshot,nearby,take,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};
+  return {step,cross,roadStrip,listen,chaseTeam,distract,snapshot,nearby,take,protest,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};
 };

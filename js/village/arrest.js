@@ -24,6 +24,32 @@ window.KubachiDoorShader=function(shader,box,mode,coach){
       if(inDoorPanel!=(doorMode>0.))discard;
     }`);
 };
+// A hero's reply and the inspector's answer must still make sense together.
+// Each part has its own pool, so changing the greeting doesn't fix the rest.
+window.KubachiStopLines=function(draw,{driving,hero,stolen,patrol},shared){
+  const {arrest,stop,hero:responses,speech,radio}=window.KubachiTown;
+  const self=speech['h'+hero]||speech.h1,mode=driving?'car':'foot';
+  const takes=[];
+  function pick(key,lines,freshFrom){
+    const pool=[...new Set(lines)],index=shared?.[takes.length];
+    const text=Number.isInteger(index)&&pool[index]||draw.pick('stop.'+key,pool,freshFrom);
+    takes.push(pool.indexOf(text));
+    return text;
+  }
+  const opening=driving?pick('car',[...stop[0],...(radio.catch||[])],stop[0].length):pick('foot',stop[1]);
+  const command=pick('command',stop[2]);
+  const exit=pick('exit.'+hero+'.'+mode,[driving?self.leave:self.halt,responses[driving?1:2],driving?'Я уже выхожу!':'Всё, стою.',...(hero===1?arrest[driving?0:1]:[])]);
+  const request=pick('request.'+hero,[self.mercy,responses[0],...(hero===1?arrest[2]:[])]);
+  let answer;
+  if(hero===5&&request===self.mercy)answer=pick('dance',stop[6].slice(2));
+  else if(hero===3&&request===self.mercy)answer=pick('grandma',[stop[6][0],...stop[3].slice(3)]);
+  else if(patrol)answer=pick('patrol',stop[5]);
+  else if(stolen)answer=pick('stolen',stop[4]);
+  else if(hero===4)answer=pick('elder',[stop[6][1],...stop[3]]);
+  else if(hero===1&&request!==responses[0])answer=pick('sorry',stop[3].slice(3));
+  else answer=pick('fine',stop[3].slice(0,3));
+  return {opening,exit,command,request,answer,takes};
+};
 window.KubachiArrest=function(T,world,player,voice){
   const {PI,cos,sin,hypot,abs,min,max}=Math;
   const V=(...a)=>new T.Vector3(...a),clamp=(v,l=0,h=1)=>max(l,min(h,v));
@@ -226,7 +252,7 @@ window.KubachiArrest=function(T,world,player,voice){
       if(s.t>1.6)reach(m,s.side,V(.51,.38,.21*s.side),smooth(1.61,1.9,s.t));
     }
   }
-  let take=0;
+  let dialogueDeck;
   function start(stars,fine,stolen,done,spectator=false,subject=player,demo=false,replica=null){
     if(s&&!replica)return;
     const {x,z,a,car,hero,look,profile}=subject;
@@ -275,25 +301,14 @@ window.KubachiArrest=function(T,world,player,voice){
     button.onclick=skip;
     const card=el.querySelector('.stop-line');
     const role=spectator?'Водитель':'Вы',cop='Инспектор',charge=stolen?'За угон':stars>=4?'За погоню и опасную езду':'За опасную езду';
-    const {arrest,stop,hero:responses,speech}=KubachiTown,variant=take++%3;
-    const self=speech['h'+(hero||1)]||speech.h1;
-    const patrol=subject.car===7&&subject.patrolRide;
-    const exit=variant===1?responses[driving?1:2]:driving?self.leave:self.halt;
-    // Pair the inspector's answer with the actual request. The Paltar offers
-    // a dance and the elders speak for themselves, even in a stolen car.
-    const personal=variant!==1;
-    const request=personal?self.mercy:responses[0];
-    let answer=patrol?stop[5][(take-1)%2]:stolen?stop[4][(take-1)%2]:stop[3][variant];
-    if(personal){
-      if(hero===5)answer=stop[6][variant===0?2:3];
-      else if(hero===3||hero===4)answer=patrol?stop[5][0]:stop[6][hero-3];
-      else if(!hero||hero===1)answer=stolen&&!patrol?stop[4][0]:stop[3][3];
-      else if(!stolen&&!patrol)answer=stop[3][1];
-    }
+    dialogueDeck??=window.KubachiPatrolDeck(KubachiTown.radio);
+    const {opening,exit,command,request,answer,takes}=window.KubachiStopLines(dialogueDeck,{
+      driving,hero:hero||1,stolen,patrol:subject.car===7&&subject.patrolRide
+    },spectator?subject.stopTakes:null);
     const dialogue=[
-      [0,cop,stop[driving?0:1][variant]],
+      [0,cop,opening],
       [2.41,role,exit],
-      [3.69,cop,stop[2][variant]],
+      [3.69,cop,command],
       [5.97,role,request],
       [7.49,cop,answer],
       [9.64,cop,demo?charge+' — '+(stars*40)+' ✦. Без списания.':fine?charge+' — '+fine+' ✦.':stolen?'Машина вернётся хозяину. На этот раз без штрафа.':'На этот раз обойдёмся предупреждением.']
@@ -302,6 +317,7 @@ window.KubachiArrest=function(T,world,player,voice){
       t:0,charge,stolen,dialogue,face:el.querySelector('strong'),words:el.querySelector('p'),card,button,fine,spectator,demo};
     voice?.voices?.warm(voice.voices.hero(hero),dialogue[1][2]);
     step(0);
+    return takes;
   }
   function skip(){
     if(!s)return;
@@ -328,7 +344,7 @@ window.KubachiArrest=function(T,world,player,voice){
       s.card.hidden=!!speech&&!speech.captions()&&t<9.64;
       if(speech){
         const role=line[1]==='Инспектор'?'cop':speech.hero(h.hero);
-        const words=t<9.64?line[2]:s.demo||s.fine?s.charge+' выпишем штраф.':'На этот раз обойдёмся предупреждением.';
+        const words=t<9.64?line[2]:s.demo||s.fine?s.charge+' выпишем штраф.':line[2];
         speech.speak(role,words,{group:'arrest',pid:role==='cop'?'stopPolice':'stopHero',fallback,cancel:fallback});
       }
       s.card.classList.toggle('reply',line[1]!=='Инспектор');

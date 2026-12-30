@@ -129,7 +129,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
       if(ownArrest){lastResult=g.id;ui.caught(g.stars);return}
       if(g?.phase==='caught'&&source&&lastResult!==g.id&&victim===g.driver&&!old?.escorts?.includes(r.me)){
         lastResult=g.id;
-        arrest(g.stars,g.fine,{...source,x:g.x,z:g.z,a:g.a,car:g.car,paint:g.paint,inside:0,speed:0,ride:'',pid:undefined,stolen:true});
+        arrest(g.stars,g.fine,{...source,x:g.x,z:g.z,a:g.a,car:g.car,paint:g.paint,inside:0,speed:0,ride:'',pid:undefined,stolen:true,stopTakes:g.stopTakes});
       }else if(spectator)toast('Погоня окончена · под стражей — '+(source?.heroName||source?.name||'напарник'));
       else if(g?.phase==='escape'&&!leader(g))toast('Ушли от полиции · экипаж в безопасности');
       else if(g?.phase==='cancel')toast('Совместная погоня завершена');

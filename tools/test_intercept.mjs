@@ -6,7 +6,7 @@ import {gunzipSync} from 'node:zlib';
 import {roadPose} from '../server/chase.mjs';
 
 const game={};
-for(const name of ['drive_motion','pursuit']){
+for(const name of ['drive_motion','patrol_draw','pursuit']){
   compileFunction(readFileSync('js/village/'+name+'.js','utf8'),['window'])(game);
 }
 const {garage}=JSON.parse(gunzipSync(readFileSync('site/highland/atlas.kz')));

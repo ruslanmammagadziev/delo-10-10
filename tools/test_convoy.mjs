@@ -52,9 +52,11 @@ try{
   await update('b','join');
   await update('a','go');
   assert.equal((await update('a','escape',driver,{id:previous})).chase.phase,'live');
-  await update('a','caught',driver,{fine:160,stars:4});
+  const stopTakes=[19,4,2,1,0];
+  await update('a','caught',driver,{fine:160,stars:4,stopTakes});
   const result=(await update('b')).chase;
   assert.equal(result.phase,'caught');
+  assert.deepEqual(result.stopTakes,stopTakes);
   assert.equal(result.fine,160);
   assert.equal(result.car,0);
   id=(await update('a','open')).chase.id;
@@ -84,9 +86,10 @@ try{
   const switched=(await update('b','cover',escort)).chase;
   assert.equal(switched.cover.pid,target);
   assert.equal((await update('b','cover',escort)).chase.rev,switched.rev);
-  await update('a','caught',driver,{stars:4,target,fine:160});
+  await update('a','caught',driver,{stars:4,target,fine:160,stopTakes:['bogus']});
   const stopped=(await update('b',null,escort)).chase;
   assert.equal(stopped.phase,'caught');
+  assert(!stopped.stopTakes);
   assert.equal(stopped.target,target);
   assert.equal(stopped.car,5);
   console.log('Convoy OK · 4 seats, patrols, passenger actions, escape, arrest, stale requests and disconnect');

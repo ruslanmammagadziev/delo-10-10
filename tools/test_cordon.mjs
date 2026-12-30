@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {roadPose} from '../server/chase.mjs';
 
 const api={};
-for(const id of ['drive_motion','pursuit']){
+for(const id of ['drive_motion','patrol_draw','pursuit']){
   compileFunction(readFileSync('js/village/'+id+'.js','utf8'),['window'])(api);
 }
 const {roads,garage,routes}=JSON.parse(gunzipSync(readFileSync('site/highland/atlas.kz')));

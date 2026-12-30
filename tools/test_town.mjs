@@ -4,7 +4,7 @@ import {compileFunction} from 'node:vm';
 import {gunzipSync} from 'node:zlib';
 import {roadPose} from '../server/chase.mjs';
 global.window=global;global.addEventListener=()=>{};
-for(const n of ['voice_index','voices','town','patrol_lines','drive_motion','pursuit'])
+for(const n of ['voice_index','voices','town','patrol_lines','drive_motion','patrol_draw','pursuit'])
   compileFunction(read('js/village/'+n+'.js','utf8'))();
 const voice=KubachiVoices({},{}),files=new Set(),takes=new Set();
 function hear(id,text){

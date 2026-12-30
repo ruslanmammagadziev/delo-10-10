@@ -179,13 +179,13 @@
     play.hidden=$('tags').hidden=$('notify').hidden=true;
     if(!viewer){
       data.silver-=fine;news.note('fine');save();
-      convoy.settle('caught',{stars,fine});
     }
-    custody.start(stars,fine,seized,()=>{
+    const stopTakes=custody.start(stars,fine,seized,()=>{
       p.stolen=p.detained=p.patrolRide=false;p.flatMask=0;p.car=-1;p.speed=p.lift=0;
       play.hidden=$('tags').hidden=false;lastHUD='';detained=null;
       walk.reset();motion.reset();trip.send();
     },viewer,detained,!!testDrive);
+    if(!viewer)convoy.settle('caught',{stars,fine,stopTakes});
     trip.send();ping();
   }
   const caughtHere=stars=>arrestScene(stars,Math.min(data.silver,stars*40));
@@ -235,13 +235,10 @@
     spoken('blue',KubachiRoadLines.owner);
   }
   let thefts=0;
-  const protests={blue:0,gold:0,cop:0};
   function steal(shared=false){
     const c=shared?bait:selectedCar;
     const from={x:p.x,z:p.z},cop=c?.police==='uaz',id=c===bait?'blue':c?.id%2?'gold':'blue';
     const owner={pid:'owner'+(++thefts),x:p.x,z:p.z,look:c?.look??2,profile:c?.profile||0,police:cop?'officer':undefined};
-    const role=cop?'cop':id,lines=cop?KubachiTown.radio.theft:KubachiTown.owners[id];
-    const words=lines[protests[role]%lines.length];
     if(run||!law.take(c,chaseDemo?startStars:shared?4:3,owner)){toast('Подойди к двери медленной машины');return false}
     if(c===bait)bait=null;
     stopAction();reset();walk.reset();motion.reset();
@@ -251,7 +248,8 @@
     p.marketDemo=false;p.loanDamage=fleet.borrow(c.car);p.stolen=true;p.car=c.car;p.paint=c.paint;p.x=c.x;p.z=c.z;p.speed=0;
     p.a=c.a;motion.reset();
     detained=p;
-    protests[role]++;voice.warm(role,words);
+    const role=cop?'cop':id,words=law.protest(role);
+    voice.warm(role,words);
     custody.seize(owner,from,()=>{
       const line=words;
       const caption=()=>toast((cop?'Инспектор':'Водитель')+' · '+line,3400);

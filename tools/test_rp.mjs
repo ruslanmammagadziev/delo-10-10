@@ -63,6 +63,10 @@ test('Patrol can be declined. A driver still moving after a minute escapes',asyn
   now+=30000;await visit(1,7);await visit(2,1,0,3,10);
   const cue=(await req(1)).rp.contacts.at(-1).voice;
   assert.match(cue,/^drive/);assert.equal((await req(2)).rp.contacts.at(-1).voice,cue);
+  now+=12500;await visit(1,7);await visit(2,1,0,4,10);
+  const next=(await req(2)).rp.contacts.at(-1).voice;
+  assert.match(next,/^(car|first)/);
+  assert.equal((await req(1)).rp.contacts.at(-1).voice,next);
   now=chase.until;
   await visit(1,7);await visit(2,1,0,3,10);
   assert.equal((await req(2)).rp.contacts[0].done,'escaped');
@@ -150,4 +154,18 @@ test('Feed, water, harvest on the server clock, supply the hotel, sell at market
   const end=await shift(6,'');
   assert.equal(end.rp.record.farm.count,1);assert.equal(end.rp.record.business.count,2);
   assert.equal(end.rp.stalls[7].level,2);assert.equal(end.rp.role,'');
+});
+
+test('A patrol shift uses every post greeting once across shifts, shared by officer and driver',async()=>{
+  const seen=new Set();
+  delete seat[7];delete seat[8];
+  for(let i=0;i<13;i++){
+    now+=32000;await visit(7,7);await visit(8,0,0,3);
+    await shift(7,'patrol');
+    const {ref,cue}=(await req(7,'offer',{peer:seat[8],kind:'stop'})).rp.contacts.at(-1);
+    assert.match(cue,/^post[0-9]*$/);
+    assert.equal((await req(8)).rp.contacts.at(-1).cue,cue);
+    assert(!seen.has(cue));seen.add(cue);
+    await req(8,'cancel',{ref});await shift(7,'');
+  }
 });
