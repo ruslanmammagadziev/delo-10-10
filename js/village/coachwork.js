@@ -224,6 +224,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       s.vertexShader='attribute float coach; varying float part; varying vec3 hardpoint; uniform vec3 remount, pivot; uniform float inside,model;\n'+s.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\npart=coach==30.?0.:coach==36.?1.:coach;hardpoint=position;if(coach>=13.&&coach<30.){part=mod(coach,10.);vec3 w=position-pivot;if(coach>20.){w.x+=.055;w.y+=.024;if(model==3.&&w.y>.06)w.y+=.084;}else if(coach<15.){w.z-=.005;}vec2 spun=mat2(.932,.362,-.362,.932)*w.xz;w.xz=spun;transformed=mix(position,pivot+w+remount,inside);}');
       s.fragmentShader=`
+        ${window.KubachiWorkCar?.glsl||''}
         varying float part; varying vec3 hardpoint;
         uniform float model;
         uniform sampler2D markings, streets, rearImage, leftImage, rightImage;
@@ -297,6 +298,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             tint=mix(tint,ink,max(band,pin)*trim);
           }
           ${window.KubachiTrim?'tint=raceArt(tint,local,trim);':''}
+          ${window.KubachiWorkCar?'tint=dutyPaint(tint,local,trim);':''}
           float cobalt=1.-smoothstep(.16,.84,local.y);
           material.diffuseColor=mix(tint*(.79-.2*cobalt),vec3(.42,.32,.21),spray*.39);
           float rolloff=smoothstep(.42,.84,abs(local.z))*(1.-smoothstep(.88,1.04,local.y));
@@ -1919,6 +1921,8 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       raisedBeam:{value:0},loweredGlass:{value:0},brake:{value:0},dark:{value:0},inside:{value:0},passengerSeat:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
       arches:{value:new T.Vector4(front,rear,r,width)}
     };
+    const service=window.KubachiWorkCar?.equip(T,shell,n,L,W);
+    if(service)uniforms.workCar=service.uniform;
     const gloss=finishMaterial(uniforms),glass=finishMaterial(uniforms,true);
     function mesh(geo,parent,mat=gloss,shadow=true){
       const o=new T.Mesh(geo,mat);o.castShadow=shadow;o.receiveShadow=true;parent.add(o);return o;
@@ -2035,6 +2039,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     function animate(dt,speed,act,t,p){
       uniforms.crash.update(p);
       uniforms.panels.update(p.scars);
+      service?.update(p);
       uniforms.livery.value=p.livery||0;
       if(mods){
         mods.update(p.kit);
@@ -2169,7 +2174,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       cam.fov=cam.aspect<1?88-3.85*portrait+13*wide469:74;cam.updateProjectionMatrix();
       if(!p.preview)capture(root,L,W,eye,abs(speedBefore)>.21,mount,cam,uniforms);
     }
-    return {root,animate,cockpit,dispose(){mods?.dispose();hood?.dispose();bumpers?.dispose();if(lastCar===root)lastCar=null;fit.dispose();instrumentsPanel?.dispose();rider?.dispose?.();passengerSeats(null,false,0);gloss.dispose();glass.dispose()}};
+    return {root,animate,cockpit,dispose(){service?.dispose();mods?.dispose();hood?.dispose();bumpers?.dispose();if(lastCar===root)lastCar=null;fit.dispose();instrumentsPanel?.dispose();rider?.dispose?.();passengerSeats(null,false,0);gloss.dispose();glass.dispose()}};
   };
   vehicle.fitDriver=fitDriver;
   return vehicle;

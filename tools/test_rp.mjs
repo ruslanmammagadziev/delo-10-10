@@ -105,6 +105,23 @@ test('Village taxi checks both endpoints and matching car',async()=>{
   const paid=await req(4,'fare');
   assert.equal(paid.balance,start.balance+260);assert.equal(paid.rp.record.taxi.count,1);
 });
+test('A cab can take either a resident or a village call. Cancellation and expiry free the car',async()=>{
+  await visit(33,1);await visit(34);await visit(35);
+  const call=i=>req(i,null,{kind:'taxi',peer:seat[33],spot:4},'ask');
+  const busy=async()=> (await req(35)).rp.peers.find(v=>v.pid===seat[33])?.occupied;
+  await reject(call(34));await shift(33,'taxi');
+  assert.equal(await busy(),false);
+  const job=await req(33,'fare');assert.equal(job.rp.occupied,true);
+  assert.equal(await busy(),true);await reject(call(34));await reject(shift(33,'mechanic'));
+  await req(33,'drop');
+  const first=await call(34);
+  assert.equal(await busy(),true);await reject(call(35));await reject(shift(33,''));
+  await req(34,null,{ref:first.links.find(o=>o.kind==='taxi').ref},'stop');
+  assert.equal(await busy(),false);
+  await call(35);now+=31000;await visit(33,1);await visit(35);
+  assert.equal(await busy(),false);
+  await shift(33,'');
+});
 test('Real taxi only pays for the actual host seat, never a different car or a repeated claim',async()=>{
   await visit(7,2);await visit(8);
   await shift(7,'taxi');
@@ -113,6 +130,8 @@ test('Real taxi only pays for the actual host seat, never a different car or a r
   const ref=order.links.find(o=>o.kind==='taxi').ref;
   const host=await api(7,{op:'tripOpen',social:true,village:true,pose:pose({car:2})});
   const accepted=await req(7,null,{ref,invite:host.invite},'yes');
+  assert.equal(accepted.rp.occupied,true);
+  await reject(req(7,'fare'));await reject(shift(7,'mechanic'));
   const ticket=(await req(8)).links.find(o=>o.ref===ref);
   assert.equal(ticket.invite,host.invite);
   await visit(7,2,4);await visit(8,-1,4,0,0,true);
@@ -127,7 +146,7 @@ test('Real taxi only pays for the actual host seat, never a different car or a r
   assert.equal((await req(7)).links.find(o=>o.ref===ref).arrived,true);
   const completed=await req(7,null,{ref},'fare');
   assert.equal(completed.balance,accepted.balance+300);
-  assert.equal(completed.rp.record.taxi.total,300);
+  assert.equal(completed.rp.record.taxi.total,300);assert.equal(completed.rp.occupied,false);
   await reject(req(7,null,{ref},'fare'));
   assert.equal((await req(8)).balance,order.balance-300);
 });

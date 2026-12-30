@@ -331,16 +331,18 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
   const glass=mat(0x182331,155),pearl=mat(0xcbdfee,73,0x6b87a6),led=mat(0xffedcf,90,0xe7f1ff);
   const lens=mat(0x9a050b,101,0x420000),stop=mat(0xd50b12,84,0xdd0509),gold=mat(0xc6933f,55);
   glass.transparent=true;glass.opacity=.465;glass.specular.setHex(0x080b10);glass.depthWrite=false;
+  const service=window.KubachiWorkCar?.equip(T,shell,n,L,W);
   const livery={value:0},inSeat={value:0};
   // Clearcoat sky band and a softer reflection of the mountain horizon.
   for(const [m,k] of [[body,.23],[glass,.144],[trim,.13],[silver,.41]]){
     m.customProgramCacheKey=()=> 'kubachi-finish-'+k;
     m.onBeforeCompile=s=>{
       if(m===body){
+        if(service)s.uniforms.workCar=service.uniform;
         s.uniforms.livery=livery;s.uniforms.inSeat=inSeat;
         if(mods)Object.assign(s.uniforms,{tuning:mods.tuning,accent:mods.accent});
         s.vertexShader='varying vec3 coachPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncoachPoint=position;');
-        s.fragmentShader=(window.KubachiTrim?.glsl||'')+'varying vec3 coachPoint;uniform float livery,inSeat;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+        s.fragmentShader=(window.KubachiWorkCar?.glsl||'')+(window.KubachiTrim?.glsl||'')+'varying vec3 coachPoint;uniform float livery,inSeat;\n'+s.fragmentShader.replace('#include <color_fragment>',`
           #include <color_fragment>
           if(inSeat>.5&&coachPoint.x<1.06&&abs(coachPoint.z)<.935)discard;
           if(livery>.5&&coachPoint.y>.42){
@@ -348,7 +350,8 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
             float mask=1.-min(smoothstep(.079,.086,w),smoothstep(.004,.009,abs(w-.101)));
             diffuseColor.rgb=mix(diffuseColor.rgb,livery<1.5?vec3(.93,.86,.69):livery<2.5?vec3(.023,.027,.035):vec3(.72,.265,.068),mask);
           }
-          ${mods?'diffuseColor.rgb=raceArt(diffuseColor.rgb,coachPoint,1.);':''}`);
+          ${mods?'diffuseColor.rgb=raceArt(diffuseColor.rgb,coachPoint,1.);':''}
+          ${service?'diffuseColor.rgb=dutyPaint(diffuseColor.rgb,coachPoint,1.);':''}`);
       }
       if(m===body)panels.apply(s,'true');
       s.fragmentShader=s.fragmentShader.replace('#include <output_fragment>',`
@@ -769,6 +772,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     }
     seatGuests(p.parked?null:p.passengers,p.turn||0,t);
     panels.update(p.scars);
+    service?.update(p);
     livery.value=p.livery||0;
     fit?.update((p.turn||0)*.91,min(1,max(0,1.6*sin(((p.hour??12)-6)*PI/13))),true,p.kit);
     steerHands?.((p.turn||0)*.91,p.turn||0,t);
@@ -834,7 +838,7 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
     }
   }
   return {root,animate,cockpit,dispose(){
-    rearGlass.material.map=null;
+    service?.dispose();rearGlass.material.map=null;
     for(const lens of sideLenses)lens.material.map=null;
     mods?.dispose();fit?.dispose();instruments?.dispose();hood?.dispose();bumpers?.dispose();
     seatGuests(null,0,0);

@@ -278,12 +278,16 @@
     weddingLevel=tuned?0:clamp((53-near)/37,0,1);
     music.update(near,!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking,tuned);
   }
-  let checkParking=false,lastDriver,rideShade=false;
+  let checkParking=false,lastDriver,rideShade=false,rideLinked=false;
   function recoveryView(driver){
     // Keep the passenger HUD and exit available throughout a long outage.
     // A real reconnect starts a new shot at the driver's confirmed pose.
     const fresh=driver?.rejoined&&performance.now()-driver.rejoined<150;
-    const cover=!!(driver&&(driver.rideSilence>2.15||fresh||driver.stale));
+    // A newly boarded passenger can inherit a stale pedestrian sample.
+    // Cut and announce recovery only after the first healthy ride frame.
+    const lost=driver&&(driver.rideSilence>2.15||fresh||driver.stale);
+    const cover=!!(lost&&rideLinked);
+    if(!lost)rideLinked=!!driver;
     if(fresh&&rideShade)canvas.style.transition='none';
     if(cover!==rideShade){
       rideShade=cover;
@@ -2190,7 +2194,7 @@
     stopAction();reset();motion.reset();walk.reset();
     cam.service=null;cam.driver=cam.show=false;cam.yaw=driver.a;cam.pitch=.015;
     lastDriver=driver;
-    p.rideVehicle=driver.vehicle;p.rideConfirmed=false;
+    p.rideVehicle=driver.vehicle;p.rideConfirmed=rideLinked=false;
     rideActors.clear();heardImpact=trip.now();
     p.ride=driver.pid;p.car=-1;p.x=driver.x;p.z=driver.z;p.a=driver.a;
     checkParking=false;$('notify').hidden=true;trip.send();lastHUD='';
@@ -4028,6 +4032,11 @@
     lend(){inCar(false);if(!p.stolen)park.forget()},
     release(){p.marketDemo=false;p.car=-1;place(p.x,p.z,p.a)},
     mark(x,z,title){spots.club=[x,z,0];names.club=title;marker='club';lastHUD='';if(opened==='villageClub')close()},
+    moveMark(x,z,title){
+      if(marker==='club'&&names.club===title&&hypot(x-spots.club[0],z-spots.club[1])>2){
+        spots.club=[x,z,0];lastHUD='';
+      }
+    },
     unmark(){if(marker==='club'){marker=null;lastHUD=''}}
   });
   function startGame(){

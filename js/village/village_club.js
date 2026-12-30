@@ -48,7 +48,7 @@ window.KubachiVillageClub=function(ui){
         (!v.ok&&v.incoming?grid(button('yes:'+v.ref,'Принять',true),button('no:'+v.ref,'Отклонить')):'')+
         (v.ok&&v.invite?button('joinCar:'+v.ref,v.kind==='home'?'Зайти в дом':'К машине',true):'')+
         (v.ok&&v.incoming&&v.kind==='keys'?button('borrow:'+v.ref,'Сесть за руль',true):'')+
-        (v.ok&&v.incoming&&v.kind==='taxi'&&!v.done?grid(button('nav:'+v.spot,'Маршрут'),button('fare:'+v.ref,'Получить 300 ◈')):'')+
+        (v.ok&&v.incoming&&v.kind==='taxi'&&!v.done?(v.seated?grid(button('nav:'+v.spot,'Маршрут'),button('fare:'+v.ref,'Получить 300 ◈',true,!v.arrived)):button('work:pickup:'+v.ref,'К пассажиру')):'')+
         (v.ok&&v.incoming&&v.kind==='radio'?button('skip:'+v.ref,'Следующая песня'):'')+
         (v.ok&&v.kind==='photo'?b('phCamera','Снять фото'):'')+
         (v.ok&&['tow','keys','radio','taxi'].includes(v.kind)||!v.ok&&!v.incoming?button('stop:'+v.ref,'Отменить'):''));
@@ -193,7 +193,7 @@ window.KubachiVillageClub=function(ui){
     if(loan&&!positions().some(o=>o.ref===loan)){finishLoan();toast('Ключи возвращены')}
     if(selected&&!view.garage.some(c=>c.serial===selected))finishLoan();
   }
-  const failures={hood:'Встань сбоку у переднего крыла и остановись',shift:'Сначала выйди на нужную смену',full:'Нет свободного места',early:'Ещё рано, попробуй чуть позже',found:'Корову уже вернули',passenger:'Сначала сядь пассажиром',taxi:'Выбери водителя и финиш не ближе 75 м. Нужно 300 монет',foot:'Сначала оба выйдите из машины',car:'Обе машины должны остановиться рядом',party:'Ведущий компании должен отправить приглашение',funds:'Проверь сумму и остаток кошелька',pending:'Подожди ответа или выбери более далёкий финиш',far:'Подойди ближе и попробуй снова',expired:'Предложение уже недоступно',family:'Проверь, нет ли уже общего бюджета',later:'Секунду, предыдущее действие ещё обрабатывается',closed:'Войди в общее село',retry:'Попробуй ещё раз'};
+  const failures={cabBusy:'Такси занято. Заверши поездку или отмени заказ',cabOff:'Этот водитель сейчас не на смене',hood:'Встань сбоку у переднего крыла и остановись',shift:'Сначала выйди на нужную смену',full:'Нет свободного места',early:'Ещё рано, попробуй чуть позже',found:'Корову уже вернули',passenger:'Сначала сядь пассажиром',taxi:'Выбери водителя и финиш не ближе 75 м. Нужно 300 монет',foot:'Сначала оба выйдите из машины',car:'Обе машины должны остановиться рядом',party:'Ведущий компании должен отправить приглашение',funds:'Проверь сумму и остаток кошелька',pending:'Подожди ответа или выбери более далёкий финиш',far:'Подойди ближе и попробуй снова',expired:'Предложение уже недоступно',family:'Проверь, нет ли уже общего бюджета',later:'Секунду, предыдущее действие ещё обрабатывается',closed:'Войди в общее село',retry:'Попробуй ещё раз'};
   async function request(action='view',extra={},quiet=false){
     const read=action==='view',session=live.seat;
     if(!session||!read&&busy||read&&(polling||busy))return false;
@@ -280,10 +280,10 @@ window.KubachiVillageClub=function(ui){
       }
       live.wake();redraw();return;
     }
-    if(!access()){openWhenOnline=op==='rp';return go('liveWorld')}
+    if(!access()){openWhenOnline=op==='rp'&&(i||true);return go('liveWorld')}
     if(op==='person'||op==='duel')target=i;
     if(op==='sale'||op==='bid')serial=i;
-    if(op==='rp')work.enter();
+    if(op==='rp')work.enter(i);
     if(op==='work'&&view?.rp&&!busy)return work.action(...id.split(':').slice(2));
     if(title[op])return open(op);
     if(op==='duel')return open('sprint');
@@ -299,7 +299,10 @@ window.KubachiVillageClub=function(ui){
       review=null;cam.service=null;open('market');return;
     }
     if(op==='dest'||op==='price'){if(op==='dest')spot=a;else price=a;return redraw()}
-    if(op==='ask'&&i==='taxi')return open('order');
+    if(op==='ask'&&i==='taxi'){
+      if(view.rp.peers.some(v=>v.pid===target&&v.role==='taxi'&&v.car>=0&&!v.occupied))return open('order');
+      work.enter('cabs');return open('rp');
+    }
     if(op==='ask'||op==='askTaxi'||op==='yes'){
       const kind=op==='yes'?link?.kind:op==='askTaxi'?'taxi':i;
       try{
@@ -542,7 +545,7 @@ window.KubachiVillageClub=function(ui){
       else if(time()>until){boarding=null;toast('Дождись остановки и нажми «Сесть в такси» ещё раз')}
       else if(ui.boardTaxi(pid))boarding=null;
     }
-    if(openWhenOnline&&(!opened()||opened()==='liveWorld')){openWhenOnline=false;work.enter();open('rp')}
+    if(openWhenOnline&&(!opened()||opened()==='liveWorld')){work.enter(openWhenOnline);openWhenOnline=false;open('rp')}
     const current=playing(),closeBall=view?.football.team&&dist(...rules.court())<19;
     if(t>due&&!polling&&!busy){
       const duty=work.duty(),job=view?.rp;

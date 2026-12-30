@@ -72,10 +72,12 @@ window.KubachiStreetDesk=function(ui,desk){
         (c.incoming?work('accept:'+c.ref,stop?'Права':'Принять · '+R.jobs[c.kind][1]+' ◈')+(stop?work('chase:'+c.ref,'Погоня',false):''):'')+
         work('cancel:'+c.ref,c.incoming?'Отказ':'Отменить',false),stop?'shield':'tune');
     }
-    const calls=view().links.filter(v=>v.kind==='taxi'&&!v.done&&v.pid);
-    const call=calls.find(v=>v.ok)||calls.find(v=>v.incoming&&now()-v.at<30000);
+    const calls=view().links.filter(v=>v.kind==='taxi'&&!v.done);
+    const call=calls.find(v=>v.ok)||calls.find(v=>now()-v.at<30000);
     if(call){
       const {ref,spot,pickup,seated}=call;
+      if(!call.pid)return show(ref+'offline','Такси',call.incoming?'Пассажир вне сети':'Водитель вне сети',button('stop:'+ref,'Отменить вызов'),'auto');
+      if(!call.ok&&!call.incoming)return show(ref,'Такси · '+html(call.name),'Ждём ответа · '+wait(call.at+30000),button('stop:'+ref,'Отменить вызов'),'auto');
       if(!call.ok)return show(ref,'Такси · '+html(call.name)+' · '+wait(call.at+30000),
         (pickup?meters(pickup)+' → ':'')+names[spot]+' · 300 ◈',button('yes:'+ref,'Принять',true)+button('no:'+ref,'Пропустить'),'auto');
       const pay=seated&&call.arrived&&active()&&dist(R.places[spot])<30;
@@ -104,7 +106,7 @@ window.KubachiStreetDesk=function(ui,desk){
     if(w.role==='taxi'){
       const n=w.trip||0,[from,to,who]=R.fares[Math.floor(n/2)],spot=n%2?to:from;
       const here=dist(R.places[spot])<34;
-      return show('taxi'+n,who+' · 260 ◈',(n%2?'Везём в ':'')+names[spot]+' · '+meters(R.places[spot]),
+      return show('taxi'+n,who,(n%2?'Везём в ':'')+names[spot]+' · '+meters(R.places[spot])+' · 260 ◈',
         (p.car<0?work('taxiCar','Взять такси'):here?work('fare',w.next>now()?'Ещё '+sec(w.next)+' с':n%2?'Высадить':'Забрать',true,!active()||w.next>now()):nav(spot))+
         (n%2?work('drop','Отмена',false):''));
     }
@@ -119,7 +121,7 @@ window.KubachiStreetDesk=function(ui,desk){
         !near?nav(from):model!=null&&p.car<0?work('targetCar','Взять '+html(cars[model])):button('rp','Условия и старт',true));
     }
     if(active()&&!p.marketDemo&&!p.stolen){
-      const m=w.peers.find(v=>v.role==='mechanic'&&v.meters!=null);
+      const m=w.peers.find(v=>v.role==='mechanic'&&!v.occupied&&v.meters!=null);
       if(m&&(p.scars||p.disabled||p.flatMask||p.damage))return show('sos'+m.pid,'Механик · '+html(m.name),'Оставайся за рулём',work('call:'+m.pid,'Вызвать · 150 ◈'),'tune');
     }
     if(!w.role)return;

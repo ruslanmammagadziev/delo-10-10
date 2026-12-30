@@ -31,7 +31,7 @@ function label(record,key){
   return key+(index||'');
 }
 
-export function professions({doc,players,user,id,pose,q,now,check,nonce,name,visible,who,target,to,other,distance,reward,spend}){
+export function professions({doc,cabs,players,user,id,pose,q,now,check,nonce,name,visible,who,target,to,other,distance,reward,spend}){
   const {users}=doc,active=q.action==='rp',cmd=q.cmd;
   const state=u=>u.work??={record:{},bag:[],stalls:{}};
   const w=state(user),role=duty(players.get(id),user);
@@ -131,6 +131,7 @@ export function professions({doc,players,user,id,pose,q,now,check,nonce,name,vis
     if(cmd==='shift'){
       check(q.role===''||typeof q.role==='string'&&Object.hasOwn(R.roles,q.role));
       check(!busy(id)&&!w.run,409,'pending');
+      if(role==='taxi'&&q.role!==role)check(!cabs.has(id)&&!(w.trip%2),409,'cabBusy');
       w.role=q.role;w.seat=q.seat;delete w.badge;delete w.radio;
     }else if(cmd==='badge'||cmd==='radio'){
       own('patrol');
@@ -184,6 +185,7 @@ export function professions({doc,players,user,id,pose,q,now,check,nonce,name,vis
     }else if(cmd==='post'||cmd==='fare'){
       const patrol=cmd==='post';
       own(patrol?'patrol':'taxi');
+      if(!patrol)check(!cabs.has(id),409,'cabBusy');
       check(parked(pose)&&(!patrol||pose.car===7)&&!busy(id),409,'car');
       const n=patrol?w.post||0:w.trip||0;
       const place=patrol?R.patrol[n]:R.fares[Math.floor(n/2)][n%2];
@@ -330,6 +332,7 @@ export function professions({doc,players,user,id,pose,q,now,check,nonce,name,vis
       if(r==='patrol'&&signal&&now-signal.at<14000)radio.push({...pub,...signal});
     }
     peers.push({...pub,...effects.get(uid),partyId:v.hub&&v.hub===players.get(id).hub&&players.get(id).partyId?v.partyId:undefined,role:r,badge:r==='patrol'&&m<=12?badge(uid,u.work):undefined,
+      occupied:r==='taxi'?cabs.has(uid)||!!(u.work.trip%2):r==='mechanic'?busy(uid):undefined,
       rider:r==='taxi'?rider(u.work,v.pose):0,meters:Number.isFinite(m)?m:null,car:driver(v.pose)?v.pose.car:-1,parked:parked(v.pose)});
     for(const g of goods)listings.push({...pub,no:g.no,kind:g.kind,design:g.design,price:g.price,listing:g.listing,near:m<12});
   }
@@ -342,7 +345,7 @@ export function professions({doc,players,user,id,pose,q,now,check,nonce,name,vis
   const rp={role:me,squad,...effects.get(id),badge:me==='patrol'?badge(id,w):undefined,
     radio:radio.sort((a,b)=>b.at-a.at).slice(0,4),alerts:alerts.sort((a,b)=>a.meters-b.meters).slice(0,8),
     run:w.run,route:R.runs[me]?.[w[me]||0],retry:w.retry,outcome:now-w.outcome?.at<12000?w.outcome:undefined,
-    rider:rider(w,pose),driver:w.driver,next:w.next,crop,herd,record,bag,stalls,tree,cow,post,trip,forge,contacts,
+    occupied:me==='taxi'&&(cabs.has(id)||!!(w.trip%2)),rider:rider(w,pose),driver:w.driver,next:w.next,crop,herd,record,bag,stalls,tree,cow,post,trip,forge,contacts,
     receipt:receipt?.seat===q.seat&&now-receipt.at<120000?receipt:undefined,
     peers:peers.sort((a,b)=>Number(!!b.partyId)-Number(!!a.partyId)||(a.meters??Infinity)-(b.meters??Infinity)).slice(0,64),listings:listings.slice(0,60)};
   return {rp,dirty};

@@ -161,8 +161,18 @@ await serverStop();
 const journey=readFileSync('js/village/journey.js','utf8');
 const start=journey.indexOf('function recoveryView('),end=journey.indexOf('function place(',start);
 assert(start>=0&&end>start);
-const makeRecovery=vm.compileFunction('let rideShade=false;\n'+journey.slice(start,end)+'\nreturn recoveryView;',
+const makeRecovery=vm.compileFunction('let rideShade=false,rideLinked=false;\n'+journey.slice(start,end)+'\nreturn recoveryView;',
   ['canvas','performance','cam','toast','drag']);
+{
+  const canvas={style:{}};
+  let notices=0;
+  const cover=makeRecovery(canvas,{now:()=>500},{},()=>notices++,false);
+  cover({stale:true,rideSilence:3});
+  cover({rejoined:490});
+  cover({rideSilence:.02});
+  assert.notEqual(canvas.style.opacity,'0');
+  assert.equal(notices,0,'initial boarding is not a reconnection');
+}
 async function reconnect(duration){
   const net=network('slow',false,true),present=window.KubachiRideView();
   const driver=net.add({car:1},()=>({street:[],throttle:0,heave:0}));

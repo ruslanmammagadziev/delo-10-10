@@ -26,12 +26,14 @@ window.KubachiProfessions=function(ui,desk){
   const vehicle=()=>p.car>=0&&!p.ride&&!p.stolen&&!p.marketDemo;
   function head(w){
     const j=w.record[w.role]||{total:0,count:0};
-    const top=w.role?roles(w.role):duty()?'Встреча с соседом':tab==='bag'?'Торговля':tab==='people'?'Услуги соседей':'Выбери профессию';
+    const top=w.role?roles(w.role):duty()?'Встреча с соседом':tab==='bag'?'Торговля':tab==='people'||tab==='cabs'?'Услуги соседей':'Выбери профессию';
     return '<div class="rp-head"><span>'+icon(R.roles[w.role]?.[2]||'jobs',26)+'</span><div><b><span class="rp-brand">Кубачи RP · </span>'+top+'</b><small>'+
       (w.role?'Дел '+j.count+' · заработано '+money(j.total):'Смены, услуги и торговля между игроками')+'</small></div><strong>'+money(view().balance)+'</strong></div>'+
-      '<div class="rp-tabs">'+[['shift','Смена'],['people','Услуги'],['bag','Товары'],['choose','Работа']].map(([k,t])=>act('tab:'+k,t,tab===k)).join('')+'</div>';
+      '<div class="rp-tabs">'+[['shift','Смена'],['people','Услуги'],['bag','Товары'],['choose','Работа']].map(([k,t])=>act('tab:'+k,t,tab===k||tab==='cabs'&&k==='people')).join('')+'</div>';
   }
   function jobs(w){
+    if(w.role==='taxi'&&w.occupied)return note('Сначала заверши или отмени текущий заказ.')+
+      (w.trip%2?act('drop','Отменить поездку',true):button('offers','К заказу',true));
     return note('Выходи на смену по желанию. Прогресс и товары сохранятся при смене профессии.')+
       '<div class="rp-roles">'+Object.entries(R.roles).map(([k,[name,desc,img]])=>{
         const n=w.record[k]?.count||0;
@@ -67,14 +69,15 @@ window.KubachiProfessions=function(ui,desk){
   function taxi(w){
     const n=w.trip||0,[from,to,who]=R.fares[Math.floor(n/2)],spot=n%2?to:from;
     const calls=view().links.filter(v=>v.kind==='taxi'&&v.incoming&&!v.done);
-    return (p.car<0?act('taxiCar','Взять машину такси',true):'')+line('offers','Заказы игроков · '+calls.length,calls.length?'Открыть приглашения':'Соседи видят тебя в разделе «Услуги»','people')+
-      box(who,note(names[from]+' → '+names[to]+' · 260 ◈')+route(spot)+act('fare',seconds(w.next)?'Подожди '+seconds(w.next)+' с':n%2?'Высадить · +260 ◈':'Забрать пассажира',true,p.car<0||nearby(spot)>=34||!!seconds(w.next))+
+    return note('На смене любая машина получает жёлтую оклейку и шашки. Зелёный огонёк на крыше означает, что такси свободно.')+
+      (p.car<0?act('taxiCar','Взять машину такси',true):'')+line('offers','Заказы игроков · '+calls.length,calls.length?'Открыть приглашения':'Соседи видят тебя в разделе «Услуги»','people')+
+      box(who,note(names[from]+' → '+names[to]+' · 260 ◈')+route(spot)+act('fare',seconds(w.next)?'Подожди '+seconds(w.next)+' с':n%2?'Высадить · +260 ◈':'Забрать пассажира',true,p.car<0||nearby(spot)>=34||!!seconds(w.next)||!!calls.length)+
       note('Заказ от жителя. Остановись в пределах 34 м и отвези пассажира на той же машине.')+
       (n%2?act('drop','Отменить поездку · '+html(cars[w.driver])):''));
   }
   function mechanic(w){
     const targets=w.peers.filter(v=>v.meters!=null&&v.meters<12&&v.parked);
-    return note('Подойди к остановившейся машине ближе 12 м. Водитель должен остаться за рулём и подтвердить оплату.')+
+    return note('На смене машина получает знак «Сервис». Подойди к остановившейся машине ближе 12 м. Водитель должен остаться за рулём и подтвердить оплату.')+
       (targets.map(v=>box(player(v)+' · '+html(cars[v.car]),['repair','sport','trim'].map(k=>act('offer:'+k+':'+v.pid,R.jobs[k][0]+' · '+price(k))).join(''))).join('')||
        box('Сейчас рядом нет клиентов',note('Предложи помощь соседу в чате или встреть водителей на площади.')+route(0)));
   }
@@ -109,13 +112,16 @@ window.KubachiProfessions=function(ui,desk){
         (s.level<3?act('upgrade:'+i,'Повысить доход · '+money(900*s.level),false,away):''));
     }).join('');
   }
-  function people(w){
-    const online=w.peers.filter(u=>u.role);
-    return note('Позови такси в любую точку села или договорись об услуге с соседом.')+
+  function people(w,taxiList=false){
+    const online=w.peers.filter(u=>taxiList?u.role==='taxi':u.role);
+    const ready=v=>v.role==='taxi'&&v.car>=0&&!v.occupied;
+    if(taxiList)online.sort((a,b)=>Number(ready(b))-Number(ready(a)));
+    return note(taxiList?(online.some(ready)?'Выбери свободную машину. Оплата после поездки.':'Свободных такси пока нет. Загляни позже.'):'Позови такси в любую точку села или договорись об услуге с соседом.')+
       (online.map(v=>box(player(v),note(roles(v.role)+(v.car>=0?' · '+html(cars[v.car]):''))+
-        (v.role==='taxi'&&v.car>=0?act('order:'+v.pid,'Вызвать такси · 300 ◈',true):'')+
-        (v.role==='mechanic'?act('call:'+v.pid,vehicle()?'Вызвать механика · 150 ◈':'Остановись на своей машине',true,!vehicle()||Math.abs(p.speed||0)>=1.2):'')+
-        grid(button('person:'+v.pid,'Вместе'),ui.b('lv:person:'+v.pid,'Написать')))).join('')||box('Соседи пока не на смене',act('tab:choose','Выбрать работу')));
+        (v.role==='taxi'?ready(v)?act('order:'+v.pid,p.car>=0||p.ride?'Сначала выйди из машины':'Вызвать такси · 300 ◈',true,p.car>=0||!!p.ride):
+          note(v.occupied?'Такси занято':'Водитель пешком'):'')+
+        (v.role==='mechanic'?v.occupied?note('На вызове'):act('call:'+v.pid,vehicle()?'Вызвать механика · 150 ◈':'Остановись на своей машине',true,!vehicle()||Math.abs(p.speed||0)>=1.2):'')+
+        grid(button('person:'+v.pid,'Вместе'),ui.b('lv:person:'+v.pid,'Написать')))).join('')||(taxiList?act('tab:people','Все услуги села'):box('Соседи пока не на смене',act('tab:choose','Выбрать работу'))));
   }
   function bag(w){
     return box('Мои товары · '+w.bag.length+'/12',route(0)+note('На базаре можно сдать товары сразу. Для продажи игроку назначь цену и встреться с покупателем.')+
@@ -131,7 +137,7 @@ window.KubachiProfessions=function(ui,desk){
     const w=data();if(!w)return note('Обновляем данные села…');
     const c=duty();
     return head(w)+(tab==='shift'?career(w):'')+(c?contract(c):'')+
-      (tab==='bag'?bag(w):tab==='people'?people(w):c&&!w.run?'':tab==='choose'||!w.role?jobs(w):({patrol,taxi,mechanic,silver,farm,business,courier:street.risk,getaway:street.risk})[w.role](w));
+      (tab==='bag'?bag(w):tab==='people'||tab==='cabs'?people(w,tab==='cabs'):c&&!w.run?'':tab==='choose'||!w.role?jobs(w):({patrol,taxi,mechanic,silver,farm,business,courier:street.risk,getaway:street.risk})[w.role](w));
   }
   async function action(cmd,i,j){
     const w=data();if(!w)return;
@@ -173,6 +179,7 @@ window.KubachiProfessions=function(ui,desk){
       return redraw();
     }
     if(cmd==='shift'&&w.role===i){tab='shift';return redraw()}
+    if((cmd==='end'||cmd==='shift')&&shiftCar&&p.car>=0&&Math.abs(p.speed||0)>=1.2)return toast('Остановись, чтобы вернуть служебную машину');
     if(cmd==='accept'&&duty()?.kind!=='stop'&&(!vehicle()||p.car!==duty()?.car))return toast('Остановись на своей машине');
     const q={cmd};
     if(cmd==='end'||cmd==='shift'){q.cmd='shift';q.role=i||''}
@@ -237,6 +244,7 @@ window.KubachiProfessions=function(ui,desk){
       else if(fare&&!c)ui.mark(...(fare.seated?R.places[fare.spot]:fare.pickup),fare.seated?names[fare.spot]:'Пассажир · '+fare.name);
       else if(c?.hood)ui.mark(...c.hood,'Капот · '+c.name);
     }
+    if(fare&&!fare.seated&&!c)ui.moveMark(...fare.pickup,'Пассажир · '+fare.name);
     for(const o of w.contacts){
       if(o.done){
         once(o.ref+'end',()=>{
@@ -288,7 +296,11 @@ window.KubachiProfessions=function(ui,desk){
     u.rpPatrol=(u.car===7||u.car<0)&&e?.role==='patrol';
     u.rpHood=u.car>=0?e?.hood:null;
     u.rpWrench=u.car<0?e?.wrench:null;
-    u.rpRider=u.car>=0&&e?.role==='taxi'?riders[e.rider]:null;
+    // The duty record comes from the village for both seat IDs, including
+    // the driver's party ID used by the passenger's camera.
+    const working=!u.duelling&&!u.patrolRide&&!u.police&&!(u===p&&desk.racing());
+    u.rpService=!working?0:e?.role==='mechanic'?3:e?.role==='taxi'?(u.car<0||e.occupied||e.rider?2:1):0;
+    u.rpRider=u.car>=0&&u.rpService===2?riders[e.rider]:null;
   }
 
   // Reuse the pasture across visits. Each layer is one instanced draw.
@@ -367,6 +379,6 @@ window.KubachiProfessions=function(ui,desk){
     return apple?.visible&&enters(apple,.37,.37)||cow?.visible&&enters(cow,1.23,.62);
   };
   function reset(){if(ui.ptt?.onPatrol())ui.ptt.stop();street.reset();track=autoMark='';if(apple)apple.visible=false;if(cow)cow.visible=false;ids.clear();tab='shift';pattern=selected=marked='';shiftCar=false}
-  return {hide:street.hide,action,render,react,prompt,reset,tick,duty,field,outfit,role:id=>id?ids.get(id)?.role:data()?.role,enter(){tab=data()?.role?'shift':'choose'},
+  return {hide:street.hide,action,render,react,prompt,reset,tick,duty,field,outfit,role:id=>id?ids.get(id)?.role:data()?.role,enter(page){tab=page==='cabs'||page==='choose'?page:data()?.role?'shift':'choose'},
     card:()=>line('rp','Кубачи RP',duty()?'Открыть встречу':data()?.role?roles(data().role)+' · на смене':'8 профессий · услуги и торговля','jobs')};
 };

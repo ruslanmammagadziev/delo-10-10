@@ -1042,10 +1042,10 @@ window.KubachiHighland=async function(canvas){
     if(device.phone&&pixel!==device.scale(innerWidth,innerHeight,devicePixelRatio))resize();
     parkedCars=[];
     if((!p.inside||p.inside===21)&&!p.detained){
-      if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<65)parkedCars.push(p.park);
+      if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<65){p.park.rpService=p.rpService;parkedCars.push(p.park)}
       for(const q of peers)if(q.park&&q.car<0&&hypot(q.park.x-p.x,q.park.z-p.z)<65){
         const c=q.park,y=ground(c.x,c.z);
-        if(y!=null)parkedCars.push({...c,instrument:q.instrument,pid:'park-'+q.pid,parked:true,inside:0,speed:0,roadY:y,roadPitch:c.roadPitch||0,roadRoll:c.roadRoll||0});
+        if(y!=null)parkedCars.push({...c,rpService:q.rpService,instrument:q.instrument,pid:'park-'+q.pid,parked:true,inside:0,speed:0,roadY:y,roadPitch:c.roadPitch||0,roadRoll:c.roadRoll||0});
       }
     }
     if(parkedCars.length)peers=peers.concat(parkedCars);

@@ -382,8 +382,8 @@ window.KubachiPhone=function(ui){
     if(id.startsWith('phCollect'))return pay('collect',{ref:id.slice(9)});
     if(id==='phAuto')return page(id,'Кубачи Авто',label('Автосалон　/　'+data.silver+' ✦')+
       b('um:home','Авторынок · с пробегом')+'<div class="ph-cars">'+cars.map((name,i)=>b(h.own.includes(i)?'garage':'select'+i,carImage(i)+name+'<small>'+(h.own.includes(i)?'В гараже':price[i]+' ✦')+'</small>')).join('')+'</div>');
-    if(id==='phJobs')return page(id,'Работа',board()+label('Сегодня в селе')+list(...ui.jobs.map((j,i)=>b('jobInfo'+i,j.name+'<b>от '+j.reward+' ✦</b>')),b('jobs','Все поручения'),b('business','Своё дело'),b('phCab','Такси')));
-    if(id==='phCab')return page(id,'Такси',label('За рулём')+list(b('jobInfo2','Развезти команду · от 230 ✦'),b('jobInfo3','Заказ из школы · от 940 ✦'))+
+    if(id==='phJobs')return page(id,'Работа',(cloud.ready?b('nb:rp:choose','Кубачи RP · Выбрать профессию'):'')+board()+label('Сегодня в селе')+list(...ui.jobs.map((j,i)=>b('jobInfo'+i,j.name+'<b>от '+j.reward+' ✦</b>')),b('jobs','Все поручения'),b('business','Своё дело'),b('phCab','Такси')));
+    if(id==='phCab')return page(id,'Такси',(cloud.ready?label('Живые Кубачи')+list(b('nb:rp:cabs','Вызвать такси · 300 ◈'),b('nb:rp:choose','Выбрать профессию')):'')+label('За рулём')+list(b('jobInfo2','Развезти команду · от 230 ✦'),b('jobInfo3','Заказ из школы · от 940 ✦'))+
       '<article><h3>Куда едем?</h3>'+para('Быстрая поездка · 15 ✦')+list(...[0,1,2,3,4,5,6].map(i=>b('phRide'+i,names[i], '',ui.distance(i)<8)))+'</article>');
     if(id.startsWith('phRide')&&n>=0&&n<=6){
       if(ui.blocked())return toast('Заверши поездку и выйди на улицу');

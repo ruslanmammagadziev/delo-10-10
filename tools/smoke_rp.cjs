@@ -15,7 +15,7 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
  for(let i=0;i<60&&!source;i++){try{source=await (await fetch(base)).text()}catch{await new Promise(r=>setTimeout(r,350))}}
  const key='  let last=0,savedAt=0,loaded=false;';
  assert(source?.includes(key));
- const body=source.replace(key,'window.qa={get live(){return live},get club(){return club},get trip(){return trip},p,place,travel,act,close,cam,get ready(){return loaded}};'+key);
+ const body=source.replace(key,'window.qa={get live(){return live},get club(){return club},get trip(){return trip},p,place,travel,act,close,cam,world,get ready(){return loaded}};'+key);
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--disable-background-timer-throttling']});
  const [a,b]=await Promise.all([0,1].map(async i=>{
    const page=await browser.newPage({viewport:i?{width:844,height:390}:{width:405,height:820},isMobile:true,hasTouch:true,deviceScaleFactor:1});
@@ -25,6 +25,7 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
      window.testPeers=[];
      window.RTCPeerConnection=class extends RTC{constructor(...a){super(...a);testPeers.push(this)}};
    });
+   page.on('console',msg=>{if(msg.type()==='error'&&/shader|VALIDATE_STATUS/i.test(msg.text())){errors.push(msg.text().slice(0,440));console.error(errors.at(-1))}});
    page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,230))});
    page.on('response',async r=>{if(r.url().endsWith('api/kubachi')&&!r.ok())console.log('API',i,r.status(),(await r.text()).slice(0,90))});
    await page.route('**/*',r=>{
@@ -52,11 +53,45 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
  await a.evaluate(()=>qa.act('nb:rp'));await click(a,'nb:work:tab:choose');
  await shot(a,'jobs');await click(a,'nb:work:shift:taxi');
  await card(a,'taxiCar').waitFor();
+ if(process.argv.includes('--fleet')){
+   await card(a,'taxiCar').click();
+   await a.waitForFunction(()=>qa.p.car===1&&qa.p.rpService===1&&qa.world.scene.getObjectByName('RP roof sign'));
+   await b.waitForFunction(()=>!!qa.world.scene.getObjectByName('RP roof sign'));
+   await a.setViewportSize({width:1040,height:580});
+   await a.evaluate(()=>{qa.place(-18.8,7.58,.454);qa.live.wake()});
+   if(output)await a.waitForSelector('#notify',{state:'hidden'});
+   await a.evaluate(()=>{
+     qa.cam.bench=(camera,dt,actors)=>{
+       const v=actors.get('me'),roof=v?.model.root.getObjectByName('RP roof sign');
+       qa.readyCab=roof?v.style:'';
+       if(!roof)return;
+       const {x,y,z}=v.o.position,{a}=qa.p;
+       const angle=a+(qa.side??2.22),dist=qa.p.car===8?7.1:5.95;
+       camera.position.set(x+dist*Math.cos(angle),y+2.19,z+dist*Math.sin(angle));
+       camera.lookAt(x,y+(qa.p.car===8?1.05:.78),z);
+       camera.fov=36;camera.updateProjectionMatrix();
+     };
+   });
+   for(const n of [1,0,2,3,4,5,6,7,8,9,10,11]){
+     await a.evaluate(n=>{qa.readyCab='';qa.p.car=n;qa.world.orderCar(n);qa.live.wake()},n);
+     await a.waitForFunction(n=>qa.readyCab.startsWith('c'+n+'-'),n);
+     await a.waitForTimeout(400);await shot(a,'cab-'+n);
+   }
+   await a.evaluate(()=>{qa.p.car=1;qa.p.marketDemo=false;qa.p.clubCar=false;qa.live.wake()});
+   await a.waitForFunction(()=>qa.readyCab.startsWith('c1-'));
+   await a.evaluate(()=>qa.act('nb:rp'));await click(a,'nb:work:tab:choose');await click(a,'nb:work:shift:mechanic');
+   await a.waitForFunction(()=>qa.p.rpService===3);
+   await a.waitForTimeout(600);await shot(a,'service-van');
+   await a.evaluate(()=>qa.act('nb:rp'));await click(a,'nb:work:tab:choose');await click(a,'nb:work:end');
+   await a.waitForFunction(()=>qa.p.car===1&&!qa.p.rpService&&!qa.world.scene.getObjectByName('RP roof sign'));
+   await b.waitForFunction(()=>!qa.world.scene.getObjectByName('RP roof sign'));
+   console.log('Twelve cabs, mechanic and end of shift on both clients OK');assert.deepEqual(errors,[]);return;
+ }
  await a.evaluate(()=>{qa.travel(0,true);qa.live.wake()});
  await card(a,'fare').waitFor();
  if(output)await a.waitForSelector('#notify',{state:'hidden'});
  await shot(a,'taxi');
- await b.evaluate(()=>qa.act('nb:rp'));await click(b,'nb:work:tab:people');
+ await b.evaluate(()=>qa.act('phone'));await click(b,'phCab');await shot(b,'cab-phone');await click(b,'nb:rp:cabs');
  await b.locator('[data-go^="nb:work:order:"]').first().click();
  await click(b,'nb:dest:9');await click(b,'nb:askTaxi');
  await a.waitForSelector('#rp-street [data-go^="nb:yes:"]');await shot(a,'call');
@@ -69,6 +104,7 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await b.locator('#rp-street [data-go^="nb:joinCar:"]').click();
    await b.waitForFunction(()=>qa.p.rideConfirmed);
    await a.waitForFunction(()=>document.querySelector('#rp-street').innerText.includes('Смотровая'));
+   await b.waitForFunction(()=>!!qa.world.scene.getObjectByName('RP roof sign'));
    await shot(b,'passenger');
    await a.evaluate(()=>{qa.place(...VillageRules.places[9],0);qa.live.wake()});
    await a.locator('#rp-street [data-go^="nb:fare:"]').click();
