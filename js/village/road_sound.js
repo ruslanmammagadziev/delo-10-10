@@ -286,7 +286,8 @@ window.EngineSound=(()=>{
     }
     if(n){
       set(v.fire.frequency,v.rpm/120*doppler*cycleDrift,.018);
-      set(v.pipe.frequency,cut*pipe*(.68+power*.82+pull*.62+bark)*colour);
+      const sport=actor.instrument?.switches&64;
+      set(v.pipe.frequency,cut*pipe*(.68+power*.82+pull*.62+bark)*colour*(sport?1.13+.14*power:1));
       const muscle=[.85,1.17,.96,.88,1.13,.727,1,.91,.89,1,.89][i];
       const throat=[438,515,690,379,575,314,517,287,366,370,580][i];
       const rasp=[.77,.65,.6,.85,.51,.775,.49,1,.84,.65,.71][i];
@@ -294,7 +295,7 @@ window.EngineSound=(()=>{
       const fill=i===10?1:.63+.37*clamp((power-.12)*2.3);
       set(v.breath.gain,(.058+.192*push+.082*pull+.11*bark)*induction*rasp*(v.wind?1:.92)*fill*(1-.29*high)*(1+.08*v.grain),.054);
       if(v.chain)set(v.chain.gain,.008+.017*power,.091);
-      set(v.body.gain,(.05+.131*push+.061*bark)*body*muscle*intake*(v.loop?1:1.45)*(v.wind?1:1.36)*(1-(cabin?.66:.53)*high),.048);
+      set(v.body.gain,(.05+.131*push+.061*bark)*body*muscle*intake*(sport?1.14:1)*(v.loop?1:1.45)*(v.wind?1:1.36)*(1-(cabin?.66:.53)*high),.048);
       if(v.turbo){
         // The bypass valve releases only as much pressure as has built up.
         const charge=clamp((power-.23)*1.72)*pull;
@@ -379,7 +380,7 @@ window.EngineSound=(()=>{
       const rival=!!p.raceSetup&&p.duelling&&q.peer;
       rev(v,speed,clamp(Math.abs(speed)*(rival?.037:.026)+(Math.abs(speed)-v.speed)/Math.max(.1,dt*12),0,.86),dt,shift,q,false,rival);
       const level=(.34+.52*clamp(v.speed/8))*cars[q.car][9]*clamp((64-d)/37)/(1+(d/8)**1.42)
-        *(rival?(cabin?.83:1.03):cabin?.52:drive?.76:1);
+        *(rival?(cabin?.83:1.03):cabin?.52:drive?.76:1)*(q.instrument?.switches&64?1.27:1);
       set(v.pos.pan,lr,.044);set(v.filter.frequency,(cabin?1250:5900)/(1+d*.054));
       set(v.bus.gain,level,.062);
       traffic.push({id,car:q.car,profile:v.profile,race:v.race,pan:lr,gain:level,shift,distance:d});
@@ -494,7 +495,7 @@ window.EngineSound=(()=>{
       const speed=driver.speed??driver.travelSpeed??p.speed??0;
       const throttle=driver===p?(f.braking?0:f.throttle||0):driver.throttle??clamp(Math.abs(speed)*.044);
       rev(own,speed,clamp(throttle),dt,1,driver,cabin);
-      set(own.bus.gain,cars[car][9]*(cabin?.78:.94),.12);
+      set(own.bus.gain,cars[car][9]*(cabin?.78:.94)*(driver.instrument?.switches&64?1.24:1),.12);
       set(own.filter.frequency,cabin?1330:5200,.16);
     }
     input=null;

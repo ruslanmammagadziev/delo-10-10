@@ -486,7 +486,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     return {index,currentTime:stream?.currentTime||0,paused:!stream||stream.paused,remote,
       mode:broadcast.mode,drift:signal&&stream?position()-stream.currentTime:null,playing,track:tracks[index]?.key};
   }
-  return {sync,close,snapshot,debug,get audible(){return playing&&stream&&!stream.paused&&stream.readyState>=2&&engine.volume('radio')>0},get visible(){return !pane.hidden},toggle(){
+  return {sync,close,snapshot,debug,nextSong(){if(inCar&&!remote)choose(shiftSong(index,1))},get audible(){return playing&&stream&&!stream.paused&&stream.readyState>=2&&engine.volume('radio')>0},get visible(){return !pane.hidden},toggle(){
     if(!inCar)return;
     if(!pane.hidden)return close();
     page='main';pane.hidden=false;if(!blocked)message='';refresh();

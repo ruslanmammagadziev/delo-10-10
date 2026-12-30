@@ -1,5 +1,6 @@
 // Public village presence is independent of private trips. A slot belongs to
 // exactly one account. Everyone visible shares the same map.
+import {localScene} from './district.mjs';
 import {frame} from './presence.mjs';
 import {liveRaceSchema,raceSummary} from './live_race.mjs';
 import {festival,festivalSchema} from './festival.mjs';
@@ -59,7 +60,7 @@ function publicPose(p,now,check){
   const gesture=['wave','tea','ride','race','photo','tower','fire','show','horn'].includes(p.gesture)&&Number.isSafeInteger(p.gestureAt)&&
     p.gestureAt>now-8000&&p.gestureAt<=now+2000?p.gesture:'';
   const sitting=inside===10&&p.sitting===true;
-  return {...(token(p.talk)?{talk:p.talk}:{}),...(p.riding===true?{riding:true}:{}),x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
+  return {...localScene(p,now),...(token(p.talk)?{talk:p.talk}:{}),...(p.riding===true?{riding:true}:{}),x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
     car,paint:index(p.paint,6),look:index(p.look,5),hero:index(p.hero,5),inside,
     kit:car>=0?index(p.kit,2**48-1):0,livery:car>=0?index(p.livery,3):0,
     ix:inside?bounded(p.ix,-5,5):0,iz:inside?bounded(p.iz,-6,6):0,sitting,
@@ -269,7 +270,7 @@ export async function live(sql,user,q,check,nonce){
   // share one snapshot. Overlap the cursor slightly for delayed commits.
   const second=Math.floor(now/1000);
   const since=Number.isSafeInteger(q.after)?Math.max(second-600,Math.min(second,q.after)-2):second-600;
-  const [r]=send&&q.directory===true?[await frame(sql,{id,seat,seq,now,since,pose:JSON.parse(body),compact:q.compact===true})]:await sql`WITH changed AS (
+  const [r]=send&&q.directory===true?[await frame(sql,{id,seat,seq,now,since,pose:JSON.parse(body),compact:q.compact===true,pack:q.pack===1,publicName})]:await sql`WITH changed AS (
       UPDATE kb_live SET pose=${body}::jsonb,seq=${send?seq:0},seen=greatest(seen,${now})
       WHERE ${send}::boolean AND uid=${id} AND seat=${seat} AND slot IS NOT NULL AND seen>${now-reserve}
         AND seq<${send?seq:0} AND EXISTS(SELECT 1 FROM kb_social WHERE uid=${id} AND policy IN ('open','ask'))
@@ -309,15 +310,17 @@ export async function live(sql,user,q,check,nonce){
     FROM me JOIN kb_social s ON s.uid=${id}`;
   check(r,409,'closed');check(['open','ask'].includes(r.policy),409,'private');
   // Older clients assume every peer has a pose and can be drawn on the map.
-  const peers=(r.peers||[]).filter(v=>!v.p.away||q.directory===true).map(({pid,slot,p,at,relation,friendCode,first,handle,together})=>({
+  const peers=(r.peers||[]).filter(v=>!v.p.away||q.directory===true).map(({pid,slot,p,at,relation,friendCode,first,handle,together,name})=>({
     ...p,...(p.gestureAt<=now-8000?{gesture:'',gestureAt:0}:{}),
-    pid,at,...(handle&&first?{handle}:{}),...(together?{together:true}:{}),name:publicName(pid,slot,first),...(relation?{relation}:{}),...(friendCode?{friendCode}:{})
+    pid,at,...(handle&&first?{handle}:{}),...(together?{together:true}:{}),name:name||publicName(pid,slot,first),...(relation?{relation}:{}),...(friendCode?{friendCode}:{})
   }));
   const blocked=(r.blocked||[]).map(u=>({pid:u.ref,name:u.alias}));
   const race=raceSummary(r.race,seat,peers,now);
   const event=q.festival&&!r.stale?await festival(sql,id,seat,now,q.festival,check):null;
+  const outlying=r.outlying||[];
   const visible=new Set(peers.map(u=>u.pid));
+  for(const v of outlying)visible.add(v[0]);
   const notes=(r.notes||[]).reverse().filter(n=>visible.has(n.sender===seat?n.recipient:n.sender));
-  return {seat,...(q.directory?{square:true,latest:Number(r.latest||0),unread:r.unread||[],profile:!!r.handle,canShare:!!user.username}:{}),slot:r.slot%12,...(enter?{spawn:r.slot}:{}),seq:Number(r.seq),now,named:!!r.named,name:publicName(seat,r.slot,r.named?user.name:''),peers,count:1+peers.length,notes,
+  return {seat,...(q.directory?{square:true,latest:Number(r.latest||0),unread:r.unread||[],profile:!!r.handle,canShare:!!user.username}:{}),slot:r.slot%12,...(enter?{spawn:r.slot}:{}),seq:Number(r.seq),now,named:!!r.named,name:publicName(seat,r.slot,r.named?user.name:''),peers,...(outlying.length?{outlying}:{}),count:1+peers.length+outlying.length,notes,
     blocked,race,event,...(r.stale?{stale:true}:{})};
 }

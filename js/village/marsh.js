@@ -230,6 +230,7 @@ window.KubachiMarsh=(()=>{
       if(!job)return [];
       const {c,x,z,a,y}=job;
       if(p.park!==c){delete c.salvage;delete c.tow;job=null;return []}
+      if(p.neighbourHelp&&job.t<12){job.t=Math.min(12,job.t+5);p.neighbourHelp=0}
       const t=job.t+=dt;
       if(t>=6&&job.phase===0){job.phase++;toast('Сельчане на берегу · крепят трос')}
       if(t>=12&&job.phase===1){job.phase++;toast('Взялись! Машину тянут к серым воротам')}

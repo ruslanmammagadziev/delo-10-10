@@ -69,6 +69,11 @@ window.KubachiDirect=function(cloud,toast,receive){
     const post={room,seat:me,peer:u.pid,key:u.key,other};
     u.other=other;u.retry=0;
     async function local(){
+      if(pc.setConfiguration&&window.KubachiRelay){
+        const relay=await window.KubachiRelay(cloud);
+        if(!current())return;
+        if(relay?.urls)try{pc.setConfiguration({iceServers:[{urls:'stun:stun.l.google.com:19302'},relay]})}catch{}
+      }
       await pc.setLocalDescription(offer?await pc.createOffer():await pc.createAnswer());
       if(!current())return;
       if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{

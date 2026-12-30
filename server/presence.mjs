@@ -62,18 +62,31 @@ async function flush(sql,batch){
   for(const e of state.edges||[]){
     incoming.set(e.target+'/'+e.origin,'incoming');sent.set(e.origin+'/'+e.target,'sent');
   }
+  // Share immutable projections within this snapshot only. Every viewer still gets
+  // their own exclusions, friends, notes and precise poses inside the local radius.
+  const sheets=new Map();
+  for(const v of list){
+    if(!v.pose)continue;
+    const p=v.pose,name=requests[0].publicName?.(v.seat,v.slot,v.first);
+    const base={pid:v.seat,slot:v.slot,at:v.seen,first:v.first,handle:v.handle,name};
+    const full={...base,p},far={...base,p:{far:true,x:p.x,z:p.z,car:p.car,a:p.a,speed:p.speed,lift:p.lift,riding:p.riding}};
+    const row=[v.seat,name,v.seen,Math.round(p.x*10),Math.round(p.z*10),p.car,Math.round(p.a*100),Math.round(p.speed*10),p.riding?1:0,v.handle&&v.first?v.handle:''];
+    sheets.set(v.uid,{full,far,row});
+  }
   for(const {request:r,resolve} of batch){
     const me=people.get(r.id);
     if(!me||me.seat!==r.seat){resolve(null);continue}
-    const exclude=hidden.get(r.id),friends=pals.get(r.id),peers=[];
+    const exclude=hidden.get(r.id),friends=pals.get(r.id),peers=[],outlying=[];
     for(const v of list){
       if(v===me||exclude?.has(v.uid)||v.seen<=r.now-12000||!['ask','open'].includes(v.policy))continue;
-      const friend=friends?.has(v.uid),k=me.seat+'/'+v.seat;
+      const friend=friends?.has(v.uid),k=(incoming.size||sent.size)?me.seat+'/'+v.seat:'';
+      const together=!!me.hub&&me.hub===v.hub,relation=friend?'friend':incoming.get(k)||sent.get(k);
       const far=r.compact&&!v.pose.away&&!v.pose.gesture&&!v.pose.inside&&
         (me.pose.away||(me.pose.x-v.pose.x)**2+(me.pose.z-v.pose.z)**2>145**2);
-      peers.push({pid:v.seat,slot:v.slot,at:v.seen,
-        p:far?{far:true,x:v.pose.x,z:v.pose.z,car:v.pose.car,a:v.pose.a,speed:v.pose.speed,lift:v.pose.lift,riding:v.pose.riding}:v.pose,first:v.first,handle:v.handle,
-        together:!!me.hub&&me.hub===v.hub,friendCode:friend?v.code:null,relation:friend?'friend':incoming.get(k)||sent.get(k)});
+      const sheet=sheets.get(v.uid);
+      if(far&&r.pack&&!relation&&!together&&!state.race){outlying.push(sheet.row);continue}
+      const publicRow=far?sheet.far:sheet.full;
+      peers.push(relation||together?{...publicRow,together,relation,friendCode:friend?v.code:null}:publicRow);
     }
     const unread=(state.mail||[]).filter(m=>m.recipient===me.uid&&!exclude?.has(m.sender)).slice(0,60)
       .map(m=>({thread:m.thread,id:m.id,seat:people.get(m.sender)?.seat}));
@@ -81,6 +94,6 @@ async function flush(sql,batch){
     const notes=(state.notes||[]).filter(n=>n.stamp>=r.since&&(n.sender===me.seat||n.recipient===me.seat))
       .sort((a,b)=>b.stamp-a.stamp).slice(0,48);
     resolve({slot:me.slot,seq:me.seq,stale:!me.moved||Number(me.seq)!==r.seq,named:me.named,handle:me.handle,
-      policy:me.policy,race:state.race,latest:state.latest,unread,peers,blocked:blocks,notes});
+      policy:me.policy,race:state.race,latest:state.latest,unread,peers,outlying,blocked:blocks,notes});
   }
 }

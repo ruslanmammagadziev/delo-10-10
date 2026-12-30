@@ -230,7 +230,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         uniform vec2 wings,dashMount;
         uniform vec4 mirrorBox;
         uniform vec3 paintColor;
-        uniform float livery, repaint, inside, passengerSeat, brake, dark, reverseOn, signalL, signalR;
+        uniform float livery, repaint, inside, passengerSeat, brake, dark, reverseOn, signalL, signalR, raisedBeam, loweredGlass;
         ${window.KubachiTrim?.glsl||''}
         uniform vec4 arches;
         float dust(vec2 st){return fract(52.982*fract(dot(st,vec2(.06711,.00583))));}
@@ -325,7 +325,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             bool tip=hardpoint.x<1.95;
             material.diffuseColor=(tip?vec3(.71,.387,.112):vec3(.52,.58,.62))*facet;
             accent=tip?vec3(1.,.44,.065):vec3(.92,.966,1.);
-            emit=tip?.025+.79*signal:.031+.44*dark;
+            emit=tip?.025+.79*signal:.031+.44*dark+1.14*raisedBeam;
           }else{
             float h=hardpoint.y-.02*abs(hardpoint.z);
             bool strip=h>.808&&h<.872;
@@ -346,7 +346,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
           float striation=1.-.23*smoothstep(.4,.98,crystal)*(1.-smoothstep(.002,.012,length(vViewPosition)*.0017));
           if(kind==9.){
             if(isAmber>.5){accent=vec3(1.,.37,.055);emit=.06+flash*.88;}
-            else if(head>.5){accent=vec3(1.,.946,.77);emit=.15+.75*dark;}
+            else if(head>.5){accent=vec3(1.,.946,.77);emit=.15+.75*dark+1.1*raisedBeam;}
             else{accent=vec3(1.,.036,.016);emit=.09+brake*.85+.16*dark;}
             material.diffuseColor=tint*striation*.72;
           }else{
@@ -430,6 +430,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         material.specularColor=vec3(highlight);
         `)
         .replace('#include <output_fragment>',windowPane?`
+        if(loweredGlass>.5&&abs(hardpoint.z)>.51&&hardpoint.x<dashMount.x+.57&&hardpoint.x>dashMount.x-1.2)discard;
         float glaze=(.416+.51*fresnel)*(1.-.87*inside);
         outgoingLight=mix(vec3(.044,.084,.096),env,glaze);
         if(model!=7.&&inside<.5){
@@ -1915,7 +1916,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       dashMount:{value:new T.Vector2(seat,eye)},crash:KubachiCrash(T,n,L,W,H),panels:KubachiPanels(T,L,W),markings:{value:markings},model:{value:n},streets:{value:sky},rearImage:{value:sky},leftImage:{value:sky},rightImage:{value:sky},wings:{value:new T.Vector2()},
       mirrorBox:{value:new T.Vector4(mount.y,mount.sideY,W*.5+.085,mount.h)},remount:{value:V()},pivot:{value:V(mount.x,mount.y,0)},
       livery:{value:0},paintColor:{value:new T.Color(parseInt(finish[paint]||'ffffff',16))},repaint:{value:paint>0?1:0},
-      brake:{value:0},dark:{value:0},inside:{value:0},passengerSeat:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
+      raisedBeam:{value:0},loweredGlass:{value:0},brake:{value:0},dark:{value:0},inside:{value:0},passengerSeat:{value:0},reverseOn:{value:0},signalL:{value:0},signalR:{value:0},
       arches:{value:new T.Vector4(front,rear,r,width)}
     };
     const gloss=finishMaterial(uniforms),glass=finishMaterial(uniforms,true);
@@ -2055,12 +2056,15 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       uniforms.reverseOn.value=speed<-.05?1:0;
       turn+=k*(clamp(p.turn||0,-1,1)-turn);
       const blink=sin(t*8)>.0;
-      uniforms.signalL.value=blink&&!p.yieldRight&&turn<-.56?1:0;
-      uniforms.signalR.value=blink&&(p.yieldRight||turn>.56)?1:0;
+      const controls=p.instrument?.switches||0;
+      uniforms.raisedBeam.value=controls&4?1:0;
+      uniforms.loweredGlass.value=controls&8?1:0;
+      uniforms.signalL.value=blink&&((controls&3)?controls&1:!p.yieldRight&&turn<-.56)?1:0;
+      uniforms.signalR.value=blink&&((controls&3)?controls&2:p.yieldRight||turn>.56)?1:0;
       roll=(roll-speed*dt/r)%(PI*2);
       speedBefore=speed;
       lean+=k*(clamp(accel,-10,7)*.0023-lean);
-      shell.position.y=p.dip||0;
+      shell.position.y=(p.dip||0)+(p.instrument?.stance===1?-.079:p.instrument?.stance===2?.095:0);
       shell.rotation.z=(p.chassis?.nod??lean)+(p.pitchKick||0);
       if(p.chassis)shell.rotation.x=-p.chassis.lean+(p.bank||0);
       else shell.rotation.x+=k*((p.lift?0:clamp(turn*speed*.0041,-.055,.055))+(p.bank||0)-shell.rotation.x);

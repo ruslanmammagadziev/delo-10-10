@@ -516,7 +516,7 @@ window.KubachiHighland=async function(canvas){
   const actors=new Map(),patrolArt=KubachiPatrolArt(T,scene);
   function remove(id){
     const actor=actors.get(id);
-    if(actor){actor.gateDoor?.remove();actor.patrol?.dispose?.();actor.o.removeFromParent();actor.model.dispose?.();actors.delete(id)}
+    if(actor){actor.gateDoor?.remove();actor.extras?.dispose();actor.patrol?.dispose?.();actor.o.removeFromParent();actor.model.dispose?.();actors.delete(id)}
   }
   function floorY(x,z){
     if(hypot(x+6,z+1)<6.75)return .454;
@@ -569,6 +569,9 @@ window.KubachiHighland=async function(canvas){
     }
     const pose=p.carriedHandle||p.chorePose||estate?.drawPose(p),drawing=pose?.bite?null:pose;
     if(drawing)p={...p,drawing};
+    if(!car&&p.emote==='bonnet')p={...p,sitting:true,lift:.49};
+    if(!car&&p.emote==='dance')p={...p,action:'dance'};
+    if(ready&&(p.instrument?.switches&16)&&!p.door&&!p.police)p={...p,door:-.94,kin:true};
     model.root.position.y=ready?0:p.lift||0;model.animate(dt,p.speed||(p.run?4:0),p.liveWave?'wave':p.action,t,p.orchardSeat?{...p,sitting:true,sip:pose?.eat||p.teaLift}:p);
     if(!car){
       o.children[0].visible=true;
@@ -583,6 +586,8 @@ window.KubachiHighland=async function(canvas){
       if(curl){curl[0]=.74;curl[1]=0;curl[2]=.26}
     }
     item.patrol?.(dt,p);
+    if(ready&&(p.instrument?.switches&(p.car>=10?167:164)))item.extras??=window.KubachiVehicleExtras(T,model.root,p.car,atlas.garage[p.car]);
+    item.extras?.step(dt,t,p);
     if(item.gateDoor&&(!p.door||Math.sign(p.door)!==item.hingeSide)){
       // Restore the paint, but leave the driver hidden when the car is empty.
       if(p.parked)item.gateDoor.move(0,true);
@@ -690,10 +695,19 @@ window.KubachiHighland=async function(canvas){
       o.rotation.y=atanFront(dir)-a-.138*sin(t*PI*128/60)+(p.spin||0);
     }
     if(!car){
-      const speech=acting?.read(id);
+      const loud=p.voiceLevel||0;
+      const speech=loud>.04?{jaw:loud,round:loud*.38,rise:loud*.54,brow:.11,warm:true,stress:loud,time:t}:acting?.read(id);
       model.perform?.(speech,dt,p);
       if(p.knit)p.knit.pose(model,o,dt,speech);
       if(p.laneArt)p.laneArt.pose(model,o,p,dt,reachTo);
+    }
+    if(!car&&model.limbs&&p.emote&&!p.hit&&!p.action){
+      const high=p.emote==='five',hug=p.emote==='hug',hand=p.emote==='hand',photo=p.emote==='photo';
+      if(high||hug||hand||photo)for(const l of model.limbs)if(l.d===1||hug){
+        l.arm.rotation.z=high?2.42:hug?1.52:hand?1.14+.12*sin(t*6):2.03;
+        l.arm.rotation.x=l.d*(hug?.19:photo?.41:.03);
+        l.hand.rotation.z=high?.57:hug?.23:hand?.38:.13;l.tailor();
+      }
     }
     if(arrest?.active)arrest.pose(p,model,o,dt);
     p.stopPose?.(model,o);
@@ -1010,7 +1024,7 @@ window.KubachiHighland=async function(canvas){
       if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<65)parkedCars.push(p.park);
       for(const q of peers)if(q.park&&q.car<0&&hypot(q.park.x-p.x,q.park.z-p.z)<65){
         const c=q.park,y=ground(c.x,c.z);
-        if(y!=null)parkedCars.push({...c,pid:'park-'+q.pid,parked:true,inside:0,speed:0,roadY:y,roadPitch:c.roadPitch||0,roadRoll:c.roadRoll||0});
+        if(y!=null)parkedCars.push({...c,instrument:q.instrument,pid:'park-'+q.pid,parked:true,inside:0,speed:0,roadY:y,roadPitch:c.roadPitch||0,roadRoll:c.roadRoll||0});
       }
     }
     if(parkedCars.length)peers=peers.concat(parkedCars);
@@ -1496,7 +1510,8 @@ window.KubachiHighland=async function(canvas){
       camera.quaternion.slerp(old,1-blend);
     }
     frameStage(cam.shot?.waiting?null:cam.shot,actors,camera,dt);
-    if(cam.service&&p.park&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,p.park,dt,actors,atlas,ground);
+    const serviceCar=cam.service?.showroom?cam.service.car:p.park;
+    if(cam.service&&serviceCar&&!interior&&!arrest?.active)KubachiServiceView(camera,cam,serviceCar,dt,actors,atlas,ground);
     if(arrest?.active)arrest.view(camera);
     else if(cam.bench)cam.bench(camera,dt,actors);
     if(p.court||p.yardCase){

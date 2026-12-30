@@ -1,3 +1,4 @@
+import {commonsSchema,commons} from './commons.mjs';
 import {liveRace} from './live_race.mjs';
 import {square,squareSchema} from './square.mjs';
 import {liveSchema,live,exitLive,publicName} from './live.mjs';
@@ -7,7 +8,7 @@ import {clanSchema,clan,storeItem} from './clans.mjs';
 import {marketSchema,marketTrade} from './market_trade.mjs';
 import {socialSchema,social,party} from './social.mjs';
 import {createTrips,trip} from './trip.mjs';
-import {createPublicKey, verify, randomBytes} from 'node:crypto';
+import {createPublicKey, verify, randomBytes, createHmac} from 'node:crypto';
 
 const botId='8869150423';
 const telegramKey=createPublicKey({format:'der',type:'spki',key:Buffer.from(
@@ -42,6 +43,7 @@ export async function schema(sql){
   await socialSchema(sql);
   await liveSchema(sql);
   await squareSchema(sql);
+  await commonsSchema(sql);
   await clanSchema(sql);
   await marketSchema(sql);
   await createDirect(sql);
@@ -78,7 +80,15 @@ function pose(p,name){
 export async function play(sql,{id,name,username},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
+  if(op==='voiceIce'){
+    const urls=(process.env.TURN_URLS||'').split(',').map(s=>s.trim()).filter(s=>/^turns?:[a-z0-9.-]+:\d+(\?transport=(tcp|udp))?$/i.test(s));
+    if(!urls.length||!process.env.TURN_SECRET)return {};
+    const username=Math.floor(Date.now()/1000+3600)+':'+nonce();
+    const credential=createHmac('sha1',process.env.TURN_SECRET).update(username).digest('base64');
+    return {urls,username,credential};
+  }
   if(op==='liveRace')return liveRace(sql,{id,name},q,check,nonce);
+  if(op==='commons')return commons(sql,{id},q,check,nonce);
   if(op==='square')return square(sql,{id,name},q,check,nonce,publicName);
   if(op==='live')return live(sql,{id,name,username},q,check,nonce);
   if(op==='tripOpen')await sql`DELETE FROM kb_direct WHERE expires<=now()`;

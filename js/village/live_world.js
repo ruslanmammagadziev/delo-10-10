@@ -27,12 +27,17 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     if(save)try{localStorage.setItem(ownKey,String(seq))}catch{}
     return seq;
   }
-  const visit=(data,keep=false)=>cloud.api('live',{directory:true,compact:true,...data},keep);
+  const visit=(data,keep=false)=>cloud.api('live',{directory:true,compact:true,pack:1,...data},keep);
   function pose(){
     offMap=!!selfOutside();
     if(offMap)return {away:true};
     const indoors=p.inside===10;
-    return {talk:p.villageKey,riding:!!p.ride,x:p.x,z:p.z,a:p.a,car:p.car,paint:p.paint||0,kit:p.kit||0,livery:p.livery||0,hero:p.hero,look:p.look,run:!!p.run,
+    const busyStreet=!indoors&&roster.some(u=>!u.away&&!u.far&&dist(u,p)<134);
+    const park=p.park;
+    return {district:busyStreet?p.readDistrict?.(true):undefined,people:busyStreet?p.people:undefined,
+      park:park&&{x:park.x,z:park.z,a:park.a,car:park.car,kit:park.kit,paint:park.paint,livery:park.livery,hood:park.hood,scars:park.scars,flatMask:park.flatMask},
+      instrument:p.instrument,scars:p.scars,flatMask:p.flatMask,disabled:p.disabled,emote:p.emote,sos:p.park?.salvage?'bog':p.wanted?'police':undefined,
+      talk:p.villageKey,riding:!!p.ride,x:p.x,z:p.z,a:p.a,car:p.car,paint:p.paint||0,kit:p.kit||0,livery:p.livery||0,hero:p.hero,look:p.look,run:!!p.run,
       speed:p.speed||0,lift:p.lift||0,inside:indoors?10:0,ix:indoors?p.ix:0,iz:indoors?p.iz:0,
       sitting:!!p.sitting,action:p.action==='dance'?'dance':'',gesture,gestureAt};
   }
@@ -60,9 +65,13 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     clock=v.now+Math.min(dt/2,1200)-Date.now();blockedList=v.blocked||[];
     named=!!v.named;profile=!!v.profile;canShare=!!v.canShare;
     const changed=[];
+    if(v.outlying?.length)for(const [pid,name,at,x,z,car,a,speed,riding,handle] of v.outlying){
+      v.peers.push({pid,name,at,far:true,x:x/10,z:z/10,car,a:a/100,speed:speed/10,riding:!!riding,handle:handle||undefined,lift:0});
+    }
     roster=v.peers.map(q=>{
       const prev=byId(q.pid),old=prev?.net;
       const u=prev&&!q.away&&!old?.away&&!q.far&&!old?.far?prev:{...q,publicGuest:true,peer:true};
+      if(!initial&&!prev&&q.relation==='friend')changed.push(q.name+' заходит в село');
       if(q.relation==='incoming'&&prev?.relation!=='incoming')changed.push(q.name+' предлагает дружбу');
       if(q.relation==='friend'&&prev&&prev.relation!=='friend'){changed.push('Вы теперь друзья! Открой «С друзьями»');social.refresh()}
       if(q.gesture&&words[q.gesture]&&q.gestureAt!==old?.gestureAt&&v.now-q.gestureAt<5000){
@@ -78,7 +87,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
         const max=q.car<0?11:62,scale=Math.min(1,max/Math.max(.001,Math.hypot(vx,vz)));
         u.vx=vx*scale;u.vz=vz*scale;
       }
-      Object.assign(u,{net:q,name:q.name,together:!!trip.state?.village&&!!q.together,riding:q.riding,talk:q.talk,handle:q.handle,hero:q.hero,look:q.look,paint:q.paint,kit:q.kit||0,livery:q.livery||0,sitting:q.sitting,relation:q.relation,friendCode:q.friendCode,
+      Object.assign(u,{net:q,district:q.district,instrument:q.instrument,park:q.park,emote:q.emote,scars:q.scars,flatMask:q.flatMask,disabled:q.disabled,sos:q.sos,name:q.name,together:!!trip.state?.village&&!!q.together,riding:q.riding,talk:q.talk,handle:q.handle,hero:q.hero,look:q.look,paint:q.paint,kit:q.kit||0,livery:q.livery||0,sitting:q.sitting,relation:q.relation,friendCode:q.friendCode,
         gesture:q.gesture,gestureAt:q.gestureAt,at:q.at,remote:true});
       return u;
     });
@@ -165,6 +174,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   function sample(u,dt,t){
     const q=u.net,age=Math.max(0,(t-q.at)*.001);
     u.sweepFrom={x:u.x,z:u.z,a:u.a,ix:u.ix,iz:u.iz,lift:u.lift};
+    u.voiceLevel=radio?.level?.(u.pid)||0;
     u.time=q.at;u.sampleAge=u.captureAge=age;u.to=q;u.v=q.speed;
     const car=q.car>=0,coast=Math.abs(q.speed)>.15?Math.min(car?.34:.24,age):0;
     const s=1-Math.exp(-dt*(car?13:16));
@@ -353,6 +363,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
         (roster.length>3?button('people','Все игроки · '+roster.length,'lv-sub'):'')+'</section>':
         note(down?'Проверяем соединение':'Ты здесь первым. Остальные появятся на карте, как только зайдут в игру.'))+
       (mail?.available?mail.tabs():'')+
+      b('nb:start','Жизнь села　·　Гонки, рынок, встречи　›','lv-sub')+
       (radio?button('talk',radio.street()?'Голос рядом · включён':'Голос рядом　›','lv-sub'):'')+
       '<div class="lv-commands"><div class="lv-duo">'+button('wave',icon('hand',18)+' Привет')+button('gestures','Позвать　›')+'</div>'+
       '<div class="lv-duo">'+b('map','Карта')+button('friends','С друзьями')+'</div></div>'+
@@ -371,7 +382,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     if(!u)return note('Игрок вышел из общего села.')+button('list','К остальным');
     const rel=u.relation,can=rel==='friend';
     return '<div class="lv-self"><i></i><strong>'+html(u.name)+'</strong><span>'+distText(u)+'</span></div>'+
-      note(label(u))+button('chat:'+u.pid,waiting(u.pid)?'Ответить на сообщение':'Написать','main')+
+      note(label(u))+b('nb:person:'+u.pid,'Вместе　·　Действия рядом')+button('chat:'+u.pid,waiting(u.pid)?'Ответить на сообщение':'Написать','main')+
       (u.handle?button('telegram:'+u.pid,'Telegram · @'+html(u.handle)):'')+
       (!u.away?'<div class="lv-duo">'+button('track:'+u.pid,'Показать путь')+button('meet:'+u.pid,'Подойти к игроку')+'</div>':'')+
       (u.together?button('friends','Ваша компания'):can?button('invite:'+u.pid,'Позвать в компанию','main')+note('Останетесь в общем селе. Можно ехать в одной машине или зайти в дом.'):
@@ -391,7 +402,8 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const body=page==='start'?modesPage():festival&&festival.handles(page)?festival.page(page):page==='person'||page==='chat'?contact(byId(focus)):
       page==='talk'?note('В радиусе 30 м слышны игроки, которые тоже включили голос. Отойди, и звук стихнет. В доме слышно только свою компанию.')+
         note('Удерживай микрофон для разговора. После отпускания передача прекращается. Прямое соединение может раскрыть IP-адрес собеседнику.')+
-        button('listen',radio?.street()?'Выключить голос':'Включить голос рядом','main')+button('list','Назад'):
+        note('Открытый микрофон передаёт голос всем подключённым рядом, пока ты в игре. Нажми на микрофон для отключения. Меню и сворачивание прерывают передачу.')+
+        button('openMic','Говорить без удержания')+button('listen',radio?.street()?'Выключить голос':'Включить голос рядом','main')+button('list','Назад'):
       page==='options'?options():page==='people'?village(true):
       page==='muted'?blockedList.map(u=>entry('unblock:'+u.pid,u.name,'Снова видеть друг друга')).join('')+button('list','Назад'):
       page==='gestures'?note('Те, кто рядом, увидят твой сигнал.')+
@@ -432,6 +444,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     }
     if(op==='enter')return enter();
     if(!seat)return show();
+    if(op==='openMic')return radio?.openMic();
     if(op==='listen'){if(radio?.street()){radio.stop();return show()}return radio?.enable(true)}
     if(['talk','gestures','event','person','muted','chat','people','options','rooms','thread','commons'].includes(op))return show(op,target);
     if(['prevRooms','nextRooms','older','refreshMail'].includes(op))return mail?.act(op);
@@ -514,5 +527,5 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     now,submit,byId,show,draw,seat:()=>seat,self:()=>self,roster:()=>roster.filter(u=>!u.away),
     current:()=>opened()===liveId?page:'',wake:()=>{due=0},signal:key=>{gesture=key;gestureAt=Math.round(now());due=0}}):null;
   return {festival,start(hideName=false){started=true;anonymous=hideName;retryAt=0},cancelEntry(){festival?.cancelRedirect();if(!seat&&busy&&!joining)reset()},act,tick,phone,leave,prompt,nearby,caption:label,list:()=>show(),get active(){return active()},
-    arrivalPoint,byId,wake(){due=0},get seat(){return seat},get people(){return roster},get count(){return seat?roster.length+1:0},get requests(){return !!messages()||roster.some(u=>u.relation==='incoming')}};
+    arrivalPoint,byId,clock:now,wake(){due=0},get seat(){return seat},get people(){return roster},get count(){return seat?roster.length+1:0},get requests(){return !!messages()||roster.some(u=>u.relation==='incoming')}};
 };

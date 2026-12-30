@@ -85,14 +85,16 @@ window.KubachiParking=function(world,p,h,fleet,cam,toast){
 window.KubachiServiceView=function(camera,cam,c,dt,actors,atlas,ground){
   const {cos,sin}=Math,{x,z,a,roadY,roadPitch,car}=c;
   const s=atlas.garage[car],half=s[1]/2000;
-  const u=half-.51;
+  // A grille-hinged bonnet hides the bay from a camera in front of the car.
+  const front=window.KubachiEngineLayout(car).front;
+  const u=half-(front?.66:.51);
   const cx=x+cos(a)*u,cz=z+sin(a)*u;
   const y=roadY+u*Math.tan(roadPitch);
   const k=cam.service;
   k.t=Math.min(1,Math.max(0,k.t+dt*(k.closing?-1.49:1.94)));
   if(!k.t&&k.closing){cam.service=null;return}
   const l=k.t*k.t*(3-2*k.t);
-  const forward=1.54,offset=k.side*.86;
+  const forward=front?-.32:1.54,offset=k.side*(front?1.24:.86);
   const dx=cos(a)*forward-sin(a)*offset,dz=sin(a)*forward+cos(a)*offset;
   const end=camera.position.clone().set(cx+dx,Math.max((ground(cx+dx,cz+dz)??y)+.32,y+(2.27+(s[3]*.001-1.44)*.42)),cz+dz);
   const orient=camera.quaternion.clone(),old=camera.position.clone();

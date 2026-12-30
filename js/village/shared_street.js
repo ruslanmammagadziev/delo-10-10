@@ -23,12 +23,12 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     else if(q.parked||q.door)a.push(number(q.door),+!!q.parked);
     return a;
   }
-  p.readDistrict=()=>{
-    if(!trip.state?.peers?.length||p.inside||p.ride||p.duelling)return;
+  p.readDistrict=(visitors=false)=>{
+    if(!visitors&&!trip.state?.peers?.length||p.inside||p.ride||p.duelling)return;
     const stop=custody.snapshot();
     // An arrest freezes the owner's street after pursuit.clear() retires
     // the units. Keep the vans at the scene throughout the shot.
-    const ownBait=trip.state.chase?.driver===trip.state.me&&trip.state.chase.phase==='invite';
+    const ownBait=!visitors&&trip.state?.chase?.driver===trip.state?.me&&trip.state.chase.phase==='invite';
     const all=motion.traffic().concat(law.actors()).filter(q=>
       (q.car>=0||q.police)&&(!scripted(q)||ownBait)&&near(q)<104&&!(stop&&q.car<0&&near(q)<3));
     const score=q=>near(q)-(q.police?115:0);
@@ -67,14 +67,27 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       door,parked,kin:!kind&&!!door,signal,exit,throwing,hit:fall?{age:fall,fall:true,side:1}:null});
     return key;
   }
-  function update(peers,dt){
-    const state=trip.state;
+  let people=[];
+  function residents(list){
+    p.people=list.filter(q=>q.car<0&&!q.police&&!q.storyOnly&&!q.inside&&near(q)<43).sort((a,b)=>near(a)-near(b)).slice(0,10)
+      .map((q,i)=>[i,number(q.x),number(q.z),number(norm(q.a)),number(q.speed),q.look||0,q.hero||0]);
+    if(!hidden||!people.length)return list;
+    return list.filter(q=>q.car>=0||q.police||q.storyOnly||near(q)>43).concat(people);
+  }
+  function update(peers,dt,live){
+    people=[];
+    let state=trip.state;
+    const square=live?.active&&(!state||state.village)&&!p.ride&&!state?.chase;
+    if(square){
+      const nearby=live.people.filter(u=>!u.far&&!u.away&&u.district&&near(u)<147);
+      state={room:'square',peers:nearby,me:live.seat};peers=nearby;
+    }
     if(room!==state?.room){clear();room=state?.room}
     if(!state?.peers?.length||p.inside||p.duelling||custody.active&&!p.detained&&!custody.taking){
       if(hidden||cars.size||cuts.size||leader)clear();
       return;
     }
-    const now=trip.now();
+    const now=square?live.clock():trip.now();
     const sources=state.peers.filter(q=>q.district&&!q.inside&&!q.ride&&
       now-q.district.at<2600&&near(q)<148);
     // Election order is shared by both endpoints, even when the host is
@@ -103,6 +116,9 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     const valid=new Set(),shown=new Set();
     for(const source of sources){
       const {at,rows,stop}=source.district,age=max(0,(now-at)/1000);
+      if(square&&source.pid===choice&&source.district.people){
+        people=source.district.people.map(([i,x,z,a,speed,look,hero])=>({pid:'laneWalker'+i,x:x+cos(a)*speed*min(age,.31),z:z+sin(a)*speed*min(age,.31),a,car:-1,inside:0,speed,look,hero}));
+      }
       const peer=peers.find(q=>q.pid===source.pid&&!q.stale);
       if(stop&&peer&&!custody.active&&near(source)<90){
         let cut=cuts.get(source.pid);
@@ -156,5 +172,5 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     return result;
   }
   const nameplate=q=>cuts.get(q?.pid)?.nameplate()||q;
-  return {update,hour,actors,traffic,contacts,nameplate};
+  return {update,residents,hour,actors,traffic,contacts,nameplate};
 };

@@ -9,7 +9,7 @@ Object.assign(globalThis,{
   window:globalThis,document:{createElement:()=>canvas},THREE:T,
   KUBACHI_SQUARE_META:{},KUBACHI_SQUARE_INLINE:null,fflate:require('../js/vendor/fflate.min.js')
 });
-for(const name of ['circle_scene','gait','hands','portrait','panel_damage','crash','hood','coachwork','special_cars']){
+for(const name of ['circle_scene','gait','hands','portrait','panel_damage','crash','hood','parking','coachwork','special_cars']){
   require('../js/village/'+name+'.js');
 }
 const packed=name=>gunzipSync(read(new URL('../site/highland/'+name+'.kz',import.meta.url)));
@@ -68,6 +68,16 @@ for(let n=0;n<12;n++){
   assert.equal(fullyOpen,layout.angle);
   assert.equal(!!layout.points.belt,n!==11);
   assert.equal(layout.front,sign<0);
+  // Neither fender view may look through the raised lid to get to the engine.
+  pivot.updateMatrixWorld(true);
+  for(const side of [-1,1]){
+    const camera=new T.PerspectiveCamera(60,390/844,.1,80);
+    KubachiServiceView(camera,{service:{side,t:0}},{x:0,z:0,a:0,car:n,roadY:0,roadPitch:0},1,new Map(),garage,()=>0);
+    camera.updateMatrixWorld();
+    const ray=new T.Raycaster();
+    ray.setFromCamera({x:0,y:0},camera);
+    assert.equal(ray.intersectObject(pivot,true).length,0,'hood blocks inspection of car '+n);
+  }
   if(sign<0)assert(pivot.position.x>garage.garage[n][1]/2000-.24,'hinge at front crossmember');
   assert(engine.attributes.color.array.every(Number.isFinite));
   if(engine.attributes.uv)assert(engine.attributes.uv.array.every(Number.isFinite));

@@ -96,6 +96,14 @@ window.KubachiKin=function(ui){
     sheet(f.name,familyInfo(i)+para(hello)+list(b('kin:enter:'+i,'Войти в дом','main'),b('close','Остаться во дворе')),'kin','В гостях · '+specialties[f.subject]);
   }
   let exit=null,invited=null;
+  function reside(index){
+    const i=VillageRules.homes[index];if(!valid(i)||locked()||p.ride||p.car>=0)return;
+    const [x,z]=sites[i];
+    close();enter(i,x,z);exit=exitPoint(i);
+    [p.ix,p.iz]=Room.spawn(otherGuests(i));
+    Object.assign(p,{inside:22,visit:i,residence:index,familyArt:[0,3,7][index],guestSeat:0,guestTray:0,guestSip:0,sitting:false,speed:0});
+    ui.face(-PI/2);trip.send();toast(VillageRules.properties[index]);
+  }
   function visit(i,friend){
     if(!valid(i)||locked()||p.ride||p.car>=0||!friend&&!doorstep(i)||ties[i]<0)return toast(ties[i]<0?'Сначала помирись с семьёй':'Подойди к дому пешком');
     if(friend&&(!otherGuests(i).some(q=>q.pid===friend.pid)||friend.visit!==i))return toast('Друг уже вышел');
@@ -115,20 +123,21 @@ window.KubachiKin=function(ui){
     return [X+(bx-X)*k,Z+(bz-Z)*k,atan2(z-Z-(bz-Z)*k,x-X-(bx-X)*k)];
   }
   function forget(){
-    delete p.visit;delete p.familyArt;delete p.guestSeat;delete p.guestTray;delete p.guestSip;
+    delete p.residence;delete p.visit;delete p.familyArt;delete p.guestSeat;delete p.guestTray;delete p.guestSip;
     p.sitting=false;delete p.sip;delete p.guestLine;
   }
   function leave(){
     if(p.inside!==22)return;
-    const i=p.visit;
+    const i=p.visit,personal=p.residence!=null;
     close();forget();place(...(exit||exitPoint(i)));exit=null;
-    toast(family(i).host.name+' · «Заходите ещё!»');
+    if(!personal)toast(family(i).host.name+' · «Заходите ещё!»');
   }
   function meet(q){
     if(p.inside===22&&p.visit===q.visit)return close();
     if(!valid(q.visit)||!fresh(q)||q.inside!==22)return toast('Друг уже вышел');
     if(p.car>=0||p.ride||locked())return toast('Сначала выйди из машины или закончи дело');
     if(ties[q.visit]<0)return toast('Сначала помирись с семьёй');
+    if(q.residence!=null&&VillageRules.homes[q.residence]===q.visit)return reside(q.residence);
     invited=q.pid;
     const f=family(q.visit);
     sheet(f.name,para(html(q.heroName||q.name)+' ждёт тебя за чаем. Двор · '+f.place)+
@@ -171,6 +180,8 @@ window.KubachiKin=function(ui){
   }
   function guestMenu(){
     const i=p.visit,f=family(i),r=otherGuests();
+    if(p.residence!=null)return sheet(VillageRules.properties[p.residence],para(r.length?'Заходили · '+r.map(q=>html(q.heroName||q.name)).join(', '):'Проходи к столу или позови друзей.')+
+      list(b('liveWorld','Позвать в гости'),b('friends','Компания'),b('kin:leave','Выйти во двор')),'kin','Мой дом');
     const proof=history[i];
     const at=r.filter(q=>q.guestSeat).length+Number(!!p.guestSeat);
     sheet(f.name,familyInfo(i)+para(r.length?'С вами · '+r.map(q=>html(q.heroName||q.name)).join(', '):'Зови друзей через «Вместе».')+
@@ -197,6 +208,7 @@ window.KubachiKin=function(ui){
     const who=family(p.visit);
     const menu=gifts.slice(1).map((word,k)=>b('kin:serve:'+(k+1),word[0].toUpperCase()+word.slice(1)));
     const served=otherGuests().filter(q=>q.guestTray).map(q=>html(q.heroName||q.name)+' · '+gifts[q.guestTray]);
+    if(p.residence!=null)return sheet('Домашнее чаепитие',para(served.join('<br>')||'Чем угостим друзей?')+list(...menu,b('close','Закрыть')),'kin',VillageRules.properties[p.residence]);
     sheet('Чай у соседей',para(served.join('<br>')||'На столе горячие чуду. Чем угостим хозяев?')+
       list(...menu,b('kin:tale','История семьи'))+visiting(p.visit),'kin',who.name);
   }
@@ -205,6 +217,7 @@ window.KubachiKin=function(ui){
     const i=p.visit,record=history[i]||[0,0,0],first=record[0]!==h.day;
     const shared=otherGuests().some(q=>q.guestSeat);
     p.guestTray=k;p.guestSip=now();
+    if(p.residence!=null){close();trip.send();return}
     if(first){record[1]++;ties[i]=min(6,(ties[i]||0)+1);h.rep++}
     record[0]=h.day;record[2]=k;history[i]=record;
     memo.recent=[i,...(memo.recent||[]).filter(j=>j!==i)].slice(0,12);
@@ -221,7 +234,7 @@ window.KubachiKin=function(ui){
   function prompt(){
     if(p.guestSeat)return ['kin:tea','Угостить'];
     if(p.iz>2.05&&Math.abs(p.ix)<1.12)return ['kin:leave','Во двор'];
-    return min(...[1,2,3,4].map(distSeat))<2.85?['kin:sit','За стол']:['kin:menu','Семья'];
+    return min(...[1,2,3,4].map(distSeat))<2.85?['kin:sit','За стол']:['kin:menu',p.residence!=null?'Мой дом':'Семья'];
   }
   function act(id){
     const [,key,n]=id.split(':'),i=Number(n);
@@ -265,6 +278,7 @@ window.KubachiKin=function(ui){
     }
   }
   function inside(){
+    if(p.residence!=null)return [];
     const i=p.visit,f=family(i),c=clock(),crowd=[];
     function add(u,k){
       const [ix,iz,a]=Room.seats[k-1];
@@ -278,6 +292,6 @@ window.KubachiKin=function(ui){
     for(const j of travel.incoming(i,c).slice(0,2))add(family(j).relative,7+crowd.filter(u=>u.guestSeat>6).length);
     return crowd;
   }
-  return {family,familiar,inside,visit,meet,prompt,leave,forget,tick,act,status,hostAt,state,travel,
+  return {family,familiar,inside,visit,reside,meet,prompt,leave,forget,tick,act,status,hostAt,state,travel,
     outside:travel.outside,link(i){return b('kin:door:'+i,hostAt(i)?'Друг в доме · зайти':'К семье в гости')}};
 };

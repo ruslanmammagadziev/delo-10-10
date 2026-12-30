@@ -3,6 +3,7 @@ import {convoy,expireConvoy,roadPose,visibleChase,ongoing} from './chase.mjs';
 import {bulletins} from './fm.mjs';
 import {playDeal} from './deals.mjs';
 import {coordinate} from './crew.mjs';
+import {VillageRules} from './village_rules.mjs';
 import {readDistrict} from './shared_street.mjs';
 // Stable built-in station identifiers and upper bounds in milliseconds.
 const songs=new Map([['glaza',338901],['ridge',71769],['vkus',178784],
@@ -108,6 +109,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
   }
   if(p.inside===22&&state.car<0&&!state.ride&&Number.isInteger(p.visit)&&p.visit>=0&&p.visit<1005&&pair(p.roomPos)){
     state.inside=22;state.visit=p.visit;
+    if(Number.isInteger(p.residence)&&VillageRules.homes[p.residence]===p.visit)state.residence=p.residence;
     state.guestSeat=Number.isInteger(p.guestSeat)&&p.guestSeat>=1&&p.guestSeat<=4?p.guestSeat:0;
     state.guestTray=Number.isInteger(p.guestTray)&&p.guestTray>=1&&p.guestTray<=3?p.guestTray:0;
     if(state.guestSeat&&Number.isFinite(p.guestSip)&&Math.abs(now-p.guestSip)<3400)state.guestSip=p.guestSip;
@@ -285,6 +287,8 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
     }
     return {now,sent:Date.now(),poses,present};
   }
+  if(p.instrument)state.instrument={switches:Number.isInteger(p.instrument.switches)?p.instrument.switches&255:0,stance:[0,1,2].includes(p.instrument.stance)?p.instrument.stance:0};
+  if(['dance','hand','five','hug','bonnet','photo'].includes(p.emote))state.emote=p.emote;
   const district=readDistrict(p,state,now);
   if(district)state.district=district;
   // Friendly games are a short-lived pair of voluntary gestures. Position,
@@ -443,8 +447,8 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
         ELSE players END,ARRAY[${id}::text],((players->${id}::text) - ARRAY[
         'vehicle','driveStart','rideVehicle','leftRide','cabin','frameLag','driveCue','street','ridePath','district',
         'velocity','rates','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
-        'stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
-        'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','spark','errand','visit',
+        'instrument','emote','stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
+        'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','spark','errand','visit','residence',
         'guestSeat','guestTray','guestSip','kinDrivers','radioKey','rally','links','rideError','rideCar','clock']) || ${raw}::jsonb ||
         CASE WHEN ${atWheel}::boolean AND (players->${id}::text->>'car')::int=${state.car} AND players->${id}::text ? 'vehicle'
           AND (players->${id}::text->>'driveStart') IS NOT DISTINCT FROM ${driveStart?String(driveStart):null}::text

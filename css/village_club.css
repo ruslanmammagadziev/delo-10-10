@@ -1,0 +1,23 @@
+#vc-body{display:grid;gap:9px;margin:6px 0 12px;color:#fcf5e3}
+#vc-body button{margin:0;min-height:44px;min-width:0;width:100%;font-size:14px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+#vc-body .vc-item{display:flex;align-items:center;text-align:left;gap:12px;padding:12px 14px}
+.vc-item>svg,.vc-item>i{flex:none;color:#ebc87d}
+.vc-item>span{display:grid;flex:1;gap:4px;line-height:1.2}
+.vc-item small,.vc-note{color:#d2d6d3;font-size:13px;font-weight:450;line-height:1.4;margin:0}
+.vc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.vc-box{display:grid;gap:8px;padding:14px;border:1px solid #fff2;border-radius:17px;background:#ffffff07}
+.vc-box>strong{font-size:18px}
+.vc-disc{position:relative;width:min(100%,350px);aspect-ratio:1;margin:0 auto;background:radial-gradient(circle,#dda95019 24%,transparent 25% 48%,#ffeaaf42 49%,transparent 50%)}
+.vc-disc>div,.vc-disc>strong{position:absolute;transform:translate(-50%,-50%);width:24%}
+.vc-disc>strong{top:50%;left:50%;width:35%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vc-body .vc-disc button{display:flex;flex-direction:column;justify-content:center;align-items:center;border-radius:18px;gap:4px;padding:4px;height:60px;font-size:13px}
+#vc-amount{appearance:none;width:100%;padding:12px;color:white;font:inherit;background:#0003;border:1px solid #efcd87a1;border-radius:12px}
+#vc-ticker{position:fixed;z-index:16;left:50%;top:23%;transform:translateX(-50%);font-size:clamp(23px,6vmin,54px);font-weight:850;padding:8px 26px;background:#191e23d8;border:1px solid #fcd38288;border-radius:50px;color:#ffdc91;pointer-events:none}
+@media (orientation:landscape) and (max-height:550px){
+ .sheet:has(#vc-body .vc-disc){width:min(720px,94vw)}
+ #vc-body:has(.vc-disc){grid-template-columns: minmax(255px,1fr) minmax(200px,1fr);align-items:center}
+ #vc-body .vc-disc{grid-row:1/span 4;max-width:275px}
+ #vc-body .vc-disc button{height:51px;font-size:12px}
+ #vc-body .vc-disc+div{align-self:end}
+}
+@media (max-width:360px){#vc-body .vc-disc button{height:52px;font-size:12px}}

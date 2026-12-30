@@ -797,7 +797,9 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
       }
       spin.rotation.z-=speed*dt/D;
     }
-    shell.position.y=p.dip||0;shell.rotation.x=(p.bank||0)-(p.chassis?.lean||0);
+    shell.position.y=(p.dip||0)+(p.instrument?.stance===1?-.064:p.instrument?.stance===2?.088:0);
+    led.emissiveIntensity=p.instrument?.switches&4?2.1:1;
+    if(p.instrument?.switches&8)glass.opacity=.17;shell.rotation.x=(p.bank||0)-(p.chassis?.lean||0);
     shell.rotation.z=(p.pitchKick||0)+(p.chassis?.nod||0);
     if(ev)root.userData.pool.intensity=p.lift>.08?1.3*max(0,1-p.lift/3.9):0;
     for(const j of jets){
