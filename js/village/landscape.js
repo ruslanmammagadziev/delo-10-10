@@ -2193,7 +2193,7 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
           // viewer-dependent draw budget. A tree cannot become a boulder.
           const green=grade>.076&&grade<.82&&col[a+1]-col[a]>7&&Math.min(col[b+1]-col[b],col[c+1]-col[c])>7;
           if(it===0&&green&&r<.162&&grade<.642){
-            if(underRoof(u,v,2.83)||visibleTrees.some(([p,q])=>(u-p)**2+(v-q)**2<21))continue;
+            if(window.RaceSpec?.onTrophy?.(u,v)||underRoof(u,v,2.83)||visibleTrees.some(([p,q])=>(u-p)**2+(v-q)**2<21))continue;
             planned.push({u,v,y,s,r,f,d:(x-u)**2+(z-v)**2});
           }else if(grade>.229&&r<Math.min(.808,(grade-.094)*1.656)){
             if(d2>=30||scree.count>=122)continue;
@@ -2218,7 +2218,9 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
     // Neighbours decide priority by seed, independent of approach direction.
     planned.sort((a,b)=>a.d-b.d||a.u-b.u||a.v-b.v);
     for(const {u,v,y,s,r,f} of planned){
-      if(trees.count>=88)break;
+      // The surveyed canopy uses up to 92 slots. Reserve the nearest
+      // hillside trees too, so the detail pass never drops every roadside tree.
+      if(trees.count>=104)break;
       if(planned.some(b=>b.f<f&&(b.u-u)**2+(b.v-v)**2<21))continue;
       const scale=.571+.901*s;
       marker.position.set(u,y-.121*scale,v);marker.rotation.set(0,r*38.,.03-f*.056);
@@ -2574,6 +2576,7 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
       let count=0;
       for(let i=0;i<m.count;i++){
         const u=a[i*16+12],v=a[i*16+14];
+        if(id===1&&window.RaceSpec?.onTrophy?.(u,v))continue;
         if(paved(u,v)&&id!==1)continue;
         if(underRoof(u,v,id===1?2.49:id===2?.47:.02))continue;
         if(id===1)visibleTrees.push([u,v,Math.min(.29,Math.abs(a[i*16+5])*.128)]);
@@ -2600,13 +2603,13 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
       axle.value.set(p.x,p.z,Math.cos(p.a),Math.sin(p.a));
       clearance.value.set(dimensions[1]/2000,dimensions[2]/2000,1-Math.min(1,(p.lift||0)*.74));
     }else clearance.value.z=0;
-    if(p.nightRound&&dimensions&&p.roadY!=null){
+    if((p.nightRound||p.blackout||p.nightFog)&&dimensions&&p.roadY!=null){
       headlights.value.set(p.x,p.z,Math.cos(p.a),Math.sin(p.a));
       beamSlope.value.set(p.roadY,Math.tan(p.roadPitch||0));
     }else headlights.value.set(0,0,0,0);
     clock.value=(clock.value+dt)%8192;
     hourOfDay.value=Number.isFinite(p.hour)?p.hour:10;
-    dusk.value=1-Math.max(0,Math.min(1,1.6*Math.sin((hourOfDay.value-6)*Math.PI/13)));
+    dusk.value=p.blackout?0:1-Math.max(0,Math.min(1,1.6*Math.sin((hourOfDay.value-6)*Math.PI/13)));
     const dark=p.hour<7||p.hour>18;
     for(const [mesh,refresh] of coverPatches){
       if(!mesh.parent?.parent)coverPatches.delete(mesh);

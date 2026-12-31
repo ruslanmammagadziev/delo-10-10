@@ -65,7 +65,8 @@ function publicPose(p,now,check){
     p.gestureAt>now-8000&&p.gestureAt<=now+2000?p.gesture:'';
   const sitting=inside===10&&p.sitting===true;
   const busLag=Shuttle.delay(p.busLag,p,now);
-  return {...localScene(p,now),...(busLag?{busLag}:{}),...(token(p.band)?{band:p.band}:token(p.talk)?{talk:p.talk}:{}),...(p.riding===true?{riding:true}:{}),x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
+  return {...localScene(p,now),...(Number.isSafeInteger(p.feastCamera)&&p.feastCamera>now&&p.feastCamera<now+7500?{feastCamera:p.feastCamera}:{}),...(p.fest===1||p.fest===2?{fest:p.fest}:{}),...(busLag?{busLag}:{}),...(token(p.band)?{band:p.band}:token(p.talk)?{talk:p.talk}:{}),...(p.riding===true?{riding:true}:{}),x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
+    ...(!inside&&car<0&&!p.riding&&index(p.horse,3)?{horse:p.horse}:{}),
     car,paint:index(p.paint,6),look:index(p.look,5),hero:index(p.hero,5),inside,
     kit:car>=0?index(p.kit,2**48-1):0,livery:car>=0?index(p.livery,3):0,
     ix:inside?bounded(p.ix,-5,5):0,iz:inside?bounded(p.iz,-6,6):0,sitting,

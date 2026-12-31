@@ -8,9 +8,11 @@ import {RaceSpec as rules} from './race_spec.mjs';
 const tracks=rules.tracks(CupRoutes,MayakTrack);
 const {abs,min,max,round}=Math;
 const multi=d=>d.mode==='Grand'||!!d.series;
-const racePath=d=>d.mode==='Custom'?pinnedTrack(d):tracks[d.route];
+const trophy=rules.trophy(MayakTrack);
+const racePath=d=>d.mode==='Trophy'?trophy:d.mode==='Custom'?pinnedTrack(d):tracks[d.route];
 export const championship=mode=>Object.hasOwn(rules.modes,mode);
 export const openCup=(mode,last,me)=>({...newSprint(last,me),mode,
+  ...(mode==='Trophy'?{model:last?.mode===mode&&(last.cars?.[me]??last.model)===7?7:3}:{}),
   stake:0,route:last?.mode===mode&&!['Grand','Custom'].includes(mode)?last.route:mode==='Khinkal'?1:0,
   stage:0,paid:{},scores:{},wins:{},elapsed:{},rounds:[],out:{},quality:{},tips:{}});
 const onRoad=(d,id)=>!d.out[id]&&!d.finish[id];
@@ -81,6 +83,7 @@ function configure(d,player,cmd,req,now,lookup,drive){
   }
   if(!mine||!['tune','sign','go'].includes(cmd))return;
   if(req.stake&&d.bots?.length||!rules.stakes.includes(req.stake)||!Number.isInteger(req.route)||!tracks[req.route])return;
+  if(d.mode==='Trophy'&&(req.route!==0||!rules.fourByFour.includes(req.car)))return;
   if(d.mode==='Knock'&&![0,1,2,3].includes(req.route))return;
   if((d.mode==='Grand'||d.mode==='Custom')&&req.route!==0||req.stake&&!['Grand','Match','Custom'].includes(d.mode))return;
   const change=req.stake!==d.stake||req.route!==d.route;

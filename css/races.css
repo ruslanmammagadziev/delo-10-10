@@ -129,3 +129,57 @@ body:has(#race-call.rc-challenge:not([hidden])):has(#play:not([hidden])) #notify
   #rc-root .rc-more:has(.rc-village){grid-template-columns:.95fr .72fr 1fr 1.15fr 1.25fr;gap:6px}
   #rc-root .rc-more:has(.rc-village) button{grid-column:auto;font-size:12px;padding:5px;line-height:1.22}
 }
+
+#rc-root .rc-main .rc-entry[data-go=duelTrophy]{
+  grid-column:1/-1;background:linear-gradient(110deg,#173d33,#455536);border-color:#97b69b63
+}
+#rc-root .rc-main [data-go=duelTrophy] img{
+  object-fit:cover;object-position:center;inset:0 0 0 auto;width:min(46%,200px);height:100%;
+  mask-image:linear-gradient(90deg,transparent,#000 43%);border-radius:0
+}
+#play #pace[hidden]{display:none!important}
+#race-instruments{
+  --dial:min(44vw,23vh,215px);
+  position:absolute;inset-inline:max(0px,env(safe-area-inset-left),env(safe-area-inset-right));
+  bottom:calc(var(--bottom) + var(--gas,95px) + 79px);
+  display:flex;justify-content:space-between;pointer-events:none;
+}
+#race-instruments canvas{display:block;width:var(--dial);height:var(--dial);pointer-events:none}
+@media (orientation:landscape){
+  #race-instruments{
+    --dial:min(23vw,47vh,234px);
+    inset-inline:max(6px,env(safe-area-inset-left),env(safe-area-inset-right),1vw);
+    bottom:calc(var(--row) + var(--hand,46px) + 3px);
+  }
+}
+@media (orientation:landscape) and (max-height:420px){
+  #race-instruments{--dial:min(24vw,43vh,calc(100vh - var(--row) - var(--hand,46px) - var(--top) - 55px))}
+}
+@media (orientation:landscape) and (min-width:540px){
+ #play.circuit:has(#race-instruments) #cc-hud{
+  top:calc(var(--top) + 14px);right:calc(var(--side,14px) + 260px);max-width:min(34vw,100vw - 426px);overflow:hidden;text-overflow:ellipsis
+ }
+}
+@media (orientation:landscape) and (max-width:539px){
+  #play.circuit:has(#race-instruments) #cc-hud{top:calc(var(--top) + 61px);right:25vw;font-size:11px;padding:5px 8px}
+  #race-instruments{bottom:calc(var(--row) + 50px);--dial:min(24vw,40vh)}
+}
+
+#play:has(#race-instruments) #vs-count:not([hidden]){
+  left:50%;transform:translateX(-50%);top:calc(var(--top) + 69px);
+  font-size:14px;max-width:47vw
+}
+#play:has(#race-instruments) #vs-count.digit{font-size:42px;line-height:60px}
+@media (orientation:landscape){
+ #play:has(#race-instruments) #driving-views{
+  top:calc(var(--top) + 5px);right:calc(var(--side,14px) + 131px)
+ }
+ #play:has(#race-instruments) #pack i:first-child{left:calc(23vw + 10px)}
+ #play:has(#race-instruments) #pack i:nth-child(2){right:calc(23vw + 10px)}
+ #play:has(#race-instruments) #vs-way#vs-way{left:25vw}
+}
+@media (orientation:portrait){
+ #race-instruments{top:calc(var(--top) + 124px);bottom:auto;--dial:min(43vw,22vh,217px)}
+ #play:has(#race-instruments) #driving-views{top:min(calc(50% + 10px),calc(100% - var(--row) - 168px))}
+ #play:has(#race-instruments) #vs-count:not([hidden]){top:42%}
+}

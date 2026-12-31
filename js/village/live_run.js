@@ -226,7 +226,7 @@ window.KubachiLiveRun=function(ui){
     $('vs-count').classList.toggle('lf-notice',message.length>4);
     $('vs-line').firstChild.style.width=min(100,max(0,100*progress/track.length))+'%';
     if(previous!==message&&(message==='Марш!'||/^[123]$/.test(message)))ui.tg.pulse?.();
-    previous=message;KubachiPace.set(p);pack.hud($('pack'),!message&&!me.finish);
+    previous=message;KubachiPace.set(p,{path:track,progress,world,drivers:r.members,me:me.pid});pack.hud($('pack'),!message&&!me.finish);
   }
   return {act,page,card,receive,clear,tick,step,hud,get driving(){return !!original},get race(){return race},get summary(){return summary}};
 };

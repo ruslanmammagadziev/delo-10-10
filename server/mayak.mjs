@@ -40,6 +40,7 @@ export function assignRivals(d){
   d.cars??={};
   const used=new Set(d.members.filter(id=>!d.bots.includes(id)).map(id=>d.cars[id]??d.model));
   for(const [i,id] of d.bots.entries()){
+    if(d.mode==='Trophy'){d.cars[id]=i%2?d.model:d.model===3?7:3;continue}
     let n=(d.model+[8,3,9][i]+(d.round||1)-1)%road.models.length;
     while(used.has(n))n=(n+1)%road.models.length;
     used.add(n);d.cars[id]=n;

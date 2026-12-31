@@ -97,7 +97,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(mode&&!trip.state)return ui.enter(null,id);
     if(mode||id==='duelAgain'){
       if(trip.state.duel&&trip.state.duel.phase!=='done')return panel();
-      bots=id==='duelSolo'||id==='duelOutlaw'&&!trip.state.peers.length;ui.pairing=id==='duelPair';
+      bots=id==='duelSolo'||(id==='duelOutlaw'||id==='duelTrophy')&&!trip.state.peers.length;ui.pairing=id==='duelPair';
       sheet('Собираем игроков…',para('Подключаемся к старту'),'duel');
       return request(mode?'open':'again',mode);
     }
@@ -174,7 +174,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     if(!d){if(ui.opened==='duel')close();return false}
     if(d.phase==='done'&&(had||mine&&old?.phase==='invite'&&ui.opened==='duel')){panel();return true}
     if(d.phase==='invite'){
-      if(bots&&(d.mode==='Mayak'||d.mode==='Outlaw')&&d.host===r.me){
+      if(bots&&(d.mode==='Mayak'||d.mode==='Outlaw'||d.mode==='Trophy')&&d.host===r.me){
         bots=false;
         if(!d.bots?.length&&d.members.length===1)trip.send({duel:{action:'bots',id:d.id,count:3,level:1}});
       }
@@ -297,7 +297,7 @@ window.KubachiDuel=function(T,world,p,cam,trip,motion,ui){
     boost.disabled=!run||wait>0;
     bind(boost,(d.cop?wait>15?'Форсаж ⚡':'Форсаж':'На трассу')+(wait>0?' · '+wait:''));
     bind($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
-    bind($('vs-clock'),(grid?'Старт':clock(Math.max(0,Math.ceil((d.until-Math.max(now,d.start))/1000)))));KubachiPace.set(p);
+    bind($('vs-clock'),(grid?'Старт':clock(Math.max(0,Math.ceil((d.until-Math.max(now,d.start))/1000)))));KubachiPace.set(p,taken?{course:d.gates,next:n,peers,world}:null);
     let info;
     if(d.cop){
       info=d.lock?'Задержание · '+Math.floor(d.lock/24)+'%':cop?'Прижми семёрку':'Уходи от УАЗа';

@@ -139,7 +139,7 @@ const KubachiRooms=(()=>{
       for(const [i,state] of lights.entries()){
         const cfg=p.roomSettings?.[i];
         const move=(v,goal,k)=>v+clamp(goal-v,-dt*k,dt*k);
-        state.x=move(state.x,cfg?.dark?0:1,6);
+        state.x=move(state.x,p.blackout||cfg?.dark?0:1,6);
         state.y=move(state.y,cfg?.closed?1:0,1.53);
       }
       for(const curtain of drapes)curtain();

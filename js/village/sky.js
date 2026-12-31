@@ -1,11 +1,11 @@
 // A single sky pass shared by the square, the open village and the courtyard.
 window.KubachiSky=function(T,radius){
   const sky=new T.Mesh(new T.SphereGeometry(radius,40,20),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{sunDir:{value:new T.Vector3(-42,48,-32)},daylight:{value:1},midnight:{value:0},
+    side:T.BackSide,depthWrite:false,uniforms:{sunDir:{value:new T.Vector3(-42,48,-32)},daylight:{value:1},midnight:{value:0},valleyFog:{value:0},
       cloudLayer:{value:new T.Vector4(.39,0,0,0)},skyDrift:{value:new T.Vector2()},strikeDir:{value:new T.Vector2(1,0)}},
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float daylight,midnight;uniform vec3 sunDir;
+    fragmentShader:`uniform float daylight,midnight,valleyFog;uniform vec3 sunDir;
     uniform vec4 cloudLayer;uniform vec2 skyDrift,strikeDir;
     varying vec3 ray;
     float hash(vec2 p){
@@ -55,6 +55,9 @@ window.KubachiSky=function(T,radius){
         dusk=mix(dusk,mix(night,vec3(.112,.168,.249)+.094*fold,veil*.75),midnight);
       }
       vec3 air=vec3(.71,.775,.844)*mix(.57+.38*daylight,.14,midnight)*(1.-.35*storm);
+      // The custom ridge and sky shaders bypass Three's fog pass. Share
+      // the horizon tone so that the edge of a ridge dissolves into mist.
+      air=mix(air,vec3(.184,.235,.306),valleyFog);
       float haze=clamp(.65*storm+cloudLayer.z,0.,1.)*(1.-smoothstep(.0,.4+.39*cloudLayer.z,h));
       haze=mix(max(haze,smoothstep(.22,.91,cover)),haze,smoothstep(-.05,.154,d.y));
       vec3 color=mix(mix(dusk,sky,daylight),air,haze);

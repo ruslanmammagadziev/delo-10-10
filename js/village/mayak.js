@@ -148,9 +148,10 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
         const [X,Z]=path.at(s,side*5);
         const y=world.ground(X,Z);
         if(y==null){loaded=false;continue}
-        const color=bend?0xff9838:0x88eeff;
+        const color=path.offroad?(bend?0xff6423:0xffc449):bend?0xff9838:0x88eeff;
         unit(X,y+.32,Z,a,.086,.93,.096,0x202e3b);
-        unit(X,y+.72,Z,a,.15,.25,.16,color);
+        if(path.offroad)unit(X-side*.24*sin(a),y+.66,Z,a,.07,.28,.58,color);
+        else unit(X,y+.72,Z,a,.15,.25,.16,color);
       }
       const floor=world.ground(x,z);
       if(floor!=null&&k%2===0){
@@ -219,7 +220,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     const fraction=max(0,min(1,progress/path.length));
     const clock=()=>floor(max(0,t)/60)+':'+String(max(0,t)%60).padStart(2,'0');
     const position=d.practice?'Тренировка':(d.places[me]||1)+' / '+d.members.length;
-    text($('vs-clock'),!live?'На старте':finished?'Финиш · '+price(finished):position);KubachiPace.set(p);
+    text($('vs-clock'),!live?'На старте':finished?'Финиш · '+price(finished):position);KubachiPace.set(p,{path,progress,world,drivers:d.meters,me});
     text($('vs-goal'),trip.waiting?'Связь…':grid?dist(rest):finished?'Ждём остальных · '+clock():dist(rest)+'　·　'+clock());
     $('vs-line').firstChild.style.width=100*fraction+'%';
     const controls=$('wheel');
@@ -233,7 +234,7 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
     const [X,Z]=path.at(min(path.length,progress+14));
     const wrong=cos(atan2(Z-p.z,X-p.x)-p.a)<-.48&&p.speed>3&&rest>30;
     const notice=grid?(d.mode==='Mayak'?'Собираемся у отеля':'На старт…'):!live?String(ceil((d.start-now)/1000)):
-      finished?'Финиш!':reset>0?'Возврат на дорогу':warning?'Вернись на трассу':now<d.start+800?'Поехали!':wrong?'Развернись':'';
+      finished?'Финиш!':reset>0?'Возврат на трассу':warning?'Вернись на трассу':now<d.start+800?'Поехали!':wrong?'Развернись':'';
     pack.hud($('pack'),!notice&&live&&!finished&&!d.out?.[me]);
     text($('vs-count'),notice);$('vs-count').classList.toggle('digit',notice.length===1);
   }

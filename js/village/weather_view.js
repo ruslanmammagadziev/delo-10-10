@@ -61,9 +61,10 @@ window.KubachiWeatherView=function(T,scene,dome,surface,warm,sky,ceiling){
   }
   const rain=layer(false),snow=layer(true);
   let current=net.get(),dark=0,flash=0,day=1,night=false;
-  function update(daylight,midnight){
+  function update(daylight,midnight,nightFog=false){
     day=daylight;night=midnight;
-    const now=net.now(),w=current=net.get();
+    u.valleyFog.value=nightFog?1:0;
+    const now=net.now(),observed=net.get(),w=current=nightFog?{...observed,fog:1,nightFog:true}:observed;
     dark=Math.min(1,.66*w.cloud*w.cloud+.34*w.rain+.17*w.flakes+.21*w.storm);
     flash=reduced?.matches?0:w.flash;
     const a=now*.000001;
@@ -88,12 +89,50 @@ window.KubachiWeatherView=function(T,scene,dome,surface,warm,sky,ceiling){
     key.color.lerp(overcast,dark*.88);
     const k=night?.14:.57+.38*day;
     air.setRGB(.71*k,.775*k,.844*k).multiplyScalar(1-.35*dark+.26*flash);
-    target.fog.color.lerp(air,Math.min(1,dark*.92+w.fog));
-    target.fog.density=.0038+.0009*dark+.019*w.fog*w.fog+.0027*w.rain;
+    if(w.nightFog)target.fog.color.setRGB(.184,.235,.306);
+    else target.fog.color.lerp(air,Math.min(1,dark*.92+w.fog));
+    target.fog.density=w.nightFog?.044:.0038+.0009*dark+.019*w.fog*w.fog+.0027*w.rain;
     const pos=camera.position;
     const roof=!view&&!windowPass&&(w.rain>.01||w.flakes>.01)&&ceiling(pos.x,pos.z,pos.y-.18)<pos.y+14;
     cut.value=roof?4.7:insideCar?1.74:windowPass?1.25:.58;
     rain(w.rain);snow(w.flakes);
+  }
+  // Light scattered by fog in front of the driver. Two depth-tested
+  // translucent shells use the same pitch and direction as the road beam.
+  let cones;
+  function scatter(enabled,car,beam,heading){
+    if(!enabled){if(cones)cones.visible=false;return}
+    if(!cones){
+      cones=new T.Group();
+      const shape=new T.CylinderGeometry(.13,3.07,14,16,5,true);
+      shape.translate(0,-7,0);
+      const scatter=new T.ShaderMaterial({
+        depthWrite:false,side:T.BackSide,transparent:true,blending:T.AdditiveBlending,
+        vertexShader:`varying vec3 viewRay,face;
+          varying float fade;
+          void main(){
+            vec4 eye=modelViewMatrix*vec4(position,1.);
+            viewRay=eye.xyz;face=normalMatrix*normal;fade=uv.y;
+            gl_Position=projectionMatrix*eye;
+          }`,
+        fragmentShader:`varying vec3 viewRay,face;
+          varying float fade;
+          void main(){
+            float edge=abs(dot(normalize(face),normalize(viewRay)));
+            float soft=smoothstep(.0,.335,edge);
+            gl_FragColor=vec4(1.,.88,.66,.169*soft*fade*fade);
+          }`
+      });
+      cones.add(new T.Mesh(shape,scatter),new T.Mesh(shape,scatter));scene.add(cones);
+    }
+    cones.visible=true;
+    cones.position.copy(beam.position);
+    const a=beam.position,b=beam.target.position;
+    const angle=car?heading:Math.atan2(b.z-a.z,b.x-a.x);
+    cones.rotation.set(0,-angle,Math.PI/2+Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),'YXZ');
+    cones.children[1].visible=!!car;
+    cones.children[0].position.z=car?-.721:0;
+    cones.children[1].position.z=.721;
   }
   function chapter(view,camera,frame,night){
     if(!view.backdrop){hide();return}
@@ -126,5 +165,5 @@ window.KubachiWeatherView=function(T,scene,dome,surface,warm,sky,ceiling){
     const time=new Date(w.at+10800000).toISOString().slice(11,16);
     return source+' · '+w.name+' '+degrees+(w.temp==null?'':' · '+Math.round(w.wind)+' м/с · '+time+' МСК');
   }
-  return {update,hide,outside,windows,chapter,label,get state(){return current}};
+  return {update,hide,outside,windows,chapter,scatter,label,get state(){return current}};
 };

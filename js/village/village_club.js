@@ -31,7 +31,7 @@ window.KubachiVillageClub=function(ui){
   let encounterSample;
   let firstRole='',writeAfter=0,boarding;
   const work=window.KubachiProfessions(ui,{button,grid,note,line,box,money,request,once,redraw,
-    view:()=>view,order(id){target=id;open('order')},loan(model){use({model,paint:0})},
+    view:()=>view,host,order(id){target=id;open('order')},loan(model){use({model,paint:0})},
     openShift(){work.enter();open('rp')},racing:()=>!!playing()});
   function dashboard(){
     const e=view.event,active=races().filter(r=>!r.ended).length;
@@ -194,7 +194,7 @@ window.KubachiVillageClub=function(ui){
     if(loan&&!positions().some(o=>o.ref===loan)){finishLoan();toast('Ключи возвращены')}
     if(selected&&!view.garage.some(c=>c.serial===selected))finishLoan();
   }
-  const failures={cabBusy:'Такси занято. Заверши поездку или отмени заказ',cabOff:'Этот водитель сейчас не на смене',hood:'Встань сбоку у переднего крыла и остановись',shift:'Сначала выйди на нужную смену',full:'Нет свободного места',early:'Ещё рано, попробуй чуть позже',found:'Корову уже вернули',passenger:'Сначала сядь пассажиром',taxi:'Выбери водителя и финиш не ближе 75 м. Нужно 300 монет',foot:'Сначала оба выйдите из машины',car:'Обе машины должны остановиться рядом',party:'Ведущий компании должен отправить приглашение',funds:'Проверь сумму и остаток кошелька',pending:'Подожди ответа или выбери более далёкий финиш',far:'Подойди ближе и попробуй снова',expired:'Предложение уже недоступно',family:'Проверь, нет ли уже общего бюджета',later:'Секунду, предыдущее действие ещё обрабатывается',closed:'Войди в общее село',retry:'Попробуй ещё раз'};
+  const failures={vanTaken:'Сосед забрал пассажиров. Подожди следующую группу',change:'Проверь сдачу и попробуй ещё раз',cabBusy:'Такси занято. Заверши поездку или отмени заказ',cabOff:'Этот водитель сейчас не на смене',hood:'Встань сбоку у переднего крыла и остановись',shift:'Сначала выйди на нужную смену',full:'Нет свободного места',early:'Ещё рано, попробуй чуть позже',found:'Корову уже вернули',passenger:'Сначала сядь пассажиром',taxi:'Выбери водителя и финиш не ближе 75 м. Нужно 300 монет',foot:'Сначала оба выйдите из машины',car:'Обе машины должны остановиться рядом',party:'Ведущий компании должен отправить приглашение',funds:'Проверь сумму и остаток кошелька',pending:'Подожди ответа или выбери более далёкий финиш',far:'Подойди ближе и попробуй снова',expired:'Предложение уже недоступно',family:'Проверь, нет ли уже общего бюджета',later:'Секунду, предыдущее действие ещё обрабатывается',closed:'Войди в общее село',retry:'Попробуй ещё раз'};
   async function request(action='view',extra={},quiet=false){
     const read=action==='view',session=live.seat;
     if(!session||!read&&busy||read&&(polling||busy))return false;
@@ -260,7 +260,16 @@ window.KubachiVillageClub=function(ui){
   function use(c,seconds=0,ref=''){
     if(!ui.allowed()||!c)return toast('Сначала закончи текущее дело');
     finishLoan();loan=ref;selected=seconds||loan?'':c.serial;trial=seconds?time()+seconds*1000:0;
-    ui.visit(seconds?[-18.8,7.58,.42]:ref?[c.x,c.z,c.a]:[p.x,p.z,p.a],c.model,c.paint);
+    let spot=seconds?[-18.8,7.58,.42]:ref?[c.x,c.z,c.a]:[p.x,p.z,p.a];
+    if(c.model===8&&view?.rp?.role==='van'&&!seconds&&!ref&&dist(...rules.places[0])<11){
+      // The spawn itself is a pedestrian square. Issue the van at a free lay-by
+      // facing the first stop. Leave clearance for the scheduled bus as well.
+      const traffic=ui.lineTraffic().filter(q=>!q.stale&&!q.away&&!q.inside&&q!==p);
+      spot=[[-28,8.4,Math.PI],[-34.8,8.66,Math.PI],[-25.5,6.1,3.06],[-41.5,7.9,-2.93]].find(([x,z,a])=>
+        !traffic.some(q=>Math.hypot(x-q.x,z-q.z)<(q.car>=0?5.7:3.18))&&world.pass({x,z,a,car:8},x,z));
+      if(!spot)return toast('У базара занято. Подойди к свободной обочине и возьми ГАЗель');
+    }
+    ui.visit(spot,c.model,c.paint);
     p.clubCar=true;
     Object.assign(p,{kit:c.kit||0,livery:c.livery||0});live.wake();
     if(seconds)toast('Тест-драйв · '+seconds+' с');
@@ -561,9 +570,9 @@ window.KubachiVillageClub=function(ui){
     const current=playing(),closeBall=view?.football.team&&dist(...rules.court())<19;
     if(t>due&&!polling&&!busy){
       const duty=work.duty(),job=view?.rp;
-      due=t+(closeBall?260:current?360:duty?.go||duty?.phase==='working'?650:duty||job?.run||job?.alerts.length?975:
+      due=t+(job?.peers.some(v=>v.role==='van'&&v.meters!=null&&v.meters<24)?800:closeBall?260:current?360:duty?.go||duty?.phase==='working'?650:duty||job?.run||job?.alerts.length?975:
         races().some(r=>!r.ended&&r.joined)||view?.links.some(o=>!o.ok||o.kind==='taxi'&&!o.done)?950:
-        ['patrol','taxi','mechanic'].includes(job?.role)||opened()==='villageClub'?1750:4500);
+        ['patrol','taxi','van','mechanic'].includes(job?.role)||opened()==='villageClub'?1750:4500);
       request();
     }
     if(!view)return;

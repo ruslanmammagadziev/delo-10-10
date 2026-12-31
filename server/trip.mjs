@@ -83,7 +83,9 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
     look:Number.isInteger(p.look)&&p.look>=0&&p.look<6?p.look:0,
     ride:op!=='tripOpen'&&op!=='tripJoin'&&token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
     inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};
+  if([1,2,3].includes(p.horse)&&state.car<0&&!state.inside&&!state.ride&&!p.busSeat)state.horse=p.horse;
   if(p.busSeat&&state.car<0&&!state.inside&&!state.ride)state.busSeat=true;
+  if((p.fest===1||p.fest===2)&&state.car>=0)state.fest=p.fest;
   if(p.minibus&&state.car===8&&!state.inside)state.minibus=true;
   // Cooperative errands transmit address IDs and an answer, never dialogue or rewards.
   if(Array.isArray(p.errand)&&p.errand.length===4&&p.errand.every(Number.isInteger)){
@@ -448,7 +450,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
            FROM (SELECT players->${id}::text d) seated) previous)
         ELSE players END,ARRAY[${id}::text],((players->${id}::text) - ARRAY[
         'vehicle','driveStart','rideVehicle','leftRide','cabin','frameLag','driveCue','street','ridePath','district',
-        'velocity','rates','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
+        'velocity','rates','fest','horse','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
         'instrument','emote','stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
         'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','spark','errand','visit','residence',
         'guestSeat','guestTray','guestSip','kinDrivers','radioKey','rally','links','rideError','rideCar','clock']) || ${raw}::jsonb ||

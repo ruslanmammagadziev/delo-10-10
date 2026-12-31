@@ -1,0 +1,44 @@
+import {PGlite} from '@electric-sql/pglite';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {play,schema} from '../server/kubachi.mjs';
+import {craft} from '../server/craft.mjs';
+test('Мастерская · единственный владелец, расчёт, клеймо, подарки и общий праздник',async t=>{
+  const db=new PGlite();
+  t.after(()=>db.close());
+  const sql=async(parts,...values)=>(await db.query(parts.reduce((s,p,i)=>s+(i?'$'+i:'')+p,''),values)).rows;
+  await schema(sql);
+  const api=(id,action,body={})=>play(sql,{id,name:'Участник'},{op:'craft',action,...body});
+  const piece={form:0,motif:0,stamp:'КР',trace:[0,1,2,3,4,5,6,7]};
+  const now=Date.now();
+  for(const id of ['a','b','c']){
+    await sql`INSERT INTO kb_live(uid,seat,slot,seq,seen) VALUES(${id},${'seat'+id},${id.charCodeAt(0)},1,${now})`;
+    assert.equal((await api(id,'view')).smith.grams,48);
+  }
+  await assert.rejects(api('a','forge',{...piece,trace:[1]}));
+  const {mine:[{code}],smith}=await api('a','forge',piece);
+  assert.equal(smith.grams,42);
+  await api('a','list',{code,price:24});
+  await assert.rejects(api('b','buy',{code,price:12}));
+  const attempts=await Promise.allSettled(['b','c'].map(id=>api(id,'buy',{code,price:24})));
+  assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+  const owner=attempts[0].status==='fulfilled'?'b':'c',other=owner==='b'?'c':'b';
+  assert.equal((await api('a','view')).smith.grams,66);
+  assert.equal((await api(owner,'view')).smith.grams,24);
+  await api(owner,'give',{code,peer:'seat'+other});
+  const gift=(await api(other,'view')).mine[0];
+  assert.equal(gift.stamp,'КР');assert.equal(gift.gifted,true);
+  await assert.rejects(api(owner,'give',{code,peer:'seata'}));
+  await api('a','gift');await assert.rejects(api('a','gift'));
+  assert.equal((await api('b','wedding')).gifts,4);
+  const sim=(id,action,time,body)=>craft(sql,{id},{action,...body},assert.ok,()=> 'test',time);
+  const start=Math.floor(now/3600000)*3600000;
+  await sim('a','dance',start);
+  const {top}=await sim('a','score',start+8350,{beats:Array.from({length:12},(_,i)=>1000+i*625)});
+  assert.equal(top[0].score,1200);
+  await assert.rejects(sim('a','score',start+8500,{beats:[]}));
+  await assert.rejects(sim('c','fair',start+1000000));
+  const order=await api('c','order',{...piece,jobs:0});
+  assert.equal(order.smith.jobs,1);
+  await assert.rejects(api('c','order',{...piece,jobs:0}));
+});

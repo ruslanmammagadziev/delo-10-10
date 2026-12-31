@@ -291,3 +291,32 @@ test('Long-distance patrol audio requires two opt-ins, current patrol shifts, co
   await sync(31,null);assert.equal((await radio(31)).allowed,false);
   await sync(31);await shift(31,'');assert.equal((await radio(31)).allowed,false);
 });
+
+test('Two line drivers compete for a queue, validate change and receive one fare on delivery',async()=>{
+  const pullIn=(id,i,car=8,speed=0)=>visit(id,car,0,R.vanStops[i][0]-R.places[0][0],speed,false,R.vanStops[i][1]-R.places[0][1]);
+  const first=51,second=52;
+  await pullIn(first,0,1);await pullIn(second,0);
+  const base=(await shift(first,'van')).balance;
+  await shift(second,'van');
+  const open=id=>req(id,'vanDoor',{open:true});
+  await reject(open(first));
+  await pullIn(first,0,8,2);await reject(open(first));
+  await pullIn(first,0);await reject(req(first,'vanPay',{index:80}));
+  await open(first);await open(second);
+  await reject(req(first,'vanPay',{index:60}));
+  const sale=await req(first,'vanPay',{index:80});
+  assert.equal(sale.balance,base);assert.ok(sale.rp.van.paid);
+  await reject(req(first,'vanPay',{index:80}));
+  await reject(req(second,'vanPay',{index:80}));
+  await reject(req(first,'vanPublic',{invite:'x'.repeat(24)}));
+  await req(first,'vanDoor',{open:false});
+  assert.equal((await open(first)).balance,base);
+  await req(first,'vanDoor',{open:false});
+  now+=7000;await pullIn(first,1);
+  const end=await open(first);
+  assert.equal(end.balance,base+120);assert.equal(end.rp.van.score,2);
+  assert.equal(end.rp.van.stop,1);assert.equal(end.rp.record.van.count,1);
+  assert.equal((await open(first)).balance,base+120);
+  now+=21000;await pullIn(second,0);
+  assert.ok((await req(second,'vanPay',{index:80})).rp.van.paid);
+});

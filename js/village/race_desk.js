@@ -17,9 +17,9 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
     const title='<strong>'+cars[car]+(canChange?'　⌄':'')+'</strong><small>'+R.profiles[car][0]+'</small>';
     return canChange?b(prefix+'Cars',title,'rd-choice'):title;
   }
-  function picker(draft,prefix){
+  function picker(draft,prefix,choices){
     if(!draft.pick)return '';
-    return '<div class="rd-models">'+R.profiles.map(([benefit],i)=>b(prefix+'Car'+i,
+    return '<div class="rd-models">'+R.profiles.map(([benefit],i)=>choices&&!choices.includes(i)?'':b(prefix+'Car'+i,
       '<strong>'+cars[i]+'</strong><small>'+benefit+'</small>',i===draft.car?'rd-on':'')).join('')+'</div>';
   }
   function setCar(draft,next){

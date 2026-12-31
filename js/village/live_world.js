@@ -47,10 +47,10 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const busyStreet=!indoors&&roster.some(u=>!u.away&&!u.far&&dist(u,p)<134);
     const park=p.park;
     return {fall:p.car<0&&p.hit?.fall?[p.hit.age,p.hit.side,Number(!!p.hit.forward)]:undefined,
-      onFootHerd:p.car<0&&!!p.herd,busLag:p.serviceBus?.lag||0,district:busyStreet?p.readDistrict?.(true):undefined,people:busyStreet?p.people:undefined,
+      feastCamera:p.feastCamera||undefined,fest:p.fest||undefined,onFootHerd:p.car<0&&!!p.herd,busLag:p.serviceBus?.lag||0,district:busyStreet?p.readDistrict?.(true):undefined,people:busyStreet?p.people:undefined,
       park:park&&{x:park.x,z:park.z,a:park.a,car:park.car,kit:park.kit,paint:park.paint,livery:park.livery,hood:park.hood,scars:park.scars,flatMask:park.flatMask},
       instrument:p.instrument,scars:p.scars,flatMask:p.flatMask,disabled:p.disabled,emote:p.emote,sos:p.park?.salvage?'bog':p.wanted?'police':undefined,
-      talk:p.villageKey,band:p.bandKey,riding:!!p.ride,x:p.x,z:p.z,a:p.a,car:p.car,paint:p.paint||0,kit:p.kit||0,livery:p.livery||0,hero:p.hero,look:p.look,run:!!p.run,
+      horse:p.horse||undefined,talk:p.villageKey,band:p.bandKey,riding:!!p.ride,x:p.x,z:p.z,a:p.a,car:p.car,paint:p.paint||0,kit:p.kit||0,livery:p.livery||0,hero:p.hero,look:p.look,run:!!p.run,
       speed:p.speed||0,lift:p.lift||0,inside:indoors?10:0,ix:indoors?p.ix:0,iz:indoors?p.iz:0,
       sitting:!!p.sitting,action:p.action==='dance'?'dance':'',gesture,gestureAt};
   }
@@ -81,8 +81,8 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     if(typeof v.listing==='boolean')listing=v.listing;
     named=!!v.named;profile=!!v.profile;canShare=!!v.canShare;
     const changed=[],arrivals=[];
-    if(v.outlying?.length)for(const [pid,name,at,x,z,car,a,speed,riding,handle] of v.outlying){
-      v.peers.push({pid,name,at,far:true,x:x/10,z:z/10,car,a:a/100,speed:speed/10,riding:!!riding,handle:handle||undefined,lift:0});
+    if(v.outlying?.length)for(const [pid,name,at,x,z,car,a,speed,riding,handle,fest] of v.outlying){
+      v.peers.push({pid,name,at,far:true,fest,x:x/10,z:z/10,car,a:a/100,speed:speed/10,riding:!!riding,handle:handle||undefined,lift:0});
     }
     roster=v.peers.map(q=>{
       const prev=byId(q.pid),old=prev?.net;
@@ -103,7 +103,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
         const max=q.car<0?11:62,scale=Math.min(1,max/Math.max(.001,Math.hypot(vx,vz)));
         u.vx=vx*scale;u.vz=vz*scale;
       }
-      Object.assign(u,{net:q,minibus:q.car===8&&shuttle?.[0]===q.pid,district:q.district,instrument:q.instrument,park:q.park,emote:q.emote,scars:q.scars,flatMask:q.flatMask,disabled:q.disabled,sos:q.sos,name:q.name,together:!!trip.state?.village&&!!q.together,riding:q.riding,talk:q.talk,handle:q.handle,hero:q.hero,look:q.look,paint:q.paint,kit:q.kit||0,livery:q.livery||0,sitting:q.sitting,relation:q.relation,friendCode:q.friendCode,
+      Object.assign(u,{net:q,feastCamera:q.feastCamera||0,fest:q.fest||0,horse:q.horse||0,minibus:q.car===8&&shuttle?.[0]===q.pid,district:q.district,instrument:q.instrument,park:q.park,emote:q.emote,scars:q.scars,flatMask:q.flatMask,disabled:q.disabled,sos:q.sos,name:q.name,together:!!trip.state?.village&&!!q.together,riding:q.riding,talk:q.talk,handle:q.handle,hero:q.hero,look:q.look,paint:q.paint,kit:q.kit||0,livery:q.livery||0,sitting:q.sitting,relation:q.relation,friendCode:q.friendCode,
         gesture:q.gesture,gestureAt:q.gestureAt,at:q.at,remote:true});
       return u;
     });
@@ -277,7 +277,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     '<i>'+icon(image,22)+'</i><span><strong>'+html(title)+'</strong><small>'+html(hint)+'</small></span><em>›</em>','lv-line '+cls);
   const button=(id,title,cls='')=>b('lv:'+id,title,cls,busy);
   const label=u=>u.together?'В твоей компании':u.riding?'Пассажир':u.away?'В игре':u.stale?'Связь с задержкой':u.action==='dance'?'Танцует':u.gesture&&now()-u.gestureAt<6600?words[u.gesture]:
-    u.inside?'В Мархарае':u.car>=0?cars[u.car]:'Пешком';
+    u.inside?'В Мархарае':u.car>=0?cars[u.car]:u.horse?'Верхом':'Пешком';
   const distText=u=>u.away||selfOutside()?'Онлайн':Math.ceil(gap(u))+'\u00a0м';
   const desc=u=>(u.relation==='incoming'?'Хочет дружить':u.relation==='sent'?'Заявка отправлена':label(u))+(u.away||selfOutside()?'':' · '+distText(u));
   const hint=()=>trip.state&&!trip.state.village?'Моя компания · '+(trip.state.peers.length+1)+' / 10':seat?'Онлайн · '+(roster.length+1)+(messages()?'　✉ '+messages():''):

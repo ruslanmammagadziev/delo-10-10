@@ -22,7 +22,46 @@ export const RaceSpec={
       return course;
     };
   },
+  fourByFour:[3,7],
+  onTrophy(x,z){
+    // Restrict thinning to trees whose trunks would obstruct the narrow race line.
+    if(x< -1890||x> -1680||z< -16||z>343)return false;
+    // One-metre samples, binned for the ambient tree generator.
+    const key=(x,z)=>Math.floor(x/12)*100+Math.floor(z/12);
+    if(!this._verge){
+      const path=this.trophy(globalThis.MayakTrack),cells=this._verge=new Map();
+      for(let m=-12;m<=path.length+10;m++){
+        const [u,v]=path.at(m),k=key(u,v);
+        if(!cells.has(k))cells.set(k,[]);
+        cells.get(k).push([u,v]);
+      }
+    }
+    const k=key(x,z);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const row=this._verge.get(k+i*100+j);
+      if(row?.some(([u,v])=>(x-u)**2+(z-v)**2<43))return true;
+    }
+    return false;
+  },
+  trophy(base){
+    // Surveyed grass slope west of the hotel. Interpolate once in metres:
+    // the server, the car and the dashboard all use precisely the same bends.
+    const knots=[[-1710,129],[-1754,118],[-1763,87],[-1730,65],[-1700,36],[-1711,9],[-1750,3],
+      [-1793,27],[-1838,20],[-1865,50],[-1845,93],[-1803,118],[-1804,161],[-1755,188],
+      [-1747,228],[-1768,263],[-1766,304],[-1787,322],[-1812,307],[-1816,255],[-1850,222],[-1851,158]];
+    const points=[knots[0]];
+    for(let i=0;i<knots.length-1;i++){
+      const a=knots[i-1]||knots[i],b=knots[i],c=knots[i+1],d=knots[i+2]||c;
+      const n=Math.ceil(Math.hypot(b[0]-c[0],b[1]-c[1])/3);
+      for(let step=1;step<=n;step++){
+        const t=step/n,h=t*t*(3-2*t);
+        points.push(b.map((x,k)=>x+h*(c[k]-x)+.5*t*(1-t)*((1-t)*(c[k]-a[k])-t*(d[k]-x))));
+      }
+    }
+    return {...base.make(points),name:'За перевалом',note:'Западный склон за отелем. Спуск в ложбину, траверс по траве и затяжной подъём.',offroad:true};
+  },
   modes:{
+    Trophy:['Горный трофи','Бездорожье · Нива и УАЗ'],
     Custom:['Своя трасса','По дорогам Кубачи'],
     Outlaw:['Ночной заезд','Встречка, засады и гонка за ключи'],
     Grand:['Кубок Кубачи','4 трассы · общий зачёт'],

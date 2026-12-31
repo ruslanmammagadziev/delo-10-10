@@ -74,8 +74,9 @@ async function flush(sql,batch){
     const base={pid:v.seat,slot:v.slot,at:v.seen,first:v.first,handle:v.handle,name};
     // The squad key is restricted to on-duty channel members in the RP projection.
     if(p.band)delete p.band;
-    const full={...base,p},far={...base,p:{far:true,x:p.x,z:p.z,car:p.car,a:p.a,speed:p.speed,lift:p.lift,riding:p.riding}};
+    const full={...base,p},far={...base,p:{far:true,x:p.x,z:p.z,car:p.car,a:p.a,speed:p.speed,lift:p.lift,riding:p.riding,fest:p.fest}};
     const row=[v.seat,name,v.seen,Math.round(p.x*10),Math.round(p.z*10),p.car,Math.round(p.a*100),Math.round(p.speed*10),p.riding?1:0,v.handle&&v.first?v.handle:''];
+    if(p.fest)row.push(p.fest);
     sheets.set(v.uid,{full,far,row});
   }
   for(const {request:r,resolve} of batch){

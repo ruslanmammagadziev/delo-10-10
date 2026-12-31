@@ -1,3 +1,4 @@
+import {craftSchema,craft} from './craft.mjs';
 import {commonsSchema,commons} from './commons.mjs';
 import {liveRace} from './live_race.mjs';
 import {square,squareSchema} from './square.mjs';
@@ -44,6 +45,7 @@ export async function schema(sql){
   await liveSchema(sql);
   await squareSchema(sql);
   await commonsSchema(sql);
+  await craftSchema(sql);
   await clanSchema(sql);
   await marketSchema(sql);
   await createDirect(sql);
@@ -88,6 +90,7 @@ export async function play(sql,{id,name,username},q){
     return {urls,username,credential};
   }
   if(op==='liveRace')return liveRace(sql,{id,name},q,check,nonce);
+  if(op==='craft')return craft(sql,{id},q,check,nonce);
   if(op==='commons')return commons(sql,{id},q,check,nonce);
   if(op==='square')return square(sql,{id,name},q,check,nonce,publicName);
   if(op==='live')return live(sql,{id,name,username},q,check,nonce);

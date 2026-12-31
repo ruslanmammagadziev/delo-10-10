@@ -3,6 +3,7 @@ window.KubachiProfessions=function(ui,desk){
   const {T,world,p,live,names,cars,html,toast,icon,close}=ui;
   const {button,grid,note,line,box,money,request,once,redraw,order,loan,view}=desk;
   const R=VillageRules,time=live.clock,data=()=>view()?.rp;
+  const van=desk.van=KubachiShuttleJob(ui,desk);
   const street=KubachiStreetDesk(ui,desk);
   let track='',autoMark='',tab='shift',kind=2,design=0,pattern='',selected='',marked='',ids=new Map(),shiftCar=false;
   const act=(cmd,text,main=false,off=false)=>button('work:'+cmd,text,main,off);
@@ -136,13 +137,18 @@ window.KubachiProfessions=function(ui,desk){
   }
   function render(){
     const w=data();if(!w)return note('Обновляем данные села…');
+    if(tab==='van'){
+      if(w.role!=='van')return van.welcome(w,!!duty());
+      tab='shift';
+    }
     if(tab==='shift'&&!w.role)tab='choose';
     const c=duty();
     return head(w)+(tab==='shift'?career(w):'')+(c?contract(c):'')+
-      (tab==='bag'?bag(w):tab==='people'||tab==='cabs'?people(w,tab==='cabs'):c&&!w.run?'':tab==='choose'||!w.role?jobs(w):({patrol,taxi,mechanic,silver,farm,business,courier:street.risk,getaway:street.risk})[w.role](w));
+      (tab==='bag'?bag(w):tab==='people'||tab==='cabs'?people(w,tab==='cabs'):c&&!w.run?'':tab==='choose'||!w.role?jobs(w):({patrol,taxi,van:van.panel,mechanic,silver,farm,business,courier:street.risk,getaway:street.risk})[w.role](w));
   }
   async function action(cmd,i,j){
     const w=data();if(!w)return;
+    if(cmd.startsWith('van')||cmd==='rideVan')return van.action(cmd,i);
     if(cmd==='tab'){tab=i;return redraw()}
     if(cmd==='order')return order(i);
     if(cmd==='map')return ui.mark(...R.pasture,'Луг у Джумы');
@@ -164,11 +170,13 @@ window.KubachiProfessions=function(ui,desk){
       return;
     }
     if(cmd==='call'&&(!vehicle()||Math.abs(p.speed||0)>=1.2))return toast('Остановись за рулём своей машины');
-    if(['car','taxiCar','targetCar'].includes(cmd)){
-      const role={car:'patrol',taxiCar:'taxi',targetCar:'getaway'}[cmd];
+    if(['car','taxiCar','targetCar','lineCar'].includes(cmd)){
+      const role={car:'patrol',lineCar:'van',taxiCar:'taxi',targetCar:'getaway'}[cmd];
       if(w.role!==role||p.car>=0||p.ride||p.inside||!ui.allowed())return toast('Выйди пешком на улицу и заверши текущее дело');
       if(role==='getaway'&&(!w.route||nearby(w.route[0])>=34))return toast('Сначала подойди к месту заказа');
-      loan(role==='getaway'?w.route[2]:role==='taxi'?1:7);shiftCar=role;return;
+      loan(role==='van'?8:role==='getaway'?w.route[2]:role==='taxi'?1:7);shiftCar=role;
+      if(role==='van')van.action('vanNav');
+      return;
     }
     if(cmd==='select'){selected=selected===i?'':i;return redraw()}
     if(cmd==='item'||cmd==='pattern'){
@@ -205,7 +213,8 @@ window.KubachiProfessions=function(ui,desk){
     if(['chase','call','respond','begin','radio','badge','intercept','run'].includes(cmd)||cmd==='accept'&&duty()?.phase)close();
     if(q.cmd==='shift'&&i){
       close();
-      if(['farm','silver','business','courier','getaway'].includes(i))desk.openShift();
+      if(i==='van'&&p.car<0&&!p.ride&&!p.inside&&ui.allowed())return action('lineCar');
+      if(['farm','silver','business','courier','getaway','van'].includes(i))desk.openShift();
     }
     if(cmd==='run')ui.mark(...R.places[data().run.spot],names[data().run.spot]);
     if(cmd==='radio')toast('Передано патрулю · '+R.signals[Number(i)]);
@@ -270,7 +279,7 @@ window.KubachiProfessions=function(ui,desk){
     if(shiftCar&&(!p.clubCar||!p.marketDemo))shiftCar=false;
     if(shiftCar&&(w?.role!==shiftCar||shiftCar==='getaway'&&w.outcome&&w.outcome.at>time()-3000)){shiftCar=false;ui.release()}
     const o=duty();
-    street.tick(w,o);
+    van.tick(w);street.tick(w,o);
     if(track&&!ui.opened()&&time()-Number(marked||0)>1000){
       const a=w.alerts.find(v=>v.pid===track);
       if(a){ui.mark(a.x,a.z,'Перехват · '+a.name);marked=String(time())}
@@ -301,6 +310,7 @@ window.KubachiProfessions=function(ui,desk){
     // The duty record comes from the village for both seat IDs, including
     // the driver's party ID used by the passenger's camera.
     const working=!u.duelling&&!u.patrolRide&&!u.police&&!(u===p&&desk.racing());
+    van.outfit(u,working?e:null);
     u.rpService=!working?0:e?.role==='mechanic'?3:e?.role==='taxi'?(u.car<0||e.occupied||e.rider?2:1):0;
     u.rpRider=u.car>=0&&u.rpService===2?riders[e.rider]:null;
   }
@@ -380,7 +390,7 @@ window.KubachiProfessions=function(ui,desk){
     };
     return apple?.visible&&enters(apple,.37,.37)||cow?.visible&&enters(cow,1.23,.62);
   };
-  function reset(){if(ui.ptt?.onPatrol())ui.ptt.stop();street.reset();track=autoMark='';if(apple)apple.visible=false;if(cow)cow.visible=false;ids.clear();tab='shift';pattern=selected=marked='';shiftCar=false}
-  return {hide:street.hide,action,render,react,prompt,reset,tick,duty,field,outfit,role:id=>id?ids.get(id)?.role:data()?.role,enter(page){tab=page==='cabs'||page==='choose'?page:'shift'},
-    card:()=>line('rp','Кубачи RP',duty()?'Открыть встречу':data()?.role?roles(data().role)+' · на смене':'8 профессий · услуги и торговля','jobs')};
+  function reset(){if(ui.ptt?.onPatrol())ui.ptt.stop();street.reset();van.reset();track=autoMark='';if(apple)apple.visible=false;if(cow)cow.visible=false;ids.clear();tab='shift';pattern=selected=marked='';shiftCar=false}
+  return {hide(){street.hide();van.hide()},action,render,react,prompt,reset,tick,duty,field,outfit,role:id=>id?ids.get(id)?.role:data()?.role,enter(page){tab=page==='cabs'||page==='choose'||page==='van'?page:'shift'},
+    card:()=>line('rp','Кубачи RP',duty()?'Открыть встречу':data()?.role?roles(data().role)+' · на смене':Object.keys(R.roles).length+' профессий · услуги и торговля','jobs')};
 };

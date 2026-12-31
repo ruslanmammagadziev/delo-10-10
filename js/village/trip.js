@@ -240,7 +240,9 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={seq:nextSample(),x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride:ride==='@bus'?'':ride};
     if(ride==='@bus')packet.busSeat=true;
+    if(player.fest&&car>=0)packet.fest=player.fest;
     if(player.minibus&&car===8)packet.minibus=true;
+    if(player.horse&&car<0&&!inside&&!ride)packet.horse=player.horse;
     if(ride&&player.rideVehicle)packet.rideVehicle=player.rideVehicle;
     if(player.rally?.[1]>Date.now()+offset-180000)packet.rally=player.rally;
     if(player.radioKey)packet.radioKey=player.radioKey;
@@ -349,7 +351,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
       // Sample order comes from the sender, not from the order in which
       // the full snapshot and fast lanes happened to reach different workers.
       const seqDelta=p.seq&&old?.to.seq?p.seq-old.to.seq:null;
-      const sameMode=old&&p.car===old.car&&p.ride===old.ride&&p.inside===old.inside&&p.action===old.action&&
+      const sameMode=old&&p.horse===old.horse&&p.car===old.car&&p.ride===old.ride&&p.inside===old.inside&&p.action===old.action&&
         p.visit===old.visit&&p.guestSeat===old.guestSeat&&p.orchardSeat===old.orchardSeat&&
         !!p.reaction===!!old.reaction&&p.cafe?.table===old.cafe?.table;
       if(old&&old.vehicle===p.vehicle&&sameMode&&seqDelta!=null&&seqDelta<=0&&(p.vehicle||now-old.time<3200)){

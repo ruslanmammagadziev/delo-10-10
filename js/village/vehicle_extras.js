@@ -16,6 +16,8 @@ window.KubachiVehicleExtras=function(T,root,model,spec){
   const ribbons=new T.Group();
   group.add(ribbons);
   for(const side of [-1,1]){
+    const rim=new T.Mesh(new T.TorusGeometry(.164,.024,6,24),new T.MeshStandardMaterial({color:0xffcb52,emissive:0x62380c,roughness:.36}));
+    rim.rotation.y=1.42+side*.26;rim.position.set(0,height+.205,.11*side);ribbons.add(rim);
     const ribbon=box(ribbons,side<0?0xb22b3a:0xfff5dc,0,height+.035,0,length*.34,.02,.092);
     ribbon.rotation.y=side*.45;
     box(ribbons,0xffebda,0,height+.056,0,.26,.043,.15).rotation.y=side*.63;
@@ -43,7 +45,7 @@ window.KubachiVehicleExtras=function(T,root,model,spec){
   }
   return {
     step(dt,t,p){
-      const flags=p.instrument?.switches||0;
+      const flags=(p.instrument?.switches||0)|(p.fest?131:0);
       lift+=Math.max(-dt*1.9,Math.min(dt*1.9,(flags&32?1:0)-lift));
       group.visible=!!flags||lift>.005;ribbons.visible=!!(flags&128);
       rear.visible=lift>.005;recess.visible=lift>.06;

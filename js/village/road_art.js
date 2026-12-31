@@ -35,6 +35,7 @@ window.KubachiRoadArt=(()=>{
   // Clip matching apertures in both skins of the 2705. Keep the donor van
   // intact in the garage. Local coordinates keep rust fixed as it moves.
   const holes=`
+    if(hardpoint.z>.82&&hardpoint.x>-.68&&hardpoint.x<.36&&hardpoint.y>.42&&hardpoint.y<2.054)discard;
     if(hardpoint.y>1.29&&hardpoint.y<2.08&&hardpoint.x<.42){
       vec2 p=hardpoint.xy;
       float w=p.x< -1.83?.283:p.x< -.695?.522:.482;
@@ -105,10 +106,11 @@ window.KubachiRoadArt=(()=>{
       box(0x282624,-1.056,.631,0,2.88,.085,1.89);
       box(0x6d6458,-1.056,2.113,0,2.86,.043,1.76);
       for(const s of [-1,1]){
-        box(0x353330,-1.02,.985,s*.936,2.94,.694,.074);
+        box(0x353330,s>0?-1.585:-1.02,.985,s*.936,s>0?1.81:2.94,.694,.074);
         rod(0xe4ac40,-2.36,1.994,s*.74,.33,1.994,s*.74,.018);
         for(const x of [-1.794,-.692,.376])rod(0x171718,x,1.35,s*1.028,x,1.98,s*.935,.018);
         for(const [x,w] of [[-2.159,.568],[-1.265,1.04],[-.162,.965]]){
+          if(s>0&&x===-.162)continue;
           rod(0x1d1b19,x-w/2,1.73,s*1.022,x+w/2,1.73,s*1.022,.012);
           rod(0x222020,x+.041,1.737,s*1.022,x+.041,1.954,s*.968,.012);
         }
@@ -131,6 +133,7 @@ window.KubachiRoadArt=(()=>{
       box(0x76432d,.048,.259,1.109,1.275,.038,.127);
       box(0xb67844,.15,.289,1.174,.33,.017,.007);
       for(const [x,y,z] of [[-.53,.58,1.036],[-.94,.912,-1.041],[-2.25,.62,1.043],[-.29,.732,1.042]]){
+        if(z>0&&x>-.68)continue;
         const s=Math.sign(z),size=.52+.36*Math.cos(x*7);
         for(let i=0;i<6;i++){
           const a=x+(i-3)*.06*size,b=y+.007*Math.sin(5.3*i)-.023*i*size;
@@ -142,6 +145,7 @@ window.KubachiRoadArt=(()=>{
     if(!geometries.has('bus-panes')){
       const points=[],indices=[];
       for(const s of [-1,1])for(const [x,w] of [[-2.159,.568],[-1.265,1.048],[-.162,.966],[0,.692]]){
+        if(s>0&&x===-.162)continue;
         const i=points.length/3;
         for(const y of [1.357,2.009])for(const k of [-1,1]){
           if(x)points.push(x+k*w*.5,y,s*(1.025-.14*(y-1.357)));
@@ -154,6 +158,40 @@ window.KubachiRoadArt=(()=>{
       finishes.set('panes',new T.MeshPhongMaterial({color:0x344c55,shininess:54,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide}));
     }
     shell.add(new T.Mesh(geometries.get('bus-panes'),finishes.get('panes')));
+    // The panel clears the sill first, then rolls aft on the outside of the van.
+    const door=new T.Group();shell.add(door);
+    batch(T,door,'bus-slider',(box,ball,rod)=>{
+      const ochre=0xf99b14,rubber=0x211e1b;
+      box(0x49382d,-.16,.896,.995,1.054,.967,.052);
+      box(ochre,-.16,.897,1.034,1.052,.968,.032);
+      box(0xe38b14,-.16,.494,1.048,1.047,.136,.021);
+      box(0xf6a621,-.16,.737,1.052,1.033,.016,.018);
+      box(0xe48a12,-.16,1.129,1.052,1.039,.028,.021);
+      box(ochre,-.16,2.017,.945,1.053,.104,.047,-.14);
+      for(const x of [-.657,.337]){
+        box(ochre,x,1.674,.991,.062,.61,.051,-.14);
+        box(rubber,x+(x<0?.035:-.035),1.675,.997,.022,.595,.052,-.14);
+      }
+      for(const y of [1.38,1.961])box(rubber,-.16,y,1.003-.14*(y-1.67),.958,.026,.046,-.14);
+      rod(rubber,-.636,1.73,1.019,.31,1.73,1.019,.012);
+      rod(rubber,-.121,1.73,1.019,-.121,1.954,.984,.012);
+      box(rubber,.259,1.171,1.064,.058,.176,.027);
+      rod(0x544e42,.26,1.109,1.089,.26,1.234,1.089,.018);
+      for(let j=0;j<12;j++){
+        const x=-.63+j*.075;
+        rod(j%3?0xb2682f:0x824927,x,.448+Math.sin(j)*.009,1.062,x+.103,.449,1.062,.003+(j%4)*.003);
+      }
+      rod(0xa3673c,-.397,.729,1.065,-.074,.688,1.065,.005);
+    });
+    if(!geometries.has('bus-slider-pane'))geometries.set('bus-slider-pane',new T.PlaneGeometry(.947,.602));
+    const glass=new T.Mesh(geometries.get('bus-slider-pane'),finishes.get('panes'));
+    glass.position.set(-.16,1.673,.987);glass.rotation.x=-.14;door.add(glass);
+    let slide=0;
+    return (open,dt)=>{
+      slide=Math.min(1,Math.max(0,slide+(open?1:-1)*dt*1.52));
+      const t=Math.max(0,(slide-.16)/.84);
+      door.position.set(-1.107*t*t*(3-2*t),0,.111*Math.min(1,slide/.16));
+    };
   }
   return {batch,salon,holes,patina,moulding};
 })();

@@ -414,7 +414,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     $('vs-blind').hidden=!blind;
     $('hudbot').hidden=!!blind;
     bind($('vs-top').lastChild,confirm>performance.now()?'Сдаться?':'Выйти');
-    bind($('vs-clock'),(grid?'Старт':Math.ceil(Math.max(0,d.until-Math.max(now,d.start))/1000)+' с'));KubachiPace.set(p);
+    bind($('vs-clock'),(grid?'Старт':Math.ceil(Math.max(0,d.until-Math.max(now,d.start))/1000)+' с'));KubachiPace.set(p,(k==='Night'||k==='Slide')?{course:d.course,next:d.score[me],peers,world,ring:k==='Slide'?d.center:null}:null);
     bind($('vs-goal'),trip.waiting||other?.stale?'Ждём связь…':goal);
     $('vs-line').firstChild.style.width=Math.max(0,Math.min(100,ratio*100))+'%';
     bind($('vs-count'),msg);

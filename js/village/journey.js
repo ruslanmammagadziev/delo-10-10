@@ -276,10 +276,11 @@
       const d=hypot(x,z,1.2,Math.max(0,(p.footY??p.airY??0)-2));
       return {d,pan:(z*cos(cam.yaw)-x*sin(cam.yaw))/d};
     });
-    const near=chapter?.song?0:Math.min(...speakers.map(s=>s.d));
+    const festivalRide=p.fest||p.ride&&remotePeer(p.ride)?.fest;
+    const near=chapter?.song?0:festivalRide?14:Math.min(...speakers.map(s=>s.d));
     const tuned=(p.car>=0||!!p.ride)&&!!radio.audible;
     weddingLevel=tuned?0:clamp((53-near)/37,0,1);
-    music.update(near,!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song?null:speakers,!!voice.busy||inspector.speaking,tuned);
+    music.update(near,!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song||festivalRide?null:speakers,!!voice.busy||inspector.speaking,tuned);
   }
   let checkParking=false,lastDriver,rideShade=false,rideLinked=false;
   function recoveryView(driver){
@@ -301,6 +302,7 @@
     if(fresh&&!drag){cam.yaw=driver.a;cam.carArm=null}
   }
   function place(x,z,a,surface,keepPark=false){
+    p.horse=0;
     lastDriver=p.rideOrigin=p.rideVehicle=null;p.rideConfirmed=p.rideInstant=false;p.pedal=0;
     if(p.inside===22)kin?.forget();
     p.withdraw=0;p.gateStep=null;p.gardenPull=0;p.drawStep=null;p.bucketFull=p.drawTime=p.drawAt=p.wellLid=0;p.orchardSeat=0;p.teaAt=p.teaLift=0;
@@ -369,6 +371,8 @@
     if(on&&p.park?.salvage)return toast('Дождись, пока сельчане вытащат машину');
     if(on&&!p.inside&&marsh?.wet(p.x,p.z))return toast('Сначала выйди на берег');
     if(p.ride)return on?undefined:leavePassenger();
+    if(!on&&!flood&&p.lineVan&&Math.abs(p.speed)>.35)return toast('Остановись перед выходом из маршрутки');
+    if(on&&p.horse)return toast('Сначала спешись');
     if(p.hit||p.climb||keep.roof(p)||cam.survey)return;
     if(p.hover){toast('Сначала посади машину на дорогу');return}
     if(!on&&p.car>=0&&!p.ride){
@@ -1396,6 +1400,7 @@
     const here=nearCircle(p);
     const watch=here?b('watch',cam.show?'Вид от героя':'Смотреть со стороны'):'';
     sheet('Свадьба на базаре',list(
+      b('vd:wedding','Общая свадьба · Кортеж и подарки'),
       !here?b('travel16','Войти в круг','main'):p.offer?b('withdraw','Отозвать приглашение','main'):b('inviteDance','Пригласить на танец','main'),
       here?b('tricks','Розыгрыши пальтаров'):b('inviteDance','Пригласить на танец'),watch,
       b('guestTalk','Поговорить с гостями'),b('circle-yard','Лезгинка на счёт'),b('circle-guests','Угостить гостей')),'party','Базар　/　Музыка и танцы');
@@ -1812,7 +1817,7 @@
       '<small>Сделай серьги на комбинате. На базаре и в отеле их купят по обычной цене, на свадьбе доплатят 185 ✦.</small></div>'+
       (trip.state?crew.offer('forge','Взять парный заказ'):'')+list(h.orders?b('sell','Продать · '+(missions.orderPay(h,distance(16)<6)+(h.nextCommission||0))+' ✦','main'):h.metal?b('forge','Сделать серьги','main'):b('metal','Купить заготовку · 140 ✦','main'),
         !trip.state?b('followForge','Следить за заказом'):'',h.orders?b('travel16','На свадьбу · '+(missions.orderPay(h,true)+(h.nextCommission||0))+' ✦'):b('travel6','На комбинат'),
-        h.metal||h.orders?b('metal','Ещё заготовка · 140 ✦'):'',h.orders&&h.metal?b('forge','Сделать ещё серьги'):'',
+        b('vd:shop','Своя мастерская · Клеймо и заказы'),h.metal||h.orders?b('metal','Ещё заготовка · 140 ✦'):'',h.orders&&h.metal?b('forge','Сделать ещё серьги'):'',
         para('Мастерская · 2 изделия. Кафе · 3 репутации. Гостиница · 6 репутации.'),
         ...ventures.map(([name,cost],i)=>b('venture'+i,name+'<b>'+(h.business.includes(i)?'✓':cost+' ✦')+'</b>','',h.business.includes(i))),
         '<div class="brief">'+badge(h.garageShop?'Свой бокс · выполнено '+h.serviceCount:'Выездной сервис · '+Math.min(h.serviceCount||0,2)+'/2')+
@@ -2084,6 +2089,7 @@
     if(!trip.state||p.car>=0||p.inside||p.climb||p.action||p.ride||p.hit||p.orchardSeat||cam.bench||cam.survey||law.rank()||run)return;
     let best=3.8,choice;
     for(const u of peers){
+      if(u.lineVan&&!u.lineDoor)continue;
       if(pid&&u.pid!==pid||u.car<0||u.ride||u.inside||inFlight(u)||movingCar(u)||!peerReady(u))continue;
       const d=dist(u.x,u.z);
       if(u.to&&!u.to.run&&dist(u.to.x,u.to.z)>=best)continue;
@@ -2166,8 +2172,11 @@
   const nearYard=()=>!p.inside&&p.car<0&&!p.ride&&!run&&!law.rank()&&dist(KubachiPlot.x,KubachiPlot.z)<25;
   const carryRoute=()=>p.pail>0&&nearYard()&&!p.action&&!p.orchardSeat&&!p.climb&&!cam.survey;
   function nextAction(g=activeGoal()){
+    if(p.horse)return ['horse','Спешиться'];
     const transit=shuttle.prompt();
+    if(p.car<0&&!p.ride&&p.lineVanNearby)return ['nb:work:rideVan','В маршрутку'];
     if(transit)return transit;
+    if(!run&&!law.rank()&&!deals.active()&&days?.atFair())return ['vd:fair','Ярмарка'];
     if(fun?.prompt())return fun.prompt();
     if(!run&&!deals.active()&&!law.rank()&&window.KubachiFestivalYard?.onFloor(p))return ['danceFair',p.action==='dance'?'Остановиться':'Танцевать'];
     if(!deals.active()&&!g?.page?.includes('deal')&&!p.ride&&!p.hit&&!p.inside&&!run&&!law.rank()&&usedMarket?.near())return usedMarket.near();
@@ -2288,7 +2297,7 @@
         ['board','Дела','jobs','Работа и сюжет']];
     },
     extras(){
-      const drive=p.car>=0,out=[];
+      const drive=p.car>=0,out=[['vd:home','Жизнь села','people']];
       if(drive&&!p.ride&&!p.hover)out.push(['rescue','На дорогу','rescue']);
       if(drive||p.ride||p.park)out.push(['nb:manage','Машина','tune']);
       if(drive||p.ride)out.push([p.ride?'face':'cabinView',cam.driver?'За машиной':'Из салона','look']);
@@ -2353,7 +2362,7 @@
     const marketAction=!deals.active()&&usedMarket?.near(),demo=drive&&marketAction?.[0]==='um:home';
     play.classList.toggle('clan-area',!!(marketAction||clans?.near()));
     races.tick(!marketAction&&!clans?.near()&&!testDrive&&!drive&&!routed&&!deals?.playing()&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!roadside.choosing&&!keep.roof(p)&&!nearCircle(p)&&!carryRoute()&&!benchLine,
-      loaded?!tg.param&&!entryRole&&!club?.role()&&!r&&!ring.open&&!touchX&&!touchY&&Math.abs(p.speed||0)<.2&&!p.lift&&!drive&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!deals.playing()&&!roadside.choosing&&!benchLine:null);
+      loaded?!tg.param&&!entryRole&&!p.lineVanNearby&&!club?.role()&&!r&&!ring.open&&!touchX&&!touchY&&Math.abs(p.speed||0)<.2&&!p.lift&&!drive&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!deals.playing()&&!roadside.choosing&&!benchLine:null);
     const target=routed?targetOf(g):null,arrived=routed&&!run&&marker==null&&within(g);
     const page=crewCar?'convoy':run?'runPanel':marker!=null?'stop'+marker:story?'map':g?.page||(chaseDemo?'demoMenu':testDrive?'teslaHelp':'board');
     const task=run?.tasks[run.leg];
@@ -2401,8 +2410,8 @@
         // Upper row: movement and text. Lower row: the car and, in the corner,
         // the one contextual action, which goes away when nothing is near.
         '<div class="rack">'+(keep.roof(p)?b('descend','Вниз'):roomName?b(p.inside===21?'roomPanel':'decorate','Интерьер'):p.inside?b('roomAction','Дела'):wedding?'':sprintButton())+
-        (wedding||roomName?'':round('jump','Прыжок','jump'))+'</div>'+
-        '<div class="rack low">'+(keep.roof(p)||p.inside||deals.onFoot()?'':atParty?showAction?round('party','Свадьба','people'):'':round('auto','За руль','auto'))+
+        (p.horse||wedding||roomName?'':round('jump','Прыжок','jump'))+'</div>'+
+        '<div class="rack low">'+(p.horse||keep.roof(p)||p.inside||deals.onFoot()?'':atParty?showAction?round('party','Свадьба','people'):'':round('auto','За руль','auto'))+
         (showAction?deed(act,wedding?'stop-dance':''):atParty?deed(['party','Свадьба']):'')+'</div></div>')+'</div>';
       showHolds();
       if($('stick')&&(touchX||touchY))$('stick').firstChild.style.transform='translate('+touchX*31+'px,'+-touchY*31+'px)';
@@ -2507,7 +2516,7 @@
       if(seat.firstChild.textContent!==text)seat.firstChild.textContent=text;
       if(seat.lastChild.textContent!==name)seat.lastChild.textContent=name;
     }
-    KubachiPace.set(p);
+    KubachiPace.set(p,run?.route&&p.car>=0?{course:run.route.map(i=>spots[i]),next:run.leg+1,world}:null);
     const info=p.ride&&!shuttle.aboard()&&!peerReady(driver)?'Ждём связь…':p.ride?Math.round(abs(p.speed)*3.6)+' км/ч'+(gear?' · '+(typeof gear==='number'?'D':'')+gear:'')+(p.hover?' · ↑ '+Math.round(p.lift)+' м':''):label;
     const prefix=run?(run.tasks.length>1?(run.leg+1)+'/2 · ':'')+stamp(run.elapsed)+(drive?' · '+info:''):info;
     const freight=!run&&marker==null&&g?.page==='cargo'&&mileage()!=null?' · '+boxAmount(cargoId())+'%':'';
@@ -3108,7 +3117,7 @@
     p.engineDead=waiting||p.disabled&&!p.hover;
     const others=live.active?live.nearby().filter(q=>!q.stale&&dist(q.x,q.z)<21):[];
     const physical=shuttle.visible?peers.concat(others,shuttle.bus):others.length?peers.concat(others):peers;
-    const meters=motion.step(dt,f,u,p.stolen?0:h.tune[p.car]||0,fleet.wear(),brake,sharedStreet.contacts(deals.active()&&dealCars.length?physical.concat(dealCars):physical));
+    const meters=motion.step(dt,p.lineVan&&p.lineDoor?0:f,u,p.stolen?0:h.tune[p.car]||0,fleet.wear(),brake,sharedStreet.contacts(deals.active()&&dealCars.length?physical.concat(dealCars):physical));
     if(drive&&!p.hover&&!p.inside&&marsh?.wet(p.x,p.z)){
       const depth=marsh.water-(world.ground(p.x,p.z)??marsh.water);
       if(depth>0&&!(p.lift>.26))p.speed*=Math.exp(-dt*1.94*depth);
@@ -3146,7 +3155,8 @@
       if(p.carriedHandle)p.speed=Math.min(1.8,p.speed);
       if(p.hit)p.speed=0;
       if(p.speed)p.surveyRoom=0;
-      if(p.speed){cam.show=false;tricks=inviteMenu=false;if(p.action==='dance'){stopAction();trip.send()}p.a=cam.yaw+atan2(u,f)}
+      if(p.speed){cam.show=false;tricks=inviteMenu=false;if(p.action==='dance'){stopAction();trip.send()}if(!p.horse)p.a=cam.yaw+atan2(u,f)}
+      if(p.horse)horses.step(dt,u,f,walking,boost);
     }
     if(!drive){
       const before=p.action,ox=p.x,oz=p.z,down=!!p.hit;
@@ -3349,6 +3359,9 @@
   }
   function act(id){
     if(custody.active)return;
+    if(id==='horse')return horses.toggle();
+    if(p.horse&&['jump','auto','passenger','rideNow','steal','busBoard','busTake','dance'].includes(id))return toast('Сначала спешись');
+    if(id?.startsWith('vd:'))return days.act(id);
     if(['bus','busExit','busBoard','busTake'].includes(id))return shuttle.act(id);
     if(id==='rear'){const now=performance.now();driveView.press('click',now);driveView.release('click',now);return}
     if(id?.startsWith('lf:'))return live.festival.act(id);
@@ -3925,7 +3938,8 @@
         trophyLook(p);trophyLook(p.park);
       }
     }
-    p.hour=['festival','power'].includes(deals.key())?21:duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:sharedStreet.hour(p.ride?remotePeer(p.ride)?.hour??h.hour:h.hour);hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
+    p.hour=['festival','power'].includes(deals.key())?21:duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:sharedStreet.hour(p.ride?remotePeer(p.ride)?.hour??h.hour:h.hour);if(p.inside||p.ride||p.car>=0||duel.active())p.horse=0;
+    days?.tick(dt);hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
     const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
     radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&!ring.open&&!duel.active(),
       p.ride,p.ride?trip.state?.peers.find(q=>q.pid===p.ride):null,
@@ -3957,7 +3971,10 @@
       driveView.tick(t);
       if(loaded)EngineSound.scene(p,actors,dt,cam.rear?p.a+PI:cam.yaw,weddingLevel,cam.driver);
       const afterPlay=loaded?fun.frame(actors):null;
+      if(p.lineWalkers)actors.push(...p.lineWalkers);
+      days?.beforeDraw(actors);
       world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
+      days?.afterDraw();
       EngineSound.weather(world.weather.state);
       afterPlay?.();
       phone.capture();
@@ -4051,12 +4068,20 @@
     }
   }
   const cattle=KubachiCattle.build(T,world);
+  window.KubachiRiderAudio=true;
+  const horses=window.KubachiHorses.game({p,world,cam,toast,trip,close});
+  const days=window.KubachiVillageDays({p,world,T,h,data,cloud,live,trip,toast,save,b,row,list,para,html,sheet,close,opened:()=>opened,travel,act,spots,cars,price,cam,icon,choose,place,resetDance:stopAction,beat:music.beat,
+    dismissToast(){clearTimeout(timer);$('notify').hidden=true},
+    carsNear:()=>motion.traffic().concat(peers,live.people,street),
+    mark(i){if(i!=null||marker===0||marker===5||marker===1||marker===9||marker===10||marker===11)marker=i;lastHUD=''},
+    allowed:()=>!outingBlocked()&&!live.festival.driving&&!club?.racing()&&!p.ride&&!p.inside&&!p.horse&&!p.carriedHandle&&!p.orchardSeat&&!run&&!law.rank()});
   const shuttle=KubachiShuttle({world,p,live,motion,pedestrians,law,trip,toast,sheet,para,b,close,doorSpot,
     free:()=>!p.ride&&p.car<0&&!run&&!p.inside&&!law.rank()&&!p.orchardSeat&&!p.carriedHandle&&!cam.survey&&!custody.active&&!deals.active()&&!convoy.open(),
     board:bus=>boardPassenger(null,bus),steal:bus=>steal(false,bus),
     drop:q=>{place(q.x,q.z,q.a,q.y??q.surface,true);live.wake()}
   });
   club=window.KubachiVillageClub?.({p,live,ptt:social.radio,world,T,cloud,trip,go:act,close,opened:()=>opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam,
+    lineTraffic:()=>sharedStreet.traffic(motion.traffic()).concat(peers,live.people,street,shuttle.visible?[shuttle.bus]:[],club?.actors()||[]),
     boardTaxi(pid){if(!nearCar(pid))return false;boardPassenger(pid);return !!p.ride},
     allowed:()=>!outingBlocked()&&!live.festival.driving&&!club?.racing(),travel,place,home:enterFamily,visit:visitClub,meet,muted:()=>h.quiet,
     address(i){if(p.car>=0)inCar(false);if(p.car<0)kin.reside(i)},

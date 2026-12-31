@@ -94,7 +94,7 @@ window.KubachiFacade=function(T,estate){
     group.visible=false;
     for(const a of panes)drop(a);
   }
-  function prepare(camera,settings,day,now,active,waiting=false){
+  function prepare(camera,settings,day,now,active,waiting=false,blackout=false){
     group.visible=true;camera.updateMatrixWorld();estate.root.updateWorldMatrix(true,false);
     eye.copy(camera.position);estate.root.worldToLocal(eye);
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(estate.root.matrixWorld);
@@ -108,7 +108,7 @@ window.KubachiFacade=function(T,estate){
       a.mesh.visible=visible;
       if(!visible){if(a.target&&now-a.time>1200)drop(a);continue}
       const cfg=settings?.[room];
-      const dark=waiting||!!cfg?.dark,closed=waiting||!!cfg?.closed;
+      const dark=blackout||waiting||!!cfg?.dark,closed=waiting||!!cfg?.closed;
       const changed=a.dark!==dark||a.closed!==closed||a.focused!==(selected===a.mesh);
       a.focused=selected===a.mesh;
       a.dark=dark;a.closed=closed;

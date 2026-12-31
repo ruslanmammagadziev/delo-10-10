@@ -92,6 +92,7 @@ window.KubachiStreetDesk=function(ui,desk){
       return show(ref,role(w.role)+' · '+wait(until),names[spot]+' · '+meters(R.places[spot]),here?
         work('deliver:'+ref,'Сдать · '+fee+' ◈',true,!active()||w.run.at+15000>now()):nav(spot));
     }
+    if(p.lineVanNearby||w.role==='van')return desk.van.card(w);
     if(w.role==='patrol'){
       const msg=w.radio.find(d=>now()-d.at<14000),a=w.alerts.find(v=>!v.busy&&v.until>now());
       if(msg)return show('radio'+msg.at,'Рация · '+html(msg.name),R.signals[msg.index],work('signal:'+msg.pid,'К напарнику')+work('comms','Ответить',false));
@@ -141,7 +142,8 @@ window.KubachiStreetDesk=function(ui,desk){
     key=id;const mini=fold===key;
     const markup='<div class="rp-top"><button data-go="nb:rp">'+icon(ic,18)+'<span>'+title+'</span></button>'+
       '<button data-fold="1" aria-label="'+(mini?'Развернуть':'Свернуть')+'">'+(mini?'＋':'−')+'</button></div>'+
-      (mini?'':'<div class="rp-detail">'+detail+'</div>'+(actions?'<div class="rp-actions">'+actions+'</div>':''));
+      (mini?'':'<div class="rp-detail">'+detail+'</div>'+(actions?'<div class="rp-actions">'+actions+'</div>':'')+
+        (item.quote?'<div class="rp-voice">'+html(item.quote)+'</div>':''));
     if(last!==markup){panel.innerHTML=last=markup;panel.classList.toggle('mini',mini)}
     panel.hidden=false;
   }

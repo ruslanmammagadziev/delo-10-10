@@ -96,6 +96,8 @@ export const RaceSim=(()=>{
         const launching=wideGrid&&(d.tick<=47&&m<12||hotelLine)&&abs(side)>3.55&&!d.recovery[id];
         let lane=targetLane,road=[];
         let cap=[.67,.875,.998][skill]*(1-.009*i),straight=track.length-m;
+        // No asphalt on the trophy stage. Leave room for loose ground under braking.
+        if(track.offroad)cap*=.88;
         let limit=Infinity;
         for(const turn of track.turns){
           const dist=turn.s-m;

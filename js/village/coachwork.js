@@ -1937,7 +1937,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     const service=window.KubachiWorkCar?.equip(T,shell,n,L,W);
     if(service)uniforms.workCar=service.uniform;
     const gloss=finishMaterial(uniforms,false,bus),glass=finishMaterial(uniforms,true,bus);
-    if(bus)KubachiRoadArt.salon(T,shell);
+    const slideDoor=bus?KubachiRoadArt.salon(T,shell):null;
     function mesh(geo,parent,mat=gloss,shadow=true){
       const o=new T.Mesh(geo,mat);o.castShadow=shadow;o.receiveShadow=true;parent.add(o);return o;
     }
@@ -2002,9 +2002,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     let steerHands;
     // Remote and local drivers use the same room seat order.
     const occupants=[],regulars=bus?[{look:1},{look:3},{look:4},{look:2}]:null;
-    function passengerSeats(roster,near,t){
+    function passengerSeats(roster,near,t,line){
       for(let i=0;i<(bus?7:4);i++){
-        const u=bus&&i>=3&&roster?regulars[i-3]:roster?.[i],key=u&&[u.look,u.hero].join(':');
+        const u=bus&&i>=3&&roster?(line||regulars)[i-3]:roster?.[i],key=u&&[u.look,u.hero].join(':');
         let item=occupants[i];
         if(item&&item.key!==key){
           item.root.removeFromParent();item.dispose?.();item=occupants[i]=null;
@@ -2063,7 +2063,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
         uniforms.paintColor.value.setHex(window.KubachiTrim.hex(paint,p.kit));
         uniforms.repaint.value=window.KubachiTrim.paint(paint,p.kit)>0?1:0;
       }
-      if(bus){uniforms.paintColor.value.setHex(0xff9a0a);uniforms.repaint.value=1;uniforms.livery.value=0}
+      if(bus){slideDoor(p.lineVan?p.lineDoor:!!p.wait,dt);uniforms.paintColor.value.setHex(0xff9a0a);uniforms.repaint.value=1;uniforms.livery.value=0}
       uniforms.passengerSeat.value=uniforms.inside.value=0;uniforms.rearImage.value=uniforms.leftImage.value=uniforms.rightImage.value=sky;
       step=dt;instrumentsPanel?.hide();steeringWheel.visible=pin.visible=!distant;
       const own=!p.pid;
@@ -2111,7 +2111,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       const driver=!p.parked&&distance<(bus?31:12);
       if(driver)drivePose(p.cabDriver?.look??p.look??(p.paint||0)%6,p.cabDriver?0:p.hero||0,t);
       if(rider)rider.root.visible=driver;
-      if(person&&(bus||p.passengers||occupants.length))passengerSeats(p.passengers||(bus?[]:null),driver||bus&&distance<31,t);
+      if(person&&(bus||p.passengers||occupants.length))passengerSeats(p.passengers||(bus?[]:null),driver||bus&&distance<31,t,p.lineVan?p.lineRoster:null);
       if(!far&&root.parent){
         // Project each contact patch onto the same triangle sampled for the road.
         // Keep the body roll separate from unsprung wheel height and steering.
