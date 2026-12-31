@@ -980,8 +980,8 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     let speed=min(c.limit??lane.speed,lane.speed*(c.kin?clamp(1-.24*abs(yaw),.69,1):clamp(1-.65*abs(yaw),.36,1)));
     // Final distance check uses the actual orientation of both bodies, not
     // the nominal lane. Do not touch the human player's steering or throttle.
-    for(let i=-1;i<active.length;i++){
-      const b=i<0?p:active[i];
+    for(let i=p.serviceBus?-2:-1;i<active.length;i++){
+      const b=i===-2?p.serviceBus:i<0?p:active[i];
       if(b===c||b.car<0||b.ride||b.lift>1.3)continue;
       const x=b.x-c.x,z=b.z-c.z;
       if(abs(x)>13||abs(z)>13)continue;
@@ -1098,8 +1098,26 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     // A peer owns its next packet. Resolve both chassis on local copies,
     // retaining the swept path even when the other client brakes mid-frame.
     const contacts=[],limits=[];
+    // Unlike a network proxy the scheduled shuttle has one persistent
+    // chassis. Sweep it alongside ALL local vehicles on the same substeps.
+    const bus=p.serviceBus,from=bus?.sweepFrom||bus;
+    let dxBus=0,dzBus=0,daBus=0;
+    if(bus){
+      dxBus=bus.x-from.x;dzBus=bus.z-from.z;daBus=angle(bus.a-from.a);
+      bus.x=from.x;bus.z=from.z;bus.a=from.a;
+      bus.hitDelay=max(0,(bus.hitDelay||0)-dt);
+    }
+    function meetBus(other){
+      if(abs(bus.x-other.x)>8||abs(bus.z-other.z)>8)return;
+      const x=bus.x,z=bus.z,closing=impact(other,bus);
+      if(closing>.02||hypot(bus.x-x,bus.z-z)>.001){
+        dxBus=dzBus=daBus=0;
+        if(closing>.22)bus.contact(closing,false,other===p);
+        bus.speed=bus.sway=bus.spin=0;
+      }
+    }
     if(driver)for(const u of peers){
-      if(!u.peer||u.stale||u.car<0||u.ride||u.inside)continue;
+      if(u===bus||!u.peer||u.stale||u.car<0||u.ride||u.inside)continue;
       const range=hypot(u.x-p.x,u.z-p.z);
       // A delayed perpendicular approach can still show a car far down
       // the other road. Test its reserved crossing before culling the body.
@@ -1148,13 +1166,14 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       contacts.push(c);
     }
     rebounds.clear();
-    let peak=driver?hypot(p.speed,p.sway):0;
+    let peak=max(hypot(dxBus,dzBus)/dt,driver?hypot(p.speed,p.sway):0);
     for(const c of contacts)peak=max(peak,hypot(c.dx,c.dz)/dt);
     for(const c of active)peak=max(peak,hypot(c.speed,c.sway));
     // Bound both the ballistic time step and the distance travelled through
     // static obstacles. A dropped frame must not skip a corner or a bumper.
     const n=max(1,Math.ceil(dt*max(90,(peak+1)/.145))),h=dt/n;
     for(let i=0;i<n;i++){
+      if(bus){bus.x+=dxBus/n;bus.z+=dzBus/n;bus.a+=daBus/n}
       if(driver){
         if(p.airY==null||p.supported||p.hover){
           const v=abs(p.speed),braking=gas*p.speed<0;
@@ -1197,6 +1216,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         }
         if(contact&&p.trailGrip&&!p.engineDead)p.trailGrip(h,gas);
         move(p,h,steering,gas,limits);
+        if(bus)meetBus(p);
         for(const c of contacts){
           const b=c.body;
           const x=b.x+c.dx/n,z=b.z+c.dz/n;
@@ -1244,6 +1264,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       }
       for(let j=0;j<active.length;j++){
         if(p.hiddenTraffic?.(active[j]))continue;
+        if(bus)meetBus(active[j]);
         if(driver){
           const other=active[j],dx=other.x-p.x,dz=other.z-p.z;
           const approach=p.speed*(dx*cos(p.a)+dz*sin(p.a));
@@ -1257,6 +1278,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           if(closing>0&&a.lane&&b.lane&&!a.police&&!b.police&&!a.dispute&&!b.dispute)onCrash(a,b,closing);
         }
       }
+    }
+    if(bus){
+      bus.pitchKick=clamp((bus.pitchKick||0)+dt*(bus.pitchRate||0),-.095,.095)*exp(-dt*8);
+      bus.pitchRate=(bus.pitchRate||0)*exp(-dt*15);bus.bank=(bus.bank||0)*exp(-dt*7);
+      if(p.ride===bus.pid)Object.assign(p,{x:bus.x,z:bus.z,a:bus.a,speed:bus.speed});
     }
     for(const {u,body,hit,rebound} of contacts){
       if(u.courseBody)continue;

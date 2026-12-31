@@ -14,7 +14,10 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     const key='  let last=0,savedAt=0,loaded=false;';
     assert(source?.includes(key));
     const body=source.replace(key,'window.qa={p,get shuttle(){return shuttle},get live(){return live},law,act,travel,place,world,get ready(){return loaded}};'+key)
-      .replace('const at=Shuttle.sample(time);','const at=Shuttle.sample(window.busTime||time);');
+      .replace('    const continuing=visible||aboard();','    const continuing=!window.busTime&&(visible||aboard());')
+      .replace('if(!continuing)cursor=time-lag*1000;', 'if(!continuing)cursor=window.busTime||time-lag*1000;')
+      .replace('    if(was||aboard()){','    if(!window.busTime&&(was||aboard())){')
+      .replace('bus.lag=Math.round(max(0,time-cursor));','bus.lag=0;');
     browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--disable-background-timer-throttling']});
     page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
     const errors=[];

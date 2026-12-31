@@ -309,6 +309,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     if(player.emote)packet.emote=player.emote;
     const district=player.readDistrict?.();
     if(district)packet.district=district;
+    if(car<0&&district?.herd)packet.onFootHerd=true;
     sendRates(packet);
     return packet;
   }

@@ -5,6 +5,7 @@ import {readFileSync as read,statSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const events={},urls=new Set(),localStorage={};
 const param=()=>({value:0,setTargetAtTime(n){assert.ok(Number.isFinite(n));this.value=n},
+  linearRampToValueAtTime(n){assert.ok(Number.isFinite(n))},
   exponentialRampToValueAtTime(n){assert.ok(n>0)}});
 const node=()=>({connect(){},disconnect(){},gain:param(),pan:param(),playbackRate:param(),frequency:param(),Q:param(),
   start(){},stop(){},setPeriodicWave(){}});
@@ -102,6 +103,9 @@ for(let i=0;i<12;i++){
   }
 }
 delete p.duelling;delete p.raceSetup;delete p.kit;p.car=0;p.speed=0;tick();
+audio.hoof(1,2,.3,true,false);
+audio.hoof(-1,-2,1,false,true);
+audio.rub({side:-1,speed:2.5,slide:3,scrape:true});
 audio.setMuted(true);assert.equal(audio.output().gain.value,0);assert.equal(audio.gear,'');
 audio.setMuted(false);assert.equal(audio.output().gain.value,1);
 document.hidden=true;events.visibilitychange();assert.equal(ac.state,'suspended');

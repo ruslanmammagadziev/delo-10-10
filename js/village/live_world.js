@@ -9,7 +9,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   let moving=false,misses=0,held=false,operation=0,arrival='';
   let started=false,anonymous=false,paused=false,away=false,joining=false,welcomed=false,named=false,retryAt=0,tries=0;
   let listing=false,after=0,inbox=[],sending=false,offMap=false,profile=false,canShare=false;
-  let shuttle=null;
+  let shuttle=null,busLag=0,busStamp=0;
   const unread=new Set(),guests=new Map();
   const active=()=>!!seat,now=()=>Date.now()+clock,muted=()=>['hidden','solo'].includes(social.policy);
   const radio=social.radio;
@@ -46,7 +46,8 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const indoors=p.inside===10;
     const busyStreet=!indoors&&roster.some(u=>!u.away&&!u.far&&dist(u,p)<134);
     const park=p.park;
-    return {district:busyStreet?p.readDistrict?.(true):undefined,people:busyStreet?p.people:undefined,
+    return {fall:p.car<0&&p.hit?.fall?[p.hit.age,p.hit.side,Number(!!p.hit.forward)]:undefined,
+      onFootHerd:p.car<0&&!!p.herd,busLag:p.serviceBus?.lag||0,district:busyStreet?p.readDistrict?.(true):undefined,people:busyStreet?p.people:undefined,
       park:park&&{x:park.x,z:park.z,a:park.a,car:park.car,kit:park.kit,paint:park.paint,livery:park.livery,hood:park.hood,scars:park.scars,flatMask:park.flatMask},
       instrument:p.instrument,scars:p.scars,flatMask:p.flatMask,disabled:p.disabled,emote:p.emote,sos:p.park?.salvage?'bog':p.wanted?'police':undefined,
       talk:p.villageKey,band:p.bandKey,riding:!!p.ride,x:p.x,z:p.z,a:p.a,car:p.car,paint:p.paint||0,kit:p.kit||0,livery:p.livery||0,hero:p.hero,look:p.look,run:!!p.run,
@@ -74,6 +75,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const t=performance.now(),dt=t-sent,continuous=seen&&t-seen<4500;
     if(v.seq<rev)return;
     if(v.shuttle!==undefined)shuttle=v.shuttle;
+    if(Number.isFinite(v.busLag)&&v.now>=busStamp){busLag=v.busLag;busStamp=v.now}
     rev=v.seq;seq=Math.max(seq,rev);seat=v.seat;self=v.name;seen=t;misses=0;
     clock=v.now+Math.min(dt/2,1200)-Date.now();blockedList=v.blocked||[];
     if(typeof v.listing==='boolean')listing=v.listing;
@@ -202,6 +204,9 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     u.a+=wrap(q.a-u.a)*s;u.speed+=((age>1.3?0:q.speed)-u.speed)*s;u.run=age<1.3&&!!q.run;
     u.lift+=(q.lift-u.lift)*s;
     u.action=q.action||(!car&&q.gesture==='wave'&&t-q.gestureAt<2700?'wave':'');
+    if(!car&&q.fall&&q.fall[0]+age<3.35){
+      u.hit={age:q.fall[0]+age,fall:true,side:q.fall[1],forward:!!q.fall[2]};
+    }else delete u.hit;
     u.stale=age>2.5;
     if(ui?.world?.ground&&q.car<0&&!q.inside)u.footY=(ui.world.ground(u.x,u.z)??0)+u.lift;
   }
@@ -562,6 +567,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     current:()=>opened()===liveId?page:'',wake:()=>{due=0},signal:key=>{gesture=key;gestureAt=Math.round(now());due=0}}):null;
   return {festival,get pendingWork(){return opened()===liveId&&page==='work'?focus||'auto':''},start(hideName=false){started=true;anonymous=hideName;retryAt=0},cancelEntry(){festival?.cancelRedirect();if(!seat&&busy&&!joining)reset()},act,tick,phone,leave,prompt,nearby,caption:label,list:()=>show(),get active(){return active()},
     arrivalPoint,byId,area,get connected(){return active()&&performance.now()-seen<12000},
+    get busLag(){return seat&&now()-busStamp<2300?busLag:0},
     get shuttle(){return seat&&shuttle?.[1]>now()?shuttle:null},
     dispatch:mode=>visit({action:'shuttle',seat,mode}),
     visits:()=>visit({action:'visits',seat}),clock:now,wake(){due=0},get seat(){return seat},get people(){return roster},get count(){return seat?roster.length+1:0},get requests(){return !!messages()||roster.some(u=>u.relation==='incoming')}};

@@ -143,7 +143,7 @@
   const recovery=marsh?.rescue(p,world,toast);
   let rescuers=[];
   const engine={driving:true,onGround:true};
-  const motion=KubachiDriveMotion(world,p,(kind,severity,x,z,at)=>{
+  function vehicleHit(kind,severity,x,z,at){
     window.EngineSound?.impact?.(kind,severity);
     if(p.passengers?.length){
       lastImpact={at:trip.now(),force:Math.min(90,severity),type:Math.max(0,['car','wall','landing','person'].indexOf(kind))};
@@ -153,7 +153,8 @@
     fleet.hit(kind,severity,x,z,at);
     if(run){run.bumps++;if(!run.foot&&jobs[run.i].cargo&&run.bumps<=5)toast('Удар −15 ✦ · За груз осталось '+(75-15*run.bumps)+' ✦')}
     ping();
-  },(a,b,speed)=>roadside.contact(a,b,speed));
+  }
+  const motion=KubachiDriveMotion(world,p,vehicleHit,(a,b,speed)=>roadside.contact(a,b,speed));
   const voice=KubachiVoices(p,h);
   world.acting=voice.acting;
   const benches=KubachiKnitting(T,world,p,h,cam,voice,toast,save);
@@ -2422,11 +2423,16 @@
       if(pack){
         const pressure=pack.cornered>0,away=pack.free>0;
         const name='Погоня стада · '+pack.members.length;
-        const note=pressure?'Окружают · '+Math.ceil(3-pack.cornered)+' с':away?'Удержи отрыв · '+Math.ceil(6-pack.free)+' с':Number.isFinite(pack.gap)?'Отрыв · '+Math.min(45,Math.floor(pack.gap))+' / 45 м':'Оторвись на 45 м';
+        const target=pack.required||45;
+        const note=pack.foot&&p.hit?.gored?'Поднимайся…':
+          !pack.foot&&pack.elapsed-pack.punch<.72?'Удар '+pack.panel:
+          pressure?'Окружают · '+Math.ceil(6-pack.cornered)+' с':
+          away?'Удержи отрыв · '+Math.ceil(pack.hold-pack.free)+' с':
+          Number.isFinite(pack.gap)?'Отрыв · '+Math.min(target,Math.floor(pack.gap))+' / '+target+' м':'Оторвись на '+target+' м';
         if(alert.querySelector('strong').textContent!==name)alert.querySelector('strong').textContent=name;
         if(alert.querySelector('small').textContent!==note)alert.querySelector('small').textContent=note;
         alert.dataset.phase=pressure?'danger':away?'away':'active';
-        alert.lastChild.style.transform='scaleX('+(pressure?pack.cornered/3:away?pack.free/6:Number.isFinite(pack.gap)?Math.min(1,pack.gap/45):0)+')';
+        alert.lastChild.style.transform='scaleX('+(pressure?pack.cornered/6:away?pack.free/pack.hold:Number.isFinite(pack.gap)?Math.min(1,pack.gap/target):0)+')';
       }
     }
     const badge=$('wanted'),stars=convoy.remote?.level||rideStars||law.rank();
@@ -2827,6 +2833,9 @@
   ];
   let nearby,homeGuest,street=[];
   const pedestrians=KubachiPedestrians(world,(npc,car,force)=>{
+    if(npc===p&&car===p.serviceBus){
+      toast(force>=3.45?'Тебя сбила маршрутка':'Маршрутка задела тебя');ping();live.wake();
+    }
     if(car===p&&npc.localId!=null){life.hit(npc,force);news.note('crash');return}
     if(car!==p||!/^v\d+$/.test(npc.pid))return;
     const i=Number(npc.pid.slice(1)),hard=force>=3.45;
@@ -2975,16 +2984,17 @@
     if(p.inside===10)return coffee.visitors();
     if(p.inside||S.circle)return [];
     const traffic=sharedStreet.traffic(motion.traffic());
+    const vehicles=shuttle.visible?[...traffic,shuttle.bus]:traffic;
     const witnesses=law.actors().filter(q=>!p.hiddenTraffic?.(q));
-    for(const u of witnesses)if((u.exit??1)>.6)pedestrians.resident(u,[p,...traffic],dt,true);
+    for(const u of witnesses)if((u.exit??1)>.6)pedestrians.resident(u,[p,...vehicles],dt,true);
     for(const q of roadside.actors()){
-      if(q.hit)pedestrians.resident(q,[p,...traffic],dt,true);
-      else pedestrians.resident(q,[p,...traffic.filter(c=>!c.dispute)],dt,true);
+      if(q.hit)pedestrians.resident(q,[p,...vehicles],dt,true);
+      else pedestrians.resident(q,[p,...vehicles.filter(c=>!c.dispute)],dt,true);
       witnesses.push(q);
     }
     witnesses.push(...convoy.cars());
     if(dist(-6,-1)<7)return [...witnesses,...traffic];
-    const t=(live.active?live.clock():Date.now())/1000,list=[],cars=[p,...traffic.filter(q=>q.car>=0)];
+    const t=(live.active?live.clock():Date.now())/1000,list=[],cars=[p,...vehicles.filter(q=>q.car>=0)];
     for(const [i,x,z,X,Z] of locals){
       if(dist(x,z)>36){pedestrians.forget('v'+i);continue}
       const k=t/(8+i%4)+i*1.36,u=.5+.5*sin(k),a=atan2(Z-z,X-x)+(cos(k)<0?PI:0);
@@ -3145,7 +3155,7 @@
         if(room&&!run&&!law.rank())toast(room==='pharmacy'?'Аптека':'Кафе «В горах»');
         lastMarketRoom=room;
       }
-      const drivers=physical.filter(q=>q.remote&&!q.stale&&q.car>=0&&!q.inside&&!q.ride);
+      const drivers=physical.filter(q=>(q.remote||q===p.serviceBus)&&!q.stale&&q.car>=0&&!q.inside&&!q.ride);
       pedestrians.player(p,sharedStreet.traffic(motion.traffic()).filter(q=>q.car>=0).concat(drivers),dt,ox,oz);
       if(down!==!!p.hit&&trip.state)trip.send();
       if(down&&!p.hit){walk.reset(p.footY);walk.step(0,0,0)}
@@ -3774,7 +3784,7 @@
     social.tick(t);if(loaded){live.tick(t,dt);club?.tick(t,dt);for(const u of peers)u.voiceLevel=social.radio?.level?.(u.pid)||0}if(marker==='guest')trackGuest(live.byId(guestTarget));phone.tick(dt);court.tick();kin.tick(peers);
     sharedStreet.update(peers,dt,live);
     const freeRoad=loaded&&!duel.active()&&!live.festival.driving&&!S.circle;
-    shuttle.tick(dt,freeRoad,peers);
+    shuttle.tick(dt,freeRoad,peers,sharedStreet.traffic(motion.traffic()),street);
     const pastureTime=(live.active?live.clock():Date.now())*.001;
     p.cattle=cattle.tick(p,pastureTime,freeRoad,cam.yaw,dt,live.active?peers.concat(live.nearby()):peers);
     p.serviceBus=shuttle.visible?shuttle.bus:null;
@@ -3884,7 +3894,7 @@
         if(!world.pass(p,p.x,p.z))rescue(true);
       }
       update(dt);
-      cattle.chase.update(p,pastureTime,dt,cam.yaw,freeRoad&&!custody.active,herdResult);
+      cattle.chase.update(p,pastureTime,dt,cam.yaw,freeRoad&&!custody.active,herdResult,herdImpact);
       // Preserve a short tap between two frames exactly once.
       if(taps.size)taps.clear();
       for(const g of grips.values())g.fresh=null;
@@ -3992,14 +4002,36 @@
       canMove:()=>!p.stolen&&!law.rank()&&!p.ride&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&(!trip.state||trip.state.village&&!p.court&&!crew.open()&&!convoy.open()&&!trip.state.peers.some(v=>v.ride===trip.state.me)),
       drag:()=>drag,playHorn},cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
     blocked:()=>testDrive||!!(duel.active()||run||custody.active||p.court||S.circle)});
+  function herdImpact(event){
+    const {kind,power,nx,nz,at}=event;
+    if(kind==='horn'){
+      vehicleHit('car',power,nx,nz,at);
+      window.EngineSound?.rub?.({side:nz||at*2-1,speed:2.5,slide:power*.47,scrape:true});
+      p.scars=fleet.scars();p.damage=fleet.damage();
+      p.speed-=nx*power*.062;
+      p.sway=(p.sway||0)-nz*power*.09;
+      p.bank=-nz*power*.011;
+      p.pitchRate=(p.pitchRate||0)+nx*power*.1;
+    }else{
+      pedestrians.herdHit(p,event);
+      window.EngineSound?.impact?.('person',power);
+      ping();
+    }
+    if(trip.state)trip.send();
+    live.wake();
+  }
   function herdResult(result,elapsed){
     live.wake();
     if(result==='start')toast('За тобой стадо! Удержи отрыв 6 секунд',2350);
+    if(result==='foot')toast('Стадо за тобой! Уклоняйся, когда опускают голову',2600);
+    if(result==='gore')toast('Сбили с ног! Вставай и беги в сторону',2350);
+    if(result==='down')toast('Стадо сбило тебя с ног и уходит',2600);
     if(result==='caught')toast('Стадо окружило машину · уйти не удалось',3300);
     if(result==='left')toast('Погоня прервана',1700);
     if(result==='escaped'){
-      const tenths=Math.round(elapsed*10),record=!h.herdBest||tenths<h.herdBest;
-      if(record){h.herdBest=tenths;save()}
+      const key=p.car<0?'herdFootBest':'herdBest';
+      const tenths=Math.round(elapsed*10),record=!h[key]||tenths<h[key];
+      if(record){h[key]=tenths;save()}
       toast('Оторвался от стада · '+(tenths/10).toFixed(1).replace('.',',')+' с'+(record?' · личный рекорд':''),3400);
     }
   }

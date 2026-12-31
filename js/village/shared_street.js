@@ -32,7 +32,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     const all=motion.traffic().concat(law.actors()).filter(q=>
       (q.car>=0||q.police)&&(!scripted(q)||ownBait)&&near(q)<143&&!(stop&&q.car<0&&near(q)<3));
     const score=q=>near(q)-(q.police?115:0);
-    return {herd:p.herd,rows:all.sort((a,b)=>score(a)-score(b)).slice(0,16).map(q=>row(q,stop)),stop};
+    return {...(p.serviceBus?.lag?{busLag:p.serviceBus.lag}:{}),herd:p.herd,rows:all.sort((a,b)=>score(a)-score(b)).slice(0,16).map(q=>row(q,stop)),stop};
   };
   // Local active units still intercept their own target. An ambient copy
   // hidden by the other driver's street must not hit or be stolen by us.

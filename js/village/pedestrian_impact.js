@@ -67,6 +67,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     u.hit={age:0,fall,forward,side:k.side,vx,vz,up:fall?min(4,f*(forward?.181:.32)):0,from:u.a,to};
     u.speed=0;
     if(preview)return;
+    if(c.kind==='bus')c.contact(k.power,true);
     if(!upgrade)onHit?.(u,c,k.power);
     if(fall)onFall?.(u,c,k.power);
   }
@@ -188,7 +189,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       }
       strike(p,c,k);
       p.jumpPose=null;p.action='';
-      if(!c.remote){
+      if(!c.remote&&c.kind!=='bus'){
         c.wait=max(c.wait||0,p.hit.fall?3.75:1.45);
         if(!p.hit.fall)c.speed*=.92;
       }
@@ -326,8 +327,35 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     const step=f>0?max(0,clear-abs(right)):0;
     u.heard={car,age:0,wait:.12+.009*d,x:u.x-v0*step*side,z:u.z+u0*step*side,step};
   }
+  function herdHit(p,{kind,power,u,v,cow}){
+    if(kind==='gore'){
+      const forward=cos(p.a)*u+sin(p.a)*v>.45;
+      const side=sin(p.a)*u-cos(p.a)*v>0?1:-1;
+      p.hit={age:0,fall:true,gored:true,forward,side,vx:u*power*.53,vz:v*power*.53,
+        up:2.7,from:p.a,to:forward?atan2(v,u):atan2(-v,-u)};
+      p.speed=0;p.jumpPose=null;p.action='';
+    }else if(kind==='stomp'&&p.hit?.gored){
+      p.hit.up=1.18;p.hit.vx=cos(cow.a)*.88;p.hit.vz=sin(cow.a)*.88;
+    }
+  }
+  function skirtParking(walk,car,from){
+    if(!car||walk.hit||abs(walk.x-car.x)>6||abs(walk.z-car.z)>6)return walk;
+    const [,length,width]=world.atlas.garage[car.car],l=length/2000+.4,w=width/2000+.4;
+    const a=cos(car.a),b=sin(car.a),x=walk.x-car.x,z=walk.z-car.z;
+    let u=x*a+z*b,v=z*a-x*b;
+    if(abs(u)>l||abs(v)>w)return walk;
+    if(abs((walk.footY??world.ground(walk.x,walk.z))-(car.roadY??world.ground(car.x,car.z)))>2)return walk;
+    const dx=from.x-car.x,dz=from.z-car.z;
+    // Follow the side we approached, including while a parked car is
+    // being registered in the terrain collision index after getting out.
+    if(l-abs(u)<w-abs(v))u=(Math.sign(dx*a+dz*b)||1)*l;
+    else v=(Math.sign(dz*a-dx*b)||1)*w;
+    return {...walk,x:car.x+u*a-v*b,z:car.z+u*b+v*a,speed:0};
+  }
   function resident(walk,cars,dt,live=false){
     let u=live?walk:memory.get(walk.pid);
+    const parked=!live&&cars[0]?.car<0&&cars[0].park;
+    if(parked)walk=skirtParking(walk,parked,u||walk);
     if(!u){u={...walk};memory.set(walk.pid,u)}
     if(dt<=0)return u;
     const ox=u.x,oz=u.z;
@@ -377,6 +405,9 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       }else Object.assign(u,walk);
       u.speed=r>.09?hypot(u.x-ox,u.z-oz)/dt:walk.speed;
     }
+    if(parked&&!u.hit&&contact(parked,u,dt,ox,oz)){
+      u.x=ox;u.z=oz;u.speed=0;
+    }
     let occupied=false;
     for(const c of cars){
       if(c.car<0)continue;
@@ -405,7 +436,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     }
     return u;
   }
-  return {resident,player,friends,contact,notice,forget:id=>memory.delete(id)};
+  return {resident,player,herdHit,friends,contact,notice,forget:id=>memory.delete(id)};
 };
 window.KubachiImpactPose=function({body,head,limbs,gown},hit){
   if(!body||!hit)return;

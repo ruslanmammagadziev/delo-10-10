@@ -14,6 +14,9 @@ export function localScene(p,now){
       Math.hypot(r[1]-p.x,r[2]-p.z)<46&&Math.abs(r[3])<=7&&Math.abs(r[4])<13&&[r[0],r[5],r[6]].every(n=>Number.isInteger(n)&&n>=0)&&r[5]<6&&r[6]<6);
   }
   if(p.car>=0&&(p.scars||p.flatMask||p.disabled))Object.assign(out,condition(p));
+  if(p.car===-1&&!p.riding&&Array.isArray(p.fall)&&p.fall.length===3&&p.fall.every(Number.isFinite)){
+    out.fall=[number(p.fall[0],3.35),p.fall[1]<0?-1:1,p.fall[2]===1?1:0];
+  }
   if(p.instrument){
     const c=p.instrument;
     out.instrument={switches:number(c.switches,255)|0,stance:number(c.stance,2)|0};

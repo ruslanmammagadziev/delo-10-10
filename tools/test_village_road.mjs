@@ -7,7 +7,7 @@ import {Shuttle} from '../server/shuttle.mjs';
 
 import {readDistrict} from '../server/shared_street.mjs';
 const hooks={};
-for(const name of ['drive_motion','herd_chase','cattle','shuttle']){
+for(const name of ['drive_motion','herd_chase','cattle','shuttle','pedestrian_impact']){
   compileFunction(read('js/village/'+name+'.js','utf8'),['window','Shuttle'])(hooks,Shuttle);
 }
 const {sample,fields}=hooks.KubachiCattle;
@@ -119,7 +119,7 @@ for(const mode of ['escaped','caught','left'])test('Herd pursuit · '+mode,()=>{
     p.cattle=Array.from({length:6},(_,j)=>chase.pose(0,j)||sample(0,j,t));
     if(!chase.active||mode==='escaped')motion.step(dt,1);
     else if(mode==='caught')p.speed=0;
-    else p.car=-1;
+    else {p.car=-1;p.inside=1}
     chase.update(p,t,dt,0,true,e=>events.push(e));
     if(!chase.active)continue;
     assert.equal(p.herd.length,6);
@@ -148,4 +148,139 @@ test('Observer accepts only bounded poses, never a remote pursuit or reward',()=
   const out=readDistrict(packet,{x:0,z:0},1234);
   assert.deepEqual(out.herd,[good]);
   assert.equal(readDistrict({...packet,car:-1},{x:0,z:0},1234).herd,undefined);
+});
+
+function cornered(fps,side=0,knockback=false){
+  const {world,p}=drive(),events=[],hits=[];
+  const herd=hooks.KubachiHerdChase(world,fields,sample);
+  const c=sample(0,0,8),dt=1/fps;
+  Object.assign(world,{walkFloor:()=>0,footPass:()=>true,walkCeiling:()=>Infinity});
+  const people=hooks.KubachiPedestrians(world);
+  p.footY=p.supportY=0;
+  Object.assign(p,{x:c.x,z:c.z,a:0,speed:10,cattle:[c]});
+  let time=8;
+  function step(){
+    time+=dt;
+    if(knockback)people.player(p,[],dt);
+    herd.update(p,time,dt,0,true,e=>events.push(e),q=>{
+      hits.push(q);
+      if(knockback)people.herdHit(p,q);
+      else if(q.kind==='gore')p.hit={gored:true,age:0};
+    });
+    if(!knockback&&p.hit&&(p.hit.age+=dt)>3.35)delete p.hit;
+  }
+  step();p.speed=0;p.cattle=[];
+  const [cow]=herd.active.members;
+  const l=garage[0][1]/2000,w=garage[0][2]/2000;
+  const [x,z,a]=[[l+1.57,0,Math.PI],[-l-1.57,0,0],[0,w+1.57,-Math.PI/2],[0,-w-1.57,Math.PI/2]][side];
+  herd.active.members=[cow];
+  delete cow.down;
+  Object.assign(cow,{x:p.x+x,z:p.z+z,a,speed:0,rest:0,fall:0,stagger:0,restStart:0});
+  herd.active.next=0;
+  return {p,herd,world,cow,events,hits,step};
+}
+test('Both horn tips count as a single contact on the actual body panel at 15 and 60 Hz',()=>{
+  for(const fps of [15,60])for(const [side,normal] of [[1,0],[-1,0],[0,1],[0,-1]].entries()){
+    const {p,step,hits,cow}=cornered(fps,side);
+    let dip=false,rise=false,shared=false;
+    for(let i=0;i<fps*2;i++){
+      step();
+      dip||=cow.ram<-.8&&!hits.length;
+      rise||=dip&&cow.ram>.55;
+      if(p.herd?.[0][8]<-.8)shared=true;
+    }
+    assert(dip&&rise&&shared);
+    assert.equal(hits.length,1);
+    const [q]=hits;
+    assert.deepEqual([q.kind,q.nx,q.nz],['horn',...normal]);
+    assert(q.at>0&&q.at<1&&q.power>=6);
+  }
+});
+test('Dodge during windup, wall and vertical separation all prevent damage',()=>{
+  for(const attempt of ['move','wall','height']){
+    const {p,step,world,hits}=cornered(30);
+    for(let i=0;i<11;i++)step();
+    if(attempt==='move')p.z+=4;
+    if(attempt==='wall')world.pass=()=>false;
+    if(attempt==='height')p.lift=2;
+    for(let i=0;i<26;i++)step();
+    assert.equal(hits.length,0,attempt);
+  }
+});
+test('On foot the owner falls, gets time to stand, can be trampled once, and the herd eventually leaves',()=>{
+  for(const fps of [15,60]){
+    const {p,step,cow,herd,hits,events}=cornered(fps);
+    p.car=-1;cow.x=p.x+1.58;cow.z=p.z;
+    const falls=[];
+    let shared=false;
+    for(let i=0;i<fps*14;i++){
+      const count=hits.length;
+      step();
+      if(hits.length>count&&hits.at(-1).kind==='gore')falls.push(i/fps);
+      if(i<fps)assert(!p.hit);
+      if(cow.stamp>0){
+        const d=readDistrict({car:-1,onFootHerd:true,district:{rows:[],herd:p.herd}},p,1000);
+        shared||=d?.herd?.[0][9]>0;
+      }
+    }
+    assert.deepEqual(events,['start','foot','gore','gore','down']);
+    assert.equal(hits.filter(q=>q.kind==='stomp').length,2);
+    assert(shared&&!p.hit&&!herd.active&&falls[1]-falls[0]>4.95);
+  }
+});
+test('Parked chassis shields the driver and re-entry changes the target',()=>{
+  const {p,step,cow,hits,herd}=cornered(30);
+  p.park={x:p.x,z:p.z,a:0,car:0};p.car=-1;
+  p.z+=1.5;cow.z=p.z-3.1;cow.x=p.x;
+  for(let i=0;i<41;i++){step();assert(Math.abs(cow.z-p.park.z)>1.4||Math.abs(cow.x-p.park.x)>2.2)}
+  assert(!hits.length&&herd.active.foot);
+  Object.assign(p,p.park);delete p.park;
+  for(let i=0;i<90;i++)step();
+  assert(hits.length&&hits.every(q=>q.kind==='horn')&&!herd.active.foot);
+});
+
+test('A stamp beside the torso misses, even when the animal is close to the driver',()=>{
+  for(const fps of [15,30,60]){
+    const {p,step,cow,herd,hits}=cornered(fps);
+    p.car=-1;step();
+    p.hit={gored:true,age:.82};
+    Object.assign(cow,{x:p.x,z:p.z+1.88,a:-Math.PI/2,stamp:.18});
+    herd.active.stomper=cow;
+    for(let i=0;i<fps*.7;i++)step();
+    assert(!hits.length);
+  }
+});
+
+test('A knocked-back driver can only be trampled by a foot that reaches the new position',()=>{
+  for(const fps of [15,30,60]){
+    const {p,step,cow,herd,hits}=cornered(fps,0,true);
+    p.car=-1;cow.x=p.x+1.58;cow.z=p.z;
+    const start=p.x;
+    // The second animal closes from the far side after the driver falls.
+    const second={...cow,id:1,x:p.x-3.1,a:0,ready:4};
+    herd.active.members.push(second);
+    let contact=false;
+    for(let i=0;i<fps*5.7;i++){
+      const n=hits.length;
+      step();
+      if(hits.length===n||hits.at(-1).kind!=='stomp')continue;
+      const {foot,cow:q}=hits.at(-1);
+      const x=foot.x-p.x,z=foot.z-p.z,u=Math.cos(p.a),v=Math.sin(p.a);
+      const t=Math.max(-.7,Math.min(.7,x*u+z*v));
+      assert(Math.hypot(x-u*t,z-v*t)<.351&&q.stamp<=.08&&p.hit?.gored);
+      assert(start-p.x>.8&&!contact);
+      contact=true;
+    }
+    assert(contact&&!p.hit);
+  }
+});
+test('Local pedestrians do not resume their route through the car after the driver exits',()=>{
+  const {world,p}=drive();
+  const people=hooks.KubachiPedestrians(world);
+  p.park={...p,car:0,parked:true};p.car=-1;
+  for(let i=0;i<120;i++){
+    const walk={x:0,z:2-i/30,a:-Math.PI/2,car:-1,pid:'local:1'};
+    const u=people.resident(walk,[p],1/30);
+    assert(Math.abs(u.z)>garage[0][2]/2000);
+  }
 });

@@ -2848,7 +2848,12 @@ window.Shuttle=(()=>{
       turn:q.turn+(r.turn-q.turn)*f,speed:v,wait,stop:wait?stops[q.stop]:'',next:stops[next.stop],
       eta:Math.ceil((next.time-t+period)%period)};
   }
-  return {period,sample,halts};
+  function delay(raw,pos,now){
+    if(!Number.isFinite(raw)||raw<=0||raw>period*1000||pos.inside||pos.away)return 0;
+    const at=sample(now-raw);
+    return hypot(pos.x-at.x,pos.z-at.z)<181?Math.round(raw):0;
+  }
+  return {period,sample,halts,delay};
 })();
 </script>
 <script>// The builder runs unchanged on both sides of the network. Only the ordered
@@ -4552,6 +4557,23 @@ window.EngineSound=(()=>{
     set(env.group.pan,.57*side/Math.max(.01,people),.37);
     return {traffic,village,crowd};
   }
+  let nextHoof=0;
+  function hoof(x,z,yaw,bull,stamp){
+    if(!ac||!live||muted||hidden||!street)return;
+    const t=now();
+    if(!stamp&&t<nextHoof)return;
+    nextHoof=t+.074;
+    const d=Math.hypot(x,z),ear=pan(street);
+    set(ear.pan,(z*Math.cos(yaw)-x*Math.sin(yaw))/Math.hypot(d,2),.012);
+    const volume=(stamp?.36:bull?.21:.16)*(own?.4:1)/(1+(d/7)**2);
+    const env=gain(ear,.0001),wood=low(env,bull?410:530);
+    wood.Q.value=4;
+    wood.frequency.exponentialRampToValueAtTime(bull?81:112,t+.06);
+    env.gain.linearRampToValueAtTime(volume,t+.003);
+    env.gain.exponentialRampToValueAtTime(.0001,t+.14);
+    const s=source(air(),wood,false,Math.random());
+    s.stop(t+.16);s.onended=()=>ear.disconnect();
+  }
   function moo(x,z,yaw,bull,id){
     if(!ac||!live||muted||hidden)return false;
     const sample=buffer('herd');if(!sample)return false;
@@ -4694,7 +4716,7 @@ window.EngineSound=(()=>{
     }
     s.stop(t+tail+.05);s.onended=()=>stereo.disconnect();
   }
-  return {context,output:()=>out,radioBus:()=>radio,scene,weather,stop,moo,birds,duck,volume,impact,rub,horn,
+  return {context,output:()=>out,radioBus:()=>radio,scene,weather,stop,moo,hoof,birds,duck,volume,impact,rub,horn,
     update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i);buffer(hornKey(i))}},
     preview,stopPreview,
     setMuted(v){if(v)stopPreview();const wake=muted&&!v;muted=!!v;master();if(wake)context()},
@@ -10140,7 +10162,15 @@ window.KubachiHerdChase=(world,fields,sample)=>{
   const wrap=a=>atan2(sin(a),cos(a));
   const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
   const remote=new Map(),home=new Map();
-  let pack=null,cooldown=0;
+  let pack=null,cooldown=0,shelter=null;
+  // Work in the parked vehicle's local frame. Its footprint isn't terrain,
+  // so world.pass alone would let a cow run (or strike) through a door.
+  function bodyGap(x,z){
+    const q=shelter;
+    if(!q)return Infinity;
+    const dx=x-q.x,dz=z-q.z;
+    return max(abs(dx*q.u+dz*q.v)-q.l,abs(dz*q.u-dx*q.v)-q.w);
+  }
   function impact(p,cow){
     const from=p.sweepFrom||p,spec=world.atlas.garage[p.car];
     const l=spec[1]/2000,w=spec[2]/2000;
@@ -10161,7 +10191,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
   }
   function strike(c,p,hit){
     const {side,u,v,w,l,along}=hit;
-    c.down=0;c.stagger=0;c.speed=0;c.graze=0;c.struck=true;
+    c.attack=null;c.ram=0;c.down=0;c.stagger=0;c.speed=0;c.graze=0;c.struck=true;
     c.spin=side*(p.speed>=0?1:-1);
     c.launch=clamp(abs(p.speed)*.71,2.4,11)*sign(p.speed);
     c.skid=max(.6,w+1.18-side*((c.z-p.z)*u-(c.x-p.x)*v));
@@ -10181,7 +10211,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
           const c=sample(field,i,t);
           return {...c,graze:0,speed:0,walk:0,restStart:c.rest,stagger:.26+.13*i,fall:0,call:6,dung:0};
         });
-        pack={field,members,elapsed:0,free:0,cornered:0,call:0,trail:[{x:p.x,z:p.z}],x:p.x,z:p.z};
+        pack={field,members,foot:false,falls:0,grace:0,next:1.25,dents:0,elapsed:0,free:0,cornered:0,call:0,trail:[{x:p.x,z:p.z}],x:p.x,z:p.z};
       }
       if(pack.field!==field)continue;
       const member=pack.members[cow.id%7];
@@ -10192,6 +10222,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
     const y=world.ground(c.x,c.z),Y=world.ground(x,z);
     if(Y==null||y==null||abs(y-Y)>.49+hypot(x-c.x,z-c.z)*.57)return false;
     const body={x:c.x,z:c.z,car:-1,a:c.a,lift:0,inside:0};
+    if(shelter&&bodyGap(x,z)<min(.83,bodyGap(c.x,c.z)))return false;
     if(!world.pass(body,x,z))return false;
     c.x=x;c.z=z;return true;
   }
@@ -10211,7 +10242,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
     return true;
   }
   function run(c,target,pace,dt,group,car){
-    if(car&&distance(c,target)<.54){
+    if(car&&car!==shelter&&distance(c,target)<.54){
       const look=atan2(car.z-c.z,car.x-c.x);
       c.a=wrap(c.a+clamp(wrap(look-c.a),-dt*4,dt*4));
       c.speed=c.walk=0;
@@ -10256,14 +10287,172 @@ window.KubachiHerdChase=(world,fields,sample)=>{
     }
     c.speed=0;c.walk=0;
   }
-  function pursue(p,dt,yaw){
-    const s=pack;s.elapsed+=dt;
-    const spec=world.atlas.garage[p.car],l=spec[1]/2000,w=spec[2]/2000;
+  function clear(c,x,z){
+    const ground=world.ground(c.x,c.z),y=world.ground(x,z);
+    if(y==null||ground==null||abs(ground-y)>.85)return false;
+    const probe={car:-1,inside:0,a:c.a,x:c.x,z:c.z,lift:0};
+    for(const f of [.3,.6,.86]){
+      const X=c.x+(x-c.x)*f,Z=c.z+(z-c.z)*f;
+      if(bodyGap(X,Z)<.06||!world.pass(probe,X,Z))return false;
+    }
+    return bodyGap(x,z)>.045;
+  }
+  function horns(p,c,s,dt,notify,hit){
+    const a=c.attack;
+    if(!a)return;
+    const wind=c.bull?.55:.38,old=a.age;
+    a.age+=dt;
+    // First plant the forefeet, draw back and lower the poll. Commit
+    // to the original line: turning away during the wind-up evades it.
+    const lunge=t=>smooth((t-wind)/.28),settle=t=>smooth((t-wind-.38)/.36);
+    const shift=t=>-.18*smooth(t/wind)+a.length*lunge(t)-(a.length-.18)*settle(t);
+    const pose=t=>-smooth(t/(wind*.79))+1.9*smooth((t-wind-.18)/.22)-.9*settle(t);
+    const count=Math.ceil(dt/.014);
+    for(let k=1;k<=count;k++){
+      const t=old+k*dt/count;
+      c.ram=pose(t);
+      const thrust=shift(t)-shift(t-dt/count),u=cos(c.a),v=sin(c.a);
+      if(!a.hit||thrust<0)move(c,c.x+thrust*u,c.z+thrust*v);
+      if(t<wind||t>wind+.37||a.hit||!a.foot&&p.lift>.46||a.foot&&(p.hit||p.lift>.67))continue;
+      // Match the tapered tips of the horn rig in cattle.js, including
+      // bull width. Contact is resolved in the target's local axes.
+      const scale=size(c);
+      const angle=c.ram<0?c.ram*.91:c.ram*.35;
+      const reach=scale*(.49+.605*cos(angle)-(c.bull?.426:.38)*sin(angle));
+      const half=scale*(c.bull?.47:.36);
+      const ax=cos(p.a),az=sin(p.a);
+      for(const offset of [-half,half]){
+        const X=c.x+reach*u-offset*v,Z=c.z+reach*v+offset*u;
+        const dx=X-p.x,dz=Z-p.z,x=dx*ax+dz*az,z=dz*ax-dx*az;
+        const lat=max(0,abs(z)-s.w),long=max(0,abs(x)-s.l);
+        if(hypot(lat,long)>(a.foot?.415:.115)||!clear(c,X,Z))continue;
+        const height=world.ground(X,Z),base=a.foot?p.footY:p.roadY;
+        if(base!=null&&abs(base-height)>1.65)continue;
+        a.hit=true;
+        const power=c.bull?9.2:6.2+(c.id%4)*.32;
+        if(a.foot){
+          s.falls++;s.lastFall=s.elapsed;s.grace=4.95;s.stomped=false;s.stomper=null;
+          hit?.({kind:'gore',power,u,v,cow:c});notify('gore');
+        }else{
+          const side=abs(z)-s.w>abs(x)-s.l;
+          const nx=side?0:sign(x),nz=side?sign(z):0;
+          const at=clamp(.5+(side?x/(s.l*2):z/(s.w*2)),.03,.97);
+          hit?.({kind:'horn',power,nx,nz,at,cow:c});
+          s.dents++;
+          s.punch=s.elapsed;s.panel=side?(nz>0?'справа':'слева'):nx>0?'спереди':'сзади';
+        }
+        break;
+      }
+    }
+    c.walk=.45*(1-settle(a.age));c.speed=0;c.step+=dt*c.walk*9;
+    if(a.age>=wind+.75){c.attack=null;c.ram=0;c.walk=0}
+  }
+  function charge(p,c,s,dt,gap,notify,hit){
+    if(c.attack){
+      horns(p,c,s,dt,notify,hit);
+      return true;
+    }
+    if(gap>2.22||gap<.4||s.grace>0||p.hit||p.lift>.55||s.elapsed<s.next||
+      s.elapsed<(c.ready||0)||!s.foot&&abs(p.speed)>7)return false;
+    const u=cos(p.a),v=sin(p.a),x=c.x-p.x,z=c.z-p.z;
+    const m=clamp(x*u+z*v,-s.l,s.l),n=clamp(z*u-x*v,-s.w,s.w);
+    const X=p.x+u*m-v*n,Z=p.z+v*m+u*n;
+    if(!clear(c,X,Z))return false;
+    // Aim one tip at the player's torso. A bull's horns straddle the
+    // shoulders if the line of its nose points straight at the target.
+    const aim=s.foot?(c.id%2?1:-1)*Math.atan2(c.bull?.38:.23,1.16):0;
+    const turn=wrap(atan2(Z-c.z,X-c.x)+aim-c.a);
+    c.a=wrap(c.a+clamp(turn,-dt*5.4,dt*5.4));
+    c.speed=0;c.walk=.3;
+    if(abs(turn)>(s.foot?.065:.22))return true;
+    c.attack={age:0,length:max(.35,gap-(s.foot?.72:.82)),foot:s.foot};
+    c.ready=s.elapsed+(c.bull?3.9:3.35);
+    s.next=s.elapsed+(s.foot?1.26:.86);
+    window.EngineSound?.moo?.(x,z,s.yaw,c.bull,c.id);
+    return true;
+  }
+  const size=c=>c.bull?1.12:.9+.123*(c.id*7%11)/10;
+  // The standing rig places its two front feet at (.543 + .019, ±.226).
+  // Only a planted foot inside the prone body capsule produces a jolt.
+  function planted(p,c){
+    const u=cos(p.a),v=sin(p.a),a=cos(c.a),b=sin(c.a);
+    for(const side of [-.226,.226]){
+      const X=c.x+size(c)*(.562*a-side*b),Z=c.z+size(c)*(.562*b+side*a);
+      const x=X-p.x,z=Z-p.z,k=clamp(x*u+z*v,-.7,.7);
+      if(hypot(x-k*u,z-k*v)>.35||!clear(c,X,Z))continue;
+      const y=world.ground(X,Z),base=p.footY??world.ground(p.x,p.z);
+      if(base!=null&&abs(y-base)<.36)return {x:X,z:Z};
+    }
+  }
+  function stomp(p,c,s,dt,hit){
+    if(!p.hit?.gored||p.hit.age<.4||p.hit.age>1.88||s.stomped||c.attack)return;
+    const d=distance(p,c);
+    if(!s.stomper){
+      if(p.hit.age>1.28||d>2.77||!clear(c,p.x,p.z))return;
+      s.stomper=c;
+    }
+    if(s.stomper!==c)return;
+    if(c.stamp>0){
+      if(c.stamp<=.08){
+        const foot=planted(p,c);
+        s.stomper=null;s.stomped=true;
+        if(foot)hit?.({kind:'stomp',power:4.1,cow:c,foot});
+      }
+      return true;
+    }
+    // Close on the nearest point of the body, turning before stepping.
+    // Once the legs leave the ground the target can no longer move them.
+    const u=cos(p.a),v=sin(p.a),k=clamp((c.x-p.x)*u+(c.z-p.z)*v,-.56,.56);
+    const x=p.x+k*u-c.x,z=p.z+k*v-c.z,turn=wrap(atan2(z,x)-c.a);
+    c.a=wrap(c.a+clamp(turn,-5.3*dt,5.3*dt));
+    if(abs(turn)<.22&&planted(p,c)){
+      c.stamp=.48;c.walk=c.speed=0;
+    }else if(p.hit.age>1.39){
+      s.stomper=null;return false;
+    }else{
+      const stride=min(dt*3.45,max(0,hypot(x,z)-.56*size(c)))*max(0,cos(turn));
+      c.speed=stride/max(dt,.001);c.walk=min(1,c.speed);c.step+=stride*4.6;
+      move(c,c.x+stride*cos(c.a),c.z+stride*sin(c.a));
+    }
+    return true;
+  }
+  function separate(members,dt,plantedCow){
+    // Check overlapping shoulders and haunches even when both centres
+    // have different slots. Keep the attacking animal's feet anchored.
+    for(let i=0;i<members.length;i++)for(let j=i+1;j<members.length;j++){
+      const a=members[i],b=members[j];
+      if(a.down!=null||b.down!=null||a.rest||b.rest||distance(a,b)>2.7)continue;
+      const holdA=a.attack||a===plantedCow,holdB=b.attack||b===plantedCow;
+      let overlap=0,u=0,v=0;
+      for(const l of [-.58,0,.56])for(const w of [-.58,0,.56]){
+        const x=a.x+cos(a.a)*l*size(a)-b.x-cos(b.a)*w*size(b);
+        const z=a.z+sin(a.a)*l*size(a)-b.z-sin(b.a)*w*size(b);
+        const d=hypot(x,z),push=.49*(size(a)+size(b))-d;
+        if(push>overlap){overlap=push;u=d?x/d:1;v=d?z/d:0}
+      }
+      if(!overlap)continue;
+      const m=min(overlap,dt*4)*(holdA||holdB?1:.51);
+      if(!holdA)move(a,a.x+u*m,a.z+v*m);
+      if(!holdB)move(b,b.x-u*m,b.z-v*m);
+    }
+  }
+  function pursue(p,dt,yaw,notify,hit){
+    const s=pack;s.elapsed+=dt;s.yaw=yaw;
+    const foot=p.car<0;
+    if(foot!==s.foot){
+      s.foot=foot;s.slots=null;s.cornered=s.free=0;
+      s.trail=[{x:p.x,z:p.z}];s.grace=foot?1.05:.43;
+      for(const c of s.members){c.attack=null;c.ram=c.stamp=0}
+      if(foot)notify('foot');
+    }
+    s.grace=max(0,s.grace-dt);
+    const spec=world.atlas.garage[p.car],l=foot?0:spec[1]/2000,w=foot?0:spec[2]/2000;
+    s.l=l;s.w=w;
     const u=cos(p.a),v=sin(p.a);
     if(distance(s.trail.at(-1),p)>2){
       s.trail.push({x:p.x,z:p.z});if(s.trail.length>80)s.trail.shift();
     }
-    const stopped=abs(p.speed)<2,car=stopped?{x:p.x,z:p.z,a:p.a,l,w}:null;
+    const stopped=!foot&&abs(p.speed)<2,car=stopped?{x:p.x,z:p.z,a:p.a,l,w}:null;
     if(stopped&&!s.slots){
       // Reserve six distinct places and keep each cow on its side of the car.
       const points=[[l+1.62,0],[-l-1.62,0],[.71*l,w+1.62],[-.71*l,w+1.62],[.71*l,-w-1.62],[-.71*l,-w-1.62]];
@@ -10278,6 +10467,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
     }else if(!stopped)s.slots=null;
     let nearest=Infinity,caller;
     for(const [i,c] of s.members.entries()){
+      c.stamp=max(0,(c.stamp||0)-dt);
       if(fallen(c,dt))continue;
       const age=s.elapsed-c.stagger;
       c.rest=c.restStart*(1-smooth(age/1.26));
@@ -10285,6 +10475,8 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       const x=c.x-p.x,z=c.z-p.z,d=hypot(x,z);
       const gap=hypot(max(0,abs(x*u+z*v)-l),max(0,abs(z*u-x*v)-w));
       if(gap<nearest){nearest=gap;caller=c}
+      if(foot&&stomp(p,c,s,dt,hit))continue;
+      if(charge(p,c,s,dt,gap,notify,hit))continue;
       const side=i%2?1:-1;
       const [behind,flank]=s.slots?.get(c)||[-(l+1.36+Math.floor(i/2)*1.96)*sign(p.speed),side*(w+.7)];
       let goal={x:p.x+behind*u-flank*v,z:p.z+behind*v+flank*u};
@@ -10295,23 +10487,45 @@ window.KubachiHerdChase=(world,fields,sample)=>{
         const q=s.trail[min(s.trail.length-1,near+3)];
         goal={x:q.x-side*v*.72,z:q.z+side*u*.72};
       }
-      run(c,goal,c.bull?13.5:10.8+(i%3)*.84,dt,s.members,car);
+      if(foot&&d<=11){
+        // Keep a lane around the driver and route around the parked car.
+        // During recovery the rest of the herd moves past, leaving a way out.
+        const bearing=atan2(z,x);
+        const r=p.hit?(p.hit.age<1.19&&d<2.45?1.41:3.25):(i<3?1.41:2.04);
+        goal={x:p.x+r*cos(bearing),z:p.z+r*sin(bearing)};
+        if(p.park){
+          const q=p.park,dim=world.atlas.garage[q.car],ca=cos(q.a),sa=sin(q.a);
+          const L=dim[1]/2000+.87,W=dim[2]/2000+.71;
+          const along=(c.x-q.x)*ca+(c.z-q.z)*sa,side=(c.z-q.z)*ca-(c.x-q.x)*sa;
+          const playerSide=(p.z-q.z)*ca-(p.x-q.x)*sa;
+          if(abs(along)<L&&abs(side)<W+1.2&&side*playerSide<0){
+            c.around??=sign(along)||1;
+            const m=c.around*(L+.27),n=sign(side)*W;
+            goal={x:q.x+m*ca-n*sa,z:q.z+m*sa+n*ca};
+          }else c.around=null;
+        }
+      }
+      const speed=foot?(c.bull?10.55:8.4+(i%3)*.66):c.bull?13.5:10.8+(i%3)*.84;
+      run(c,goal,speed,dt,s.members,car||shelter);
     }
+    separate(s.members,dt,s.stomper);
     s.gap=nearest;
     if(caller&&s.elapsed>=s.call&&nearest<35){
       window.EngineSound?.moo?.(caller.x-p.x,caller.z-p.z,yaw,caller.bull,caller.id);
       s.call=s.elapsed+3.45;
     }
     // A fallen solo animal must have a chance to stand before the timer starts.
-    if(s.elapsed>2.65&&nearest>45)s.free+=dt;else s.free=0;
-    if(nearest<2.28&&s.elapsed>3.5&&abs(p.speed)<3)s.cornered+=dt;
+    s.required=foot?12:45;s.hold=foot?3:6;
+    if(s.elapsed>2.65&&nearest>s.required&&!p.hit)s.free+=dt;else s.free=0;
+    if(!foot&&nearest<2.4&&s.dents>0&&abs(p.speed)<3)s.cornered+=dt;
     else s.cornered=max(0,s.cornered-2*dt);
     s.x=p.x;s.z=p.z;
-    return s.free>=6?'escaped':s.cornered>=3?'caught':'';
+    if(foot&&s.falls>=2&&s.elapsed-s.lastFall>1.63)return 'down';
+    return s.free>=s.hold?'escaped':s.cornered>=6?'caught':'';
   }
   function retire(){
     if(!pack)return;
-    for(const c of pack.members){c.returning=true;home.set(c.id,c)}
+    for(const c of pack.members){c.attack=null;c.ram=c.stamp=0;c.returning=true;home.set(c.id,c)}
     pack=null;cooldown=10;
   }
   function returning(p,t,dt){
@@ -10324,9 +10538,11 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       if(!c.rest)run(c,goal,3.8,dt,home.values());
     }
   }
-  function update(p,t,dt,yaw,enabled,notify){
+  function update(p,t,dt,yaw,enabled,notify,hit){
     cooldown=max(0,cooldown-dt);
-    if(!enabled||p.car<0||p.inside||p.ride||p.hover||p.duelling||pack&&distance(p,pack)>9){
+    const q=p.car<0&&p.park,dim=q&&world.atlas.garage[q.car];
+    shelter=dim?{x:q.x,z:q.z,a:q.a,u:cos(q.a),v:sin(q.a),l:dim[1]/2000,w:dim[2]/2000}:null;
+    if(!enabled||p.inside||p.ride||p.hover||p.duelling||p.climb||pack&&distance(p,pack)>9){
       if(pack)notify('left');
       retire();
     }else{
@@ -10334,24 +10550,24 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       touch(p,t);
       if(!was&&pack)notify('start');
       if(pack){
-        const result=pursue(p,dt,yaw);
+        const result=pursue(p,dt,yaw,notify,hit);
         if(result){notify(result,pack.elapsed);retire()}
       }
     }
     returning(p,t,dt);
-    p.herd=pack?.members.map(c=>[c.id,c.x,c.z,wrap(c.a),c.speed,c.fall,c.rest,c.step%6.283]);
+    p.herd=pack?.members.map(c=>[c.id,c.x,c.z,wrap(c.a),c.speed,c.fall,c.rest,c.step%6.283,c.ram||0,c.stamp||0]);
   }
   function visitors(p,dt,peers){
     for(const [id,q] of remote)if((q.ttl-=dt)<=0){
       remote.delete(id);
       if(!pack||pack.field!==Math.floor(id/7)){
-        q.fall=0;q.returning=true;home.set(id,q);
+        q.fall=q.ram=q.stamp=0;q.returning=true;home.set(id,q);
       }
     }
     for(const u of peers){
       const rows=u.district?.herd;
       if(!rows||u.stale||u.away||u.inside)continue;
-      for(const [id,x,z,a,speed,fall,rest,step] of rows){
+      for(const [id,x,z,a,speed,fall,rest,step,ram=0,stamp=0] of rows){
         const j=Math.floor(id/7),i=id%7;
         if(!fields[j]||i>=fields[j][3]||pack?.field===j)continue;
         let q=remote.get(id);
@@ -10362,7 +10578,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
         const k=1-Math.exp(-dt*12);
         q.x+=(x-q.x)*k;q.z+=(z-q.z)*k;q.a+=wrap(a-q.a)*k;
         q.walk=min(1,speed);q.step+=wrap(step-q.step)*k;
-        q.fall=fall;q.rest=rest;q.speed=speed;q.ttl=.48;
+        q.fall=fall;q.rest=rest;q.speed=speed;q.ram=ram;q.stamp=stamp;q.ttl=.48;
       }
     }
   }
@@ -10584,12 +10800,44 @@ window.KubachiCattle=(()=>{
     const ring=new T.RingGeometry(.946,1,36);ring.rotateX(-PI*.5);
     for(let i=0;i<3;i++)ripples.add(new T.Mesh(ring,new T.MeshBasicMaterial({color:0xc8dbd4,transparent:true,opacity:.36,depthWrite:false})));
     const pool=new Map(),pad=new T.Object3D();
-    let lastCall=-1e5;
+    // A small shared pool, active only on a close gallop or a stamp.
+    const dust=[];
+    let lastCall=-1e5,nextPuff=0;
+    let dustTexture;
+    function puffMap(){
+      if(!dustTexture){
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+        const ctx=canvas.getContext('2d'),fade=ctx.createRadialGradient(32,32,1,32,32,32);
+        fade.addColorStop(0,'#ffffffff');fade.addColorStop(.55,'#ffffff4d');fade.addColorStop(1,'#ffffff00');
+        ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
+        dustTexture=new T.CanvasTexture(canvas);
+      }
+      return dustTexture;
+    }
+    function hoof(x,y,z,heavy){
+      if(world.weather?.state?.wet>.35)return;
+      let puff=dust[nextPuff];
+      if(!puff){
+        const material=new T.SpriteMaterial({map:puffMap(),transparent:true,depthWrite:false,color:0xe7d4b2});
+        puff=new T.Sprite(material);
+        dust.push(puff);group.add(puff);
+      }
+      nextPuff=(nextPuff+1)%8;
+      puff.position.set(x,y+.046,z);
+      puff.visible=true;puff.life=0;puff.heavy=heavy;
+    }
     function tick(p,t,enabled,yaw,dt,peers){
       chase.visitors(p,dt,peers);
       const nearby=[];group.visible=enabled&&!p.inside;
       if(!group.visible)return nearby;
       ripples.visible=false;
+      for(const cloud of dust)if(cloud.visible){
+        const age=cloud.life+=dt*2.7;
+        cloud.visible=age<1;
+        cloud.position.y+=dt*.42;
+        cloud.scale.set(.31+age*.77,.22+age*.47,1);
+        cloud.material.opacity=(cloud.heavy?.56:.32)*max(0,1-age);
+      }
       for(const m of pool.values())m.root.visible=m.manure.visible=false;
       for(let j=0;j<fields.length;j++){
         const [cx,cz,,n]=fields[j];
@@ -10620,19 +10868,24 @@ window.KubachiCattle=(()=>{
             pos.needsUpdate=true;
           }
           const tumble=q.fall||0,gallop=clamp(((q.speed||0)-3)*.17);
+          const ram=q.ram||0,dip=max(0,-ram),stamp=sin(max(0,(q.stamp||0)-.08)*PI/.4);
           rig.rotation.x=tumble*1.35;
           rig.position.y=.414*(1-cos(rig.rotation.x));
-          const bob=(.016+.041*gallop)*walk*sin(step*2)-.607*rest;
+          const bob=(.016+.041*gallop)*walk*sin(step*2)-.607*rest-.065*dip+.045*stamp;
           body.rotation.z=pitch;body.position.set(1.02*sin(pitch),1.02*(1-cos(pitch))+bob,0);
           body.scale.z=1+.016*sin(t*2+id);
           const low=q.water?KubachiMarsh.water:floor(.992);
-          neck.position.set(.49+.123*graze,1.135+sin(pitch)*.52+bob-.057*graze,0);
+          neck.position.set(.49+.123*graze,1.135+sin(pitch)*.52+bob-.057*graze-.17*dip,0);
           neck.scale.x=1+.185*graze;
           const reach=1.035,drop=neck.position.y-(low-base)/scale-.088;
           const target=-Math.asin(min(.995,max(.4,drop/reach)))+.164;
           neck.rotation.z=(.07+.088*sin(t*1.84+id)+.073*walk*cos(step)+.26*ease(1-abs(q.call-1)))*(1-graze)+graze*(target+.021*sin(t*4.9+id));
           neck.rotation.z-=.19*gallop+.27*abs(tumble);
           neck.rotation.y=.097*sin(t*1.46+id)+.17*graze*cos(t*.81+id)+rest*.216;
+          if(ram){
+            neck.rotation.z=neck.rotation.z*(1-abs(ram))+(ram<0?.91:.35)*ram;
+            neck.rotation.y*=1-abs(ram);
+          }
           if(q.water&&dist<45&&graze>.85){
             ripples.visible=true;
             ripples.position.set(x+u*scale*.99,low+.014,z+v*scale*.99);
@@ -10643,15 +10896,24 @@ window.KubachiCattle=(()=>{
           }
           tail.position.y=1.293-.86*sin(pitch)+bob;
           tail.rotation.x=sin(t*3.03+id)*(.18+.43*ease(sin(t+id)));
-          tail.rotation.z=-.117+(dung&&dung<3?-.89:0)-rest*.66;
+          tail.rotation.z=-.117+(dung&&dung<3?-.89:0)-rest*.66-.48*dip;
           let k=0;pads.visible=dist<35&&abs(tumble)<.35;
           for(const {upper,lower,foot,end,side} of legs){
             const fore=end>0,phase=step+(side<0?PI-gallop*2.39:0)+(fore?0:1.77+gallop*.84);
-            const dx=(.252+.15*gallop)*walk*sin(phase),lift=(.124+.044*gallop)*walk*max(0,cos(phase));
+            const dx=(.252+.15*gallop)*walk*sin(phase),lift=(.124+.044*gallop)*walk*max(0,cos(phase))+(fore?.18:0)*stamp;
             const anchor=.875+upper.position.x*sin(pitch)+bob;
             const xFoot=upper.position.x+dx+(fore?.019:-.005)+rest*(fore?-.29:.38);
             const zFoot=side*(.226+.016*rest);
             const ground=dist<54?floor(xFoot,zFoot):base;
+            if(fore&&side>0&&dist<22){
+              const heavy=foot.stamp>.08&&(q.stamp||0)<=.08;
+              if(dt&&(heavy||gallop>.25&&foot.raised&&lift<=.014)){
+                const X=x+scale*(u*xFoot-v*zFoot),Z=z+scale*(v*xFoot+u*zFoot);
+                window.EngineSound?.hoof?.(X-p.x,Z-p.z,yaw,q.bull,heavy);
+                if(dist<12)hoof(X,ground,Z,heavy);
+              }
+              foot.raised=lift>.014;foot.stamp=q.stamp||0;
+            }
             if(pads.visible){
               pad.position.set(xFoot+.035,(ground-base)/scale+.021,zFoot);
               pad.rotation.set(bank,0,pitch);
@@ -10659,7 +10921,7 @@ window.KubachiCattle=(()=>{
               pads.setMatrixAt(k++,pad.matrix);
             }
             const yFoot=lift+(ground-base)/scale;
-            const h=max(.14,anchor-yFoot),bend=.09*walk*max(0,cos(phase));
+            const h=max(.14,anchor-yFoot),bend=.09*walk*max(0,cos(phase))+(fore?.18:0)*stamp;
             const kneeX=upper.position.x+(fore?.014:-.116)+dx*.44+(fore?1:-1)*bend+rest*(fore?.142:.047);
             const kneeY=anchor-h*(.48+.23*rest);
             const aim=(o,dx,dy,x,y)=>{
@@ -35800,6 +36062,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     if(player.emote)packet.emote=player.emote;
     const district=player.readDistrict?.();
     if(district)packet.district=district;
+    if(car<0&&district?.herd)packet.onFootHerd=true;
     sendRates(packet);
     return packet;
   }
@@ -38131,8 +38394,8 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     let speed=min(c.limit??lane.speed,lane.speed*(c.kin?clamp(1-.24*abs(yaw),.69,1):clamp(1-.65*abs(yaw),.36,1)));
     // Final distance check uses the actual orientation of both bodies, not
     // the nominal lane. Do not touch the human player's steering or throttle.
-    for(let i=-1;i<active.length;i++){
-      const b=i<0?p:active[i];
+    for(let i=p.serviceBus?-2:-1;i<active.length;i++){
+      const b=i===-2?p.serviceBus:i<0?p:active[i];
       if(b===c||b.car<0||b.ride||b.lift>1.3)continue;
       const x=b.x-c.x,z=b.z-c.z;
       if(abs(x)>13||abs(z)>13)continue;
@@ -38249,8 +38512,26 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     // A peer owns its next packet. Resolve both chassis on local copies,
     // retaining the swept path even when the other client brakes mid-frame.
     const contacts=[],limits=[];
+    // Unlike a network proxy the scheduled shuttle has one persistent
+    // chassis. Sweep it alongside ALL local vehicles on the same substeps.
+    const bus=p.serviceBus,from=bus?.sweepFrom||bus;
+    let dxBus=0,dzBus=0,daBus=0;
+    if(bus){
+      dxBus=bus.x-from.x;dzBus=bus.z-from.z;daBus=angle(bus.a-from.a);
+      bus.x=from.x;bus.z=from.z;bus.a=from.a;
+      bus.hitDelay=max(0,(bus.hitDelay||0)-dt);
+    }
+    function meetBus(other){
+      if(abs(bus.x-other.x)>8||abs(bus.z-other.z)>8)return;
+      const x=bus.x,z=bus.z,closing=impact(other,bus);
+      if(closing>.02||hypot(bus.x-x,bus.z-z)>.001){
+        dxBus=dzBus=daBus=0;
+        if(closing>.22)bus.contact(closing,false,other===p);
+        bus.speed=bus.sway=bus.spin=0;
+      }
+    }
     if(driver)for(const u of peers){
-      if(!u.peer||u.stale||u.car<0||u.ride||u.inside)continue;
+      if(u===bus||!u.peer||u.stale||u.car<0||u.ride||u.inside)continue;
       const range=hypot(u.x-p.x,u.z-p.z);
       // A delayed perpendicular approach can still show a car far down
       // the other road. Test its reserved crossing before culling the body.
@@ -38299,13 +38580,14 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       contacts.push(c);
     }
     rebounds.clear();
-    let peak=driver?hypot(p.speed,p.sway):0;
+    let peak=max(hypot(dxBus,dzBus)/dt,driver?hypot(p.speed,p.sway):0);
     for(const c of contacts)peak=max(peak,hypot(c.dx,c.dz)/dt);
     for(const c of active)peak=max(peak,hypot(c.speed,c.sway));
     // Bound both the ballistic time step and the distance travelled through
     // static obstacles. A dropped frame must not skip a corner or a bumper.
     const n=max(1,Math.ceil(dt*max(90,(peak+1)/.145))),h=dt/n;
     for(let i=0;i<n;i++){
+      if(bus){bus.x+=dxBus/n;bus.z+=dzBus/n;bus.a+=daBus/n}
       if(driver){
         if(p.airY==null||p.supported||p.hover){
           const v=abs(p.speed),braking=gas*p.speed<0;
@@ -38348,6 +38630,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         }
         if(contact&&p.trailGrip&&!p.engineDead)p.trailGrip(h,gas);
         move(p,h,steering,gas,limits);
+        if(bus)meetBus(p);
         for(const c of contacts){
           const b=c.body;
           const x=b.x+c.dx/n,z=b.z+c.dz/n;
@@ -38395,6 +38678,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       }
       for(let j=0;j<active.length;j++){
         if(p.hiddenTraffic?.(active[j]))continue;
+        if(bus)meetBus(active[j]);
         if(driver){
           const other=active[j],dx=other.x-p.x,dz=other.z-p.z;
           const approach=p.speed*(dx*cos(p.a)+dz*sin(p.a));
@@ -38408,6 +38692,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           if(closing>0&&a.lane&&b.lane&&!a.police&&!b.police&&!a.dispute&&!b.dispute)onCrash(a,b,closing);
         }
       }
+    }
+    if(bus){
+      bus.pitchKick=clamp((bus.pitchKick||0)+dt*(bus.pitchRate||0),-.095,.095)*exp(-dt*8);
+      bus.pitchRate=(bus.pitchRate||0)*exp(-dt*15);bus.bank=(bus.bank||0)*exp(-dt*7);
+      if(p.ride===bus.pid)Object.assign(p,{x:bus.x,z:bus.z,a:bus.a,speed:bus.speed});
     }
     for(const {u,body,hit,rebound} of contacts){
       if(u.courseBody)continue;
@@ -42836,6 +43125,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     u.hit={age:0,fall,forward,side:k.side,vx,vz,up:fall?min(4,f*(forward?.181:.32)):0,from:u.a,to};
     u.speed=0;
     if(preview)return;
+    if(c.kind==='bus')c.contact(k.power,true);
     if(!upgrade)onHit?.(u,c,k.power);
     if(fall)onFall?.(u,c,k.power);
   }
@@ -42957,7 +43247,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       }
       strike(p,c,k);
       p.jumpPose=null;p.action='';
-      if(!c.remote){
+      if(!c.remote&&c.kind!=='bus'){
         c.wait=max(c.wait||0,p.hit.fall?3.75:1.45);
         if(!p.hit.fall)c.speed*=.92;
       }
@@ -43095,8 +43385,35 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     const step=f>0?max(0,clear-abs(right)):0;
     u.heard={car,age:0,wait:.12+.009*d,x:u.x-v0*step*side,z:u.z+u0*step*side,step};
   }
+  function herdHit(p,{kind,power,u,v,cow}){
+    if(kind==='gore'){
+      const forward=cos(p.a)*u+sin(p.a)*v>.45;
+      const side=sin(p.a)*u-cos(p.a)*v>0?1:-1;
+      p.hit={age:0,fall:true,gored:true,forward,side,vx:u*power*.53,vz:v*power*.53,
+        up:2.7,from:p.a,to:forward?atan2(v,u):atan2(-v,-u)};
+      p.speed=0;p.jumpPose=null;p.action='';
+    }else if(kind==='stomp'&&p.hit?.gored){
+      p.hit.up=1.18;p.hit.vx=cos(cow.a)*.88;p.hit.vz=sin(cow.a)*.88;
+    }
+  }
+  function skirtParking(walk,car,from){
+    if(!car||walk.hit||abs(walk.x-car.x)>6||abs(walk.z-car.z)>6)return walk;
+    const [,length,width]=world.atlas.garage[car.car],l=length/2000+.4,w=width/2000+.4;
+    const a=cos(car.a),b=sin(car.a),x=walk.x-car.x,z=walk.z-car.z;
+    let u=x*a+z*b,v=z*a-x*b;
+    if(abs(u)>l||abs(v)>w)return walk;
+    if(abs((walk.footY??world.ground(walk.x,walk.z))-(car.roadY??world.ground(car.x,car.z)))>2)return walk;
+    const dx=from.x-car.x,dz=from.z-car.z;
+    // Follow the side we approached, including while a parked car is
+    // being registered in the terrain collision index after getting out.
+    if(l-abs(u)<w-abs(v))u=(Math.sign(dx*a+dz*b)||1)*l;
+    else v=(Math.sign(dz*a-dx*b)||1)*w;
+    return {...walk,x:car.x+u*a-v*b,z:car.z+u*b+v*a,speed:0};
+  }
   function resident(walk,cars,dt,live=false){
     let u=live?walk:memory.get(walk.pid);
+    const parked=!live&&cars[0]?.car<0&&cars[0].park;
+    if(parked)walk=skirtParking(walk,parked,u||walk);
     if(!u){u={...walk};memory.set(walk.pid,u)}
     if(dt<=0)return u;
     const ox=u.x,oz=u.z;
@@ -43146,6 +43463,9 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       }else Object.assign(u,walk);
       u.speed=r>.09?hypot(u.x-ox,u.z-oz)/dt:walk.speed;
     }
+    if(parked&&!u.hit&&contact(parked,u,dt,ox,oz)){
+      u.x=ox;u.z=oz;u.speed=0;
+    }
     let occupied=false;
     for(const c of cars){
       if(c.car<0)continue;
@@ -43174,7 +43494,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     }
     return u;
   }
-  return {resident,player,friends,contact,notice,forget:id=>memory.delete(id)};
+  return {resident,player,herdHit,friends,contact,notice,forget:id=>memory.delete(id)};
 };
 window.KubachiImpactPose=function({body,head,limbs,gown},hit){
   if(!body||!hit)return;
@@ -59801,7 +60121,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   let moving=false,misses=0,held=false,operation=0,arrival='';
   let started=false,anonymous=false,paused=false,away=false,joining=false,welcomed=false,named=false,retryAt=0,tries=0;
   let listing=false,after=0,inbox=[],sending=false,offMap=false,profile=false,canShare=false;
-  let shuttle=null;
+  let shuttle=null,busLag=0,busStamp=0;
   const unread=new Set(),guests=new Map();
   const active=()=>!!seat,now=()=>Date.now()+clock,muted=()=>['hidden','solo'].includes(social.policy);
   const radio=social.radio;
@@ -59838,7 +60158,8 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const indoors=p.inside===10;
     const busyStreet=!indoors&&roster.some(u=>!u.away&&!u.far&&dist(u,p)<134);
     const park=p.park;
-    return {district:busyStreet?p.readDistrict?.(true):undefined,people:busyStreet?p.people:undefined,
+    return {fall:p.car<0&&p.hit?.fall?[p.hit.age,p.hit.side,Number(!!p.hit.forward)]:undefined,
+      onFootHerd:p.car<0&&!!p.herd,busLag:p.serviceBus?.lag||0,district:busyStreet?p.readDistrict?.(true):undefined,people:busyStreet?p.people:undefined,
       park:park&&{x:park.x,z:park.z,a:park.a,car:park.car,kit:park.kit,paint:park.paint,livery:park.livery,hood:park.hood,scars:park.scars,flatMask:park.flatMask},
       instrument:p.instrument,scars:p.scars,flatMask:p.flatMask,disabled:p.disabled,emote:p.emote,sos:p.park?.salvage?'bog':p.wanted?'police':undefined,
       talk:p.villageKey,band:p.bandKey,riding:!!p.ride,x:p.x,z:p.z,a:p.a,car:p.car,paint:p.paint||0,kit:p.kit||0,livery:p.livery||0,hero:p.hero,look:p.look,run:!!p.run,
@@ -59866,6 +60187,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     const t=performance.now(),dt=t-sent,continuous=seen&&t-seen<4500;
     if(v.seq<rev)return;
     if(v.shuttle!==undefined)shuttle=v.shuttle;
+    if(Number.isFinite(v.busLag)&&v.now>=busStamp){busLag=v.busLag;busStamp=v.now}
     rev=v.seq;seq=Math.max(seq,rev);seat=v.seat;self=v.name;seen=t;misses=0;
     clock=v.now+Math.min(dt/2,1200)-Date.now();blockedList=v.blocked||[];
     if(typeof v.listing==='boolean')listing=v.listing;
@@ -59994,6 +60316,9 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     u.a+=wrap(q.a-u.a)*s;u.speed+=((age>1.3?0:q.speed)-u.speed)*s;u.run=age<1.3&&!!q.run;
     u.lift+=(q.lift-u.lift)*s;
     u.action=q.action||(!car&&q.gesture==='wave'&&t-q.gestureAt<2700?'wave':'');
+    if(!car&&q.fall&&q.fall[0]+age<3.35){
+      u.hit={age:q.fall[0]+age,fall:true,side:q.fall[1],forward:!!q.fall[2]};
+    }else delete u.hit;
     u.stale=age>2.5;
     if(ui?.world?.ground&&q.car<0&&!q.inside)u.footY=(ui.world.ground(u.x,u.z)??0)+u.lift;
   }
@@ -60354,6 +60679,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     current:()=>opened()===liveId?page:'',wake:()=>{due=0},signal:key=>{gesture=key;gestureAt=Math.round(now());due=0}}):null;
   return {festival,get pendingWork(){return opened()===liveId&&page==='work'?focus||'auto':''},start(hideName=false){started=true;anonymous=hideName;retryAt=0},cancelEntry(){festival?.cancelRedirect();if(!seat&&busy&&!joining)reset()},act,tick,phone,leave,prompt,nearby,caption:label,list:()=>show(),get active(){return active()},
     arrivalPoint,byId,area,get connected(){return active()&&performance.now()-seen<12000},
+    get busLag(){return seat&&now()-busStamp<2300?busLag:0},
     get shuttle(){return seat&&shuttle?.[1]>now()?shuttle:null},
     dispatch:mode=>visit({action:'shuttle',seat,mode}),
     visits:()=>visit({action:'visits',seat}),clock:now,wake(){due=0},get seat(){return seat},get people(){return roster},get count(){return seat?roster.length+1:0},get requests(){return !!messages()||roster.some(u=>u.relation==='incoming')}};
@@ -60621,7 +60947,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     const all=motion.traffic().concat(law.actors()).filter(q=>
       (q.car>=0||q.police)&&(!scripted(q)||ownBait)&&near(q)<143&&!(stop&&q.car<0&&near(q)<3));
     const score=q=>near(q)-(q.police?115:0);
-    return {herd:p.herd,rows:all.sort((a,b)=>score(a)-score(b)).slice(0,16).map(q=>row(q,stop)),stop};
+    return {...(p.serviceBus?.lag?{busLag:p.serviceBus.lag}:{}),herd:p.herd,rows:all.sort((a,b)=>score(a)-score(b)).slice(0,16).map(q=>row(q,stop)),stop};
   };
   // Local active units still intercept their own target. An ambient copy
   // hidden by the other driver's street must not hit or be stolen by us.
@@ -60768,7 +61094,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
 <script>
 // The timetable is a shared world object, never a member of local traffic.
 window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,board,drop,steal,doorSpot,free})=>{
-  const bus={pid:'@bus',minibus:true,car:8,paint:0,look:3,hero:1,inside:0,peer:true,courseBody:true,kind:'bus'};
+  const bus={pid:'@bus',minibus:true,car:8,paint:0,look:3,hero:1,inside:0,kind:'bus',sway:0,spin:0,vy:0};
   const now=()=>live.active?live.clock():Date.now();
   const aboard=()=>p.ride===bus.pid;
   let visible=false,request=false,pending=false,hold=0,renew=0,owned=false,departed=false;
@@ -60787,13 +61113,140 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     if(!spot&&!force){request=true;return toast('У двери тесно. Попробуем на следующей остановке')}
     request=false;drop(spot||p.rideOrigin);
   }
-  function tick(dt,enabled,peers){
+  // Keep a cursor on the measured route. Traffic can slow or stop the
+  // vehicle, but the next frame must never put it ahead of the collision.
+  const {hypot,abs,sin,cos,min,max,sqrt}=Math;
+  const clamp=(n,a,b)=>min(b,max(a,n));
+  const [,length,width,height]=world.atlas.garage[8].map(n=>n/1000);
+  let cursor=0,pace=0,notice=0,horn=0,brake=0;
+  // The slope of the reported delay distinguishes a stopped bus from
+  // one travelling normally but late. Extrapolate only between fresh packets.
+  let reported=0,reportedAt=0,lagRate=0;
+  function estimateLag(lag,time,reset){
+    if(reset||!lag){
+      reported=lag;reportedAt=time;lagRate=0;
+    }else if(lag!==reported){
+      const span=(time-reportedAt)*.001;
+      lagRate=span>.01&&span<.9?clamp((lag-reported)/span,-.14,1):0;
+      reported=lag;reportedAt=time;
+    }
+    const age=clamp((time-reportedAt)*.001,0,1);
+    if(age>.52)lagRate=0;
+    return lag+age*lagRate;
+  }
+  // Cache one forward sweep per frame for all nearby bodies. A pedestrian
+  // round the bend may be several lane widths off the current tangent.
+  let path;
+  function ahead(){
+    if(path)return path;
+    path=[];
+    let last=bus,d=0;
+    const horizon=min(42,max(9,pace*.55+pace*pace/8.3+7));
+    for(let t=0;t<5500&&d<horizon;){
+      const q=Shuttle.sample(cursor+t);
+      d+=hypot(q.x-last.x,q.z-last.z);
+      path.push({x:q.x,z:q.z,u:cos(q.a),v:sin(q.a),a:q.a,d});
+      if(q.wait)break;
+      t+=min(380,1400/max(1,q.speed));last=q;
+    }
+    return path;
+  }
+  function curveLimit(q,l,w,spec){
+    const speed=q.hit||!Number.isFinite(q.speed)?0:q.speed;
+    for(const s of ahead()){
+      const dx=q.x-s.x,dz=q.z-s.z,f=dx*s.u+dz*s.v;
+      if(f>l+w+length*.5+1.6||f<-1)continue;
+      const a=Number.isFinite(q.a)?q.a-s.a:0,b=sin(a),c=cos(a);
+      const gap=s.d+f-length*.5-l*abs(c)-w*abs(b);
+      if(gap<-.8)continue;
+      const side=dz*s.u-dx*s.v,margin=width*.5+l*abs(b)+w*abs(c)+(spec&&c<-.75?-.13:.16);
+      const predicted=side+speed*b*clamp(gap/max(.5,pace-speed*c),0,1.1);
+      if(abs(predicted)>margin&&abs(side)>margin)continue;
+      if(abs(predicted)>margin+.6&&abs(speed*b)>1&&gap>2)continue;
+      const room=max(0,gap-(spec?1.46:1.05)),lead=spec?max(0,speed*c):0;
+      return min(lead+room*1.94,sqrt(lead*lead+8.5*room));
+    }
+  }
+  function clearance(q,animal=false){
+    if(!q||q===bus||q.stale||q.ride||q.riding||q.busSeat||q.inside||q.climb||q.sitting||q.away||q.hover)return;
+    const x=q.x-bus.x,z=q.z-bus.z;
+    if(!Number.isFinite(x+z)||x*x+z*z>1600)return;
+    const spec=!animal&&q.car>=0?world.atlas.garage[q.car]:null;
+    const y=world.ground(q.x,q.z);
+    if(y==null||(q.footY??q.airY??(y+(q.lift||0)))>y+height-.12)return;
+    const l=spec?spec[1]/2000:animal?1.13:.23,w=spec?spec[2]/2000:animal?.51:.23;
+    return curveLimit(q,l,w,spec);
+  }
+  function advance(dt,time,others,traffic,people,lag){
+    const start=Shuttle.sample(cursor),clockStep=min(.09,max(0,(time-lastTime)*.001));
+    const h=dt?clockStep:0,behind=max(0,(time-cursor)*.001-h);
+    path=null;
+    let safe=Infinity;
+    function consider(q,animal){
+      const limit=clearance(q,animal);
+      if(limit!=null)safe=min(safe,limit);
+    }
+    if(!aboard()&&!p.ride)consider(p);
+    if(p.car<0)consider(p.park);
+    for(const q of others){
+      consider(q);
+      if(q.car<0)consider(q.park);
+    }
+    for(const q of traffic)consider(q);
+    for(const q of people)if(q.car<0&&!q.peer)consider(q);
+    for(const q of p.cattle||[])consider(q,true);
+    notice=safe<pace+.2||safe<start.speed?notice+h:0;
+    horn=max(0,horn-h);brake=max(0,brake-h);
+    if(!horn&&notice>.34&&safe<1.1&&pace>1.7&&!start.wait){
+      window.EngineSound?.horn?.(bus,hypot(bus.x-p.x,bus.z-p.z));horn=6;
+    }
+    // Nearby players report only a delay, never coordinates or a new route.
+    // Catch up on clear road gradually, and keep a real dwell at each stop.
+    const behindOther=lag-behind;
+    const cruise=1+min(.14,behind*.24)+(lag>0?clamp(-behindOther*.55,0,.1):0);
+    // The world echoes the largest delay, which may be our own. Never
+    // let a report at/behind our phase keep the bus stopped after release.
+    const follow=clamp((behindOther-.01)/.058,0,1);
+    let rate=lag>0?clamp(cruise+(1-lagRate-cruise)*follow-behindOther*2.1,0,cruise):cruise;
+    if(!start.wait){
+      const target=start.speed*rate;
+      const goal=brake>0?0:notice>.23?min(target,safe):target;
+      const next=clamp(goal,max(0,pace-7.5*h),pace+2.65*h);
+      rate=start.speed>.025?min(cruise,next/start.speed):brake||safe<.1?0:rate;
+    }else rate=lag>0?clamp(1-behindOther*2.1,.76,1.31):1+min(.31,behind*.58);
+    cursor=min(time,cursor+h*rate*1000);
+    const route=Shuttle.sample(cursor);
+    pace=route.speed*rate;
+    const old=bus.sweepFrom={x:bus.x,z:bus.z,a:bus.a,y:bus.roadY};
+    // Ease out a real impact displacement behind the wheel. A clamped
+    // correction stops even a pinned bus from phasing through an obstacle.
+    const error=hypot(old.x-start.x,old.z-start.z);
+    const k=min(1,h*1.35/max(.001,error));
+    if(error>.01){
+      route.x+=(old.x-start.x)*(1-k);route.z+=(old.z-start.z)*(1-k);
+    }
+    if(error>1.6||!world.pass(bus,route.x,route.z)){
+      cursor-=h*rate*1000;pace=0;
+      if(error>1.6&&world.pass(bus,old.x+(start.x-old.x)*k,old.z+(start.z-old.z)*k))
+        return {...start,x:old.x+(start.x-old.x)*k,z:old.z+(start.z-old.z)*k,a:old.a,speed:0};
+      return {...start,x:old.x,z:old.z,a:old.a,speed:0};
+    }
+    route.speed=pace;
+    return route;
+  }
+  bus.contact=(force,person,driver)=>{
+    brake=max(brake,person?3.6:clamp(.58+force*.1,.6,2.5));
+    pace=0;bus.speed=0;
+    const distance=hypot(p.x-bus.x,p.z-bus.z);
+    if(!driver&&distance<24&&(person||force>2.4))window.EngineSound?.impact?.(person?'person':'car',min(force,11)/(1+distance*.09));
+  };
+  function tick(dt,enabled,peers,traffic=[],people=[]){
     const stamp=performance.now(),delta=stamp-lastTick,expected=lastTime+delta;
     let time=now();
     if((visible||aboard())&&Math.abs(time-expected)<1800){
       time=expected+Math.max(-delta*.08,Math.min(delta*.08,time-expected));
     }
-    lastTime=time;lastTick=stamp;
+    lastTick=stamp;
     const driver=p.minibus&&p.car===8&&p.stolen;
     if(!driver&&p.minibus){delete p.minibus;release()}
     if(driver&&owned&&live.active&&time>=renew){
@@ -60811,20 +61264,34 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       if(aboard()){exit(true);toast('Рейс прерван · водитель вышел')}
       departed=true;visible=false;return;
     }
-    const at=Shuttle.sample(time);
-    const d=Math.hypot(at.x-p.x,at.z-p.z);
+    const others=live.active?peers.concat(live.nearby()):peers;
+    let lag=(live.busLag||0)*.001;
+    for(const u of others)if(!u.stale&&!u.busSeat&&u.district?.busLag>0&&hypot(u.x-p.x,u.z-p.z)<143)
+      lag=max(lag,u.district.busLag*.001);
+    const continuing=visible||aboard();
+    lag=estimateLag(lag,time,!continuing);
+    if(!continuing)cursor=time-lag*1000;
+    const at=Shuttle.sample(cursor);
+    const d=hypot(at.x-p.x,at.z-p.z);
     // Never reinsert the scheduled car on top of a witness after a theft.
     if(d>176)departed=false;
     const was=visible;
     if(d<240&&!was&&d>=184)world.orderCar(8);
     visible=enabled&&!departed&&!p.inside&&(d<184||aboard())&&world.orderCar(8)&&world.ready(at.x,at.z);
-    if(!visible&&!aboard())return;
-    if(was&&Math.hypot(bus.x-at.x,bus.z-at.z)<4)bus.sweepFrom={x:bus.x,z:bus.z,a:bus.a};else delete bus.sweepFrom;
-    Object.assign(bus,at);
+    if(!visible&&!aboard()){lastTime=time;return}
+    if(was||aboard()){
+      Object.assign(bus,advance(dt,time,others,traffic,people,lag));
+    }else{
+      delete bus.sweepFrom;
+      notice=horn=brake=0;pace=at.speed;
+      Object.assign(bus,at,{spin:0,sway:0});
+    }
+    lastTime=time;
+    bus.lag=Math.round(max(0,time-cursor));
     const r=motion.surface(bus);
     if(r)Object.assign(bus,{roadY:r.height,roadPitch:r.pitch,roadRoll:r.roll});
     if(aboard()){
-      if(!world.ready(at.x,at.z))world.request(at.x,at.z);
+      if(!world.ready(bus.x,bus.z))world.request(bus.x,bus.z);
       if(request&&bus.wait&&doorSpot(bus)){exit();toast('Остановка · '+bus.stop);return}
       const label=document.getElementById('bus-next');
       if(label){
@@ -61022,7 +61489,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
   const recovery=marsh?.rescue(p,world,toast);
   let rescuers=[];
   const engine={driving:true,onGround:true};
-  const motion=KubachiDriveMotion(world,p,(kind,severity,x,z,at)=>{
+  function vehicleHit(kind,severity,x,z,at){
     window.EngineSound?.impact?.(kind,severity);
     if(p.passengers?.length){
       lastImpact={at:trip.now(),force:Math.min(90,severity),type:Math.max(0,['car','wall','landing','person'].indexOf(kind))};
@@ -61032,7 +61499,8 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     fleet.hit(kind,severity,x,z,at);
     if(run){run.bumps++;if(!run.foot&&jobs[run.i].cargo&&run.bumps<=5)toast('Удар −15 ✦ · За груз осталось '+(75-15*run.bumps)+' ✦')}
     ping();
-  },(a,b,speed)=>roadside.contact(a,b,speed));
+  }
+  const motion=KubachiDriveMotion(world,p,vehicleHit,(a,b,speed)=>roadside.contact(a,b,speed));
   const voice=KubachiVoices(p,h);
   world.acting=voice.acting;
   const benches=KubachiKnitting(T,world,p,h,cam,voice,toast,save);
@@ -63301,11 +63769,16 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       if(pack){
         const pressure=pack.cornered>0,away=pack.free>0;
         const name='Погоня стада · '+pack.members.length;
-        const note=pressure?'Окружают · '+Math.ceil(3-pack.cornered)+' с':away?'Удержи отрыв · '+Math.ceil(6-pack.free)+' с':Number.isFinite(pack.gap)?'Отрыв · '+Math.min(45,Math.floor(pack.gap))+' / 45 м':'Оторвись на 45 м';
+        const target=pack.required||45;
+        const note=pack.foot&&p.hit?.gored?'Поднимайся…':
+          !pack.foot&&pack.elapsed-pack.punch<.72?'Удар '+pack.panel:
+          pressure?'Окружают · '+Math.ceil(6-pack.cornered)+' с':
+          away?'Удержи отрыв · '+Math.ceil(pack.hold-pack.free)+' с':
+          Number.isFinite(pack.gap)?'Отрыв · '+Math.min(target,Math.floor(pack.gap))+' / '+target+' м':'Оторвись на '+target+' м';
         if(alert.querySelector('strong').textContent!==name)alert.querySelector('strong').textContent=name;
         if(alert.querySelector('small').textContent!==note)alert.querySelector('small').textContent=note;
         alert.dataset.phase=pressure?'danger':away?'away':'active';
-        alert.lastChild.style.transform='scaleX('+(pressure?pack.cornered/3:away?pack.free/6:Number.isFinite(pack.gap)?Math.min(1,pack.gap/45):0)+')';
+        alert.lastChild.style.transform='scaleX('+(pressure?pack.cornered/6:away?pack.free/pack.hold:Number.isFinite(pack.gap)?Math.min(1,pack.gap/target):0)+')';
       }
     }
     const badge=$('wanted'),stars=convoy.remote?.level||rideStars||law.rank();
@@ -63706,6 +64179,9 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
   ];
   let nearby,homeGuest,street=[];
   const pedestrians=KubachiPedestrians(world,(npc,car,force)=>{
+    if(npc===p&&car===p.serviceBus){
+      toast(force>=3.45?'Тебя сбила маршрутка':'Маршрутка задела тебя');ping();live.wake();
+    }
     if(car===p&&npc.localId!=null){life.hit(npc,force);news.note('crash');return}
     if(car!==p||!/^v\d+$/.test(npc.pid))return;
     const i=Number(npc.pid.slice(1)),hard=force>=3.45;
@@ -63854,16 +64330,17 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     if(p.inside===10)return coffee.visitors();
     if(p.inside||S.circle)return [];
     const traffic=sharedStreet.traffic(motion.traffic());
+    const vehicles=shuttle.visible?[...traffic,shuttle.bus]:traffic;
     const witnesses=law.actors().filter(q=>!p.hiddenTraffic?.(q));
-    for(const u of witnesses)if((u.exit??1)>.6)pedestrians.resident(u,[p,...traffic],dt,true);
+    for(const u of witnesses)if((u.exit??1)>.6)pedestrians.resident(u,[p,...vehicles],dt,true);
     for(const q of roadside.actors()){
-      if(q.hit)pedestrians.resident(q,[p,...traffic],dt,true);
-      else pedestrians.resident(q,[p,...traffic.filter(c=>!c.dispute)],dt,true);
+      if(q.hit)pedestrians.resident(q,[p,...vehicles],dt,true);
+      else pedestrians.resident(q,[p,...vehicles.filter(c=>!c.dispute)],dt,true);
       witnesses.push(q);
     }
     witnesses.push(...convoy.cars());
     if(dist(-6,-1)<7)return [...witnesses,...traffic];
-    const t=(live.active?live.clock():Date.now())/1000,list=[],cars=[p,...traffic.filter(q=>q.car>=0)];
+    const t=(live.active?live.clock():Date.now())/1000,list=[],cars=[p,...vehicles.filter(q=>q.car>=0)];
     for(const [i,x,z,X,Z] of locals){
       if(dist(x,z)>36){pedestrians.forget('v'+i);continue}
       const k=t/(8+i%4)+i*1.36,u=.5+.5*sin(k),a=atan2(Z-z,X-x)+(cos(k)<0?PI:0);
@@ -64024,7 +64501,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
         if(room&&!run&&!law.rank())toast(room==='pharmacy'?'Аптека':'Кафе «В горах»');
         lastMarketRoom=room;
       }
-      const drivers=physical.filter(q=>q.remote&&!q.stale&&q.car>=0&&!q.inside&&!q.ride);
+      const drivers=physical.filter(q=>(q.remote||q===p.serviceBus)&&!q.stale&&q.car>=0&&!q.inside&&!q.ride);
       pedestrians.player(p,sharedStreet.traffic(motion.traffic()).filter(q=>q.car>=0).concat(drivers),dt,ox,oz);
       if(down!==!!p.hit&&trip.state)trip.send();
       if(down&&!p.hit){walk.reset(p.footY);walk.step(0,0,0)}
@@ -64653,7 +65130,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     social.tick(t);if(loaded){live.tick(t,dt);club?.tick(t,dt);for(const u of peers)u.voiceLevel=social.radio?.level?.(u.pid)||0}if(marker==='guest')trackGuest(live.byId(guestTarget));phone.tick(dt);court.tick();kin.tick(peers);
     sharedStreet.update(peers,dt,live);
     const freeRoad=loaded&&!duel.active()&&!live.festival.driving&&!S.circle;
-    shuttle.tick(dt,freeRoad,peers);
+    shuttle.tick(dt,freeRoad,peers,sharedStreet.traffic(motion.traffic()),street);
     const pastureTime=(live.active?live.clock():Date.now())*.001;
     p.cattle=cattle.tick(p,pastureTime,freeRoad,cam.yaw,dt,live.active?peers.concat(live.nearby()):peers);
     p.serviceBus=shuttle.visible?shuttle.bus:null;
@@ -64763,7 +65240,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
         if(!world.pass(p,p.x,p.z))rescue(true);
       }
       update(dt);
-      cattle.chase.update(p,pastureTime,dt,cam.yaw,freeRoad&&!custody.active,herdResult);
+      cattle.chase.update(p,pastureTime,dt,cam.yaw,freeRoad&&!custody.active,herdResult,herdImpact);
       // Preserve a short tap between two frames exactly once.
       if(taps.size)taps.clear();
       for(const g of grips.values())g.fresh=null;
@@ -64871,14 +65348,36 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       canMove:()=>!p.stolen&&!law.rank()&&!p.ride&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&(!trip.state||trip.state.village&&!p.court&&!crew.open()&&!convoy.open()&&!trip.state.peers.some(v=>v.ride===trip.state.me)),
       drag:()=>drag,playHorn},cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
     blocked:()=>testDrive||!!(duel.active()||run||custody.active||p.court||S.circle)});
+  function herdImpact(event){
+    const {kind,power,nx,nz,at}=event;
+    if(kind==='horn'){
+      vehicleHit('car',power,nx,nz,at);
+      window.EngineSound?.rub?.({side:nz||at*2-1,speed:2.5,slide:power*.47,scrape:true});
+      p.scars=fleet.scars();p.damage=fleet.damage();
+      p.speed-=nx*power*.062;
+      p.sway=(p.sway||0)-nz*power*.09;
+      p.bank=-nz*power*.011;
+      p.pitchRate=(p.pitchRate||0)+nx*power*.1;
+    }else{
+      pedestrians.herdHit(p,event);
+      window.EngineSound?.impact?.('person',power);
+      ping();
+    }
+    if(trip.state)trip.send();
+    live.wake();
+  }
   function herdResult(result,elapsed){
     live.wake();
     if(result==='start')toast('За тобой стадо! Удержи отрыв 6 секунд',2350);
+    if(result==='foot')toast('Стадо за тобой! Уклоняйся, когда опускают голову',2600);
+    if(result==='gore')toast('Сбили с ног! Вставай и беги в сторону',2350);
+    if(result==='down')toast('Стадо сбило тебя с ног и уходит',2600);
     if(result==='caught')toast('Стадо окружило машину · уйти не удалось',3300);
     if(result==='left')toast('Погоня прервана',1700);
     if(result==='escaped'){
-      const tenths=Math.round(elapsed*10),record=!h.herdBest||tenths<h.herdBest;
-      if(record){h.herdBest=tenths;save()}
+      const key=p.car<0?'herdFootBest':'herdBest';
+      const tenths=Math.round(elapsed*10),record=!h[key]||tenths<h[key];
+      if(record){h[key]=tenths;save()}
       toast('Оторвался от стада · '+(tenths/10).toFixed(1).replace('.',',')+' с'+(record?' · личный рекорд':''),3400);
     }
   }

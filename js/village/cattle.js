@@ -209,12 +209,44 @@ window.KubachiCattle=(()=>{
     const ring=new T.RingGeometry(.946,1,36);ring.rotateX(-PI*.5);
     for(let i=0;i<3;i++)ripples.add(new T.Mesh(ring,new T.MeshBasicMaterial({color:0xc8dbd4,transparent:true,opacity:.36,depthWrite:false})));
     const pool=new Map(),pad=new T.Object3D();
-    let lastCall=-1e5;
+    // A small shared pool, active only on a close gallop or a stamp.
+    const dust=[];
+    let lastCall=-1e5,nextPuff=0;
+    let dustTexture;
+    function puffMap(){
+      if(!dustTexture){
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+        const ctx=canvas.getContext('2d'),fade=ctx.createRadialGradient(32,32,1,32,32,32);
+        fade.addColorStop(0,'#ffffffff');fade.addColorStop(.55,'#ffffff4d');fade.addColorStop(1,'#ffffff00');
+        ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
+        dustTexture=new T.CanvasTexture(canvas);
+      }
+      return dustTexture;
+    }
+    function hoof(x,y,z,heavy){
+      if(world.weather?.state?.wet>.35)return;
+      let puff=dust[nextPuff];
+      if(!puff){
+        const material=new T.SpriteMaterial({map:puffMap(),transparent:true,depthWrite:false,color:0xe7d4b2});
+        puff=new T.Sprite(material);
+        dust.push(puff);group.add(puff);
+      }
+      nextPuff=(nextPuff+1)%8;
+      puff.position.set(x,y+.046,z);
+      puff.visible=true;puff.life=0;puff.heavy=heavy;
+    }
     function tick(p,t,enabled,yaw,dt,peers){
       chase.visitors(p,dt,peers);
       const nearby=[];group.visible=enabled&&!p.inside;
       if(!group.visible)return nearby;
       ripples.visible=false;
+      for(const cloud of dust)if(cloud.visible){
+        const age=cloud.life+=dt*2.7;
+        cloud.visible=age<1;
+        cloud.position.y+=dt*.42;
+        cloud.scale.set(.31+age*.77,.22+age*.47,1);
+        cloud.material.opacity=(cloud.heavy?.56:.32)*max(0,1-age);
+      }
       for(const m of pool.values())m.root.visible=m.manure.visible=false;
       for(let j=0;j<fields.length;j++){
         const [cx,cz,,n]=fields[j];
@@ -245,19 +277,24 @@ window.KubachiCattle=(()=>{
             pos.needsUpdate=true;
           }
           const tumble=q.fall||0,gallop=clamp(((q.speed||0)-3)*.17);
+          const ram=q.ram||0,dip=max(0,-ram),stamp=sin(max(0,(q.stamp||0)-.08)*PI/.4);
           rig.rotation.x=tumble*1.35;
           rig.position.y=.414*(1-cos(rig.rotation.x));
-          const bob=(.016+.041*gallop)*walk*sin(step*2)-.607*rest;
+          const bob=(.016+.041*gallop)*walk*sin(step*2)-.607*rest-.065*dip+.045*stamp;
           body.rotation.z=pitch;body.position.set(1.02*sin(pitch),1.02*(1-cos(pitch))+bob,0);
           body.scale.z=1+.016*sin(t*2+id);
           const low=q.water?KubachiMarsh.water:floor(.992);
-          neck.position.set(.49+.123*graze,1.135+sin(pitch)*.52+bob-.057*graze,0);
+          neck.position.set(.49+.123*graze,1.135+sin(pitch)*.52+bob-.057*graze-.17*dip,0);
           neck.scale.x=1+.185*graze;
           const reach=1.035,drop=neck.position.y-(low-base)/scale-.088;
           const target=-Math.asin(min(.995,max(.4,drop/reach)))+.164;
           neck.rotation.z=(.07+.088*sin(t*1.84+id)+.073*walk*cos(step)+.26*ease(1-abs(q.call-1)))*(1-graze)+graze*(target+.021*sin(t*4.9+id));
           neck.rotation.z-=.19*gallop+.27*abs(tumble);
           neck.rotation.y=.097*sin(t*1.46+id)+.17*graze*cos(t*.81+id)+rest*.216;
+          if(ram){
+            neck.rotation.z=neck.rotation.z*(1-abs(ram))+(ram<0?.91:.35)*ram;
+            neck.rotation.y*=1-abs(ram);
+          }
           if(q.water&&dist<45&&graze>.85){
             ripples.visible=true;
             ripples.position.set(x+u*scale*.99,low+.014,z+v*scale*.99);
@@ -268,15 +305,24 @@ window.KubachiCattle=(()=>{
           }
           tail.position.y=1.293-.86*sin(pitch)+bob;
           tail.rotation.x=sin(t*3.03+id)*(.18+.43*ease(sin(t+id)));
-          tail.rotation.z=-.117+(dung&&dung<3?-.89:0)-rest*.66;
+          tail.rotation.z=-.117+(dung&&dung<3?-.89:0)-rest*.66-.48*dip;
           let k=0;pads.visible=dist<35&&abs(tumble)<.35;
           for(const {upper,lower,foot,end,side} of legs){
             const fore=end>0,phase=step+(side<0?PI-gallop*2.39:0)+(fore?0:1.77+gallop*.84);
-            const dx=(.252+.15*gallop)*walk*sin(phase),lift=(.124+.044*gallop)*walk*max(0,cos(phase));
+            const dx=(.252+.15*gallop)*walk*sin(phase),lift=(.124+.044*gallop)*walk*max(0,cos(phase))+(fore?.18:0)*stamp;
             const anchor=.875+upper.position.x*sin(pitch)+bob;
             const xFoot=upper.position.x+dx+(fore?.019:-.005)+rest*(fore?-.29:.38);
             const zFoot=side*(.226+.016*rest);
             const ground=dist<54?floor(xFoot,zFoot):base;
+            if(fore&&side>0&&dist<22){
+              const heavy=foot.stamp>.08&&(q.stamp||0)<=.08;
+              if(dt&&(heavy||gallop>.25&&foot.raised&&lift<=.014)){
+                const X=x+scale*(u*xFoot-v*zFoot),Z=z+scale*(v*xFoot+u*zFoot);
+                window.EngineSound?.hoof?.(X-p.x,Z-p.z,yaw,q.bull,heavy);
+                if(dist<12)hoof(X,ground,Z,heavy);
+              }
+              foot.raised=lift>.014;foot.stamp=q.stamp||0;
+            }
             if(pads.visible){
               pad.position.set(xFoot+.035,(ground-base)/scale+.021,zFoot);
               pad.rotation.set(bank,0,pitch);
@@ -284,7 +330,7 @@ window.KubachiCattle=(()=>{
               pads.setMatrixAt(k++,pad.matrix);
             }
             const yFoot=lift+(ground-base)/scale;
-            const h=max(.14,anchor-yFoot),bend=.09*walk*max(0,cos(phase));
+            const h=max(.14,anchor-yFoot),bend=.09*walk*max(0,cos(phase))+(fore?.18:0)*stamp;
             const kneeX=upper.position.x+(fore?.014:-.116)+dx*.44+(fore?1:-1)*bend+rest*(fore?.142:.047);
             const kneeY=anchor-h*(.48+.23*rest);
             const aim=(o,dx,dy,x,y)=>{

@@ -1,3 +1,4 @@
+import {Shuttle} from './shuttle.mjs';
 // Private trip only. A compact, numeric street sample cannot set another
 // player's wallet, garage, steering, wanted level or passenger entitlement.
 export function readDistrict(packet, state, now){
@@ -19,11 +20,14 @@ export function readDistrict(packet, state, now){
     ids.add(id);
   }
   const sample={at:now,rows};
-  if(Array.isArray(area.herd)&&packet.car>=0){
+  const delay=Shuttle.delay(area.busLag,state,now);
+  if(delay)sample.busLag=delay;
+  if(Array.isArray(area.herd)&&(packet.car>=0||packet.car===-1&&packet.onFootHerd===true)){
     const unique=new Set();
     const animals=area.herd.slice(0,6).filter(r=>{
-      if(!Array.isArray(r)||r.length!==8||!r.every(Number.isFinite))return false;
-      const [id,x,z,a,speed,fall,rest,step]=r;
+      if(!Array.isArray(r)||(r.length!==8&&r.length!==10)||!r.every(Number.isFinite))return false;
+      const [id,x,z,a,speed,fall,rest,step,ram=0,stamp=0]=r;
+      if(Math.abs(ram)>1||stamp<0||stamp>.49)return false;
       if(!Number.isInteger(id)||id<0||id>84||unique.has(id)||Math.hypot(x-state.x,z-state.z)>144||
          Math.abs(a)>3.15||speed<0||speed>14||Math.abs(fall)>1||rest<0||rest>1||Math.abs(step)>6.29)return false;
       unique.add(id);return true;

@@ -64,5 +64,10 @@ export const Shuttle=(()=>{
       turn:q.turn+(r.turn-q.turn)*f,speed:v,wait,stop:wait?stops[q.stop]:'',next:stops[next.stop],
       eta:Math.ceil((next.time-t+period)%period)};
   }
-  return {period,sample,halts};
+  function delay(raw,pos,now){
+    if(!Number.isFinite(raw)||raw<=0||raw>period*1000||pos.inside||pos.away)return 0;
+    const at=sample(now-raw);
+    return hypot(pos.x-at.x,pos.z-at.z)<181?Math.round(raw):0;
+  }
+  return {period,sample,halts,delay};
 })();

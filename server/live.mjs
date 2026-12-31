@@ -64,7 +64,8 @@ function publicPose(p,now,check){
   const gesture=['wave','tea','ride','race','photo','tower','fire','show','horn'].includes(p.gesture)&&Number.isSafeInteger(p.gestureAt)&&
     p.gestureAt>now-8000&&p.gestureAt<=now+2000?p.gesture:'';
   const sitting=inside===10&&p.sitting===true;
-  return {...localScene(p,now),...(token(p.band)?{band:p.band}:token(p.talk)?{talk:p.talk}:{}),...(p.riding===true?{riding:true}:{}),x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
+  const busLag=Shuttle.delay(p.busLag,p,now);
+  return {...localScene(p,now),...(busLag?{busLag}:{}),...(token(p.band)?{band:p.band}:token(p.talk)?{talk:p.talk}:{}),...(p.riding===true?{riding:true}:{}),x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
     car,paint:index(p.paint,6),look:index(p.look,5),hero:index(p.hero,5),inside,
     kit:car>=0?index(p.kit,2**48-1):0,livery:car>=0?index(p.livery,3):0,
     ix:inside?bounded(p.ix,-5,5):0,iz:inside?bounded(p.iz,-6,6):0,sitting,
@@ -263,7 +264,11 @@ export async function live(sql,user,q,check,nonce){
           AND b.expires>${now} RETURNING b.seat`;
       return {until:held?until:0};
     }
-    const bus=Shuttle.sample(now);
+    // The rendezvous follows a recently observed delay, never a stop
+    // or a location supplied in the claim itself.
+    const [seen]=await sql`SELECT max((pose->>'busLag')::int) lag FROM kb_live
+      WHERE slot IS NOT NULL AND seen>${now-2200} AND pose ? 'busLag'`;
+    const bus=Shuttle.sample(now-Number(seen?.lag||0));
     check(q.mode==='take'&&bus.wait>0,409,'away');
     const [claimed]=await sql`INSERT INTO kb_live_shuttle(service,seat,expires)
       SELECT 1,l.seat,${until} FROM kb_live l WHERE l.uid=${id} AND l.seat=${seat}
@@ -353,6 +358,7 @@ export async function live(sql,user,q,check,nonce){
         WHERE p.recipient=${id} AND p.id>coalesce(r.upto,0) AND NOT EXISTS(SELECT 1 FROM kb_live_blocks
           WHERE (actor=${id} AND subject=p.sender) OR (actor=p.sender AND subject=${id}))
         ORDER BY p.thread,p.id DESC LIMIT 60) m) AS unread,
+    (SELECT max((pose->>'busLag')::int) FROM kb_live WHERE slot IS NOT NULL AND seen>${now-2200} AND pose ? 'busLag') AS lag,
     (SELECT jsonb_build_array(seat,expires) FROM kb_live_shuttle WHERE expires>${now}) AS shuttle,
     (SELECT race FROM kb_live_race WHERE pool=0) AS race,
     (SELECT jsonb_agg(n) FROM (
@@ -389,6 +395,6 @@ export async function live(sql,user,q,check,nonce){
   for(const v of outlying)visible.add(v[0]);
   const notes=(r.notes||[]).reverse().filter(n=>visible.has(n.sender===seat?n.recipient:n.sender));
   return {seat,...(enter||action==='listing'?{listing:!!r.listing}:{}),...(q.directory?{square:true,latest:Number(r.latest||0),unread:r.unread||[],profile:!!r.handle,canShare:!!user.username}:{}),slot:r.slot%12,...(enter?{spawn:r.slot}:{}),seq:Number(r.seq),now,named:!!r.named,name:publicName(seat,r.slot,r.named?user.name:''),peers,...(outlying.length?{outlying}:{}),count:1+peers.length+outlying.length,notes,
-    shuttle:r.shuttle?[visible.has(r.shuttle[0])||r.shuttle[0]===seat?r.shuttle[0]:'',Number(r.shuttle[1])]:null,
+    busLag:r.lag||0,shuttle:r.shuttle?[visible.has(r.shuttle[0])||r.shuttle[0]===seat?r.shuttle[0]:'',Number(r.shuttle[1])]:null,
     blocked,race,event,...(r.stale?{stale:true}:{})};
 }

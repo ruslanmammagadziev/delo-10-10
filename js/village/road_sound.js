@@ -404,6 +404,23 @@ window.EngineSound=(()=>{
     set(env.group.pan,.57*side/Math.max(.01,people),.37);
     return {traffic,village,crowd};
   }
+  let nextHoof=0;
+  function hoof(x,z,yaw,bull,stamp){
+    if(!ac||!live||muted||hidden||!street)return;
+    const t=now();
+    if(!stamp&&t<nextHoof)return;
+    nextHoof=t+.074;
+    const d=Math.hypot(x,z),ear=pan(street);
+    set(ear.pan,(z*Math.cos(yaw)-x*Math.sin(yaw))/Math.hypot(d,2),.012);
+    const volume=(stamp?.36:bull?.21:.16)*(own?.4:1)/(1+(d/7)**2);
+    const env=gain(ear,.0001),wood=low(env,bull?410:530);
+    wood.Q.value=4;
+    wood.frequency.exponentialRampToValueAtTime(bull?81:112,t+.06);
+    env.gain.linearRampToValueAtTime(volume,t+.003);
+    env.gain.exponentialRampToValueAtTime(.0001,t+.14);
+    const s=source(air(),wood,false,Math.random());
+    s.stop(t+.16);s.onended=()=>ear.disconnect();
+  }
   function moo(x,z,yaw,bull,id){
     if(!ac||!live||muted||hidden)return false;
     const sample=buffer('herd');if(!sample)return false;
@@ -546,7 +563,7 @@ window.EngineSound=(()=>{
     }
     s.stop(t+tail+.05);s.onended=()=>stereo.disconnect();
   }
-  return {context,output:()=>out,radioBus:()=>radio,scene,weather,stop,moo,birds,duck,volume,impact,rub,horn,
+  return {context,output:()=>out,radioBus:()=>radio,scene,weather,stop,moo,hoof,birds,duck,volume,impact,rub,horn,
     update(info){input=info},preload(i){if(cars[i]){buffer('motor'+i);buffer('load'+i);buffer(hornKey(i))}},
     preview,stopPreview,
     setMuted(v){if(v)stopPreview();const wake=muted&&!v;muted=!!v;master();if(wake)context()},

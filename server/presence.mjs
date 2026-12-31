@@ -66,8 +66,10 @@ async function flush(sql,batch){
   // Share immutable projections within this snapshot only. Every viewer still gets
   // their own exclusions, friends, notes and precise poses inside the local radius.
   const sheets=new Map();
+  let lag=0;
   for(const v of list){
     if(!v.pose)continue;
+    if(v.seen>now-2200&&v.pose.busLag)lag=Math.max(lag,v.pose.busLag);
     const p=v.pose,name=requests[0].publicName?.(v.seat,v.slot,v.first);
     const base={pid:v.seat,slot:v.slot,at:v.seen,first:v.first,handle:v.handle,name};
     // The squad key is restricted to on-duty channel members in the RP projection.
@@ -97,6 +99,6 @@ async function flush(sql,batch){
     const notes=(state.notes||[]).filter(n=>n.stamp>=r.since&&(n.sender===me.seat||n.recipient===me.seat))
       .sort((a,b)=>b.stamp-a.stamp).slice(0,48);
     resolve({slot:me.slot,seq:me.seq,stale:!me.moved||Number(me.seq)!==r.seq,named:me.named,handle:me.handle,
-      policy:me.policy,shuttle:state.shuttle,race:state.race,latest:state.latest,unread,peers,outlying,blocked:blocks,notes});
+      policy:me.policy,lag,shuttle:state.shuttle,race:state.race,latest:state.latest,unread,peers,outlying,blocked:blocks,notes});
   }
 }
