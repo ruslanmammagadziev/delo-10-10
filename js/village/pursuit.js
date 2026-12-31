@@ -271,7 +271,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     const o=post.officer??={pid:'post'+c.pid,look:2,car:-1,police:'officer',inside:0,x,z,a:c.a};
     if(o.hit||o.bump)return;
     if(o.exit!==1||o.speed||walk<1){
-      if(k>.56&&!world.pass(o,x,z)){releasePost();return}
+      if(k>.56&&!footPass(o,x,z)){releasePost();return}
       Object.assign(o,{x,z,exit:k,speed:k<1?1.38:walk<1?2.59:0});
     }
     o.a=c.a+sign*PI*.5*(1-k)+wrap(atan2(p.z-o.z,p.x-o.x)-c.a)*k;
@@ -370,6 +370,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         if(dist<range*.68||dist>range*1.54||driving&&(dist<90||dist>130))continue;
         if(live&&(!idle||time>2)&&dist<((x-p.x)*cos(p.a)+(z-p.z)*sin(p.a)>0?51:32))continue;
         if(!world.ready(x,z)||!world.pass({x,z,a,car,police:type},x,z)||
+           (foot?occupied(x,z):driver.serviceBus&&hypot(x-driver.serviceBus.x,z-driver.serviceBus.z)<6)||
            [...beat,...units].some(u=>hypot(u.x-x,u.z-z)<6)||motion.traffic().some(u=>hypot(u.x-x,u.z-z)<5))continue;
         if(!foot&&![1.5,3,5].every(d=>world.pass({x,z,a,car,police:type},x+d*cos(a),z+d*sin(a))))continue;
         // Don't place a roadblock directly in a moving driver's braking path.
@@ -402,7 +403,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       const U=cos(heading),V=sin(heading);
       const wait=[p,...motion.traffic()].some(b=>b!==c&&abs((b.z-c.z)*U-(b.x-c.x)*V)<(foot?1.6:2.2)&&
         (b.x-c.x)*U+(b.z-c.z)*V>0&&hypot(b.x-c.x,b.z-c.z)<step+2);
-      const free=!wait&&(!world.atlas.roads?.length||!inDepartureLane(c.x+step*U,c.z+step*V)||inDepartureLane(c.x,c.z))&&clearPath(c,c.x+step*U,c.z+step*V,step);
+      const free=!wait&&(!world.atlas.roads?.length||!inDepartureLane(c.x+step*U,c.z+step*V)||inDepartureLane(c.x,c.z))&&clearPath(c,c.x+step*U,c.z+step*V,step,foot);
       if(foot){
         if(!free){c.a+=1.25;c.speed=0}
         else{c.a+=clamp(wrap(heading-c.a),-.33,.33);c.speed=.94}
@@ -410,7 +411,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     }
     for(const c of beat)if(c.car<0&&!c.hit&&c.speed){
       const x=c.x+dt*c.speed*cos(c.a),z=c.z+dt*c.speed*sin(c.a);
-      if(world.pass(c,x,z)){c.x=x;c.z=z}
+      if(footPass(c,x,z)){c.x=x;c.z=z}
     }
     if(scan>0||level||p.inside||!world.ready(p.x,p.z))return;
     scan=world.orderCar(7)?2.8:.25;
@@ -494,11 +495,32 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       if(units.length>size)return;
     }
   }
-  function clearPath(c,x,z,maxLength){
-    const d=hypot(x-c.x,z-c.z)||.01,n=Math.ceil(min(d,maxLength)/.78);
+  // The scheduled bus has its own timetable and is not in motion.traffic().
+  // Test the proposed step, before committing the officer's pose. Use the
+  // actual ends of each vehicle so the patrol can get around a long van.
+  function covers(car,x,z){
+    if(!car||!(car.car>=0)||car.ride||car.inside||car.hover||car.lift>1.6||
+       abs(car.x-x)>5||abs(car.z-z)>5)return false;
+    const spec=world.atlas.garage[car.car],u=cos(car.a),v=sin(car.a),dx=x-car.x,dz=z-car.z;
+    if(!spec||abs(dx*u+dz*v)>spec[1]/2000+.29||abs(dz*u-dx*v)>spec[2]/2000+.29)return false;
+    const y=world.ground(x,z),base=car.roadY??world.ground(car.x,car.z);
+    return y!=null&&base!=null&&abs(y-base)<1.75;
+  }
+  let visitorCars=[];
+  function occupied(x,z){
+    if(covers(driver.serviceBus,x,z))return driver.serviceBus;
+    if(covers(driver,x,z))return driver;
+    for(const car of visitorCars)if(covers(car,x,z))return car;
+    for(const car of motion.traffic())if(!driver.hiddenTraffic?.(car)&&covers(car,x,z))return car;
+    return false;
+  }
+  const footPass=(c,x,z)=>!occupied(x,z)&&world.pass(c,x,z);
+  function clearPath(c,x,z,maxLength,walking=false){
+    const d=hypot(x-c.x,z-c.z)||.01,n=Math.ceil(min(d,maxLength)/(walking?.17:.78));
     for(let j=1;j<=n;j++){
       const f=j/n*min(1,maxLength/d);
-      if(!world.pass(c,c.x+(x-c.x)*f,c.z+(z-c.z)*f))return false;
+      const X=c.x+(x-c.x)*f,Z=c.z+(z-c.z)*f;
+      if(!world.pass(c,X,Z)||walking&&occupied(X,Z))return false;
     }
     return true;
   }
@@ -564,7 +586,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         const probe=foot?c:{...c,a};
         const x=c.x+range*cos(a),z=c.z+range*sin(a);
         const score=abs(off)+.38*abs(wrap(a-c.a));
-        if(score>=best||!clearPath(probe,x,z,range))continue;
+        if(score>=best||!clearPath(probe,x,z,range,foot))continue;
         best=score;c.bearing=a;c.room=range;
         if(off===0)break;
       }
@@ -578,13 +600,13 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         // An officer waves from the verge instead of running into a bonnet.
         if(!c.evade){
           c.evade=side<0?-1:1;
-          if(!clearPath(c,c.x-1.4*c.evade*sin(p.a),c.z+1.4*c.evade*cos(p.a),1.4))c.evade*=-1;
+          if(!clearPath(c,c.x-1.4*c.evade*sin(p.a),c.z+1.4*c.evade*cos(p.a),1.4,true))c.evade*=-1;
         }
         const vx=-sin(p.a)*c.evade,vz=cos(p.a)*c.evade;
         c.speed=clamp((2.5-side*c.evade)*4.4,0,4.95);
         const x=c.x+vx*dt*c.speed,z=c.z+vz*dt*c.speed;
         c.a=c.speed>.75?atan2(vz,vx):atan2(p.z-c.z,p.x-c.x);
-        if(world.pass(c,x,z)){c.x=x;c.z=z}else c.speed=0;
+        if(footPass(c,x,z)){c.x=x;c.z=z}else c.speed=0;
         return;
       }
       c.evade=0;
@@ -593,8 +615,16 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       c.a+=clamp(wrap(c.bearing-c.a),-dt*6,dt*6);
       c.speed=diversion>0?0:clamp((range-stop)*3.2,0,c.seek?3.6:5.5);
       const x=c.x+dt*c.speed*cos(c.a),z=c.z+dt*c.speed*sin(c.a);
-      if(world.pass(c,x,z)&&!motion.traffic().some(b=>hypot(x-b.x,z-b.z)<2.48)){
-        c.x=x;c.z=z;
+      const obstacle=occupied(x,z);
+      if(!obstacle&&world.pass(c,x,z)){c.x=x;c.z=z}
+      else if(obstacle){
+        // Keep the tangential part of the step while turning past a corner.
+        const u=cos(obstacle.a),v=sin(obstacle.a),dx=x-c.x,dz=z-c.z;
+        const along=dx*u+dz*v,across=dz*u-dx*v;
+        const X=c.x+along*u,Z=c.z+along*v,S=c.x-across*v,T=c.z+across*u;
+        if(abs(along)>.0001&&footPass(c,X,Z)){c.x=X;c.z=Z;c.speed=abs(along)/dt}
+        else if(abs(across)>.0001&&footPass(c,S,T)){c.x=S;c.z=T;c.speed=abs(across)/dt}
+        else c.speed=0;
       }else c.speed=0;
       return;
     }
@@ -802,7 +832,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     const chosen=crew.find(q=>q.pid===target);
     if(target&&(!chosen||time>=lock&&!arrest&&units.some(u=>nearby(u,driver,24)&&clearPath({...u,car:-1},driver.x,driver.z,25))))engage(driver,3,false);
   }
-  function step(dt){
+  function step(dt,visitors=[]){
+    visitorCars=visitors;
     const quarry=crew.find(q=>q.pid===target);
     if(quarry){quarry.chopper=driver.chopper;p=quarry}
     try{advance(dt)}finally{if(quarry)driver.chopper=quarry.chopper;p=driver}
@@ -816,7 +847,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       if((b.life-=dt)<2&&!b.hit){
         b.action='';b.a+=PI;b.speed=1.35;
         const x=b.x+cos(b.a)*dt*b.speed,z=b.z+sin(b.a)*dt*b.speed;
-        if(world.pass(b,x,z)){b.x=x;b.z=z}else b.speed=0;
+        if(footPass(b,x,z)){b.x=x;b.z=z}else b.speed=0;
       }
       if(distance(b)>38||b.life<0&&distance(b)>18)bystanders.splice(i,1);
     }

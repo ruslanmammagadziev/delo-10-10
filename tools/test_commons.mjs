@@ -69,9 +69,11 @@ test('Stone pitch uses one ball and respects reach and direction',async()=>{
   await visit(3);await reject(req(3,'kick'));
 });
 test('Nearby visitors receive bounded scene rows, car condition and no arbitrary metadata',async()=>{
-  await visit(3,{district:{rows:[[4,2,2,0,1,1,2,0,0,0,0],[1,600,0,0,0,0,0,0,0,0,0]]},instrument:{switches:8,unknown:'secret'},scars:[['front',12,500]]});
+  const walker=[0,1,2,0,0,2,1],fall=[1,0,2,0,0,2,1,.48,-1,1];
+  await visit(3,{people:[walker,fall,[...walker,9,1,1],[...walker,.1,0,2]],district:{rows:[[4,2,2,0,1,1,2,0,0,0,0],[1,600,0,0,0,0,0,0,0,0,0]]},instrument:{switches:8,unknown:'secret'},scars:[['front',12,500]]});
   const peer=(await visit(2)).peers.find(v=>v.pid===seat[3]);
   assert.equal(peer.district.rows.length,1);assert.equal(peer.scars[0][1],12);
+  assert.deepEqual(peer.district.people,[walker,fall]);
   assert.equal(peer.instrument.unknown,undefined);
 });
 test('Simultaneous views keep account state separate, loan is revocable and preserves the finish',async()=>{
@@ -132,6 +134,17 @@ test('Village event participation is once per player and rumours respect opt-out
   assert((await req(3)).stories.some(s=>s.key==='event'&&s.pid===seat[2]));
   await req(2,'quiet');
   assert(!(await req(3)).stories.some(s=>s.pid===seat[2]));
+});
+test('The Niva and snow bank leave all market arrivals clear and help is registered beside the car',async()=>{
+  now=(Math.floor(now/4800000)+1)*4800000+3600000;
+  const [x,z]=VillageRules.places[0],[X,Z]=VillageRules.eventSite(6);
+  for(let i=-3;i<=3;i++)for(let j=0;j<5;j++)assert(Math.hypot(x+i*1.23-X,z+j*1.18-Z)>2.7);
+  const cycle=VillageRules.event(now);
+  await visit(2,{x,z,car:-1},'arrive');
+  assert.equal((await req(2)).event.kind,6);
+  await reject(req(2,'help',{cycle}));
+  await visit(2,{x:X-3,z:Z,car:-1});
+  assert.equal((await req(2,'help',{cycle})).event.count,1);
 });
 test('TURN response uses ephemeral credentials and ignores invalid addresses',async()=>{
   const keys=['TURN_URLS','TURN_SECRET'],saved=keys.map(k=>process.env[k]);

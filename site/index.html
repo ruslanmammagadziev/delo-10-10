@@ -2665,6 +2665,8 @@ window.VillageRules={
   addresses:[2,4,10,1,11,12,5,5],
   homes:[799,536,532],
   costs:[5000,4800,4600,5500,4900,3700,2800,7200],
+  // Keep the full vehicle and snow bank clear of all 35 market arrival slots.
+  eventSite(kind){return kind===6?[-1.7,17.1]:this.places[this.events[kind][0]]},
   events:[
     [13,'Свадебный кортеж','Подари цветы или присоединяйся к танцу','Подарить букет'],
     [4,'Футбол у школы','Приведи команду на каменную площадку','Выйти на поле'],
@@ -8697,7 +8699,7 @@ window.KubachiFleet=function(h,p,save,toast){
   const records=h.motorLog||={};h.wear||={};
   // Scale new mechanical damage only. Saved wear, odometer and bodywork
   // keep their original units, including on borrowed vehicles.
-  const endurance=3,metersPerPoint=450*endurance,impactUnits=5*endurance;
+  const endurance=9,metersPerPoint=450*endurance,impactUnits=5*endurance;
   let dirty=0,last=null;
   const fresh=()=>({m:0,service:0,stress:0,scars:[],log:[],hits:0,repairs:0});
   const data=i=>records[i]||=fresh();
@@ -8753,7 +8755,7 @@ window.KubachiFleet=function(h,p,save,toast){
     r.scars.length=Math.min(6,r.scars.length);
     r.hits++;
     r.stress+=.4*Math.max(2,force-1)*(kind==='landing'?1.15:1)/endurance;
-    // Keep old saves in fifths, but add hits in integer fifteenths so a
+    // Keep old saves in fifths, but add hits in integer 45ths so a
     // series of small impacts counts even across saves and reloads.
     const units=Math.round((r.impactCarry||0)*endurance)+2*Math.max(1,Math.round(force*.65));
     r.impactCarry=(units%impactUnits)/endurance;
@@ -10154,7 +10156,7 @@ window.KubachiRoadArt=(()=>{
 </script>
 <script>
 // Herd members keep their pasture ids and rigs throughout the pursuit.
-// Only the driver decides the result. Other clients receive visual poses.
+// The driver owns the pursuit result. Bystanders resolve their own contacts.
 window.KubachiHerdChase=(world,fields,sample)=>{
   const {min,max,abs,cos,sin,hypot,atan2,sign}=Math;
   const clamp=(n,lo,hi)=>max(lo,min(hi,n));
@@ -10171,6 +10173,74 @@ window.KubachiHerdChase=(world,fields,sample)=>{
     const dx=x-q.x,dz=z-q.z;
     return max(abs(dx*q.u+dz*q.v)-q.l,abs(dz*q.u-dx*q.v)-q.w);
   }
+  // Samples on a timetable must not resume on the far side of a blocked lane.
+  // Keep their displaced poses until they have walked back to their schedule.
+  const held=new Map(),vehicles=[];
+  function road(p,peers=[],traffic=[]){
+    vehicles.length=0;
+    const add=q=>{
+      if(!q||q.inside||q.ride||q.stale||q.away)return;
+      const car=q.car<0?q.park:q;
+      if(car&&car.car>=0&&world.atlas.garage[car.car]&&!car.hover&&!(car.lift>1.6))vehicles.push(car);
+    };
+    add(p.serviceBus);
+    for(const q of traffic)add(q);
+    for(const q of peers)add(q);
+  }
+  // Project the shoulders and haunches onto the two chassis axes and
+  // the animal's side. Use the shortest separation, including at corners.
+  function push(c,q){
+    if(!q||abs(c.x-q.x)>5.5||abs(c.z-q.z)>5.5||q.hover||q.lift>1.6)return false;
+    const spec=world.atlas.garage[q.car];
+    if(!spec)return false;
+    const s=size(c),a=cos(c.a),b=sin(c.a),u=cos(q.a),v=sin(q.a);
+    // The muzzle projects beyond the shoulders except during a head-down
+    // ram. Keep room for the horns to meet the panel during that lunge.
+    const angle=c.ram<0?c.ram*.91:(c.ram||0)*.35;
+    const nose=max(1.085,.49+.955*cos(angle)+.17*sin(angle));
+    const shift=(nose-.955)*.5*s;
+    const dx=c.x-q.x+shift*a,dz=c.z-q.z+shift*b;
+    const l=spec[1]/2000,w=spec[2]/2000,r=(.39+.1*(c.rest||0))*s,h=.565*s+shift;
+    const x=dx*u+dz*v,z=dz*u-dx*v,y=dz*a-dx*b;
+    const co=abs(u*a+v*b),si=abs(u*b-v*a);
+    const end=l+h*co+r-abs(x),side=w+h*si+r-abs(z),flank=l*si+w*co+r-abs(y);
+    if(min(end,side,flank)<=0)return false;
+    const base=world.ground(c.x,c.z),deck=q.roadY??world.ground(q.x,q.z);
+    if(base==null||deck==null)return false;
+    const floor=deck+(q.lift||0)+x*sin(q.roadPitch||0)-z*sin(q.roadRoll||0);
+    if(floor>base+1.38||floor+spec[3]*.001<base+.14)return false;
+    let nx,nz;
+    if(end<=side&&end<=flank){nx=u*(sign(x)||1);nz=v*(sign(x)||1)}
+    else if(side<=flank){nx=-v*(sign(z)||1);nz=u*(sign(z)||1)}
+    else {nx=-b*(sign(y)||1);nz=a*(sign(y)||1)}
+    const depth=min(end,side,flank)+.002;
+    c.x+=nx*depth;c.z+=nz*depth;
+    return true;
+  }
+  function separateCars(p,c){
+    const own=p.car<0?p.park:p.ride?null:p;
+    let moved=push(c,own);
+    for(const car of vehicles)if(push(c,car))moved=true;
+    if(moved&&vehicles.length)push(c,own);
+    return moved;
+  }
+  function pasture(p,j,i,t,dt){
+    const q=sample(j,i,t),c=held.get(q.id);
+    if(c){
+      const dx=q.x-c.x,dz=q.z-c.z,d=hypot(dx,dz),step=dt*1.85;
+      if(d>step){
+        q.x=c.x+dx*step/d;q.z=c.z+dz*step/d;
+        q.a=wrap(c.a+clamp(wrap(atan2(dz,dx)-c.a),-dt*3,dt*3));
+        q.rest=q.graze=0;
+        q.walk=1;q.step=c.step+step*4.6;
+      }else held.delete(q.id);
+    }
+    if(separateCars(p,q)){
+      held.set(q.id,q);
+      if(c&&distance(c,q)<dt*.2){q.walk=0;q.step=c.step}
+    }else if(held.has(q.id))held.set(q.id,q);
+    return q;
+  }
   function impact(p,cow){
     const from=p.sweepFrom||p,spec=world.atlas.garage[p.car];
     const l=spec[1]/2000,w=spec[2]/2000;
@@ -10182,9 +10252,12 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       const t=i/n,a=from.a+wrap(p.a-from.a)*t,u=cos(a),v=sin(a);
       const x=cow.x-from.x-t*dx,z=cow.z-from.z-t*dz;
       const along=x*u+z*v,across=z*u-x*v;
-      if(abs(along)>l+1.14||abs(across)>w+1.14)continue;
-      for(const m of [0,.62,-.52]){
-        if(hypot(max(0,abs(along+m*cos(cow.a-a))-l),max(0,abs(across+m*sin(cow.a-a))-w))<.39)
+      if(abs(along)>l+1.7||abs(across)>w+1.7)continue;
+      const ground=world.ground(cow.x,cow.z),deck=p.roadY??world.ground(p.x,p.z);
+      if(ground==null||deck==null||abs(ground-deck)>1.62)continue;
+      for(const offset of [0,.695,-.565,1.05]){
+        const m=offset*size(cow);
+        if(hypot(max(0,abs(along+m*cos(cow.a-a))-l),max(0,abs(across+m*sin(cow.a-a))-w))<.42*size(cow))
           return {side:across>=0?1:-1,u,v,w,l,along};
       }
     }
@@ -10202,20 +10275,21 @@ window.KubachiHerdChase=(world,fields,sample)=>{
   function touch(p,t){
     if(cooldown>0||p.car<0||p.ride||p.inside||p.hover||p.lift>.31||p.duelling||abs(p.speed)<2.2)return;
     for(const cow of p.cattle||[]){
-      if(cow.remote||cow.struck||cow.returning||distance(cow,p)>9)continue;
+      if(cow.remote||cow.down!=null||cow.returning||distance(cow,p)>9)continue;
       const hit=impact(p,cow);
       if(!hit)continue;
       const field=Math.floor(cow.id/7);
       if(!pack){
         const members=Array.from({length:fields[field][3]},(_,i)=>{
-          const c=sample(field,i,t);
+          const id=field*7+i,c=p.cattle.find(q=>q.id===id)||sample(field,i,t);
+          held.delete(id);
           return {...c,graze:0,speed:0,walk:0,restStart:c.rest,stagger:.26+.13*i,fall:0,call:6,dung:0};
         });
         pack={field,members,foot:false,falls:0,grace:0,next:1.25,dents:0,elapsed:0,free:0,cornered:0,call:0,trail:[{x:p.x,z:p.z}],x:p.x,z:p.z};
       }
       if(pack.field!==field)continue;
       const member=pack.members[cow.id%7];
-      if(!member.struck)strike(member,p,hit);
+      if(member.down==null)strike(member,p,hit);
     }
   }
   function move(c,x,z){
@@ -10313,6 +10387,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       c.ram=pose(t);
       const thrust=shift(t)-shift(t-dt/count),u=cos(c.a),v=sin(c.a);
       if(!a.hit||thrust<0)move(c,c.x+thrust*u,c.z+thrust*v);
+      if(!a.foot)push(c,p);
       if(t<wind||t>wind+.37||a.hit||!a.foot&&p.lift>.46||a.foot&&(p.hit||p.lift>.67))continue;
       // Match the tapered tips of the horn rig in cattle.js, including
       // bull width. Contact is resolved in the target's local axes.
@@ -10360,7 +10435,11 @@ window.KubachiHerdChase=(world,fields,sample)=>{
     if(!clear(c,X,Z))return false;
     // Aim one tip at the player's torso. A bull's horns straddle the
     // shoulders if the line of its nose points straight at the target.
-    const aim=s.foot?(c.id%2?1:-1)*Math.atan2(c.bull?.38:.23,1.16):0;
+    // At a bumper corner a straight line between the horns can miss
+    // both panels. Turn slightly to catch the nearer panel with one tip.
+    const corner=!s.foot&&abs(m)===s.l&&abs(n)===s.w;
+    const aim=s.foot?(c.id%2?1:-1)*atan2(c.bull?.38:.23,1.16):
+      corner?sign(m*n)*atan2(c.bull?.41:.32,1.16):0;
     const turn=wrap(atan2(Z-c.z,X-c.x)+aim-c.a);
     c.a=wrap(c.a+clamp(turn,-dt*5.4,dt*5.4));
     c.speed=0;c.walk=.3;
@@ -10509,6 +10588,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       run(c,goal,speed,dt,s.members,car||shelter);
     }
     separate(s.members,dt,s.stomper);
+    for(const c of s.members)separateCars(p,c);
     s.gap=nearest;
     if(caller&&s.elapsed>=s.call&&nearest<35){
       window.EngineSound?.moo?.(caller.x-p.x,caller.z-p.z,yaw,caller.bull,caller.id);
@@ -10533,12 +10613,62 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       const goal=sample(Math.floor(id/7),id%7,t);
       if(pack?.field===Math.floor(id/7)){home.delete(id);continue}
       if(distance(p,c)>136&&distance(p,goal)>136||distance(c,goal)<.34){home.delete(id);continue}
-      if(fallen(c,dt))continue;
+      if(fallen(c,dt)){separateCars(p,c);continue}
       c.rest=max(0,c.rest-dt);
       if(!c.rest)run(c,goal,3.8,dt,home.values());
+      separateCars(p,c);
     }
   }
-  function update(p,t,dt,yaw,enabled,notify,hit){
+  // Each player resolves their own fall from the herd poses they see. No
+  // network packet can nominate a victim. Residents use the same contact.
+  const previous=new WeakMap(),walkers=new WeakMap();
+  let clock=0;
+  function bystanders(p,dt,street,hit,react){
+    clock+=dt;
+    if(!pack&&!remote.size)return;
+    const people=street.filter(u=>u.car<0&&!u.inside&&!u.remote&&!u.storyOnly&&!u.ride&&!u.sitting&&(u.exit??1)>.6);
+    if(remote.size&&p.car<0&&!p.ride&&!p.climb&&!p.action&&!p.orchardSeat)people.push(p);
+    function check(c){
+      const old=previous.get(c);
+      previous.set(c,{x:c.x,z:c.z,a:c.a,speed:c.speed,time:clock});
+      if(c.down!=null||c.rest>.12||abs(c.fall)>.1||c.returning)return;
+      const seen=old&&clock-old.time<.2&&distance(c,old)<2.5;
+      const dx=seen?c.x-old.x:0,dz=seen?c.z-old.z:0;
+      const u=cos(c.a),v=sin(c.a),s=size(c);
+      // The backward step in the wind-up and grazing are harmless.
+      const advancing=dx*u+dz*v;
+      // A delayed sample can already report braking while the visible
+      // shoulders are still crossing a walker. Sweep that last stride too.
+      if(!(c.speed>1.4)&&!(seen&&old.speed>1.4&&advancing>dt*.5)&&!(c.ram&&advancing>dt*.3))return;
+      for(const q of people){
+        if(q===p&&!c.remote||q.hit||q.lift>.65||distance(q,c)>4.8)continue;
+        const last=walkers.get(q);
+        if(last?.until>clock)continue;
+        const moved=last&&clock-last.time<.2&&distance(q,last)<1.45;
+        const mx=dx-(moved?q.x-last.x:0),mz=dz-(moved?q.z-last.z:0);
+        const steps=max(1,Math.ceil(hypot(mx,mz)/.19));
+        for(let j=0;j<=steps;j++){
+          const t=j/steps,x=q.x-c.x+mx*t,z=q.z-c.z+mz*t;
+          const a=c.a+(seen?wrap(old.a-c.a)*t:0),ca=cos(a),sa=sin(a);
+          const along=x*ca+z*sa,side=z*ca-x*sa;
+          const body=hypot(side,along-clamp(along,-.55*s,.65*s))<.37*s+.24;
+          const horns=hypot(abs(side)-(c.bull?.47:.36)*s,along-1.12*s)<.31;
+          const head=hypot(side,along-1.19*s)<.19*s+.24;
+          if(!body&&!horns&&!head)continue;
+          const y=q.footY??world.ground(q.x,q.z),base=world.ground(c.x,c.z);
+          if(y==null||base==null||abs(y-base)>.92||!clear(c,q.x,q.z))break;
+          const event={kind:'gore',power:c.bull?8.2:6.1,u:ca,v:sa,cow:c};
+          if(q===p)hit?.(event);else react?.(q,event);
+          walkers.set(q,{until:clock+4.8});
+          break;
+        }
+      }
+    }
+    if(pack)for(const c of pack.members)check(c);
+    for(const c of remote.values())check(c);
+    for(const q of people)walkers.set(q,{x:q.x,z:q.z,time:clock,until:walkers.get(q)?.until});
+  }
+  function update(p,t,dt,yaw,enabled,notify,hit,street=[],react){
     cooldown=max(0,cooldown-dt);
     const q=p.car<0&&p.park,dim=q&&world.atlas.garage[q.car];
     shelter=dim?{x:q.x,z:q.z,a:q.a,u:cos(q.a),v:sin(q.a),l:dim[1]/2000,w:dim[2]/2000}:null;
@@ -10555,6 +10685,8 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       }
     }
     returning(p,t,dt);
+    for(const c of remote.values())separateCars(p,c);
+    if(enabled&&!p.inside&&!p.duelling&&dt>0)bystanders(p,dt,street,hit,react);
     p.herd=pack?.members.map(c=>[c.id,c.x,c.z,wrap(c.a),c.speed,c.fall,c.rest,c.step%6.283,c.ram||0,c.stamp||0]);
   }
   function visitors(p,dt,peers){
@@ -10575,14 +10707,15 @@ window.KubachiHerdChase=(world,fields,sample)=>{
           q={...sample(j,i,0),x,z,a,step,remote:true,dung:0,graze:0,call:6};
           home.delete(id);remote.set(id,q);
         }
-        const k=1-Math.exp(-dt*12);
+        // A delayed pose must not jump from one side of a van to the other.
+        const k=min(1-Math.exp(-dt*12),dt*18/max(.01,hypot(x-q.x,z-q.z)));
         q.x+=(x-q.x)*k;q.z+=(z-q.z)*k;q.a+=wrap(a-q.a)*k;
         q.walk=min(1,speed);q.step+=wrap(step-q.step)*k;
         q.fall=fall;q.rest=rest;q.speed=speed;q.ram=ram;q.stamp=stamp;q.ttl=.48;
       }
     }
   }
-  return {update,visitors,get active(){return pack},
+  return {update,visitors,road,pasture,separateCars,get active(){return pack},
     pose:(j,i)=>pack?.field===j?pack.members[i]:remote.get(j*7+i)||home.get(j*7+i),
     includes:j=>pack?.field===j||remote.size>0||home.size>0};
 };
@@ -10826,10 +10959,29 @@ window.KubachiCattle=(()=>{
       puff.position.set(x,y+.046,z);
       puff.visible=true;puff.life=0;puff.heavy=heavy;
     }
-    function tick(p,t,enabled,yaw,dt,peers){
+    // Sample before traffic brakes. Pose the meshes after both the vehicles
+    // and the herd have moved so contact is drawn on the same frame.
+    const visible=[];
+    function tick(p,t,enabled,dt,peers,traffic){
+      chase.road(p,peers,traffic);
       chase.visitors(p,dt,peers);
       const nearby=[];group.visible=enabled&&!p.inside;
+      visible.length=0;
       if(!group.visible)return nearby;
+      for(let j=0;j<fields.length;j++){
+        const [cx,cz,,n]=fields[j];
+        if(hypot(p.x-cx,p.z-cz)>154&&!chase.includes(j))continue;
+        for(let i=0;i<n;i++){
+          const q=chase.pose(j,i)||chase.pasture(p,j,i,t,dt);
+          if(world.ground(q.x,q.z)==null)continue;
+          if(hypot(q.x-p.x,q.z-p.z)<95)nearby.push(q);
+          visible.push(q);
+        }
+      }
+      return nearby;
+    }
+    function draw(p,t,yaw,dt){
+      if(!group.visible)return;
       ripples.visible=false;
       for(const cloud of dust)if(cloud.visible){
         const age=cloud.life+=dt*2.7;
@@ -10839,14 +10991,12 @@ window.KubachiCattle=(()=>{
         cloud.material.opacity=(cloud.heavy?.56:.32)*max(0,1-age);
       }
       for(const m of pool.values())m.root.visible=m.manure.visible=false;
-      for(let j=0;j<fields.length;j++){
-        const [cx,cz,,n]=fields[j];
-        if(hypot(p.x-cx,p.z-cz)>154&&!chase.includes(j))continue;
-        for(let i=0;i<n;i++){
-          const q=chase.pose(j,i)||sample(j,i,t),{x,z,a,id,graze,walk,step,dung}=q;
+      for(const pose of visible){
+          const q=chase.pose(Math.floor(pose.id/7),pose.id%7)||pose;
+          chase.separateCars(p,q);
+          const {x,z,a,id,graze,walk,step,dung}=q;
           const y=world.ground(x,z);if(y==null)continue;
           const dist=hypot(x-p.x,z-p.z),u=cos(a),v=sin(a);
-          if(dist<95)nearby.push(q);
           if(!pool.has(id))pool.set(id,animal(q));
           if(dist>164)continue;
           const {root,rig,body,neck,legs,tail,shadow,pads,scale,manure}=pool.get(id);
@@ -10944,11 +11094,9 @@ window.KubachiCattle=(()=>{
             manure.userData.started=dung;manure.visible=true;manure.scale.setScalar(ease(dung*1.3)*ease((53-dung)*.4));
           }else if(!dung)manure.userData.started=0;
           if(dist<39&&q.call<.52&&t-lastCall>11&&window.EngineSound?.moo?.(x-p.x,z-p.z,yaw,q.bull,id))lastCall=t;
-        }
       }
-      return nearby;
     }
-    return {tick,chase};
+    return {tick,draw,chase};
   }
   return {fields,sample,build};
 })();
@@ -41652,7 +41800,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     const o=post.officer??={pid:'post'+c.pid,look:2,car:-1,police:'officer',inside:0,x,z,a:c.a};
     if(o.hit||o.bump)return;
     if(o.exit!==1||o.speed||walk<1){
-      if(k>.56&&!world.pass(o,x,z)){releasePost();return}
+      if(k>.56&&!footPass(o,x,z)){releasePost();return}
       Object.assign(o,{x,z,exit:k,speed:k<1?1.38:walk<1?2.59:0});
     }
     o.a=c.a+sign*PI*.5*(1-k)+wrap(atan2(p.z-o.z,p.x-o.x)-c.a)*k;
@@ -41751,6 +41899,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         if(dist<range*.68||dist>range*1.54||driving&&(dist<90||dist>130))continue;
         if(live&&(!idle||time>2)&&dist<((x-p.x)*cos(p.a)+(z-p.z)*sin(p.a)>0?51:32))continue;
         if(!world.ready(x,z)||!world.pass({x,z,a,car,police:type},x,z)||
+           (foot?occupied(x,z):driver.serviceBus&&hypot(x-driver.serviceBus.x,z-driver.serviceBus.z)<6)||
            [...beat,...units].some(u=>hypot(u.x-x,u.z-z)<6)||motion.traffic().some(u=>hypot(u.x-x,u.z-z)<5))continue;
         if(!foot&&![1.5,3,5].every(d=>world.pass({x,z,a,car,police:type},x+d*cos(a),z+d*sin(a))))continue;
         // Don't place a roadblock directly in a moving driver's braking path.
@@ -41783,7 +41932,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       const U=cos(heading),V=sin(heading);
       const wait=[p,...motion.traffic()].some(b=>b!==c&&abs((b.z-c.z)*U-(b.x-c.x)*V)<(foot?1.6:2.2)&&
         (b.x-c.x)*U+(b.z-c.z)*V>0&&hypot(b.x-c.x,b.z-c.z)<step+2);
-      const free=!wait&&(!world.atlas.roads?.length||!inDepartureLane(c.x+step*U,c.z+step*V)||inDepartureLane(c.x,c.z))&&clearPath(c,c.x+step*U,c.z+step*V,step);
+      const free=!wait&&(!world.atlas.roads?.length||!inDepartureLane(c.x+step*U,c.z+step*V)||inDepartureLane(c.x,c.z))&&clearPath(c,c.x+step*U,c.z+step*V,step,foot);
       if(foot){
         if(!free){c.a+=1.25;c.speed=0}
         else{c.a+=clamp(wrap(heading-c.a),-.33,.33);c.speed=.94}
@@ -41791,7 +41940,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     }
     for(const c of beat)if(c.car<0&&!c.hit&&c.speed){
       const x=c.x+dt*c.speed*cos(c.a),z=c.z+dt*c.speed*sin(c.a);
-      if(world.pass(c,x,z)){c.x=x;c.z=z}
+      if(footPass(c,x,z)){c.x=x;c.z=z}
     }
     if(scan>0||level||p.inside||!world.ready(p.x,p.z))return;
     scan=world.orderCar(7)?2.8:.25;
@@ -41875,11 +42024,32 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       if(units.length>size)return;
     }
   }
-  function clearPath(c,x,z,maxLength){
-    const d=hypot(x-c.x,z-c.z)||.01,n=Math.ceil(min(d,maxLength)/.78);
+  // The scheduled bus has its own timetable and is not in motion.traffic().
+  // Test the proposed step, before committing the officer's pose. Use the
+  // actual ends of each vehicle so the patrol can get around a long van.
+  function covers(car,x,z){
+    if(!car||!(car.car>=0)||car.ride||car.inside||car.hover||car.lift>1.6||
+       abs(car.x-x)>5||abs(car.z-z)>5)return false;
+    const spec=world.atlas.garage[car.car],u=cos(car.a),v=sin(car.a),dx=x-car.x,dz=z-car.z;
+    if(!spec||abs(dx*u+dz*v)>spec[1]/2000+.29||abs(dz*u-dx*v)>spec[2]/2000+.29)return false;
+    const y=world.ground(x,z),base=car.roadY??world.ground(car.x,car.z);
+    return y!=null&&base!=null&&abs(y-base)<1.75;
+  }
+  let visitorCars=[];
+  function occupied(x,z){
+    if(covers(driver.serviceBus,x,z))return driver.serviceBus;
+    if(covers(driver,x,z))return driver;
+    for(const car of visitorCars)if(covers(car,x,z))return car;
+    for(const car of motion.traffic())if(!driver.hiddenTraffic?.(car)&&covers(car,x,z))return car;
+    return false;
+  }
+  const footPass=(c,x,z)=>!occupied(x,z)&&world.pass(c,x,z);
+  function clearPath(c,x,z,maxLength,walking=false){
+    const d=hypot(x-c.x,z-c.z)||.01,n=Math.ceil(min(d,maxLength)/(walking?.17:.78));
     for(let j=1;j<=n;j++){
       const f=j/n*min(1,maxLength/d);
-      if(!world.pass(c,c.x+(x-c.x)*f,c.z+(z-c.z)*f))return false;
+      const X=c.x+(x-c.x)*f,Z=c.z+(z-c.z)*f;
+      if(!world.pass(c,X,Z)||walking&&occupied(X,Z))return false;
     }
     return true;
   }
@@ -41945,7 +42115,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         const probe=foot?c:{...c,a};
         const x=c.x+range*cos(a),z=c.z+range*sin(a);
         const score=abs(off)+.38*abs(wrap(a-c.a));
-        if(score>=best||!clearPath(probe,x,z,range))continue;
+        if(score>=best||!clearPath(probe,x,z,range,foot))continue;
         best=score;c.bearing=a;c.room=range;
         if(off===0)break;
       }
@@ -41959,13 +42129,13 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         // An officer waves from the verge instead of running into a bonnet.
         if(!c.evade){
           c.evade=side<0?-1:1;
-          if(!clearPath(c,c.x-1.4*c.evade*sin(p.a),c.z+1.4*c.evade*cos(p.a),1.4))c.evade*=-1;
+          if(!clearPath(c,c.x-1.4*c.evade*sin(p.a),c.z+1.4*c.evade*cos(p.a),1.4,true))c.evade*=-1;
         }
         const vx=-sin(p.a)*c.evade,vz=cos(p.a)*c.evade;
         c.speed=clamp((2.5-side*c.evade)*4.4,0,4.95);
         const x=c.x+vx*dt*c.speed,z=c.z+vz*dt*c.speed;
         c.a=c.speed>.75?atan2(vz,vx):atan2(p.z-c.z,p.x-c.x);
-        if(world.pass(c,x,z)){c.x=x;c.z=z}else c.speed=0;
+        if(footPass(c,x,z)){c.x=x;c.z=z}else c.speed=0;
         return;
       }
       c.evade=0;
@@ -41974,8 +42144,16 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       c.a+=clamp(wrap(c.bearing-c.a),-dt*6,dt*6);
       c.speed=diversion>0?0:clamp((range-stop)*3.2,0,c.seek?3.6:5.5);
       const x=c.x+dt*c.speed*cos(c.a),z=c.z+dt*c.speed*sin(c.a);
-      if(world.pass(c,x,z)&&!motion.traffic().some(b=>hypot(x-b.x,z-b.z)<2.48)){
-        c.x=x;c.z=z;
+      const obstacle=occupied(x,z);
+      if(!obstacle&&world.pass(c,x,z)){c.x=x;c.z=z}
+      else if(obstacle){
+        // Keep the tangential part of the step while turning past a corner.
+        const u=cos(obstacle.a),v=sin(obstacle.a),dx=x-c.x,dz=z-c.z;
+        const along=dx*u+dz*v,across=dz*u-dx*v;
+        const X=c.x+along*u,Z=c.z+along*v,S=c.x-across*v,T=c.z+across*u;
+        if(abs(along)>.0001&&footPass(c,X,Z)){c.x=X;c.z=Z;c.speed=abs(along)/dt}
+        else if(abs(across)>.0001&&footPass(c,S,T)){c.x=S;c.z=T;c.speed=abs(across)/dt}
+        else c.speed=0;
       }else c.speed=0;
       return;
     }
@@ -42183,7 +42361,8 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     const chosen=crew.find(q=>q.pid===target);
     if(target&&(!chosen||time>=lock&&!arrest&&units.some(u=>nearby(u,driver,24)&&clearPath({...u,car:-1},driver.x,driver.z,25))))engage(driver,3,false);
   }
-  function step(dt){
+  function step(dt,visitors=[]){
+    visitorCars=visitors;
     const quarry=crew.find(q=>q.pid===target);
     if(quarry){quarry.chopper=driver.chopper;p=quarry}
     try{advance(dt)}finally{if(quarry)driver.chopper=quarry.chopper;p=driver}
@@ -42197,7 +42376,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       if((b.life-=dt)<2&&!b.hit){
         b.action='';b.a+=PI;b.speed=1.35;
         const x=b.x+cos(b.a)*dt*b.speed,z=b.z+sin(b.a)*dt*b.speed;
-        if(world.pass(b,x,z)){b.x=x;b.z=z}else b.speed=0;
+        if(footPass(b,x,z)){b.x=x;b.z=z}else b.speed=0;
       }
       if(distance(b)>38||b.life<0&&distance(b)>18)bystanders.splice(i,1);
     }
@@ -43474,7 +43653,14 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       // A light first touch must not shield the walker from a harder
       // follow-through. Only the original encounter charges reputation.
       if(u.hit){if(!u.hit.fall&&k.power>=3.45)strike(u,c,k);continue}
-      if(k.power<.68){u.x=ox;u.z=oz;u.speed=0;continue}
+      if(k.power<.68){
+        // Live actors (patrol, roadside drivers) already took their step.
+        // A slow van may also have moved since the previous pose.
+        if(!live){u.x=ox;u.z=oz}
+        const end=contact(c,u,0);
+        if(end)move(u,end.nx*(end.depth+.01),end.nz*(end.depth+.01));
+        u.speed=0;continue;
+      }
       strike(u,c,k);break;
     }
     const h=u.hit;
@@ -58602,7 +58788,7 @@ window.KubachiVillageClub=function(ui){
         (!r.ended?button('nav:'+r.spot,'Показать финиш'):''))).join('')+
       live.people.filter(v=>v.car>=0&&!v.riding&&near(v)<12).map(v=>line('duel:'+v.pid,v.name,cars[v.car],'auto')).join('')+b('lf:race','Открытая гонка по трассе');
     case 'board':return note('Победы в уличных гонках за эту неделю')+(view.top.map((v,j)=>note((j+1)+'. '+html(v.name)+' · '+v.wins+' · лучший результат '+(v.best/1000).toFixed(1)+' с')).join('')||note('Первое место пока свободно.'));
-    case 'event':return box(name,note(names[i]+' · ещё '+Math.ceil(((e.cycle+1)*600000-time())/60000)+' мин')+note(task+' · участников '+e.count)+grid(button('nav:'+i,'Маршрут'),button('eventGo','На место'))+
+    case 'event':return box(name,note(names[i]+' · ещё '+Math.ceil(((e.cycle+1)*600000-time())/60000)+' мин')+note(task+' · участников '+e.count)+grid(button(e.kind===6?'eventNav':'nav:'+i,'Маршрут'),button('eventGo','На место'))+
       (e.kind===1?button('pitch','Собрать команды',true):button('help',e.mine?'Ты участвуешь':e.kind===0&&p.car>=0?'В кортеж':action,true,e.mine))+
       (e.kind===3?e.participants.map(v=>button('vote:'+v.pid,html(v.name)+' · ♥ '+v.votes)).join(''):''))+
       live.people.filter(v=>v.sos).map(v=>line('person:'+v.pid,v.name,v.sos==='bog'?'Машина в болоте':'Полицейская погоня')).join('')+
@@ -58798,6 +58984,7 @@ window.KubachiVillageClub=function(ui){
     if(op==='refresh')return request();
     if(!view||busy)return;
     const link=view.links.find(o=>o.ref===i),race=races().find(r=>r.ref===i),listing=view.sales.find(v=>v.serial===i);
+    if(op==='eventNav'&&e?.kind===6)return ui.mark(...rules.eventSite(6),eventTitle(e));
     if(op==='nav'||op==='startAt'){
       if(op==='nav')return go('mark'+i);
       if(race)ui.mark(...race.start,'Старт гонки');return;
@@ -58856,7 +59043,11 @@ window.KubachiVillageClub=function(ui){
         return ui.travel(rules.addresses[a]);
       }
       if(op==='field'){close();ui.visit([...rules.court(-1,-1.25),2.077]);return toast('Футбол · выбери команду у мяча')}
-      if(op==='eventGo')return ui.travel(rules.events[e.kind][0],p.car>=0&&[0,3].includes(e.kind));
+      if(op==='eventGo'){
+        ui.travel(rules.events[e.kind][0],p.car>=0&&[0,3].includes(e.kind));
+        if(e.kind===6)ui.mark(...rules.eventSite(6),eventTitle(e));
+        return;
+      }
       area='market';return ui.travel(0);
     }
     const actions={
@@ -58903,9 +59094,9 @@ window.KubachiVillageClub=function(ui){
       if(dist(...rules.court(v.x,v.z))<2.6)return ['nb:kick','Удар'];
     }
     if(pending())return ['nb:offers','Приглашение'];
-    const e=view.event,site=rules.places[rules.events[e.kind][0]];
+    const e=view.event,site=rules.eventSite(e.kind);
     const nearby=dist(...site);
-    if(!e.mine&&((e.kind===2||e.kind===6)&&e.count<3&&nearby<8||e.kind===4&&!e.count&&dist(site[0]+5,site[1]+4)<3.8))return ['nb:help',rules.events[e.kind][3]];
+    if(!e.mine&&((e.kind===2||e.kind===6)&&e.count<3&&nearby<(e.kind===6?5:8)||e.kind===4&&!e.count&&dist(site[0]+5,site[1]+4)<3.8))return ['nb:help',rules.events[e.kind][3]];
     if(p.car<0){
       const home=view.house.find(i=>i<3&&dist(...window.KubachiLanes[rules.homes[i]])<4.2);
       if(home!=null)return ['nb:address:'+home,'Мой дом'];
@@ -58913,17 +59104,22 @@ window.KubachiVillageClub=function(ui){
     if(races().some(r=>!r.ended&&!r.go&&r.invited&&!r.joined))return ['nb:race','На старт'];
     return null;
   }
+  let snowCycle=-1;
   function actors(){
-    if(!view||!access()||p.inside)return [];
+    if(!view||!access()||p.inside){snowCycle=-1;return []}
     const yard=dist(...rules.exhibition)<74&&(view.exhibit||area==='hotel');
-    if(!yard&&dist(...rules.places[0])>65)return [];
+    if(!yard&&dist(...rules.places[0])>65){snowCycle=-1;return []}
     const page=Math.max(0,Math.floor(view.sales.findIndex(c=>c.serial===review)/5));
     const carsHere=yard?(area==='hotel'?view.garage:view.exhibit.cars):view.sales.slice(page*5,page*5+5);
     const parking=yard&&window.KubachiResort.parts.find(v=>v.type==='parking');
-    const start=rules.places[0],items=[];
+    const items=[];
     const e=view.event;
     if(e.kind===6&&e.count<3&&!yard&&world.orderCar(3)){
-      items.push({pid:'market-car-club-snow',car:3,x:start[0]-.55,z:start[1]+1.5,a:-1.19,paint:2,inside:0,parked:true,look:1,speed:0,instrument:{switches:3}});
+      const [x,z]=rules.eventSite(6);
+      const car={pid:'market-car-club-snow',car:3,x,z,a:-1.19,paint:2,inside:0,parked:true,look:1,speed:0,instrument:{switches:3}};
+      // The event may start mid-walk, or load after the player arrives.
+      if(snowCycle!==e.cycle&&dist(x,z)>(p.car>=0?5.2:2.7)&&world.pass(car,x,z))snowCycle=e.cycle;
+      if(snowCycle===e.cycle)items.push(car);
     }
     for(const [i,c] of carsHere.slice(0,yard?12:5).entries()){
       if(!world.orderCar(c.model))continue;
@@ -59002,8 +59198,8 @@ window.KubachiVillageClub=function(ui){
       prop.removeFromParent();prop.traverse(v=>{v.geometry?.dispose();v.material?.dispose()});prop=null;
     }
     if(![2,4,6].includes(e.kind))return;
-    const [x,z]=rules.places[rules.events[e.kind][0]],X=x+(e.kind===4?5:0),Z=z+(e.kind===4?4:0);
-    const show=!p.inside&&dist(X,Z)<66&&e.count<(e.kind===4?1:3);
+    const [x,z]=rules.eventSite(e.kind),X=x+(e.kind===4?5:0),Z=z+(e.kind===4?4:0);
+    const show=(e.kind!==6||snowCycle===e.cycle)&&!p.inside&&dist(X,Z)<66&&e.count<(e.kind===4?1:3);
     if(prop)prop.visible=show;
     if(!show)return;
     if(e.kind===4&&prop)prop.rotation.y=-.46+.28*Math.sin(time()/1700);
@@ -59096,7 +59292,7 @@ window.KubachiVillageClub=function(ui){
       spatial();
       if(radio.audible&&p.car>=0&&!p.ride&&!opened()&&!view.quiet)listen();
     }
-    if(!p.inside&&p.car>=0&&view.event.count<3&&[2,6].includes(view.event.kind)&&dist(...rules.places[rules.events[view.event.kind][0]])<2.1)p.speed*=Math.exp(-5*dt);
+    if(!p.inside&&p.car>=0&&(view.event.kind!==6||snowCycle===view.event.cycle)&&view.event.count<3&&[2,6].includes(view.event.kind)&&dist(...rules.eventSite(view.event.kind))<2.1)p.speed*=Math.exp(-5*dt);
     props();tow(dt);
     if(current&&at<current.go+1300){
       if(!ticker){ticker=document.createElement('div');ticker.id='vc-ticker';document.body.appendChild(ticker)}
@@ -60985,7 +61181,11 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   let people=[];
   function residents(list){
     p.people=list.filter(q=>q.car<0&&!q.police&&!q.storyOnly&&!q.inside&&near(q)<43).sort((a,b)=>near(a)-near(b)).slice(0,10)
-      .map((q,i)=>[i,number(q.x),number(q.z),number(norm(q.a)),number(q.speed),q.look||0,q.hero||0]);
+      .map((q,i)=>{
+        const pose=[i,number(q.x),number(q.z),number(norm(q.a)),number(q.speed),q.look||0,q.hero||0];
+        if(q.hit?.fall)pose.push(number(q.hit.age),q.hit.side<0?-1:1,+!!q.hit.forward);
+        return pose;
+      });
     if(!hidden||!people.length)return list;
     return list.filter(q=>q.car>=0||q.police||q.storyOnly||near(q)>43).concat(people);
   }
@@ -61032,7 +61232,11 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     for(const source of sources){
       const {at,rows,stop}=source.district,age=max(0,(now-at)/1000);
       if(square&&source.pid===choice&&source.district.people){
-        people=source.district.people.map(([i,x,z,a,speed,look,hero])=>({pid:'laneWalker'+i,x:x+cos(a)*speed*min(age,.31),z:z+sin(a)*speed*min(age,.31),a,car:-1,inside:0,speed,look,hero}));
+        people=source.district.people.map(([i,x,z,a,speed,look,hero,fall,side,forward])=>({
+          pid:'laneWalker'+i,x:x+cos(a)*speed*min(age,.31),z:z+sin(a)*speed*min(age,.31),
+          a,car:-1,inside:0,speed,look,hero,remote:true,
+          hit:fall!=null&&fall+age<3.35?{age:fall+age,side,forward:!!forward,fall:true}:undefined
+        }));
       }
       const peer=peers.find(q=>q.pid===source.pid&&!q.stale);
       if(stop&&peer&&!custody.active&&near(source)<90){
@@ -64177,7 +64381,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     [3,-176,11,-186,21],[4,-1570,131,-1576,125],[5,-441,-919,-449,-921],
     [6,-37,11.4,-40,13.2],[7,-53.4,20,-51,15.15],[8,51.9,44.5,43.6,39.5]
   ];
-  let nearby,homeGuest,street=[];
+  let nearby,homeGuest,street=[],visitorCars=[];
   const pedestrians=KubachiPedestrians(world,(npc,car,force)=>{
     if(npc===p&&car===p.serviceBus){
       toast(force>=3.45?'Тебя сбила маршрутка':'Маршрутка задела тебя');ping();live.wake();
@@ -64330,7 +64534,8 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     if(p.inside===10)return coffee.visitors();
     if(p.inside||S.circle)return [];
     const traffic=sharedStreet.traffic(motion.traffic());
-    const vehicles=shuttle.visible?[...traffic,shuttle.bus]:traffic;
+    const vehicles=traffic.concat(visitorCars);
+    if(shuttle.visible)vehicles.push(shuttle.bus);
     const witnesses=law.actors().filter(q=>!p.hiddenTraffic?.(q));
     for(const u of witnesses)if((u.exit??1)>.6)pedestrians.resident(u,[p,...vehicles],dt,true);
     for(const q of roadside.actors()){
@@ -64379,7 +64584,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     const wasWanted=law.rank();
     if(!p.ride&&!convoy.escort()){
       law.chaseTeam(peers,trip.state?.chase,trip.state?.me);
-      law.step(dt);
+      law.step(dt,visitorCars);
     }else if(convoy.escort()&&law.rank()){
       if(convoy.active())trip.send({chase:{action:'offence',id:trip.state.chase.id}});
       law.clear();
@@ -65130,10 +65335,13 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     social.tick(t);if(loaded){live.tick(t,dt);club?.tick(t,dt);for(const u of peers)u.voiceLevel=social.radio?.level?.(u.pid)||0}if(marker==='guest')trackGuest(live.byId(guestTarget));phone.tick(dt);court.tick();kin.tick(peers);
     sharedStreet.update(peers,dt,live);
     const freeRoad=loaded&&!duel.active()&&!live.festival.driving&&!S.circle;
-    shuttle.tick(dt,freeRoad,peers,sharedStreet.traffic(motion.traffic()),street);
+    const roadTraffic=sharedStreet.traffic(motion.traffic());
+    shuttle.tick(dt,freeRoad,peers,roadTraffic,street);
     const pastureTime=(live.active?live.clock():Date.now())*.001;
-    p.cattle=cattle.tick(p,pastureTime,freeRoad,cam.yaw,dt,live.active?peers.concat(live.nearby()):peers);
     p.serviceBus=shuttle.visible?shuttle.bus:null;
+    const roadUsers=live.active?peers.concat(live.nearby()):peers;
+    visitorCars=roadUsers.filter(q=>q.car>=0&&!q.ride&&!q.riding&&!q.stale&&!q.inside&&!q.away&&dist(q.x,q.z)<55);
+    p.cattle=cattle.tick(p,pastureTime,freeRoad,dt,roadUsers,roadTraffic);
     if(opened&&t>=nextWeatherLabel){
       nextWeatherLabel=t+2000;
       const forecast=el.querySelector('[data-moscow],[data-weather]');
@@ -65240,7 +65448,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
         if(!world.pass(p,p.x,p.z))rescue(true);
       }
       update(dt);
-      cattle.chase.update(p,pastureTime,dt,cam.yaw,freeRoad&&!custody.active,herdResult,herdImpact);
+      cattle.chase.update(p,pastureTime,dt,cam.yaw,freeRoad&&!custody.active,herdResult,herdImpact,street,pedestrians.herdHit);
       // Preserve a short tap between two frames exactly once.
       if(taps.size)taps.clear();
       for(const g of grips.values())g.fresh=null;
@@ -65250,6 +65458,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       if(h.hour>=24)morning();
       if(t-savedAt>35000){savedAt=t;save()}
     }
+    cattle.draw(p,pastureTime,cam.yaw,dt);
     if(!p.ride){
       park.refresh();
       if(h.nightPick&&!p.duelling){

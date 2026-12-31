@@ -284,3 +284,94 @@ test('Local pedestrians do not resume their route through the car after the driv
     assert(Math.abs(u.z)>garage[0][2]/2000);
   }
 });
+
+function outsideCow(c,car){
+  const u=Math.cos(car.a),v=Math.sin(car.a);
+  const s=c.bull?1.12:.9+.123*(c.id*7%11)/10;
+  for(const m of [-.565,0,.695]){
+    const x=c.x-car.x+m*s*Math.cos(c.a),z=c.z-car.z+m*s*Math.sin(c.a);
+    const d=Math.hypot(Math.max(0,Math.abs(x*u+z*v)-garage[car.car][1]/2000),
+      Math.max(0,Math.abs(z*u-x*v)-garage[car.car][2]/2000));
+    assert(d>=s*.39-1e-6,'animal inside vehicle '+[c.id,d,c.x,c.z,car.x,car.z]);
+  }
+}
+
+test('A scheduled crossing waits at a van instead of moving through it, then resumes without snapping',()=>{
+  for(const fps of [15,60])for(const kind of ['park','drive','peer','bus','traffic']){
+    const {world,p}=drive(),herd=hooks.KubachiHerdChase(world,fields,sample);
+    const [x,z,a]=fields[0],van={x,z,a,car:8};
+    p.car=-1;
+    if(kind==='park')p.park=van;
+    if(kind==='drive')Object.assign(p,van);
+    if(kind==='bus')p.serviceBus=van;
+    const dt=1/fps;
+    let last;
+    for(let n=0;n<=fps*24;n++){
+      const t=n*dt;
+      if(n===fps*15){p.car=-1;p.park=p.serviceBus=null}
+      herd.road(p,t<15&&kind==='peer'?[van]:[],t<15&&kind==='traffic'?[van]:[]);
+      const c=herd.pasture(p,0,0,t,dt);
+      if(t<15){
+        outsideCow(c,van);
+        assert((c.z-z)*Math.cos(a)-(c.x-x)*Math.sin(a)<0,'changed sides while blocked');
+      }
+      if(last)assert(gap(last,c)<dt*2.6,'scheduled cow teleported '+[t,gap(last,c)]);
+      last=c;
+    }
+    assert(gap(last,sample(0,0,24))<.1);
+  }
+});
+
+test('A pursuing cow stays outside the chassis during turns, a second impact and getting back up',()=>{
+  for(const fps of [15,60]){
+    const {p,herd,cow,step}=cornered(fps);
+    p.cattle=[cow];
+    let fallen=false;
+    for(let n=0;n<fps*4;n++){
+      p.sweepFrom={x:p.x,z:p.z,a:p.a};
+      p.speed=n<fps*.85?5:0;
+      p.x+=p.speed/fps;
+      if(n>fps)p.a+=.75/fps;
+      step();
+      outsideCow(cow,p);
+      fallen||=cow.down!=null;
+    }
+    assert(fallen&&cow.down==null);
+  }
+});
+
+test('Bystanders on the charging line fall, recover, and a second client reports its own contact only',()=>{
+  for(const fps of [15,60]){
+    const {world,p}=drive(),dt=1/fps;
+    const herd=hooks.KubachiHerdChase(world,fields,sample),ped=hooks.KubachiPedestrians(world);
+    const walker={pid:'v1',x:0,z:0,a:0,car:-1,speed:0,footY:0};
+    const resident=ped.resident(walker,[],dt),officer={...walker,police:'officer',x:.5};
+    const missed={...walker,z:1.35},bridge={...walker,footY:4};
+    Object.assign(p,walker,{x:1});
+    let hits=0;
+    for(let i=0;i<=fps;i++){
+      const x=-4+10*i*dt;
+      const district=readDistrict({car:0,district:{rows:[],herd:[[2,x,0,0,10,0,0,1,0,0]]}},{x:4,z:0},1000);
+      herd.visitors(p,dt,[{district}]);
+      herd.update(p,i*dt,dt,0,true,()=>{},e=>{hits++;ped.herdHit(p,e)},[resident,officer,bridge,missed],ped.herdHit);
+      ped.resident(walker,[],dt);ped.resident(officer,[],dt,true);
+    }
+    assert.equal(hits,1);
+    assert(p.hit?.gored&&officer.hit?.fall&&resident.hit?.fall);
+    assert(!bridge.hit&&!missed.hit&&!herd.active);
+    for(let i=0;i<fps*4;i++){ped.resident(walker,[],dt);ped.resident(officer,[],dt,true)}
+    assert(!officer.hit&&!resident.hit);
+  }
+});
+
+test('An officer cannot walk through a stopped van even when the live AI already wrote the new position',()=>{
+  const {world}=drive(),feet=hooks.KubachiPedestrians(world);
+  const van={car:8,x:0,z:0,a:.6,speed:0,kind:'bus'};
+  const u=Math.cos(van.a),v=Math.sin(van.a);
+  const officer={car:-1,x:-2*v,z:2*u,a:-1,police:'officer'};
+  for(let i=0;i<80;i++){
+    officer.x+=.17*v;officer.z-=.17*u;
+    feet.resident(officer,[van],1/30,true);
+    assert(officer.z*u-officer.x*v>=garage[8][2]/2000+.214&&!officer.hit);
+  }
+});

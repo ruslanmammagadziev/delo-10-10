@@ -70,7 +70,11 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   let people=[];
   function residents(list){
     p.people=list.filter(q=>q.car<0&&!q.police&&!q.storyOnly&&!q.inside&&near(q)<43).sort((a,b)=>near(a)-near(b)).slice(0,10)
-      .map((q,i)=>[i,number(q.x),number(q.z),number(norm(q.a)),number(q.speed),q.look||0,q.hero||0]);
+      .map((q,i)=>{
+        const pose=[i,number(q.x),number(q.z),number(norm(q.a)),number(q.speed),q.look||0,q.hero||0];
+        if(q.hit?.fall)pose.push(number(q.hit.age),q.hit.side<0?-1:1,+!!q.hit.forward);
+        return pose;
+      });
     if(!hidden||!people.length)return list;
     return list.filter(q=>q.car>=0||q.police||q.storyOnly||near(q)>43).concat(people);
   }
@@ -117,7 +121,11 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     for(const source of sources){
       const {at,rows,stop}=source.district,age=max(0,(now-at)/1000);
       if(square&&source.pid===choice&&source.district.people){
-        people=source.district.people.map(([i,x,z,a,speed,look,hero])=>({pid:'laneWalker'+i,x:x+cos(a)*speed*min(age,.31),z:z+sin(a)*speed*min(age,.31),a,car:-1,inside:0,speed,look,hero}));
+        people=source.district.people.map(([i,x,z,a,speed,look,hero,fall,side,forward])=>({
+          pid:'laneWalker'+i,x:x+cos(a)*speed*min(age,.31),z:z+sin(a)*speed*min(age,.31),
+          a,car:-1,inside:0,speed,look,hero,remote:true,
+          hit:fall!=null&&fall+age<3.35?{age:fall+age,side,forward:!!forward,fall:true}:undefined
+        }));
       }
       const peer=peers.find(q=>q.pid===source.pid&&!q.stale);
       if(stop&&peer&&!custody.active&&near(source)<90){

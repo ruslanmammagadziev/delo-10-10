@@ -13,7 +13,8 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     for(let i=0;i<60&&!source;i++)try{source=await (await fetch(base)).text()}catch{await new Promise(r=>setTimeout(r,350))}
     const key='  let last=0,savedAt=0,loaded=false;';
     assert(source?.includes(key));
-    const body=source.replace(key,'window.qa={p,get shuttle(){return shuttle},get live(){return live},law,act,travel,place,world,get ready(){return loaded}};'+key)
+    const body=source.replace(key,'window.qa={p,motion,get cattle(){return cattle},get club(){return club},get shuttle(){return shuttle},get live(){return live},law,act,travel,place,world,get ready(){return loaded}};'+key)
+      .replace('latest=n;view=data;react();','latest=n;view=data;view.event={...view.event,kind:6,count:0,mine:false};react();')
       .replace('    const continuing=visible||aboard();','    const continuing=!window.busTime&&(visible||aboard());')
       .replace('if(!continuing)cursor=time-lag*1000;', 'if(!continuing)cursor=window.busTime||time-lag*1000;')
       .replace('    if(was||aboard()){','    if(!window.busTime&&(was||aboard())){')
@@ -33,6 +34,57 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
 
     await page.setViewportSize({width:1060,height:610});
     page.on('console',m=>{if(m.text().includes('Shader Error'))errors.push(m.text().slice(-600))});
+    await page.waitForFunction(()=>qa.club?.actors().some(q=>q.pid==='market-car-club-snow'));
+    const start=await page.evaluate(()=>[qa.p.x,qa.p.z,qa.world.pass(qa.p,qa.p.x,qa.p.z)]);
+    assert.deepEqual(start,[-8.72,13.44,true]);
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction(()=>Math.hypot(qa.p.x+8.72,qa.p.z-13.44)>2.7,null,{timeout:7500});
+    await page.keyboard.up('KeyW');
+    console.log('Market arrival and walking clear during snow recovery OK');
+    if(process.argv.includes('--herd')){
+      // Two isolated profiles, real play/sync endpoints. Place one pursuing
+      // cow on the lane so the encounter is independent of the grazing clock.
+      const friend=await browser.newPage({viewport:{width:704,height:390},isMobile:true,hasTouch:true});
+      friend.on('pageerror',e=>errors.push(e.message));
+      await friend.route('**/*',r=>{
+        const url=new URL(r.request().url());
+        if(url.origin!==base||url.pathname.endsWith('.mp4'))return r.abort();
+        return url.pathname==='/'?r.fulfill({body,contentType:'text/html; charset=utf-8'}):r.continue();
+      });
+      await friend.goto(base+'/?smoke=1#tgWebAppData=test-b',{waitUntil:'domcontentloaded'});
+      await friend.waitForFunction(()=>window.qa?.ready,null,{timeout:80000});
+      await friend.locator('[data-go="heroGo"]').click();
+      const both=[page,friend];
+      await Promise.all(both.map((pg,i)=>pg.evaluate(i=>{
+        qa.travel(15,!i);qa.place(i?-126:-132,-681.6,i?0:Math.PI);
+        window.summary={};
+        const watch=()=>{
+          const {p,live}=qa;
+          if(p.hit?.gored)summary.gored=true;
+          if(live.people.some(u=>u.hit?.fall))summary.seenFall=true;
+          if(p.cattle.some(c=>c.remote))summary.remote=true;
+          requestAnimationFrame(watch);
+        };
+        watch();
+      },i)));
+      await Promise.all(both.map(pg=>pg.waitForFunction(()=>qa.live.nearby().length&&qa.world.ready(qa.p.x,qa.p.z)&&qa.p.cattle.length>0,null,{timeout:40000})));
+      await page.evaluate(()=>{
+        const {p,cattle}=qa,src=KubachiCattle.sample(0,0,8),{x,z}=p;
+        Object.assign(p,{x:src.x,z:src.z,speed:10,cattle:[src],sweepFrom:null,roadY:qa.world.ground(src.x,src.z)});
+        cattle.chase.update(p,8,.02,0,true,()=>{});
+        Object.assign(p,{x,z,speed:0,roadY:qa.world.ground(x,z)});
+        const chase=cattle.chase.active,cow=chase.members[0];
+        Object.assign(chase,{x,z,trail:[{x,z}],members:[cow]});
+        Object.assign(cow,{x:-119,z:-681.6,a:Math.PI,speed:0,rest:0,restStart:0,fall:0,stagger:1.3});
+        delete cow.down;qa.motion.reset();
+      });
+      await friend.waitForFunction(()=>summary.remote&&summary.gored,null,{timeout:22000});
+      await page.waitForFunction(()=>summary.seenFall,null,{timeout:10500});
+      await friend.waitForFunction(()=>!qa.p.hit,null,{timeout:22000});
+      assert.deepEqual(errors,[]);
+      console.log('Herd reached the second player, driver saw the fall and the walker recovered');
+      return;
+    }
     // Real keyboard transitions, including an alternate layout's right Shift.
     await page.evaluate(()=>{qa.travel(0);qa.place(-38.3,-10.65,-2.445)});
     await page.waitForFunction(()=>qa.p.car<0&&qa.world.ready(qa.p.x,qa.p.z));

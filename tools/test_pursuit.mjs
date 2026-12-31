@@ -88,4 +88,25 @@ for(const fps of [15,30,60,120]){
     assert.equal(b.law.rank(),0);assert(!b.p.chopper);
   }
 }
-console.log('Pursuit OK · steering recovery, drift, theft, patrols, capture and escape at 15–120 fps');
+
+for(const fps of [15,30,60,120])for(const mode of ['service','visitor']){
+  // A foot patrol has to reach a suspect on the far side of a parked
+  // shuttle. Test its own movement before the resident solver can correct it.
+  const a=scene(),dt=1/fps;
+  Object.assign(a.p,{x:0,z:4,car:-1});
+  a.law.raise('test',1);
+  for(let i=0;i<fps&&!a.law.actors().length;i++)a.law.step(dt);
+  const officer=a.law.actors().find(c=>c.police==='officer');
+  assert(officer);
+  Object.assign(officer,{x:0,z:-4,a:Math.PI/2,nav:0});
+  const van={x:0,z:0,a:0,car:8,speed:0,kind:'bus'};
+  if(mode==='service')a.p.serviceBus=van;
+  let wide=false;
+  for(let i=0;i<fps*6&&officer.z<2;i++){
+    a.law.step(dt,mode==='visitor'?[van]:[]);
+    assert(Math.abs(officer.x)>=garage[8][1]/2000+.21||Math.abs(officer.z)>=garage[8][2]/2000+.21,'officer entered shuttle');
+    if(Math.abs(officer.x)>garage[8][1]/2000)wide=true;
+  }
+  assert(wide&&officer.z>=2,'patrol stuck at shuttle '+[fps,officer.x,officer.z]);
+}
+console.log('Pursuit OK · steering recovery, drift, theft, patrols, shuttle detours, capture and escape');

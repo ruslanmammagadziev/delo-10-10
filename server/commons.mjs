@@ -52,7 +52,7 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
   const week=doc.week===nowWeek;
   if(!week){doc.week=nowWeek;doc.top=[]}
   const top=doc.top??=[];
-  const cycle=rules.event(now),kind=cycle%rules.events.length,agenda=rules.events[kind],place=rules.places[agenda[0]];
+  const cycle=rules.event(now),kind=cycle%rules.events.length,place=rules.eventSite(kind);
   if(doc.event?.cycle!==cycle)doc.event={cycle,members:[],votes:{}};
   const event=doc.event;
   const match=doc.match??={teams:{},scores:[0,0],ball:{x:0,z:0,dx:0,dz:0,at:now}};
@@ -242,7 +242,7 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       check(q.cycle===cycle&&distance(pose,place)<42&&!event.members.includes(id),409,'far');
       if(kind===3)check(pose.car>=0&&!pose.riding,409,'car');
       if(kind===4)check(!event.members.length,409,'found');
-      if(kind===2||kind===6)check(event.members.length<3&&distance(pose,place)<9,409,'far');
+      if(kind===2||kind===6)check(event.members.length<3&&distance(pose,place)<(kind===6?5.5:9),409,'far');
       if(kind===4)check(distance(pose,[place[0]+5,place[1]+4])<4,409,'far');
       if(kind===0&&pose.car<0){check(user.bouquets,409,'funds');user.bouquets--}
       event.members.push(id);reward(id,100);story('event',id,kind);

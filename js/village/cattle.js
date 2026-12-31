@@ -235,10 +235,29 @@ window.KubachiCattle=(()=>{
       puff.position.set(x,y+.046,z);
       puff.visible=true;puff.life=0;puff.heavy=heavy;
     }
-    function tick(p,t,enabled,yaw,dt,peers){
+    // Sample before traffic brakes. Pose the meshes after both the vehicles
+    // and the herd have moved so contact is drawn on the same frame.
+    const visible=[];
+    function tick(p,t,enabled,dt,peers,traffic){
+      chase.road(p,peers,traffic);
       chase.visitors(p,dt,peers);
       const nearby=[];group.visible=enabled&&!p.inside;
+      visible.length=0;
       if(!group.visible)return nearby;
+      for(let j=0;j<fields.length;j++){
+        const [cx,cz,,n]=fields[j];
+        if(hypot(p.x-cx,p.z-cz)>154&&!chase.includes(j))continue;
+        for(let i=0;i<n;i++){
+          const q=chase.pose(j,i)||chase.pasture(p,j,i,t,dt);
+          if(world.ground(q.x,q.z)==null)continue;
+          if(hypot(q.x-p.x,q.z-p.z)<95)nearby.push(q);
+          visible.push(q);
+        }
+      }
+      return nearby;
+    }
+    function draw(p,t,yaw,dt){
+      if(!group.visible)return;
       ripples.visible=false;
       for(const cloud of dust)if(cloud.visible){
         const age=cloud.life+=dt*2.7;
@@ -248,14 +267,12 @@ window.KubachiCattle=(()=>{
         cloud.material.opacity=(cloud.heavy?.56:.32)*max(0,1-age);
       }
       for(const m of pool.values())m.root.visible=m.manure.visible=false;
-      for(let j=0;j<fields.length;j++){
-        const [cx,cz,,n]=fields[j];
-        if(hypot(p.x-cx,p.z-cz)>154&&!chase.includes(j))continue;
-        for(let i=0;i<n;i++){
-          const q=chase.pose(j,i)||sample(j,i,t),{x,z,a,id,graze,walk,step,dung}=q;
+      for(const pose of visible){
+          const q=chase.pose(Math.floor(pose.id/7),pose.id%7)||pose;
+          chase.separateCars(p,q);
+          const {x,z,a,id,graze,walk,step,dung}=q;
           const y=world.ground(x,z);if(y==null)continue;
           const dist=hypot(x-p.x,z-p.z),u=cos(a),v=sin(a);
-          if(dist<95)nearby.push(q);
           if(!pool.has(id))pool.set(id,animal(q));
           if(dist>164)continue;
           const {root,rig,body,neck,legs,tail,shadow,pads,scale,manure}=pool.get(id);
@@ -353,11 +370,9 @@ window.KubachiCattle=(()=>{
             manure.userData.started=dung;manure.visible=true;manure.scale.setScalar(ease(dung*1.3)*ease((53-dung)*.4));
           }else if(!dung)manure.userData.started=0;
           if(dist<39&&q.call<.52&&t-lastCall>11&&window.EngineSound?.moo?.(x-p.x,z-p.z,yaw,q.bull,id))lastCall=t;
-        }
       }
-      return nearby;
     }
-    return {tick,chase};
+    return {tick,draw,chase};
   }
   return {fields,sample,build};
 })();

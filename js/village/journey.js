@@ -2831,7 +2831,7 @@
     [3,-176,11,-186,21],[4,-1570,131,-1576,125],[5,-441,-919,-449,-921],
     [6,-37,11.4,-40,13.2],[7,-53.4,20,-51,15.15],[8,51.9,44.5,43.6,39.5]
   ];
-  let nearby,homeGuest,street=[];
+  let nearby,homeGuest,street=[],visitorCars=[];
   const pedestrians=KubachiPedestrians(world,(npc,car,force)=>{
     if(npc===p&&car===p.serviceBus){
       toast(force>=3.45?'Тебя сбила маршрутка':'Маршрутка задела тебя');ping();live.wake();
@@ -2984,7 +2984,8 @@
     if(p.inside===10)return coffee.visitors();
     if(p.inside||S.circle)return [];
     const traffic=sharedStreet.traffic(motion.traffic());
-    const vehicles=shuttle.visible?[...traffic,shuttle.bus]:traffic;
+    const vehicles=traffic.concat(visitorCars);
+    if(shuttle.visible)vehicles.push(shuttle.bus);
     const witnesses=law.actors().filter(q=>!p.hiddenTraffic?.(q));
     for(const u of witnesses)if((u.exit??1)>.6)pedestrians.resident(u,[p,...vehicles],dt,true);
     for(const q of roadside.actors()){
@@ -3033,7 +3034,7 @@
     const wasWanted=law.rank();
     if(!p.ride&&!convoy.escort()){
       law.chaseTeam(peers,trip.state?.chase,trip.state?.me);
-      law.step(dt);
+      law.step(dt,visitorCars);
     }else if(convoy.escort()&&law.rank()){
       if(convoy.active())trip.send({chase:{action:'offence',id:trip.state.chase.id}});
       law.clear();
@@ -3784,10 +3785,13 @@
     social.tick(t);if(loaded){live.tick(t,dt);club?.tick(t,dt);for(const u of peers)u.voiceLevel=social.radio?.level?.(u.pid)||0}if(marker==='guest')trackGuest(live.byId(guestTarget));phone.tick(dt);court.tick();kin.tick(peers);
     sharedStreet.update(peers,dt,live);
     const freeRoad=loaded&&!duel.active()&&!live.festival.driving&&!S.circle;
-    shuttle.tick(dt,freeRoad,peers,sharedStreet.traffic(motion.traffic()),street);
+    const roadTraffic=sharedStreet.traffic(motion.traffic());
+    shuttle.tick(dt,freeRoad,peers,roadTraffic,street);
     const pastureTime=(live.active?live.clock():Date.now())*.001;
-    p.cattle=cattle.tick(p,pastureTime,freeRoad,cam.yaw,dt,live.active?peers.concat(live.nearby()):peers);
     p.serviceBus=shuttle.visible?shuttle.bus:null;
+    const roadUsers=live.active?peers.concat(live.nearby()):peers;
+    visitorCars=roadUsers.filter(q=>q.car>=0&&!q.ride&&!q.riding&&!q.stale&&!q.inside&&!q.away&&dist(q.x,q.z)<55);
+    p.cattle=cattle.tick(p,pastureTime,freeRoad,dt,roadUsers,roadTraffic);
     if(opened&&t>=nextWeatherLabel){
       nextWeatherLabel=t+2000;
       const forecast=el.querySelector('[data-moscow],[data-weather]');
@@ -3894,7 +3898,7 @@
         if(!world.pass(p,p.x,p.z))rescue(true);
       }
       update(dt);
-      cattle.chase.update(p,pastureTime,dt,cam.yaw,freeRoad&&!custody.active,herdResult,herdImpact);
+      cattle.chase.update(p,pastureTime,dt,cam.yaw,freeRoad&&!custody.active,herdResult,herdImpact,street,pedestrians.herdHit);
       // Preserve a short tap between two frames exactly once.
       if(taps.size)taps.clear();
       for(const g of grips.values())g.fresh=null;
@@ -3904,6 +3908,7 @@
       if(h.hour>=24)morning();
       if(t-savedAt>35000){savedAt=t;save()}
     }
+    cattle.draw(p,pastureTime,cam.yaw,dt);
     if(!p.ride){
       park.refresh();
       if(h.nightPick&&!p.duelling){

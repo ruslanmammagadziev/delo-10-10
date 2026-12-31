@@ -1,5 +1,5 @@
 // Herd members keep their pasture ids and rigs throughout the pursuit.
-// Only the driver decides the result. Other clients receive visual poses.
+// The driver owns the pursuit result. Bystanders resolve their own contacts.
 window.KubachiHerdChase=(world,fields,sample)=>{
   const {min,max,abs,cos,sin,hypot,atan2,sign}=Math;
   const clamp=(n,lo,hi)=>max(lo,min(hi,n));
@@ -16,6 +16,74 @@ window.KubachiHerdChase=(world,fields,sample)=>{
     const dx=x-q.x,dz=z-q.z;
     return max(abs(dx*q.u+dz*q.v)-q.l,abs(dz*q.u-dx*q.v)-q.w);
   }
+  // Samples on a timetable must not resume on the far side of a blocked lane.
+  // Keep their displaced poses until they have walked back to their schedule.
+  const held=new Map(),vehicles=[];
+  function road(p,peers=[],traffic=[]){
+    vehicles.length=0;
+    const add=q=>{
+      if(!q||q.inside||q.ride||q.stale||q.away)return;
+      const car=q.car<0?q.park:q;
+      if(car&&car.car>=0&&world.atlas.garage[car.car]&&!car.hover&&!(car.lift>1.6))vehicles.push(car);
+    };
+    add(p.serviceBus);
+    for(const q of traffic)add(q);
+    for(const q of peers)add(q);
+  }
+  // Project the shoulders and haunches onto the two chassis axes and
+  // the animal's side. Use the shortest separation, including at corners.
+  function push(c,q){
+    if(!q||abs(c.x-q.x)>5.5||abs(c.z-q.z)>5.5||q.hover||q.lift>1.6)return false;
+    const spec=world.atlas.garage[q.car];
+    if(!spec)return false;
+    const s=size(c),a=cos(c.a),b=sin(c.a),u=cos(q.a),v=sin(q.a);
+    // The muzzle projects beyond the shoulders except during a head-down
+    // ram. Keep room for the horns to meet the panel during that lunge.
+    const angle=c.ram<0?c.ram*.91:(c.ram||0)*.35;
+    const nose=max(1.085,.49+.955*cos(angle)+.17*sin(angle));
+    const shift=(nose-.955)*.5*s;
+    const dx=c.x-q.x+shift*a,dz=c.z-q.z+shift*b;
+    const l=spec[1]/2000,w=spec[2]/2000,r=(.39+.1*(c.rest||0))*s,h=.565*s+shift;
+    const x=dx*u+dz*v,z=dz*u-dx*v,y=dz*a-dx*b;
+    const co=abs(u*a+v*b),si=abs(u*b-v*a);
+    const end=l+h*co+r-abs(x),side=w+h*si+r-abs(z),flank=l*si+w*co+r-abs(y);
+    if(min(end,side,flank)<=0)return false;
+    const base=world.ground(c.x,c.z),deck=q.roadY??world.ground(q.x,q.z);
+    if(base==null||deck==null)return false;
+    const floor=deck+(q.lift||0)+x*sin(q.roadPitch||0)-z*sin(q.roadRoll||0);
+    if(floor>base+1.38||floor+spec[3]*.001<base+.14)return false;
+    let nx,nz;
+    if(end<=side&&end<=flank){nx=u*(sign(x)||1);nz=v*(sign(x)||1)}
+    else if(side<=flank){nx=-v*(sign(z)||1);nz=u*(sign(z)||1)}
+    else {nx=-b*(sign(y)||1);nz=a*(sign(y)||1)}
+    const depth=min(end,side,flank)+.002;
+    c.x+=nx*depth;c.z+=nz*depth;
+    return true;
+  }
+  function separateCars(p,c){
+    const own=p.car<0?p.park:p.ride?null:p;
+    let moved=push(c,own);
+    for(const car of vehicles)if(push(c,car))moved=true;
+    if(moved&&vehicles.length)push(c,own);
+    return moved;
+  }
+  function pasture(p,j,i,t,dt){
+    const q=sample(j,i,t),c=held.get(q.id);
+    if(c){
+      const dx=q.x-c.x,dz=q.z-c.z,d=hypot(dx,dz),step=dt*1.85;
+      if(d>step){
+        q.x=c.x+dx*step/d;q.z=c.z+dz*step/d;
+        q.a=wrap(c.a+clamp(wrap(atan2(dz,dx)-c.a),-dt*3,dt*3));
+        q.rest=q.graze=0;
+        q.walk=1;q.step=c.step+step*4.6;
+      }else held.delete(q.id);
+    }
+    if(separateCars(p,q)){
+      held.set(q.id,q);
+      if(c&&distance(c,q)<dt*.2){q.walk=0;q.step=c.step}
+    }else if(held.has(q.id))held.set(q.id,q);
+    return q;
+  }
   function impact(p,cow){
     const from=p.sweepFrom||p,spec=world.atlas.garage[p.car];
     const l=spec[1]/2000,w=spec[2]/2000;
@@ -27,9 +95,12 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       const t=i/n,a=from.a+wrap(p.a-from.a)*t,u=cos(a),v=sin(a);
       const x=cow.x-from.x-t*dx,z=cow.z-from.z-t*dz;
       const along=x*u+z*v,across=z*u-x*v;
-      if(abs(along)>l+1.14||abs(across)>w+1.14)continue;
-      for(const m of [0,.62,-.52]){
-        if(hypot(max(0,abs(along+m*cos(cow.a-a))-l),max(0,abs(across+m*sin(cow.a-a))-w))<.39)
+      if(abs(along)>l+1.7||abs(across)>w+1.7)continue;
+      const ground=world.ground(cow.x,cow.z),deck=p.roadY??world.ground(p.x,p.z);
+      if(ground==null||deck==null||abs(ground-deck)>1.62)continue;
+      for(const offset of [0,.695,-.565,1.05]){
+        const m=offset*size(cow);
+        if(hypot(max(0,abs(along+m*cos(cow.a-a))-l),max(0,abs(across+m*sin(cow.a-a))-w))<.42*size(cow))
           return {side:across>=0?1:-1,u,v,w,l,along};
       }
     }
@@ -47,20 +118,21 @@ window.KubachiHerdChase=(world,fields,sample)=>{
   function touch(p,t){
     if(cooldown>0||p.car<0||p.ride||p.inside||p.hover||p.lift>.31||p.duelling||abs(p.speed)<2.2)return;
     for(const cow of p.cattle||[]){
-      if(cow.remote||cow.struck||cow.returning||distance(cow,p)>9)continue;
+      if(cow.remote||cow.down!=null||cow.returning||distance(cow,p)>9)continue;
       const hit=impact(p,cow);
       if(!hit)continue;
       const field=Math.floor(cow.id/7);
       if(!pack){
         const members=Array.from({length:fields[field][3]},(_,i)=>{
-          const c=sample(field,i,t);
+          const id=field*7+i,c=p.cattle.find(q=>q.id===id)||sample(field,i,t);
+          held.delete(id);
           return {...c,graze:0,speed:0,walk:0,restStart:c.rest,stagger:.26+.13*i,fall:0,call:6,dung:0};
         });
         pack={field,members,foot:false,falls:0,grace:0,next:1.25,dents:0,elapsed:0,free:0,cornered:0,call:0,trail:[{x:p.x,z:p.z}],x:p.x,z:p.z};
       }
       if(pack.field!==field)continue;
       const member=pack.members[cow.id%7];
-      if(!member.struck)strike(member,p,hit);
+      if(member.down==null)strike(member,p,hit);
     }
   }
   function move(c,x,z){
@@ -158,6 +230,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       c.ram=pose(t);
       const thrust=shift(t)-shift(t-dt/count),u=cos(c.a),v=sin(c.a);
       if(!a.hit||thrust<0)move(c,c.x+thrust*u,c.z+thrust*v);
+      if(!a.foot)push(c,p);
       if(t<wind||t>wind+.37||a.hit||!a.foot&&p.lift>.46||a.foot&&(p.hit||p.lift>.67))continue;
       // Match the tapered tips of the horn rig in cattle.js, including
       // bull width. Contact is resolved in the target's local axes.
@@ -205,7 +278,11 @@ window.KubachiHerdChase=(world,fields,sample)=>{
     if(!clear(c,X,Z))return false;
     // Aim one tip at the player's torso. A bull's horns straddle the
     // shoulders if the line of its nose points straight at the target.
-    const aim=s.foot?(c.id%2?1:-1)*Math.atan2(c.bull?.38:.23,1.16):0;
+    // At a bumper corner a straight line between the horns can miss
+    // both panels. Turn slightly to catch the nearer panel with one tip.
+    const corner=!s.foot&&abs(m)===s.l&&abs(n)===s.w;
+    const aim=s.foot?(c.id%2?1:-1)*atan2(c.bull?.38:.23,1.16):
+      corner?sign(m*n)*atan2(c.bull?.41:.32,1.16):0;
     const turn=wrap(atan2(Z-c.z,X-c.x)+aim-c.a);
     c.a=wrap(c.a+clamp(turn,-dt*5.4,dt*5.4));
     c.speed=0;c.walk=.3;
@@ -354,6 +431,7 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       run(c,goal,speed,dt,s.members,car||shelter);
     }
     separate(s.members,dt,s.stomper);
+    for(const c of s.members)separateCars(p,c);
     s.gap=nearest;
     if(caller&&s.elapsed>=s.call&&nearest<35){
       window.EngineSound?.moo?.(caller.x-p.x,caller.z-p.z,yaw,caller.bull,caller.id);
@@ -378,12 +456,62 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       const goal=sample(Math.floor(id/7),id%7,t);
       if(pack?.field===Math.floor(id/7)){home.delete(id);continue}
       if(distance(p,c)>136&&distance(p,goal)>136||distance(c,goal)<.34){home.delete(id);continue}
-      if(fallen(c,dt))continue;
+      if(fallen(c,dt)){separateCars(p,c);continue}
       c.rest=max(0,c.rest-dt);
       if(!c.rest)run(c,goal,3.8,dt,home.values());
+      separateCars(p,c);
     }
   }
-  function update(p,t,dt,yaw,enabled,notify,hit){
+  // Each player resolves their own fall from the herd poses they see. No
+  // network packet can nominate a victim. Residents use the same contact.
+  const previous=new WeakMap(),walkers=new WeakMap();
+  let clock=0;
+  function bystanders(p,dt,street,hit,react){
+    clock+=dt;
+    if(!pack&&!remote.size)return;
+    const people=street.filter(u=>u.car<0&&!u.inside&&!u.remote&&!u.storyOnly&&!u.ride&&!u.sitting&&(u.exit??1)>.6);
+    if(remote.size&&p.car<0&&!p.ride&&!p.climb&&!p.action&&!p.orchardSeat)people.push(p);
+    function check(c){
+      const old=previous.get(c);
+      previous.set(c,{x:c.x,z:c.z,a:c.a,speed:c.speed,time:clock});
+      if(c.down!=null||c.rest>.12||abs(c.fall)>.1||c.returning)return;
+      const seen=old&&clock-old.time<.2&&distance(c,old)<2.5;
+      const dx=seen?c.x-old.x:0,dz=seen?c.z-old.z:0;
+      const u=cos(c.a),v=sin(c.a),s=size(c);
+      // The backward step in the wind-up and grazing are harmless.
+      const advancing=dx*u+dz*v;
+      // A delayed sample can already report braking while the visible
+      // shoulders are still crossing a walker. Sweep that last stride too.
+      if(!(c.speed>1.4)&&!(seen&&old.speed>1.4&&advancing>dt*.5)&&!(c.ram&&advancing>dt*.3))return;
+      for(const q of people){
+        if(q===p&&!c.remote||q.hit||q.lift>.65||distance(q,c)>4.8)continue;
+        const last=walkers.get(q);
+        if(last?.until>clock)continue;
+        const moved=last&&clock-last.time<.2&&distance(q,last)<1.45;
+        const mx=dx-(moved?q.x-last.x:0),mz=dz-(moved?q.z-last.z:0);
+        const steps=max(1,Math.ceil(hypot(mx,mz)/.19));
+        for(let j=0;j<=steps;j++){
+          const t=j/steps,x=q.x-c.x+mx*t,z=q.z-c.z+mz*t;
+          const a=c.a+(seen?wrap(old.a-c.a)*t:0),ca=cos(a),sa=sin(a);
+          const along=x*ca+z*sa,side=z*ca-x*sa;
+          const body=hypot(side,along-clamp(along,-.55*s,.65*s))<.37*s+.24;
+          const horns=hypot(abs(side)-(c.bull?.47:.36)*s,along-1.12*s)<.31;
+          const head=hypot(side,along-1.19*s)<.19*s+.24;
+          if(!body&&!horns&&!head)continue;
+          const y=q.footY??world.ground(q.x,q.z),base=world.ground(c.x,c.z);
+          if(y==null||base==null||abs(y-base)>.92||!clear(c,q.x,q.z))break;
+          const event={kind:'gore',power:c.bull?8.2:6.1,u:ca,v:sa,cow:c};
+          if(q===p)hit?.(event);else react?.(q,event);
+          walkers.set(q,{until:clock+4.8});
+          break;
+        }
+      }
+    }
+    if(pack)for(const c of pack.members)check(c);
+    for(const c of remote.values())check(c);
+    for(const q of people)walkers.set(q,{x:q.x,z:q.z,time:clock,until:walkers.get(q)?.until});
+  }
+  function update(p,t,dt,yaw,enabled,notify,hit,street=[],react){
     cooldown=max(0,cooldown-dt);
     const q=p.car<0&&p.park,dim=q&&world.atlas.garage[q.car];
     shelter=dim?{x:q.x,z:q.z,a:q.a,u:cos(q.a),v:sin(q.a),l:dim[1]/2000,w:dim[2]/2000}:null;
@@ -400,6 +528,8 @@ window.KubachiHerdChase=(world,fields,sample)=>{
       }
     }
     returning(p,t,dt);
+    for(const c of remote.values())separateCars(p,c);
+    if(enabled&&!p.inside&&!p.duelling&&dt>0)bystanders(p,dt,street,hit,react);
     p.herd=pack?.members.map(c=>[c.id,c.x,c.z,wrap(c.a),c.speed,c.fall,c.rest,c.step%6.283,c.ram||0,c.stamp||0]);
   }
   function visitors(p,dt,peers){
@@ -420,14 +550,15 @@ window.KubachiHerdChase=(world,fields,sample)=>{
           q={...sample(j,i,0),x,z,a,step,remote:true,dung:0,graze:0,call:6};
           home.delete(id);remote.set(id,q);
         }
-        const k=1-Math.exp(-dt*12);
+        // A delayed pose must not jump from one side of a van to the other.
+        const k=min(1-Math.exp(-dt*12),dt*18/max(.01,hypot(x-q.x,z-q.z)));
         q.x+=(x-q.x)*k;q.z+=(z-q.z)*k;q.a+=wrap(a-q.a)*k;
         q.walk=min(1,speed);q.step+=wrap(step-q.step)*k;
         q.fall=fall;q.rest=rest;q.speed=speed;q.ram=ram;q.stamp=stamp;q.ttl=.48;
       }
     }
   }
-  return {update,visitors,get active(){return pack},
+  return {update,visitors,road,pasture,separateCars,get active(){return pack},
     pose:(j,i)=>pack?.field===j?pack.members[i]:remote.get(j*7+i)||home.get(j*7+i),
     includes:j=>pack?.field===j||remote.size>0||home.size>0};
 };

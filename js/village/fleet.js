@@ -3,7 +3,7 @@ window.KubachiFleet=function(h,p,save,toast){
   const records=h.motorLog||={};h.wear||={};
   // Scale new mechanical damage only. Saved wear, odometer and bodywork
   // keep their original units, including on borrowed vehicles.
-  const endurance=3,metersPerPoint=450*endurance,impactUnits=5*endurance;
+  const endurance=9,metersPerPoint=450*endurance,impactUnits=5*endurance;
   let dirty=0,last=null;
   const fresh=()=>({m:0,service:0,stress:0,scars:[],log:[],hits:0,repairs:0});
   const data=i=>records[i]||=fresh();
@@ -59,7 +59,7 @@ window.KubachiFleet=function(h,p,save,toast){
     r.scars.length=Math.min(6,r.scars.length);
     r.hits++;
     r.stress+=.4*Math.max(2,force-1)*(kind==='landing'?1.15:1)/endurance;
-    // Keep old saves in fifths, but add hits in integer fifteenths so a
+    // Keep old saves in fifths, but add hits in integer 45ths so a
     // series of small impacts counts even across saves and reloads.
     const units=Math.round((r.impactCarry||0)*endurance)+2*Math.max(1,Math.round(force*.65));
     r.impactCarry=(units%impactUnits)/endurance;

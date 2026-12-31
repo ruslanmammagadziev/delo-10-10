@@ -10,7 +10,8 @@ export function localScene(p,now){
   const out={},d=readDistrict(p,{x:p.x,z:p.z,ride:p.riding},now);
   if(d){
     out.district=d;
-    if(Array.isArray(p.people))d.people=p.people.slice(0,10).filter(r=>Array.isArray(r)&&r.length===7&&r.every(Number.isFinite)&&
+    if(Array.isArray(p.people))d.people=p.people.slice(0,10).filter(r=>Array.isArray(r)&&r.every(Number.isFinite)&&
+      (r.length===7||r.length===10&&r[7]>=0&&r[7]<=3.35&&Math.abs(r[8])===1&&(r[9]===0||r[9]===1))&&
       Math.hypot(r[1]-p.x,r[2]-p.z)<46&&Math.abs(r[3])<=7&&Math.abs(r[4])<13&&[r[0],r[5],r[6]].every(n=>Number.isInteger(n)&&n>=0)&&r[5]<6&&r[6]<6);
   }
   if(p.car>=0&&(p.scars||p.flatMask||p.disabled))Object.assign(out,condition(p));

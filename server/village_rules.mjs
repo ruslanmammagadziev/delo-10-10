@@ -62,6 +62,8 @@ export const VillageRules={
   addresses:[2,4,10,1,11,12,5,5],
   homes:[799,536,532],
   costs:[5000,4800,4600,5500,4900,3700,2800,7200],
+  // Keep the full vehicle and snow bank clear of all 35 market arrival slots.
+  eventSite(kind){return kind===6?[-1.7,17.1]:this.places[this.events[kind][0]]},
   events:[
     [13,'Свадебный кортеж','Подари цветы или присоединяйся к танцу','Подарить букет'],
     [4,'Футбол у школы','Приведи команду на каменную площадку','Выйти на поле'],

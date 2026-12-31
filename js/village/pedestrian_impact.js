@@ -416,7 +416,14 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       // A light first touch must not shield the walker from a harder
       // follow-through. Only the original encounter charges reputation.
       if(u.hit){if(!u.hit.fall&&k.power>=3.45)strike(u,c,k);continue}
-      if(k.power<.68){u.x=ox;u.z=oz;u.speed=0;continue}
+      if(k.power<.68){
+        // Live actors (patrol, roadside drivers) already took their step.
+        // A slow van may also have moved since the previous pose.
+        if(!live){u.x=ox;u.z=oz}
+        const end=contact(c,u,0);
+        if(end)move(u,end.nx*(end.depth+.01),end.nz*(end.depth+.01));
+        u.speed=0;continue;
+      }
       strike(u,c,k);break;
     }
     const h=u.hit;
