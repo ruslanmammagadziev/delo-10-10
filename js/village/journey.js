@@ -2102,18 +2102,26 @@
     const base=world.ground(x,z);
     if(base==null)return;
     const walker={x,z,a,car:-1,inside:0};
+    const crowd=[...peers,...sharedStreet.traffic(motion.traffic()),...street];
+    if(live.active)crowd.push(...live.nearby());
+    for(const q of [...crowd,p])if(q.park&&q.car<0)crowd.push(q.park);
     const blocked=(q,X,Z)=>{
-      if(q===c||q.pid===c.pid||q.inside||q.ride||abs(X-q.x)>6||abs(Z-q.z)>6)return false;
+      if(q===c||q.pid&&q.pid===c.pid||q.inside||q.ride||q.riding||q.busSeat||q.stale||q.away||abs(X-q.x)>14||abs(Z-q.z)>14)return false;
       const dx=X-q.x,dz=Z-q.z;
       if(q.car<0)return hypot(dx,dz)<.85;
       const size=world.atlas.garage[q.car];
-      return size&&abs(dx*cos(q.a)+dz*sin(q.a))<size[1]/2000+.44&&abs(dz*cos(q.a)-dx*sin(q.a))<size[2]/2000+.44;
+      if(!size||abs(dz*cos(q.a)-dx*sin(q.a))>size[2]/2000+.51)return false;
+      const along=dx*cos(q.a)+dz*sin(q.a),reach=(q.speed||0)*.62;
+      return along>Math.min(0,reach)-size[1]/2000-.46&&along<Math.max(0,reach)+size[1]/2000+.46;
     };
-    for(const [u,v] of [[.2,w],[-.86,w],[.2,-w],[-.86,-w],[1.14,w],[1.14,-w],[-l,0],[l,0]]){
+    const spots=c===shuttle.bus?
+      [[.2,w],[-.86,w],[1.14,w],[-1.88,w],[.2,-w],[-.86,-w],[1.14,-w],[-1.88,-w],[-l,.64],[-l,-.64]]:
+      [[.2,w],[-.86,w],[.2,-w],[-.86,-w],[1.14,w],[1.14,-w],[-l,0],[l,0]];
+    for(const [u,v] of spots){
       const X=x+cos(a)*u-sin(a)*v,Z=z+sin(a)*u+cos(a)*v;
       const y=world.walkFloor(X,Z,base+.85);
       if(y==null||abs(y-base)>1.05||!world.footPass(walker,X,Z,y))continue;
-      if(peers.some(q=>blocked(q,X,Z))||sharedStreet.traffic(motion.traffic()).some(q=>blocked(q,X,Z)))continue;
+      if(crowd.some(q=>blocked(q,X,Z))||p.cattle?.some(q=>hypot(X-q.x,Z-q.z)<1.42))continue;
       return {x:X,z:Z,y,a:atan2(z-Z,x-X)};
     }
   }
@@ -3032,7 +3040,9 @@
       return;
     }
     const wasWanted=law.rank();
-    if(!p.ride&&!convoy.escort()){
+    // The scheduled shuttle runs in our street. Only a human driver
+    // supplies the passenger with somebody else's simulation.
+    if((!p.ride||shuttle.aboard())&&!convoy.escort()){
       law.chaseTeam(peers,trip.state?.chase,trip.state?.me);
       law.step(dt,visitorCars);
     }else if(convoy.escort()&&law.rank()){
@@ -3059,7 +3069,7 @@
       if(shuttle.aboard()){
         const c=shuttle.bus;
         p.x=c.x;p.z=c.z;p.a=c.a;p.speed=c.speed;p.lift=0;
-        motion.step(dt);street=village(dt);trackCar(c,dt);return;
+        motion.step(dt);roadside.step(dt);street=village(dt);trackCar(c,dt);return;
       }
       const driver=peers.find(u=>u.pid===p.ride&&u.car>=0);
       if(!driver){if(convoy.guest())return;return leavePassenger('left')}
@@ -4041,7 +4051,7 @@
     }
   }
   const cattle=KubachiCattle.build(T,world);
-  const shuttle=KubachiShuttle({world,p,live,motion,law,trip,toast,sheet,para,b,close,doorSpot,
+  const shuttle=KubachiShuttle({world,p,live,motion,pedestrians,law,trip,toast,sheet,para,b,close,doorSpot,
     free:()=>!p.ride&&p.car<0&&!run&&!p.inside&&!law.rank()&&!p.orchardSeat&&!p.carriedHandle&&!cam.survey&&!custody.active&&!deals.active()&&!convoy.open(),
     board:bus=>boardPassenger(null,bus),steal:bus=>steal(false,bus),
     drop:q=>{place(q.x,q.z,q.a,q.y??q.surface,true);live.wake()}

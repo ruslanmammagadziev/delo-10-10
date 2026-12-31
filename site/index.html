@@ -38223,8 +38223,12 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     ...lanes[id],first,last,speed:3.6,gate:true
   }));
   function patrolLane(c){
-    if(c.lane?.gate&&(!c.idle||c.waypoint>c.lane.last)){
+    const bus=p.serviceBus;
+    const meeting=c.lane?.meeting;
+    if(c.lane?.gate&&(!c.idle||c.waypoint>c.lane.last||meeting&&
+        (!bus||(bus.x-c.x)*cos(c.a)+(bus.z-c.z)*sin(c.a)<-6||hypot(bus.x-c.x,bus.z-c.z)>49))){
       c.lane=null;c.bay=c.encounter=null;c.wait=0;c.nav=0;
+      if(meeting){c.finished=c.back=false;c.order={speed:0,steer:0}}
     }
     if(!c.idle||c.lane||c.matchIn>clock)return;
     c.matchIn=clock+.34;
@@ -38242,6 +38246,18 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         best=d;c.lane=lane;c.waypoint=j+1;
       }
     }
+    // Outside the marked bays a cruising UAZ normally follows dispatch
+    // orders. Give it a short approach to use the same passing logic as
+    // other traffic when meeting the shuttle. Never override a pursuit.
+    if(!bus||c.lane||c.parked)return;
+    const dx=bus.x-c.x,dz=bus.z-c.z,along=dx*ca+dz*sa;
+    if(along<0||along>40||abs(dz*ca-dx*sa)>10)return;
+    const road=bus.approach?.(c);
+    if(!road&&(cos(bus.a-c.a)>-.55||abs(dz*ca-dx*sa)>3.6))return;
+    const reach=clamp(along*.5+8,12,25);
+    const points=road||[[c.x,c.z],[c.x+reach*ca,c.z+reach*sa]];
+    c.lane={id:-4,speed:3.6,gate:true,meeting:true,shared:!!road,last:points.length-1,points};
+    c.waypoint=1;c.finished=false;think=0;
   }
   const active=[],lastSeen=new Map();
   let scanIn=0,clock=0;
@@ -38251,6 +38267,40 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     active.push(c);
     return c;
   }
+  // Many traffic splines end in the middle of a mapped junction.
+  // Continue the same ambient car along the best connected road when
+  // a shuttle is approaching. Leave parking, family trips and scripted
+  // destinations alone. Never move a car directly to the new segment.
+  function throughJunction(c,bus){
+    const lane=c.lane;
+    if(!lane||c.dispute||c.parked||!world.atlas.roads||c.nextRoad>clock||
+       lane.points!==world.atlas.routes[lane.id]&&!lane.through)return;
+    const points=lane.points,[x,z]=points.at(-1),[X,Z]=points.at(-2);
+    if(hypot(bus.x-x,bus.z-z)>52||hypot(c.x-x,c.z-z)>11)return;
+    c.nextRoad=clock+1;
+    const a=atan2(z-Z,x-X);
+    let next,best=.14;
+    function consider(u,v,U,V){
+      if(abs(x-u)>3.1||abs(z-v)>3.1)return;
+      const d=hypot(x-u,z-v),len=hypot(U-x,V-z);
+      if(d>3.1||len<2.6)return;
+      const turn=atan2(V-z,U-x),score=cos(turn-a)-d*.055;
+      if(score<=best)return;
+      const probe={car:c.car,x,z,a:turn,inside:0};
+      for(let k=1;k<=min(6,len);k++){
+        const px=x+k*cos(turn),pz=z+k*sin(turn);
+        if(!world.pass(probe,px,pz))return;
+      }
+      best=score;next=[U,V];
+    }
+    for(const [u,v,U,V] of world.atlas.roads){
+      consider(u,v,U,V);consider(U,V,u,v);
+    }
+    if(!next)return;
+    const begin=max(0,c.waypoint-1);
+    c.lane={through:true,id:lane.id,speed:min(4.5,lane.speed),points:[...points.slice(begin),next]};
+    c.waypoint=1;c.finished=false;think=0;
+  }
   function scan(){
     const t=Date.now()/1000;
     for(let i=active.length-1;i>=0;i--){
@@ -38258,7 +38308,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       if(c.police||c.kin)continue;
       if(d>184||d>148&&(c.stalled>2||c.finished)||!world.ready(c.x,c.z)){
         active.splice(i,1);lastSeen.set(c.id,clock+9);
-      }
+      }else if(p.serviceBus)throughJunction(c,p.serviceBus);
     }
     // Allocate cars beyond the driver's reaction horizon, even if a slot
     // opens at a junction or a model finishes loading late.
@@ -38437,7 +38487,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         const opposite=r&&(c.lane.id^1)===b.lane.id&&
           hypot(c.lane.points[0][0]-b.lane.points.at(-1)[0],c.lane.points[0][1]-b.lane.points.at(-1)[1])<5;
         if(along< -5||!opposite&&abs(side)>4.6+d*.35)continue;
-        if(opposite||dir<-.62&&abs(side)<4.4+d*.23){
+        if(opposite||dir<-.62&&abs(side)<4.4+d*.23||c.lane.shared&&b===p.serviceBus){
           // A committed meeting survives the near-side blind spot and the
           // rear axle clearing the other car. Each driver keeps to their right.
           if(c.encounter&&c.encounter.d<d)continue;
@@ -38446,12 +38496,16 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           const wish=max(1.28,width*.56);
           const mine=shoulder(c,reach,wish);
           const theirs=r&&!b.dispute?shoulder(b,reach,wish):0;
-          const centreGap=(q.x-b.x)*-q.v+(q.z-b.z)*q.u;
+          const centreGap=c.lane.shared&&b===p.serviceBus?0:(q.x-b.x)*-q.v+(q.z-b.z)*q.u;
           let w=mine;
           if(mine+theirs<width&&centreGap<width){
             // A wall on just one side: use a little more of the open shoulder.
-            const extra=width-theirs+.19;
-            if(extra<=2.6&&roomAt(c,reach,extra)&&roomAt(c,reach*.5,extra))w=extra;
+            const shuttle=b===p.serviceBus;
+            const extra=shuttle?clamp(width-centreGap+.16,wish,2.9):width-theirs+.19;
+            if((shuttle||extra<=2.6)&&roomAt(c,reach,extra)&&roomAt(c,reach*.5,extra)){
+              if(shuttle)c.bay=null;
+              w=extra;
+            }
             else if(!(r&&roomAt(b,reach,width-mine+.19)&&roomAt(b,reach*.5,width-mine+.19))){
               // At a pinch point only one vehicle enters. The other pulls
               // over at the mouth and holds until the passing car clears.
@@ -38482,6 +38536,20 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
             else if(!c.back)c.limit=min(c.limit,max(0,((c.bay.x-c.x)*q.u+(c.bay.z-c.z)*q.v)*1.65));
           }
           if(along>0)c.limit=min(c.limit,4.6);
+          // When there was too little room to steer before a head-on
+          // stop, make space to turn instead of nudging the bumper in
+          // every frame. Recheck the rear at each planning step.
+          if(b===p.serviceBus&&!c.bay&&along>0&&along<9&&w&&abs(side)<width+1&&b.speed<.55){
+            const backing=c.busReverse>clock;
+            if(backing||abs(c.speed)<.25&&b.waitingFor?.(c)){
+              const pull=min(w,((c.z-q.z)*q.u-(c.x-q.x)*q.v)+1.08);
+              if(roomAt(c,-1,pull)&&roomAt(c,-3,pull)&&b.rearClear(c)&&
+                 !nearby.some(t=>t!==c&&t!==b&&hypot(t.x-c.x,t.z-c.z)<7)){
+                if(!backing)c.busReverse=clock+1.85;
+                c.back=true;c.limit=-1.85;c.offset=pull;
+              }
+            }
+          }
         }else if(dir>.62){
           if(along<=0||abs(side)>width+.35)continue;
           const gap=along-A.length-B.length-1.25;
@@ -38491,6 +38559,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           // break near ties by priority on the right then by stable route id.
           const s=along-side*dir/cross,t=-side/cross;
           if(s<-.4||t< -B.length-1||s>23||t>23)continue;
+          // If the shuttle stopped for our crossing, finish clearing
+          // the junction. The final bumper sweep still has veto power.
+          if(b===p.serviceBus&&b.waitingFor?.(c)&&t>B.length+A.width+.5)continue;
           const ta=s/max(2.2,c.lane.speed),tb=t/max(2.2,b.lane?.speed||b.speed);
           if(abs(ta-tb)>2.55)continue;
           if(!b.lane||t<2||ta>tb+.7||abs(ta-tb)<=.7&&(side>0||side===0&&c.id>b.id))
@@ -38629,7 +38700,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(p.liveMeet)for(let i=active.length-1;i>=0;i--){
       const u=active[i];if(!u.police&&!u.kin&&Math.abs(u.x+1572)<24&&Math.abs(u.z-119)<6.6)remove(u);
     }
-    if(gate.length)for(const c of active)if(c.police)patrolLane(c);
+    for(const c of active)if(c.police&&(gate.length||p.serviceBus||c.lane?.meeting))patrolLane(c);
     think-=dt;if(think<=0){think=.1;plan()}
     const driver=p.car>=0&&!p.ride;
     // Give way on overrun. A driver deliberately holding the throttle
@@ -41919,7 +41990,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       if(distance(c)>153||c.car>=0&&!motion.traffic().includes(c)){
         beat.splice(i,1);if(c.car>=0)motion.remove(c);continue;
       }
-      if(c.hit||!world.ready(c.x,c.z))continue;
+      if(c.hit||c.heard?.bus||!world.ready(c.x,c.z))continue;
       c.nav-=dt;
       if(c.nav>0)continue;
       c.nav=.42;
@@ -41930,7 +42001,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         if(q)heading=atan2(q.z-c.z,q.x-c.x);
       }
       const U=cos(heading),V=sin(heading);
-      const wait=[p,...motion.traffic()].some(b=>b!==c&&abs((b.z-c.z)*U-(b.x-c.x)*V)<(foot?1.6:2.2)&&
+      const wait=[p,...motion.traffic()].some(b=>b!==c&&!b.ride&&abs((b.z-c.z)*U-(b.x-c.x)*V)<(foot?1.6:2.2)&&
         (b.x-c.x)*U+(b.z-c.z)*V>0&&hypot(b.x-c.x,b.z-c.z)<step+2);
       const free=!wait&&(!world.atlas.roads?.length||!inDepartureLane(c.x+step*U,c.z+step*V)||inDepartureLane(c.x,c.z))&&clearPath(c,c.x+step*U,c.z+step*V,step,foot);
       if(foot){
@@ -41938,7 +42009,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         else{c.a+=clamp(wrap(heading-c.a),-.33,.33);c.speed=.94}
       }else c.order={speed:free?3.6:0,steer:clamp(wrap(heading-c.a)*1.45,-1,1)};
     }
-    for(const c of beat)if(c.car<0&&!c.hit&&c.speed){
+    for(const c of beat)if(c.car<0&&!c.hit&&!c.heard?.bus&&c.speed){
       const x=c.x+dt*c.speed*cos(c.a),z=c.z+dt*c.speed*sin(c.a);
       if(footPass(c,x,z)){c.x=x;c.z=z}
     }
@@ -43564,6 +43635,53 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     const step=f>0?max(0,clear-abs(right)):0;
     u.heard={car,age:0,wait:.12+.009*d,x:u.x-v0*step*side,z:u.z+u0*step*side,step};
   }
+  // A local walker can acknowledge the driver even when both have
+  // stopped. Test the whole walk to a verge, including the opposite
+  // side if the nearest one is a wall, a drop or another vehicle.
+  function yieldToBus(u,bus,path,nearby,offRoute){
+    if(u.remote||u.peer||u.hit||u.bump||u.heard||u.ride||u.sitting||u.inside||
+       u.car>=0||u.police&&!u.idle||!u.police&&memory.get(u.pid)!==u)return;
+    const floor=world.ground(u.x,u.z);
+    if(floor==null)return;
+    let lane,dist=Infinity;
+    for(const s of path){
+      const d=hypot(s.x-u.x,s.z-u.z);
+      if(d<dist){dist=d;lane=s}
+    }
+    if(!lane||dist>4)return;
+    const {u:a,v:b}=lane,side=(u.z-lane.z)*a-(u.x-lane.x)*b;
+    const clear=world.atlas.garage[bus.car][2]/2000+.94;
+    const preferred=side<0?-1:1;
+    const free=(x,z,t)=>{
+      for(const q of nearby){
+        if(!q||q===u||q.ride||q.riding||q.inside||q.stale||q.away||q.busSeat)continue;
+        if(abs(q.x-x)>18||abs(q.z-z)>18)continue;
+        const size=q.car>=0&&world.atlas.garage[q.car];
+        const d=(q.speed||0)*min(t,.9),c=cos(q.a||0),s=sin(q.a||0);
+        const dx=x-q.x,dz=z-q.z;
+        if(size){
+          if(abs(dx*c+dz*s-d)<size[1]/2000+.43&&abs(dz*c-dx*s)<size[2]/2000+.43)return false;
+        }else if(hypot(dx,dz)<(q.walk!=null?1.38:.64))return false;
+      }
+      return true;
+    };
+    for(const [forward,extra] of [[0,0],[.82,0],[0,.65],[1.66,0],[-.65,0],[.82,.85]])for(const sign of [preferred,-preferred]){
+      const across=sign*(clear+extra)-side,dx=a*forward-b*across,dz=b*forward+a*across;
+      if(!offRoute(u.x+dx,u.z+dz))continue;
+      const step=hypot(dx,dz),n=ceil(step/.21);
+      let y=floor,i=1;
+      for(;i<=n;i++){
+        const f=i/n,x=u.x+dx*f,z=u.z+dz*f,next=world.ground(x,z);
+        if(next==null||abs(next-y)>.28||abs(next-floor)>.3+step*f*.48||
+           !world.pass(u,x,z)||!world.footPass(u,x,z,next)||!free(x,z,.16+step*f/2.5))break;
+        y=next;
+      }
+      if(i<=n)continue;
+      u.heard={car:bus,bus:true,age:0,wait:.16,x:u.x+dx,z:u.z+dz,step};
+      u.nav=0;
+      return;
+    }
+  }
   function herdHit(p,{kind,power,u,v,cow}){
     if(kind==='gore'){
       const forward=cos(p.a)*u+sin(p.a)*v>.45;
@@ -43620,7 +43738,12 @@ window.KubachiPedestrians=function(world,onHit,onFall){
         if(u.x===ox&&u.z===oz){h.x=u.x;h.z=u.z}
       }
       u.speed=hypot(u.x-ox,u.z-oz)/dt;
-      if(h.age>(h.step?2.6:1.2))delete u.heard;
+      if(h.bus){
+        const behind=(c.x-u.x)*cos(c.a)+(c.z-u.z)*sin(c.a);
+        if(behind>world.atlas.garage[c.car][1]/2000+.65||h.age>7||!cars.includes(c)){
+          delete u.heard;u.speed=0;
+        }
+      }else if(h.age>(h.step?2.6:1.2))delete u.heard;
     }else if(!u.hit){
       // After an encounter, resume the route around the person. Waiting
       // at its edge is preferable to repeatedly walking back into them.
@@ -43680,7 +43803,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     }
     return u;
   }
-  return {resident,player,herdHit,friends,contact,notice,forget:id=>memory.delete(id)};
+  return {resident,player,herdHit,friends,contact,notice,yieldToBus,forget:id=>memory.delete(id)};
 };
 window.KubachiImpactPose=function({body,head,limbs,gown},hit){
   if(!body||!hit)return;
@@ -61297,7 +61420,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
 </script>
 <script>
 // The timetable is a shared world object, never a member of local traffic.
-window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,board,drop,steal,doorSpot,free})=>{
+window.KubachiShuttle=({p,world,live,motion,pedestrians,law,trip,toast,sheet,para,b,close,board,drop,steal,doorSpot,free})=>{
   const bus={pid:'@bus',minibus:true,car:8,paint:0,look:3,hero:1,inside:0,kind:'bus',sway:0,spin:0,vy:0};
   const now=()=>live.active?live.clock():Date.now();
   const aboard=()=>p.ride===bus.pid;
@@ -61307,15 +61430,30 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     if(owned&&live.active)live.dispatch('release').catch(()=>{});
     owned=false;hold=renew=0;
   }
+  // A requested stop is not permission to drop a passenger at an
+  // intersection. Only an explicit second action here opens the doors.
+  let still=0,roadExit=0,retry=0;
+  const stopped=()=>still>=.32;
+  function unload(force=false){
+    const spot=doorSpot(bus);
+    if(!spot&&!force)return false;
+    request=false;roadExit=retry=0;
+    brake=max(brake,1.35);
+    drop(spot||p.rideOrigin);
+    return true;
+  }
   function exit(force=false){
     if(!aboard())return;
-    if(!force&&!bus.wait){
+    if(force)return unload(true);
+    if(!bus.wait&&!stopped()&&!still&&!(notice>.45&&pace<.7)){
       request=!request;
       return toast(request?'Выйдешь на остановке «'+bus.next+'»':'Едем дальше');
     }
-    const spot=doorSpot(bus);
-    if(!spot&&!force){request=true;return toast('У двери тесно. Попробуем на следующей остановке')}
-    request=false;drop(spot||p.rideOrigin);
+    if((bus.wait||stopped())&&unload())return;
+    // Come to a full standstill and check both kerbs again if a door
+    // is temporarily obstructed. Never leave anyone inside another body.
+    roadExit=3.5;retry=.15;brake=max(brake,.6);
+    toast(still||bus.wait?'У двери тесно · ищем место для выхода':'Останавливаемся для выхода');
   }
   // Keep a cursor on the measured route. Traffic can slow or stop the
   // vehicle, but the next frame must never put it ahead of the collision.
@@ -61340,12 +61478,25 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
   }
   // Cache one forward sweep per frame for all nearby bodies. A pedestrian
   // round the bend may be several lane widths off the current tangent.
-  let path;
-  function ahead(){
-    if(path)return path;
+  let path,blocking,signal=0;
+  bus.waitingFor=q=>blocking===q&&notice>.35&&pace<.65;
+  // The passing driver already checks traffic and the ground. Keep
+  // pedestrians and other players out of its short reversing corridor.
+  let onFoot=[],visitors=[];
+  bus.rearClear=c=>{
+    const a=cos(c.a),b=sin(c.a);
+    const near=q=>{
+      if(!q||q===c||q.ride||q.inside||q.stale||q.away)return false;
+      const x=q.x-c.x,z=q.z-c.z,d=x*a+z*b;
+      return d<0&&d>-8&&abs(z*a-x*b)<(q.car>=0?3.5:2.36);
+    };
+    return !near(p)&&!near(p.park)&&!onFoot.some(near)&&!visitors.some(near)&&!p.cattle?.some(near);
+  };
+  function ahead(preview=0){
+    if(path&&path.at(-1)?.d>=preview)return path;
     path=[];
     let last=bus,d=0;
-    const horizon=min(42,max(9,pace*.55+pace*pace/8.3+7));
+    const horizon=min(42,max(9,preview,pace*.55+pace*pace/8.3+7));
     for(let t=0;t<5500&&d<horizon;){
       const q=Shuttle.sample(cursor+t);
       d+=hypot(q.x-last.x,q.z-last.z);
@@ -61355,6 +61506,24 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     }
     return path;
   }
+  // A patrol approaching on a bend needs the road under its own
+  // wheels, rather than a straight line between the two bumpers.
+  bus.approach=c=>{
+    const route=ahead(40);
+    let closest=3.7,index=-1;
+    for(let i=1;i<route.length;i++){
+      const s=route[i],d=hypot(s.x-c.x,s.z-c.z);
+      if(d<closest&&cos(s.a-c.a)<-.73){closest=d;index=i}
+    }
+    if(index<0)return;
+    const points=[];
+    for(let i=index;i>=0;i--){
+      const s=route[i],last=points.at(-1);
+      if(!last||hypot(last[0]-s.x,last[1]-s.z)>1)points.push([s.x,s.z]);
+    }
+    points.push([bus.x-9*cos(bus.a),bus.z-9*sin(bus.a)]);
+    return points;
+  };
   function curveLimit(q,l,w,spec){
     const speed=q.hit||!Number.isFinite(q.speed)?0:q.speed;
     for(const s of ahead()){
@@ -61362,12 +61531,14 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       if(f>l+w+length*.5+1.6||f<-1)continue;
       const a=Number.isFinite(q.a)?q.a-s.a:0,b=sin(a),c=cos(a);
       const gap=s.d+f-length*.5-l*abs(c)-w*abs(b);
-      if(gap<-.8)continue;
+      if(gap<-.8&&!(spec&&s===path[0]&&f>length*.45))continue;
       const side=dz*s.u-dx*s.v,margin=width*.5+l*abs(b)+w*abs(c)+(spec&&c<-.75?-.13:.16);
       const predicted=side+speed*b*clamp(gap/max(.5,pace-speed*c),0,1.1);
       if(abs(predicted)>margin&&abs(side)>margin)continue;
       if(abs(predicted)>margin+.6&&abs(speed*b)>1&&gap>2)continue;
-      const room=max(0,gap-(spec?1.46:1.05)),lead=spec?max(0,speed*c):0;
+      if(spec&&q.lane&&c<-.56&&gap<6.4&&(q.back||pace<.7))return 0;
+      const closing=spec&&q.lane&&c<-.6?clamp(-speed*c*.92,0,4.5):0;
+      const room=max(0,gap-(spec?1.46:1.05)-closing),lead=spec?max(0,speed*c):0;
       return min(lead+room*1.94,sqrt(lead*lead+8.5*room));
     }
   }
@@ -61385,10 +61556,10 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     const start=Shuttle.sample(cursor),clockStep=min(.09,max(0,(time-lastTime)*.001));
     const h=dt?clockStep:0,behind=max(0,(time-cursor)*.001-h);
     path=null;
-    let safe=Infinity;
+    let safe=Infinity,obstacle;
     function consider(q,animal){
       const limit=clearance(q,animal);
-      if(limit!=null)safe=min(safe,limit);
+      if(limit<safe){safe=limit;obstacle=q}
     }
     if(!aboard()&&!p.ride)consider(p);
     if(p.car<0)consider(p.park);
@@ -61399,10 +61570,22 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     for(const q of traffic)consider(q);
     for(const q of people)if(q.car<0&&!q.peer)consider(q);
     for(const q of p.cattle||[])consider(q,true);
-    notice=safe<pace+.2||safe<start.speed?notice+h:0;
-    horn=max(0,horn-h);brake=max(0,brake-h);
-    if(!horn&&notice>.34&&safe<1.1&&pace>1.7&&!start.wait){
-      window.EngineSound?.horn?.(bus,hypot(bus.x-p.x,bus.z-p.z));horn=6;
+    notice=!start.wait&&(safe<pace+.2||safe<start.speed)?notice+h:0;
+    blocking=notice?obstacle:null;
+    horn=max(0,horn-h);signal=max(0,signal-h);brake=max(0,brake-h);
+    if(roadExit>0)brake=max(brake,.3);
+    if(notice>.34&&safe<1.1){
+      if(!horn&&(pace>1.7||notice>1.3)){
+        window.EngineSound?.horn?.(bus,hypot(bus.x-p.x,bus.z-p.z));horn=7;
+        motion.honk?.(bus,people);
+      }
+      // Only local pedestrians can decide to yield. Use the actual
+      // bend at their feet, not the current heading of the shuttle.
+      if(!signal&&notice>.65&&pace<2.6&&blocking?.car<0&&people.includes(blocking)&&pedestrians){
+        signal=.42;
+        pedestrians.yieldToBus(blocking,bus,ahead(),[...others,...traffic,...people,p,p.park,...(p.cattle||[])],
+          (x,z)=>curveLimit({x,z,speed:0},.39,.39,null)==null);
+      }
     }
     // Nearby players report only a delay, never coordinates or a new route.
     // Catch up on clear road gradually, and keep a real dwell at each stop.
@@ -61418,6 +61601,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       const next=clamp(goal,max(0,pace-7.5*h),pace+2.65*h);
       rate=start.speed>.025?min(cruise,next/start.speed):brake||safe<.1?0:rate;
     }else rate=lag>0?clamp(1-behindOther*2.1,.76,1.31):1+min(.31,behind*.58);
+    const previous=cursor;
     cursor=min(time,cursor+h*rate*1000);
     const route=Shuttle.sample(cursor);
     pace=route.speed*rate;
@@ -61430,7 +61614,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       route.x+=(old.x-start.x)*(1-k);route.z+=(old.z-start.z)*(1-k);
     }
     if(error>1.6||!world.pass(bus,route.x,route.z)){
-      cursor-=h*rate*1000;pace=0;
+      cursor=previous;pace=0;
       if(error>1.6&&world.pass(bus,old.x+(start.x-old.x)*k,old.z+(start.z-old.z)*k))
         return {...start,x:old.x+(start.x-old.x)*k,z:old.z+(start.z-old.z)*k,a:old.a,speed:0};
       return {...start,x:old.x,z:old.z,a:old.a,speed:0};
@@ -61466,12 +61650,13 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     const away=driver||(!pending&&live.shuttle)||peers.some(u=>u.car===8&&u.minibus&&!u.stale);
     if(away){
       if(aboard()){exit(true);toast('Рейс прерван · водитель вышел')}
-      departed=true;visible=false;return;
+      departed=true;visible=false;blocking=null;return;
     }
     const others=live.active?peers.concat(live.nearby()):peers;
     let lag=(live.busLag||0)*.001;
     for(const u of others)if(!u.stale&&!u.busSeat&&u.district?.busLag>0&&hypot(u.x-p.x,u.z-p.z)<143)
       lag=max(lag,u.district.busLag*.001);
+    onFoot=people;visitors=others;
     const continuing=visible||aboard();
     lag=estimateLag(lag,time,!continuing);
     if(!continuing)cursor=time-lag*1000;
@@ -61487,19 +61672,28 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       Object.assign(bus,advance(dt,time,others,traffic,people,lag));
     }else{
       delete bus.sweepFrom;
-      notice=horn=brake=0;pace=at.speed;
+      path=null;blocking=null;notice=signal=horn=brake=still=0;pace=at.speed;
       Object.assign(bus,at,{spin:0,sway:0});
     }
     lastTime=time;
     bus.lag=Math.round(max(0,time-cursor));
     const r=motion.surface(bus);
     if(r)Object.assign(bus,{roadY:r.height,roadPitch:r.pitch,roadRoll:r.roll});
+    const from=bus.sweepFrom;
+    still=from&&bus.speed<.11&&hypot(bus.x-from.x,bus.z-from.z)<=dt*.13?still+dt:0;
     if(aboard()){
       if(!world.ready(bus.x,bus.z))world.request(bus.x,bus.z);
-      if(request&&bus.wait&&doorSpot(bus)){exit();toast('Остановка · '+bus.stop);return}
+      retry=max(0,retry-dt);
+      if((request&&bus.wait||roadExit&&(bus.wait||stopped()))&&!retry){
+        if(unload()){toast(bus.stop?'Остановка · '+bus.stop:'Вышли из маршрутки');return}
+        retry=.2;
+      }
+      if(roadExit>0&&(roadExit-=dt)<=0){
+        roadExit=0;toast('Выход перекрыт · попробуй ещё раз или дождись остановки');
+      }
       const label=document.getElementById('bus-next');
       if(label){
-        const note=bus.wait?'Стоянка · '+Math.ceil(bus.wait)+' с':request?'Выходим через '+bus.eta+' с':'Дальше · '+bus.eta+' с';
+        const note=roadExit?'Проверяем выход':bus.wait?'Стоянка · '+Math.ceil(bus.wait)+' с':stopped()?'Стоим · можно выйти':request?'Выходим через '+bus.eta+' с':'Дальше · '+bus.eta+' с';
         if(label.firstChild.textContent!==note)label.firstChild.textContent=note;
         label.lastChild.textContent=bus.stop||bus.next;
       }
@@ -61511,9 +61705,9 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
   }
   function menu(){
     if(!aboard()&&!available())return toast('Подойди к двери на остановке');
-    const info=bus.wait?bus.stop+' · стоянка ещё '+Math.ceil(bus.wait)+' с':'В пути';
+    const info=bus.wait?bus.stop+' · стоянка ещё '+Math.ceil(bus.wait)+' с':stopped()?'Временно стоим · можно выйти':'В пути';
     sheet('Кубачи — Махачкала',para(info)+para('Следующая остановка · <b>'+bus.next+'</b>')+
-      (aboard()?b('busExit',bus.wait?'Выйти здесь':request?'Отменить выход':'Выйти на следующей','main'):
+      (aboard()?b('busExit',bus.wait||stopped()?'Выйти здесь':request?'Отменить выход':'Выйти на следующей','main'):
         b('busBoard','Сесть пассажиром','main'))+
       (bus.wait?para('За угон маршрутки полиция объявит розыск.')+b('busTake','Выгнать водителя и сесть за руль'):''),
       'bus','Сельская маршрутка');
@@ -61525,10 +61719,10 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     if(id==='busExit')return exit();
     if(id==='busBoard'){
       if(!available())return toast('Маршрутка уже отъехала');
-      request=false;board(bus);return;
+      request=false;roadExit=retry=0;board(bus);return;
     }
     if(id!=='busTake')return;
-    if(aboard()&&bus.wait)exit();
+    if(aboard()&&bus.wait&&!unload())return toast('Сначала освободи выход из маршрутки');
     if(!available())return toast('Дождись остановки у двери');
     if(live.active){
       pending=true;
@@ -63652,18 +63846,26 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     const base=world.ground(x,z);
     if(base==null)return;
     const walker={x,z,a,car:-1,inside:0};
+    const crowd=[...peers,...sharedStreet.traffic(motion.traffic()),...street];
+    if(live.active)crowd.push(...live.nearby());
+    for(const q of [...crowd,p])if(q.park&&q.car<0)crowd.push(q.park);
     const blocked=(q,X,Z)=>{
-      if(q===c||q.pid===c.pid||q.inside||q.ride||abs(X-q.x)>6||abs(Z-q.z)>6)return false;
+      if(q===c||q.pid&&q.pid===c.pid||q.inside||q.ride||q.riding||q.busSeat||q.stale||q.away||abs(X-q.x)>14||abs(Z-q.z)>14)return false;
       const dx=X-q.x,dz=Z-q.z;
       if(q.car<0)return hypot(dx,dz)<.85;
       const size=world.atlas.garage[q.car];
-      return size&&abs(dx*cos(q.a)+dz*sin(q.a))<size[1]/2000+.44&&abs(dz*cos(q.a)-dx*sin(q.a))<size[2]/2000+.44;
+      if(!size||abs(dz*cos(q.a)-dx*sin(q.a))>size[2]/2000+.51)return false;
+      const along=dx*cos(q.a)+dz*sin(q.a),reach=(q.speed||0)*.62;
+      return along>Math.min(0,reach)-size[1]/2000-.46&&along<Math.max(0,reach)+size[1]/2000+.46;
     };
-    for(const [u,v] of [[.2,w],[-.86,w],[.2,-w],[-.86,-w],[1.14,w],[1.14,-w],[-l,0],[l,0]]){
+    const spots=c===shuttle.bus?
+      [[.2,w],[-.86,w],[1.14,w],[-1.88,w],[.2,-w],[-.86,-w],[1.14,-w],[-1.88,-w],[-l,.64],[-l,-.64]]:
+      [[.2,w],[-.86,w],[.2,-w],[-.86,-w],[1.14,w],[1.14,-w],[-l,0],[l,0]];
+    for(const [u,v] of spots){
       const X=x+cos(a)*u-sin(a)*v,Z=z+sin(a)*u+cos(a)*v;
       const y=world.walkFloor(X,Z,base+.85);
       if(y==null||abs(y-base)>1.05||!world.footPass(walker,X,Z,y))continue;
-      if(peers.some(q=>blocked(q,X,Z))||sharedStreet.traffic(motion.traffic()).some(q=>blocked(q,X,Z)))continue;
+      if(crowd.some(q=>blocked(q,X,Z))||p.cattle?.some(q=>hypot(X-q.x,Z-q.z)<1.42))continue;
       return {x:X,z:Z,y,a:atan2(z-Z,x-X)};
     }
   }
@@ -64582,7 +64784,9 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       return;
     }
     const wasWanted=law.rank();
-    if(!p.ride&&!convoy.escort()){
+    // The scheduled shuttle runs in our street. Only a human driver
+    // supplies the passenger with somebody else's simulation.
+    if((!p.ride||shuttle.aboard())&&!convoy.escort()){
       law.chaseTeam(peers,trip.state?.chase,trip.state?.me);
       law.step(dt,visitorCars);
     }else if(convoy.escort()&&law.rank()){
@@ -64609,7 +64813,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
       if(shuttle.aboard()){
         const c=shuttle.bus;
         p.x=c.x;p.z=c.z;p.a=c.a;p.speed=c.speed;p.lift=0;
-        motion.step(dt);street=village(dt);trackCar(c,dt);return;
+        motion.step(dt);roadside.step(dt);street=village(dt);trackCar(c,dt);return;
       }
       const driver=peers.find(u=>u.pid===p.ride&&u.car>=0);
       if(!driver){if(convoy.guest())return;return leavePassenger('left')}
@@ -65591,7 +65795,7 @@ window.KubachiShuttle=({p,world,live,motion,law,trip,toast,sheet,para,b,close,bo
     }
   }
   const cattle=KubachiCattle.build(T,world);
-  const shuttle=KubachiShuttle({world,p,live,motion,law,trip,toast,sheet,para,b,close,doorSpot,
+  const shuttle=KubachiShuttle({world,p,live,motion,pedestrians,law,trip,toast,sheet,para,b,close,doorSpot,
     free:()=>!p.ride&&p.car<0&&!run&&!p.inside&&!law.rank()&&!p.orchardSeat&&!p.carriedHandle&&!cam.survey&&!custody.active&&!deals.active()&&!convoy.open(),
     board:bus=>boardPassenger(null,bus),steal:bus=>steal(false,bus),
     drop:q=>{place(q.x,q.z,q.a,q.y??q.surface,true);live.wake()}

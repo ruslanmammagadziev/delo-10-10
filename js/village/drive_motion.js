@@ -661,8 +661,12 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     ...lanes[id],first,last,speed:3.6,gate:true
   }));
   function patrolLane(c){
-    if(c.lane?.gate&&(!c.idle||c.waypoint>c.lane.last)){
+    const bus=p.serviceBus;
+    const meeting=c.lane?.meeting;
+    if(c.lane?.gate&&(!c.idle||c.waypoint>c.lane.last||meeting&&
+        (!bus||(bus.x-c.x)*cos(c.a)+(bus.z-c.z)*sin(c.a)<-6||hypot(bus.x-c.x,bus.z-c.z)>49))){
       c.lane=null;c.bay=c.encounter=null;c.wait=0;c.nav=0;
+      if(meeting){c.finished=c.back=false;c.order={speed:0,steer:0}}
     }
     if(!c.idle||c.lane||c.matchIn>clock)return;
     c.matchIn=clock+.34;
@@ -680,6 +684,18 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         best=d;c.lane=lane;c.waypoint=j+1;
       }
     }
+    // Outside the marked bays a cruising UAZ normally follows dispatch
+    // orders. Give it a short approach to use the same passing logic as
+    // other traffic when meeting the shuttle. Never override a pursuit.
+    if(!bus||c.lane||c.parked)return;
+    const dx=bus.x-c.x,dz=bus.z-c.z,along=dx*ca+dz*sa;
+    if(along<0||along>40||abs(dz*ca-dx*sa)>10)return;
+    const road=bus.approach?.(c);
+    if(!road&&(cos(bus.a-c.a)>-.55||abs(dz*ca-dx*sa)>3.6))return;
+    const reach=clamp(along*.5+8,12,25);
+    const points=road||[[c.x,c.z],[c.x+reach*ca,c.z+reach*sa]];
+    c.lane={id:-4,speed:3.6,gate:true,meeting:true,shared:!!road,last:points.length-1,points};
+    c.waypoint=1;c.finished=false;think=0;
   }
   const active=[],lastSeen=new Map();
   let scanIn=0,clock=0;
@@ -689,6 +705,40 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     active.push(c);
     return c;
   }
+  // Many traffic splines end in the middle of a mapped junction.
+  // Continue the same ambient car along the best connected road when
+  // a shuttle is approaching. Leave parking, family trips and scripted
+  // destinations alone. Never move a car directly to the new segment.
+  function throughJunction(c,bus){
+    const lane=c.lane;
+    if(!lane||c.dispute||c.parked||!world.atlas.roads||c.nextRoad>clock||
+       lane.points!==world.atlas.routes[lane.id]&&!lane.through)return;
+    const points=lane.points,[x,z]=points.at(-1),[X,Z]=points.at(-2);
+    if(hypot(bus.x-x,bus.z-z)>52||hypot(c.x-x,c.z-z)>11)return;
+    c.nextRoad=clock+1;
+    const a=atan2(z-Z,x-X);
+    let next,best=.14;
+    function consider(u,v,U,V){
+      if(abs(x-u)>3.1||abs(z-v)>3.1)return;
+      const d=hypot(x-u,z-v),len=hypot(U-x,V-z);
+      if(d>3.1||len<2.6)return;
+      const turn=atan2(V-z,U-x),score=cos(turn-a)-d*.055;
+      if(score<=best)return;
+      const probe={car:c.car,x,z,a:turn,inside:0};
+      for(let k=1;k<=min(6,len);k++){
+        const px=x+k*cos(turn),pz=z+k*sin(turn);
+        if(!world.pass(probe,px,pz))return;
+      }
+      best=score;next=[U,V];
+    }
+    for(const [u,v,U,V] of world.atlas.roads){
+      consider(u,v,U,V);consider(U,V,u,v);
+    }
+    if(!next)return;
+    const begin=max(0,c.waypoint-1);
+    c.lane={through:true,id:lane.id,speed:min(4.5,lane.speed),points:[...points.slice(begin),next]};
+    c.waypoint=1;c.finished=false;think=0;
+  }
   function scan(){
     const t=Date.now()/1000;
     for(let i=active.length-1;i>=0;i--){
@@ -696,7 +746,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       if(c.police||c.kin)continue;
       if(d>184||d>148&&(c.stalled>2||c.finished)||!world.ready(c.x,c.z)){
         active.splice(i,1);lastSeen.set(c.id,clock+9);
-      }
+      }else if(p.serviceBus)throughJunction(c,p.serviceBus);
     }
     // Allocate cars beyond the driver's reaction horizon, even if a slot
     // opens at a junction or a model finishes loading late.
@@ -875,7 +925,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
         const opposite=r&&(c.lane.id^1)===b.lane.id&&
           hypot(c.lane.points[0][0]-b.lane.points.at(-1)[0],c.lane.points[0][1]-b.lane.points.at(-1)[1])<5;
         if(along< -5||!opposite&&abs(side)>4.6+d*.35)continue;
-        if(opposite||dir<-.62&&abs(side)<4.4+d*.23){
+        if(opposite||dir<-.62&&abs(side)<4.4+d*.23||c.lane.shared&&b===p.serviceBus){
           // A committed meeting survives the near-side blind spot and the
           // rear axle clearing the other car. Each driver keeps to their right.
           if(c.encounter&&c.encounter.d<d)continue;
@@ -884,12 +934,16 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           const wish=max(1.28,width*.56);
           const mine=shoulder(c,reach,wish);
           const theirs=r&&!b.dispute?shoulder(b,reach,wish):0;
-          const centreGap=(q.x-b.x)*-q.v+(q.z-b.z)*q.u;
+          const centreGap=c.lane.shared&&b===p.serviceBus?0:(q.x-b.x)*-q.v+(q.z-b.z)*q.u;
           let w=mine;
           if(mine+theirs<width&&centreGap<width){
             // A wall on just one side: use a little more of the open shoulder.
-            const extra=width-theirs+.19;
-            if(extra<=2.6&&roomAt(c,reach,extra)&&roomAt(c,reach*.5,extra))w=extra;
+            const shuttle=b===p.serviceBus;
+            const extra=shuttle?clamp(width-centreGap+.16,wish,2.9):width-theirs+.19;
+            if((shuttle||extra<=2.6)&&roomAt(c,reach,extra)&&roomAt(c,reach*.5,extra)){
+              if(shuttle)c.bay=null;
+              w=extra;
+            }
             else if(!(r&&roomAt(b,reach,width-mine+.19)&&roomAt(b,reach*.5,width-mine+.19))){
               // At a pinch point only one vehicle enters. The other pulls
               // over at the mouth and holds until the passing car clears.
@@ -920,6 +974,20 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
             else if(!c.back)c.limit=min(c.limit,max(0,((c.bay.x-c.x)*q.u+(c.bay.z-c.z)*q.v)*1.65));
           }
           if(along>0)c.limit=min(c.limit,4.6);
+          // When there was too little room to steer before a head-on
+          // stop, make space to turn instead of nudging the bumper in
+          // every frame. Recheck the rear at each planning step.
+          if(b===p.serviceBus&&!c.bay&&along>0&&along<9&&w&&abs(side)<width+1&&b.speed<.55){
+            const backing=c.busReverse>clock;
+            if(backing||abs(c.speed)<.25&&b.waitingFor?.(c)){
+              const pull=min(w,((c.z-q.z)*q.u-(c.x-q.x)*q.v)+1.08);
+              if(roomAt(c,-1,pull)&&roomAt(c,-3,pull)&&b.rearClear(c)&&
+                 !nearby.some(t=>t!==c&&t!==b&&hypot(t.x-c.x,t.z-c.z)<7)){
+                if(!backing)c.busReverse=clock+1.85;
+                c.back=true;c.limit=-1.85;c.offset=pull;
+              }
+            }
+          }
         }else if(dir>.62){
           if(along<=0||abs(side)>width+.35)continue;
           const gap=along-A.length-B.length-1.25;
@@ -929,6 +997,9 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
           // break near ties by priority on the right then by stable route id.
           const s=along-side*dir/cross,t=-side/cross;
           if(s<-.4||t< -B.length-1||s>23||t>23)continue;
+          // If the shuttle stopped for our crossing, finish clearing
+          // the junction. The final bumper sweep still has veto power.
+          if(b===p.serviceBus&&b.waitingFor?.(c)&&t>B.length+A.width+.5)continue;
           const ta=s/max(2.2,c.lane.speed),tb=t/max(2.2,b.lane?.speed||b.speed);
           if(abs(ta-tb)>2.55)continue;
           if(!b.lane||t<2||ta>tb+.7||abs(ta-tb)<=.7&&(side>0||side===0&&c.id>b.id))
@@ -1067,7 +1138,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(p.liveMeet)for(let i=active.length-1;i>=0;i--){
       const u=active[i];if(!u.police&&!u.kin&&Math.abs(u.x+1572)<24&&Math.abs(u.z-119)<6.6)remove(u);
     }
-    if(gate.length)for(const c of active)if(c.police)patrolLane(c);
+    for(const c of active)if(c.police&&(gate.length||p.serviceBus||c.lane?.meeting))patrolLane(c);
     think-=dt;if(think<=0){think=.1;plan()}
     const driver=p.car>=0&&!p.ride;
     // Give way on overrun. A driver deliberately holding the throttle

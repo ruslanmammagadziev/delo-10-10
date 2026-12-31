@@ -390,7 +390,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       if(distance(c)>153||c.car>=0&&!motion.traffic().includes(c)){
         beat.splice(i,1);if(c.car>=0)motion.remove(c);continue;
       }
-      if(c.hit||!world.ready(c.x,c.z))continue;
+      if(c.hit||c.heard?.bus||!world.ready(c.x,c.z))continue;
       c.nav-=dt;
       if(c.nav>0)continue;
       c.nav=.42;
@@ -401,7 +401,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         if(q)heading=atan2(q.z-c.z,q.x-c.x);
       }
       const U=cos(heading),V=sin(heading);
-      const wait=[p,...motion.traffic()].some(b=>b!==c&&abs((b.z-c.z)*U-(b.x-c.x)*V)<(foot?1.6:2.2)&&
+      const wait=[p,...motion.traffic()].some(b=>b!==c&&!b.ride&&abs((b.z-c.z)*U-(b.x-c.x)*V)<(foot?1.6:2.2)&&
         (b.x-c.x)*U+(b.z-c.z)*V>0&&hypot(b.x-c.x,b.z-c.z)<step+2);
       const free=!wait&&(!world.atlas.roads?.length||!inDepartureLane(c.x+step*U,c.z+step*V)||inDepartureLane(c.x,c.z))&&clearPath(c,c.x+step*U,c.z+step*V,step,foot);
       if(foot){
@@ -409,7 +409,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         else{c.a+=clamp(wrap(heading-c.a),-.33,.33);c.speed=.94}
       }else c.order={speed:free?3.6:0,steer:clamp(wrap(heading-c.a)*1.45,-1,1)};
     }
-    for(const c of beat)if(c.car<0&&!c.hit&&c.speed){
+    for(const c of beat)if(c.car<0&&!c.hit&&!c.heard?.bus&&c.speed){
       const x=c.x+dt*c.speed*cos(c.a),z=c.z+dt*c.speed*sin(c.a);
       if(footPass(c,x,z)){c.x=x;c.z=z}
     }

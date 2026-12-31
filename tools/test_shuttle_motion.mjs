@@ -8,7 +8,7 @@ const {garage}=JSON.parse(gunzipSync(read('site/highland/atlas.kz')));
 function fixture(type,offset,ms=72000){
   let clock=ms;
   const api={};
-  for(const key of ['pedestrian_impact','shuttle','drive_motion']){
+  for(const key of ['pedestrian_impact','shuttle','drive_motion','patrol_draw','pursuit']){
     compileFunction(read('js/village/'+key+'.js','utf8'),['window','Shuttle','performance','document'])(api,Shuttle,{now:()=>clock},{getElementById:()=>null});
   }
   const world={atlas:{garage,routes:[]},ground:()=>0,pass:()=>true,ready:()=>true,
@@ -20,24 +20,43 @@ function fixture(type,offset,ms=72000){
   const motion=api.KubachiDriveMotion(world,p,(...q)=>hits.push(q));
   motion.reset();
   const people=api.KubachiPedestrians(world,(u,c,power)=>hits.push([u.pid,power]));
-  const shuttle=api.KubachiShuttle({p,world,live,motion,law:{canTake:()=>true},free:()=>true});
+  const drops=[],notes=[],doors={open:true},walkers=[];
+  const shuttle=api.KubachiShuttle({p,world,live,motion,pedestrians:people,law:{canTake:()=>true},free:()=>true,
+    toast:m=>notes.push(m),doorSpot:c=>doors.open?{x:c.x-2*Math.sin(c.a),z:c.z+2*Math.cos(c.a)}:null,
+    drop:q=>{drops.push(q);Object.assign(p,q,{ride:null,speed:0})}});
   const bus=shuttle.bus;
   let actor=p;
   if(type==='npc'||type==='resident'){
     actor=type==='npc'?motion.spawn(1,p.x,p.z,p.a,0,0):{...p,pid:'npc'};
     p.z-=12;
   }
+  let patrol;
+  if(type==='patrol'||type==='villager'){
+    if(type==='patrol'){
+      patrol=api.KubachiPursuit(world,p,motion,()=>{},()=>{});
+      patrol.step(.01);
+      for(const q of motion.traffic())Object.assign(q,{...point(-36),a:a+Math.PI});
+      actor=patrol.actors().find(q=>q.police==='officer');
+      Object.assign(actor,point(offset),{speed:0,nav:15});
+    }else{
+      actor=people.resident({...point(offset),pid:'v1',car:-1,speed:0},[],0);
+    }
+    walkers.push(actor);
+  }
+  if(type==='resident')walkers.push(actor);
   function tick(dt){
     clock+=dt*1000;
-    shuttle.tick(dt,true,[],motion.traffic(),type==='resident'?[actor]:[]);
+    shuttle.tick(dt,true,[],motion.traffic(),walkers);
     p.serviceBus=shuttle.visible?bus:null;
+    patrol?.step(dt);
     motion.step(dt,0,0,0,0,false,[bus]);
     people.player(p,[bus],dt);
-    if(type==='resident')people.resident(actor,[bus],dt,true);
+    for(const q of walkers)people.resident(q,[bus,...motion.traffic()],dt,true);
   }
   tick(0);
+  if(type==='patrol'||type==='villager')p.ride=bus.pid;
   const gap=()=>Math.hypot(actor.x-bus.x,actor.z-bus.z)-garage[8][1]/2000-(actor.car>=0?garage[0][1]/2000:.215);
-  return {p,actor,bus,hits,tick,gap,shuttle,point,world,live,skip:ms=>clock+=ms};
+  return {p,actor,bus,hits,tick,gap,shuttle,point,world,live,motion,drops,doors,notes,walkers,skip:ms=>clock+=ms};
 }
 for(const type of ['walker','resident','npc','car']){
   test('Shuttle yields to '+type+', then accelerates without skipping blocked metres',()=>{
@@ -156,4 +175,162 @@ test('A stationary bystander with no heading does not corrupt the shuttle path',
   a.live.nearby=()=>[{car:-1}];
   for(let i=0;i<150;i++)a.tick(1/30);
   assert(a.bus.speed<.1&&a.gap()>0&&a.gap()<2);
+});
+
+test('Patrol and local walkers clear the swept turn on both legs with a passenger aboard',()=>{
+  let cases=0;
+  for(const type of ['patrol','villager'])for(let ms=0;ms<Shuttle.period*1000;ms+=1000){
+    const start=Shuttle.sample(ms),dest=Shuttle.sample(ms+3500);
+    if(start.wait||start.speed<1||dest.wait||Math.hypot(dest.x-start.x,dest.z-start.z)<6)continue;
+    const {actor,bus,tick,hits,shuttle}=fixture(type,25,ms);
+    Object.assign(actor,{x:dest.x,z:dest.z,a:dest.a});
+    let closest=Infinity;
+    for(let i=0;i<180;i++){
+      const before={x:actor.x,z:actor.z};
+      tick(1/15);
+      assert(Math.hypot(before.x-actor.x,before.z-actor.z)<.215,'walker teleported');
+      closest=Math.min(closest,Math.hypot(bus.x-dest.x,bus.z-dest.z));
+    }
+    assert(!hits.length&&closest<2&&shuttle.aboard(),[type,ms,closest,hits.length]);
+    cases++;
+  }
+  assert(cases>500);
+});
+
+test('A patrol can use the other verge on a grade and waits when neither side is safe',()=>{
+  for(const fps of [15,60])for(const grade of [-.23,.23]){
+    const {world,bus,actor,point,hits,tick}=fixture('patrol',31);
+    const origin=point(0),{a}=origin,C=Math.cos(a),S=Math.sin(a);
+    const side=(x,z)=>(z-origin.z)*C-(x-origin.x)*S;
+    let blocked=true;
+    world.ground=(x,z)=>grade*((x-origin.x)*C+(z-origin.z)*S)+(side(x,z)>.65?-4:0);
+    world.footPass=(u,x,z)=>!blocked||side(x,z)>-.6;
+    for(let i=0;i<6*fps;i++)tick(1/fps);
+    assert(bus.speed<.1&&Math.abs(side(actor.x,actor.z))<.1&&!actor.hit);
+    blocked=false;
+    for(let i=0;i<5*fps;i++){
+      tick(1/fps);
+      assert(side(actor.x,actor.z)<.1,'stepped over drop');
+    }
+    assert(!hits.length&&bus.x>actor.x+5&&actor.nav<1,'resume patrol after passing');
+  }
+});
+
+test('Roadside exit needs a fresh action, retries a blocked door and holds the shuttle for alighting',()=>{
+  for(const fps of [15,60]){
+    const {actor,p,bus,shuttle,drops,doors,tick,hits}=fixture('npc',31);
+    p.ride=bus.pid;
+    shuttle.exit(); // order the next scheduled stop while moving
+    for(let i=0;i<6*fps;i++)tick(1/fps);
+    assert(shuttle.aboard()&&!drops.length&&!shuttle.prompt()&&!bus.wait&&bus.speed<.05);
+    doors.open=false;shuttle.exit();
+    for(let i=0;i<fps;i++)tick(1/fps);
+    assert(shuttle.aboard()&&!drops.length);
+    doors.open=true;
+    for(let i=0;i<fps*.36;i++)tick(1/fps);
+    assert.equal(drops.length,1);
+    assert(!shuttle.aboard()&&Math.hypot(p.x-bus.x,p.z-bus.z)>1.75);
+    actor.z+=9;
+    for(let i=0;i<fps*.75;i++)tick(1/fps);
+    assert(bus.speed<.1);
+    for(let i=0;i<fps*3;i++)tick(1/fps);
+    assert(bus.speed>3&&!hits.length&&!p.hit);
+  }
+});
+
+test('A stationary remote player is never steered by a shuttle, and the passenger can get out',()=>{
+  const {p,shuttle,bus,tick,point,live,hits,drops}=fixture('walker',30);
+  const remote=Object.freeze({...point(31),pid:'stranger',car:-1,speed:0,remote:true});
+  live.nearby=()=>[remote];
+  p.ride=bus.pid;
+  for(let i=0;i<240;i++)tick(1/30);
+  assert(!hits.length&&!remote.heard&&bus.speed<.1);
+  shuttle.exit();
+  assert(!shuttle.aboard()&&drops.length===1);
+  live.nearby=()=>[];
+  for(let i=0;i<135;i++)tick(1/30);
+  assert(bus.speed>4);
+});
+
+test('Traffic approaching head-on, crossing and ordinary UAZ patrols clear the bus without repeated impacts',()=>{
+  for(const kind of ['oncoming','crossing','patrol','pinned'])for(const fps of [15,30,60]){
+    const {p,actor:c,bus,point,tick,shuttle}=fixture('npc',34);
+    p.ride=bus.pid;
+    const a=bus.a,xy=(x,z)=>{
+      const r=point(x);
+      return [r.x-z*Math.sin(a),r.z+z*Math.cos(a)];
+    };
+    const cross=kind==='crossing',police=kind==='patrol'||kind==='pinned';
+    const points=cross?[xy(31,-22),xy(31,35)]:[xy(60,0),xy(-120,0)];
+    const [x,z]=cross?xy(31,-9):xy(kind==='pinned'?9:34,0),speed=cross?3.5:5.2;
+    Object.assign(c,{x,z,a:a+(cross?Math.PI/2:Math.PI),lane:{points,id:3,speed},waypoint:1,speed});
+    if(police)Object.assign(c,{police:'uaz',car:7,idle:true,lane:null,order:{speed:3.6,steer:0}});
+    let contacts=0;
+    const impact=bus.contact;
+    bus.contact=(...args)=>{contacts++;impact(...args)};
+    for(let i=0;i<16*fps;i++)tick(1/fps);
+    assert(bus.x>point(55).x&&shuttle.aboard()&&contacts<=(kind==='pinned'?1:0),[kind,fps,contacts,bus.x]);
+  }
+});
+
+test('The end of an ambient traffic segment is not a permanent barricade at a junction',()=>{
+  const {routes,roads}=JSON.parse(gunzipSync(read('site/highland/atlas.kz')));
+  const samples=[];
+  for(let t=0;t<Shuttle.period*1000;t+=140)samples.push({...Shuttle.sample(t),t});
+  let tested=0;
+  for(const [id,points] of routes.entries()){
+    const [x,z]=points.at(-1),[X,Z]=points.at(-2);
+    const dist=q=>Math.hypot(q.x-x,q.z-z);
+    const near=samples.reduce((best,q)=>dist(q)<dist(best)?q:best);
+    if(dist(near)>4.2)continue;
+    const {world,actor:c,bus,p,tick}=fixture('npc',20,near.t-6000+Shuttle.period*1e3);
+    Object.assign(world.atlas,{routes,roads});
+    p.ride=bus.pid;
+    Object.assign(c,{x,z,a:Math.atan2(z-Z,x-X),lane:{id,speed:5,points},waypoint:points.length,finished:true});
+    const impact=bus.contact;
+    let closest=Infinity,hits=0;
+    bus.contact=(...args)=>{hits++;impact(...args)};
+    for(let i=0;i<600;i++){
+      tick(1/30);
+      closest=Math.min(closest,dist(bus));
+    }
+    assert(dist(c)>10&&closest<=4.2&&!hits,[id,dist(c),closest,hits]);
+    tested++;
+  }
+  assert(tested>=27);
+});
+
+test('The UAZ follows the opposite edge of the actual bend, including the tight turnaround',()=>{
+  let tested=0;
+  for(let t=0;t<Shuttle.period*1000;t+=2200){
+    const from=Shuttle.sample(t),encounter=Shuttle.sample(t+4000);
+    if(from.wait||from.speed<1||encounter.wait||Math.hypot(encounter.x-from.x,encounter.z-from.z)<10)continue;
+    const {p,actor:c,bus,tick}=fixture('npc',34,t);
+    p.ride=bus.pid;
+    Object.assign(c,{x:encounter.x,z:encounter.z,a:encounter.a+Math.PI,police:'uaz',car:7,idle:true,
+      speed:3.6,order:{speed:3.6,steer:0}});
+    bus.contact=()=>assert.fail('shuttle hit patrol at '+t);
+    let distance=Infinity;
+    for(let i=0;i<270;i++){
+      tick(1/15);
+      distance=Math.min(distance,Math.hypot(bus.x-encounter.x,bus.z-encounter.z));
+    }
+    assert(distance<3.5,[t,distance]);
+    tested++;
+  }
+  assert(tested>130);
+});
+
+test('A reversing patrol checks behind it for people, cars and cattle',()=>{
+  const {p,actor:c,bus,walkers,live,point,tick}=fixture('npc',24);
+  p.ride=bus.pid;
+  c.a+=Math.PI;
+  const rear={...point(28),car:-1,speed:0};
+  walkers.push(rear);
+  tick(.04);assert(!bus.rearClear(c));
+  walkers.length=0;live.nearby=()=>[{...rear,car:3}];
+  tick(.04);assert(!bus.rearClear(c));
+  live.nearby=()=>[];p.cattle=[{...rear,walk:0}];
+  tick(.04);assert(!bus.rearClear(c));
+  p.cattle=[];tick(.04);assert(bus.rearClear(c));
 });

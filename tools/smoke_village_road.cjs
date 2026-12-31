@@ -15,6 +15,8 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     assert(source?.includes(key));
     const body=source.replace(key,'window.qa={p,motion,get cattle(){return cattle},get club(){return club},get shuttle(){return shuttle},get live(){return live},law,act,travel,place,world,get ready(){return loaded}};'+key)
       .replace('latest=n;view=data;react();','latest=n;view=data;view.event={...view.event,kind:6,count:0,mine:false};react();')
+      .replace('    let time=now();','    let time=window.busTime||(window.rolling?lastTime+dt*1000:now());')
+      .replace('    if((visible||aboard())&&Math.abs(time-expected)', '    if(!window.rolling&&!window.busTime&&(visible||aboard())&&Math.abs(time-expected)')
       .replace('    const continuing=visible||aboard();','    const continuing=!window.busTime&&(visible||aboard());')
       .replace('if(!continuing)cursor=time-lag*1000;', 'if(!continuing)cursor=window.busTime||time-lag*1000;')
       .replace('    if(was||aboard()){','    if(!window.busTime&&(was||aboard())){')
@@ -106,6 +108,42 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     await page.evaluate(()=>qa.act('bus'));await page.waitForTimeout(420);await shot('bus');
     await page.locator('[data-go="busBoard"]:visible').first().click();
     await page.waitForFunction(()=>qa.shuttle.aboard());
+    if(process.argv.includes('--jam')){
+      await page.evaluate(()=>{window.busTime=72000;window.rolling=false;qa.world.request(Shuttle.sample(72000).x,Shuttle.sample(72000).z)});
+      await page.waitForFunction(()=>qa.shuttle.visible&&Math.abs(qa.p.x-Shuttle.sample(72000).x)<1&&qa.law.actors().some(q=>q.police==='officer'&&q.idle&&Math.hypot(q.x-qa.p.x,q.z-qa.p.z)<145),null,{timeout:16000});
+      await page.evaluate(()=>{
+        const k=Shuttle.sample(74400);
+        window.officer=qa.law.actors().find(q=>q.police==='officer'&&q.idle);
+        Object.assign(officer,{x:k.x,z:k.z,a:k.a+Math.PI,speed:0,nav:15});
+        window.rolling=true;window.busTime=0;
+      });
+      await page.waitForFunction(()=>officer.heard?.bus&&qa.shuttle.aboard(),null,{timeout:16000});
+      await shot('yield');
+      await page.waitForFunction(()=>qa.shuttle.bus.x>officer.x+5&&qa.shuttle.bus.speed>3);
+      assert(await page.evaluate(()=>!officer.hit&&!officer.heard&&officer.nav<1&&qa.shuttle.aboard()));
+      // Block the road a second time with a stationary car. No one
+      // should be forced out until the passenger actually presses Exit.
+      await page.evaluate(()=>{
+        const front=Shuttle.sample(79000);
+        window.blocker=qa.motion.spawn(7201,front.x,front.z,front.a,0,0);
+      });
+      await page.waitForFunction(()=>document.querySelector('#bus-next')?.textContent.includes('можно выйти'),null,{timeout:20000});
+      await shot('jam');
+      assert(await page.evaluate(()=>!qa.shuttle.bus.wait&&qa.shuttle.aboard()&&qa.shuttle.bus.speed<.12));
+      await page.locator('[data-go="exit"]:visible').first().click();
+      await page.waitForFunction(()=>!qa.shuttle.aboard()&&qa.p.car<0);
+      assert(await page.evaluate(()=>{
+        const {x,z,a}=qa.shuttle.bus;
+        return Math.hypot(qa.p.x-x,qa.p.z-z)<4&&!qa.p.hit&&
+          (Math.abs((qa.p.z-z)*Math.cos(a)-(qa.p.x-x)*Math.sin(a))>1.3||Math.hypot(qa.p.x-x,qa.p.z-z)>3.2);
+      }));
+      await shot('outside');
+      await page.evaluate(()=>qa.motion.remove(blocker));
+      await page.waitForFunction(()=>qa.shuttle.bus.speed>3);
+      assert.deepEqual(errors,[]);
+      console.log('Patrol yielded, passenger exited a traffic stop via HUD, shuttle resumed OK');
+      return;
+    }
     await page.waitForTimeout(790);await shot('busBoard');
     await page.evaluate(()=>qa.act('face'));await page.waitForTimeout(750);await shot('face');
     await page.evaluate(()=>window.busTime+=23800);

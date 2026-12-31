@@ -327,6 +327,53 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     const step=f>0?max(0,clear-abs(right)):0;
     u.heard={car,age:0,wait:.12+.009*d,x:u.x-v0*step*side,z:u.z+u0*step*side,step};
   }
+  // A local walker can acknowledge the driver even when both have
+  // stopped. Test the whole walk to a verge, including the opposite
+  // side if the nearest one is a wall, a drop or another vehicle.
+  function yieldToBus(u,bus,path,nearby,offRoute){
+    if(u.remote||u.peer||u.hit||u.bump||u.heard||u.ride||u.sitting||u.inside||
+       u.car>=0||u.police&&!u.idle||!u.police&&memory.get(u.pid)!==u)return;
+    const floor=world.ground(u.x,u.z);
+    if(floor==null)return;
+    let lane,dist=Infinity;
+    for(const s of path){
+      const d=hypot(s.x-u.x,s.z-u.z);
+      if(d<dist){dist=d;lane=s}
+    }
+    if(!lane||dist>4)return;
+    const {u:a,v:b}=lane,side=(u.z-lane.z)*a-(u.x-lane.x)*b;
+    const clear=world.atlas.garage[bus.car][2]/2000+.94;
+    const preferred=side<0?-1:1;
+    const free=(x,z,t)=>{
+      for(const q of nearby){
+        if(!q||q===u||q.ride||q.riding||q.inside||q.stale||q.away||q.busSeat)continue;
+        if(abs(q.x-x)>18||abs(q.z-z)>18)continue;
+        const size=q.car>=0&&world.atlas.garage[q.car];
+        const d=(q.speed||0)*min(t,.9),c=cos(q.a||0),s=sin(q.a||0);
+        const dx=x-q.x,dz=z-q.z;
+        if(size){
+          if(abs(dx*c+dz*s-d)<size[1]/2000+.43&&abs(dz*c-dx*s)<size[2]/2000+.43)return false;
+        }else if(hypot(dx,dz)<(q.walk!=null?1.38:.64))return false;
+      }
+      return true;
+    };
+    for(const [forward,extra] of [[0,0],[.82,0],[0,.65],[1.66,0],[-.65,0],[.82,.85]])for(const sign of [preferred,-preferred]){
+      const across=sign*(clear+extra)-side,dx=a*forward-b*across,dz=b*forward+a*across;
+      if(!offRoute(u.x+dx,u.z+dz))continue;
+      const step=hypot(dx,dz),n=ceil(step/.21);
+      let y=floor,i=1;
+      for(;i<=n;i++){
+        const f=i/n,x=u.x+dx*f,z=u.z+dz*f,next=world.ground(x,z);
+        if(next==null||abs(next-y)>.28||abs(next-floor)>.3+step*f*.48||
+           !world.pass(u,x,z)||!world.footPass(u,x,z,next)||!free(x,z,.16+step*f/2.5))break;
+        y=next;
+      }
+      if(i<=n)continue;
+      u.heard={car:bus,bus:true,age:0,wait:.16,x:u.x+dx,z:u.z+dz,step};
+      u.nav=0;
+      return;
+    }
+  }
   function herdHit(p,{kind,power,u,v,cow}){
     if(kind==='gore'){
       const forward=cos(p.a)*u+sin(p.a)*v>.45;
@@ -383,7 +430,12 @@ window.KubachiPedestrians=function(world,onHit,onFall){
         if(u.x===ox&&u.z===oz){h.x=u.x;h.z=u.z}
       }
       u.speed=hypot(u.x-ox,u.z-oz)/dt;
-      if(h.age>(h.step?2.6:1.2))delete u.heard;
+      if(h.bus){
+        const behind=(c.x-u.x)*cos(c.a)+(c.z-u.z)*sin(c.a);
+        if(behind>world.atlas.garage[c.car][1]/2000+.65||h.age>7||!cars.includes(c)){
+          delete u.heard;u.speed=0;
+        }
+      }else if(h.age>(h.step?2.6:1.2))delete u.heard;
     }else if(!u.hit){
       // After an encounter, resume the route around the person. Waiting
       // at its edge is preferable to repeatedly walking back into them.
@@ -443,7 +495,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     }
     return u;
   }
-  return {resident,player,herdHit,friends,contact,notice,forget:id=>memory.delete(id)};
+  return {resident,player,herdHit,friends,contact,notice,yieldToBus,forget:id=>memory.delete(id)};
 };
 window.KubachiImpactPose=function({body,head,limbs,gown},hit){
   if(!body||!hit)return;
