@@ -42,8 +42,10 @@ h2{font:800 clamp(46px,7vw,104px)/.92 var(--show);text-wrap:balance}
 .play:hover,.film:hover{transform:translateY(-3px);filter:drop-shadow(0 14px 18px #08162a80) brightness(1.06)}
 .play:active,.film:active{transform:translateY(1px);filter:drop-shadow(0 3px 6px #08162a80)}
 
-/* one day, seven shots: each slides over the one before */
+/* one day, seven shots: each slides over the one before,
+   after a pause that leaves time to read the caption */
 .shot{position:sticky;top:0;height:100svh;min-height:560px;overflow:hidden;background:#24303a;display:flex;align-items:flex-end;isolation:isolate}
+.shot:not(:last-child){margin-bottom:45svh}
 .shot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
 .shot::after{content:"";position:absolute;inset:52% 0 0;z-index:-1;background:linear-gradient(#0a101500,#0a1015cc 78%)}
 .shot>div{display:grid;grid-template-columns:auto 1fr;gap:0 clamp(24px,4vw,64px);align-items:end;width:100%;padding:0 var(--edge) max(52px,7vh)}
@@ -56,12 +58,13 @@ h2{font:800 clamp(46px,7vw,104px)/.92 var(--show);text-wrap:balance}
 .cast h2{text-align:center}
 .cast ul{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);max-width:1280px;margin:clamp(20px,4vw,56px) auto 0}
 .cast li{text-align:center}
-.cast img{height:clamp(300px,36vw,500px);width:auto;margin:0 auto;transition:transform .25s cubic-bezier(.2,.9,.3,1.3);transform-origin:50% 100%}
+.cast img{height:clamp(300px,36vw,500px);width:auto;margin:0 auto;--grow:1;transform:scale(var(--grow));transform-origin:50% 0;clip-path:inset(0 -20% calc(100% - 100%/var(--grow)));transition:transform .25s ease-out,clip-path .25s ease-out}
 .cast li::before{content:"";display:block;height:0}
 .cast h3{font:800 32px/1 var(--show);margin-top:18px;padding-top:18px;border-top:4px solid var(--niello)}
 .cast li p{color:var(--steel);font-weight:700;margin-top:6px}
-.cast li:nth-child(3) img{transform:scale(1.08)}
-@media(hover:hover){.cast li:hover img{transform:scale(1.1)}}
+/* heroes grow down from the head, the frame trims their feet */
+.cast li:nth-child(3) img{--grow:1.08}
+@media(hover:hover){.cast li:hover img{--grow:1.16}}
 
 .start{background:var(--plum);padding:clamp(70px,9vw,130px) var(--edge)}
 .start ol{list-style:none;counter-reset:n;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(26px,4vw,64px);margin-top:clamp(36px,5vw,70px)}
@@ -102,7 +105,7 @@ dialog video{width:100%;max-height:94svh;aspect-ratio:16/9;background:#000}
   .shot time{display:block;font-size:112px;margin-bottom:14px}
   .cast{padding-inline:0}
   .cast h2{padding:0 20px}
-  .cast ul{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 20px 14px;scrollbar-width:none}
+  .cast ul{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:12px 20px 14px;scrollbar-width:none}
   .cast li{flex:0 0 62vw;scroll-snap-align:center}
   .cast img{height:400px}
   .start ol{grid-template-columns:1fr;gap:34px}
