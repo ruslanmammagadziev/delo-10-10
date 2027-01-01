@@ -155,7 +155,7 @@ window.KubachiOnline=function({ctx,people,data,save,panel,board,btn,row,el,walle
     return session;
   }
   function click(id){
-    if(id==='launch')return window.open('https://t.me/delo1010_bot/delo','_blank','noopener');
+    if(id==='launch')return window.open('https://t.me/kubachi_rp_bot?startapp','_blank','noopener');
     if(id==='list')return list();
     if(id==='accept')return enter(false,{invite:cloud.invitation});
     if(id==='open')return enter(true,{});

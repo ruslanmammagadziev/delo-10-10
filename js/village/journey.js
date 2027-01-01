@@ -3824,7 +3824,7 @@
         if(trip.state?.duel?.stake&&['grid','pause','live'].includes(trip.state.duel.phase))return toast('Сначала заверши заезд со ставкой');
         return sheet('Выйти из компании?',para('Друзья останутся вместе. Вернуться можно через «Вместе».')+list(b('friends','Остаться','main'),b('leave','Выйти')),'leave');
       case 'address':return social.open();
-      case 'telegram':return window.open('https://t.me/delo1010_bot/delo','_blank','noopener');
+      case 'telegram':return window.open('https://t.me/kubachi_rp_bot?startapp','_blank','noopener');
       case 'resume':return social.act('so:resume');
       case 'host':return enter();
       case 'hostKeys':return enter(null,true);

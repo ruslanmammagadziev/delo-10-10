@@ -12,7 +12,7 @@ import {socialSchema,social,party} from './social.mjs';
 import {createTrips,trip} from './trip.mjs';
 import {createPublicKey, verify, randomBytes, createHmac} from 'node:crypto';
 
-const botId='8869150423';
+import {bots} from './telegram_bot.mjs';
 const telegramKey=createPublicKey({format:'der',type:'spki',key:Buffer.from(
   '302a300506032b6570032100'+'e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d','hex')});
 const nonce=()=>randomBytes(18).toString('base64url');
@@ -27,12 +27,15 @@ export function identity(raw,key=telegramKey){
   const sig=entries.get('signature');
   entries.delete('signature');entries.delete('hash');
   const age=Date.now()/1000-Number(entries.get('auth_date'));
-  const signed=botId+':WebAppData\n'+[...entries].map(([k,v])=>k+'='+v).sort().join('\n');
-  check(sig&&age>=-60&&age<86400&&verify(null,Buffer.from(signed),key,Buffer.from(sig,'base64url')),401,'telegram');
+  check(sig&&age>=-60&&age<86400,401,'telegram');
+  const data=[...entries].map(([k,v])=>k+'='+v).sort().join('\n');
+  const signature=Buffer.from(sig,'base64url');
+  const bot=bots.find(b=>verify(null,Buffer.from(b.id+':WebAppData\n'+data),key,signature));
+  check(bot,401,'telegram');
   let user;
   try{user=JSON.parse(entries.get('user'))}catch{}
   check(Number.isSafeInteger(user?.id)&&user.id>0,401,'telegram');
-  return {id:String(user.id),...(/^[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(user.username||'')?{username:user.username}:{}),name:String(user.first_name||'Гость').replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim().slice(0,22)||'Гость'};
+  return {id:String(user.id),botId:bot.id,...(/^[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(user.username||'')?{username:user.username}:{}),name:String(user.first_name||'Гость').replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim().slice(0,22)||'Гость'};
 }
 import {createDirect,rendezvous} from './direct.mjs';
 import {raceBankSchema,racePay,raceRefunds} from './cup_bank.mjs';
@@ -81,7 +84,7 @@ function pose(p,name){
     model:[0,1,5,6,9,19].includes(p.model)?p.model:5,
     act:['tea','dance','wave','gift'].includes(p.act)?p.act:'',mark:Number.isSafeInteger(p.mark)?p.mark:0};
 }
-export async function play(sql,{id,name,username},q){
+export async function play(sql,{id,name,username,botId},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
   if(op==='residents')return residents(sql,id,q,check,nonce);
@@ -100,7 +103,7 @@ export async function play(sql,{id,name,username},q){
   if(op==='square')return square(sql,{id,name},q,check,nonce,publicName);
   if(op==='live')return live(sql,{id,name,username},q,check,nonce);
   if(op==='tripOpen')await sql`DELETE FROM kb_direct WHERE expires<=now()`;
-  if(op==='social')return social(sql,{id,name},q,check,nonce);
+  if(op==='social')return social(sql,{id,name,botId},q,check,nonce);
   if(op==='tripLeave'||op==='tripOpen'||op==='tripJoin'){
     const r=op==='tripLeave'||q.social||q.friend?
       await party(sql,{id,name},q,check,nonce,(packet,other,ref)=>trip(sql,{id,name},packet,check,nonce,other,ref)):

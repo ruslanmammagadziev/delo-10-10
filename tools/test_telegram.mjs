@@ -47,7 +47,14 @@ assert.equal(swipes,1);
 backHandler();tg.back(null);backHandler();assert.equal(clicked,1);
 tg.share(0);assert.equal(shared,'');
 tg.share(15);
-assert.equal(new URL(shared).searchParams.get('url'),'https://t.me/delo1010_bot/delo?startapp=dance_15');
+assert.equal(new URL(shared).searchParams.get('url'),'https://kubachi-rp.vercel.app/i/dance_15');
+for(const kind of ['pal','trip','yard','home','clan']){
+  const key=kind+'_aA09_-'.padEnd(25,'Z');
+  assert.equal(tg.inviteLink(key),'https://kubachi-rp.vercel.app/i/'+key);
+  assert.equal(load('?tgWebAppStartParam='+key).KubachiTG.param,key);
+}
+for(const key of ['',undefined,'../abc','test?startapp=foo','abc#def','a'.repeat(513)])
+  assert.throws(()=>tg.inviteLink(key));
 vm.runInNewContext(source('lezginka'),{window:browser});
 const {path,pose}=browser.KubachiLezginka;
 for(let i=0;i<3000;i++){
