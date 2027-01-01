@@ -12,7 +12,7 @@ export const commands=[
   {command:'help',description:'Как играть и включить голос'}
 ];
 export const menu={type:'web_app',text:'Играть',web_app:{url:root}};
-export const cover=root+'kubachi/cover-night.jpg';
+export const cover=root+'kubachi/cover-crew.jpg';
 const play={text:'▶️ Играть',web_app:{url:root}};
 const people={text:'👋 Кто в селе',web_app:{url:root+'?tgWebAppStartParam=live'}};
 const races={text:'🏁 Гонки',web_app:{url:root+'?tgWebAppStartParam=races'}};
