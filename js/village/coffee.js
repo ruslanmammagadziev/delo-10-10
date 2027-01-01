@@ -109,7 +109,7 @@ window.KubachiCoffee=(()=>{
         drink?para(drinks[drink][0]+' · '+(served?'готовим':'заказ готов')):b('cafeOrder','Заказать кофе','main'),
         tableButton(1),tableButton(2),
         table?b('cafeStand','Встать из-за стола'):'',
-        b('cafeTale','Истории за кофе'),b('speakCafe','Поговорить с соседями'),b('friends','Друзья из Telegram'),b('business','Дела'),b('outside','На улицу')),'coffeeMenu');
+        b('cafeTale','Истории за кофе'),b('speakCafe','Соседи в кафе'),b('friends','Друзья из Telegram'),b('business','Дела'),b('outside','На улицу')),'coffeeMenu');
     }
     function order(){
       const gift=!h.coffeeFirst||h.cups>0;
@@ -165,27 +165,19 @@ window.KubachiCoffee=(()=>{
     }
     function tale(update=false){
       if(!round())start();
-      const c=p.cafe,r=round(),[title,lead,a,b2]=story(r);
+      const c=p.cafe,r=round(),[title,,a,b2]=story(r);
       const answered=c.round===r&&c.reply;
       const replies=c.table?seated().filter(u=>u.cafe.round===r&&u.cafe.reply):[];
       lastTable=signature();
       const i=(r-1)%tickets.length,duo=c.table&&seated().length,ok=receipt(r);
-      const words=answered?[a,b2][c.reply-1][1]:lead;
-      const keep=update&&el?.querySelector('[data-narration]')?.textContent===words;
-      sheet(title,(voice&&!voice.captions()?row(b('cafeTale','↻  Айшат · повторить')):'')+'<p data-narration>'+words+'</p>'+
+      const cue=r+'-'+(answered||0),keep=update&&el?.querySelector('[data-narration]')?.dataset.narration===cue;
+      sheet(title,'<div data-narration="'+cue+'">'+row(b('cafeTale','↻  Айшат · повторить'))+'</div>'+
         (answered?'':row(b('cafePick'+(r*10+1),a[0]),b('cafePick'+(r*10+2),b2[0])))+
         replies.map(u=>para(name(u)+' · '+[a,b2][u.cafe.reply-1][0])).join('')+
         (!duo?'':ok?para('<b>Общий чек</b> · '+tickets[i][2]+'<br>Чашек в подарок · '+(h.cups||0)):para('На обороте · '+tickets[i][0]+'<br>'+(replies.length?tickets[i][1]:'Сверьте ответы за столом. Общий чек даёт каждому чашку раз в день.'))+
           (answered?row(b('cafeSwap','Сменить ответ · '+[b2,a][c.reply-1][0])):''))+
         (answered?row(b('close','К столику'),b('cafeNext',waiting(r)?'Печатаем чек…':'Ещё история','main',waiting(r))):''),'cafeTale');
-      if(voice){
-        const show=hidden=>{
-          const node=el.querySelector('[data-narration]');
-          if(node?.textContent===words)node.hidden=hidden;
-        };
-        if(keep){show(!voice.captions()&&voice.busy==='cafe');return}
-        voice.speak(5,words,{group:'cafe',start:()=>show(!voice.captions()),fallback:()=>show(false),cancel:()=>show(false)});
-      }
+      if(!keep)voice?.cue?.('cafe',((r-1)%tales.length)*3+(answered?c.reply:0),{pid:'v5'});
     }
     function pick(n){
       const r=Math.floor(n/10),choice=n%10,c=p.cafe;

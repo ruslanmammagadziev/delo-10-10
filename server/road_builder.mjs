@@ -345,6 +345,20 @@ export const RoadBuilder=(()=>{
     [-159900,19400,-154000,19400]
   ];
   // END OF GENERATED GRAPH
+  // Keep saved edge ids intact while moving the two former garden shortcuts
+  // onto the upper hotel drive. The graph uses centimetres on both clients.
+  const hotelTurn=data.findIndex(([x,z,u])=>x===-155100&&z===2180&&u===-154000);
+  const hotelWest=data.findIndex(([x,z,u])=>x===-164270&&z===11420&&u===-151660);
+  if(hotelTurn>=0&&hotelWest>=0){
+    data[hotelWest]=[-164270,11420,-162300,11900];
+    data[hotelWest+1]=[-162300,11900,-160700,12900];
+    data[hotelTurn]=[-155100,2180,-155600,4300];
+    data[hotelTurn+1]=[-155600,4300,-155900,6600];
+    // A single straight through z=101 leaves room for both starting rows.
+    data[hotelTurn+2]=[-155900,6600,-156000,11000];
+    data[hotelTurn+3]=[-157000,11900,-159800,11900];
+    data.push([-156000,11000,-156400,11600],[-156400,11600,-157000,11900]);
+  }
   const {hypot,min,max,round}=Math;
   const cm=n=>round(n*100)/100;
   const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
@@ -538,5 +552,15 @@ export const RoadBuilder=(()=>{
     }
     return {error:'Не удалось поставить машины у развилки. Выбери прямой участок для старта.'};
   }
-  return {snap,build,lines};
+  // Ordinary journeys need neither a racing grid nor a minimum distance.
+  // Clip the first and last street to the actual projection of the two pins.
+  function directions(x,z,X,Z){
+    if(![x,z,X,Z].every(Number.isFinite))return null;
+    const graph=split([[x,z],[X,Z]]);
+    if(graph.anchors[0]===graph.anchors[1])return [graph.points[graph.anchors[0]]];
+    // At a tight fork one search direction may arrive via the wrong
+    // branch. The same legal turns are traversable in reverse.
+    return route(graph)?.path??route({...graph,anchors:graph.anchors.slice().reverse()})?.path.reverse()??null;
+  }
+  return {snap,build,lines,directions};
 })();

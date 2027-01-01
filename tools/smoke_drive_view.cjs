@@ -34,10 +34,18 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     await camera.waitFor();
     await page.waitForTimeout(1200);
     const reachable=async()=>{
-      assert(await page.evaluate(()=>[...document.querySelectorAll('#driving-views button,#ride [data-hold]')].every(b=>{
+      const controls=await page.evaluate(()=>[...document.querySelectorAll('#driving-views button,#ride [data-hold],#wheel [data-hold=h]')].map(b=>{
         const {left,top,width,height}=b.getBoundingClientRect();
-        return width>=42&&height>=42&&b.contains(document.elementFromPoint(left+width/2,top+height/2));
-      })));
+        const svg=b.querySelector('svg');
+        return {
+          key:b.dataset.go||b.dataset.hold,
+          icon:!!svg&&svg.getBoundingClientRect().width>=24,
+          named:!!b.getAttribute('aria-label')&&!b.textContent.trim(),
+          reachable:width>=44&&height>=44&&b.contains(document.elementFromPoint(left+width/2,top+height/2))
+        };
+      }));
+      assert.deepEqual(controls.map(b=>b.key).sort(),['a','d','face','h','rear','s','w']);
+      for(const b of controls)assert(b.icon&&b.named&&b.reachable,JSON.stringify(b));
     };
     await reachable();
     const frame=()=>page.evaluate(()=>{
@@ -101,6 +109,7 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     await touch('touchStart',gas,mirror);
     await page.waitForTimeout(410);
     assert(await page.evaluate(()=>qa.cam.rear&&qa.driveKeys.has('w')&&qa.p.speed>0));
+    assert(await page.locator('#ride [data-hold=s][aria-label="Тормоз"] svg').isVisible());
     await touch('touchEnd',mirror);
     await page.waitForFunction(()=>!qa.cam.rear&&qa.driveKeys.has('w'));
     await touch('touchEnd');

@@ -110,6 +110,7 @@ window.KubachiTalk=function({p,trip,cloud,toast,opened,close}){
   button.oncontextmenu=e=>e.preventDefault();
   button.onpointerup=button.onpointercancel=button.onlostpointercapture=e=>{if(pointer===e.pointerId)release()};
   window.addEventListener('blur',release);
+  window.addEventListener('kubachi-menu-pause',release);
   window.addEventListener('pagehide',stop);
   window.addEventListener('kubachi-pause',stop);
   document.addEventListener('freeze',stop);

@@ -117,6 +117,7 @@ test('Two friends in a car stay in the shared village with a third viewer',async
   const [A,P,V]=await Promise.all([sync(12,a,{car:2}),sync(13,b,{riding:true}),sync(14,c)]);
   for(const r of [A,P,V])assert.equal(r.count,3);
   assert(find(A,b).together&&find(P,a).together);
+  assert.equal(find(A,b).partyPid,B.me);assert.equal(find(P,a).partyPid,H.me);
   assert(!find(V,b).together&&find(V,b).riding);
   assert.equal(find(V,a).car,2);
   assert.doesNotMatch(JSON.stringify(V),new RegExp(H.room+'|'+H.me+'|'+B.me));

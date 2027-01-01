@@ -61,10 +61,19 @@ window.KubachiWeatherView=function(T,scene,dome,surface,warm,sky,ceiling){
   }
   const rain=layer(false),snow=layer(true);
   let current=net.get(),dark=0,flash=0,day=1,night=false;
-  function update(daylight,midnight,nightFog=false){
+  let lastSky,skyAt;
+  function update(daylight,midnight,mist=0){
     day=daylight;night=midnight;
-    u.valleyFog.value=nightFog?1:0;
-    const now=net.now(),observed=net.get(),w=current=nightFog?{...observed,fog:1,nightFog:true}:observed;
+    const now=net.now(),w=KubachiWeather.atmosphere(net.get(),now,mist);
+    // Do not cut straight from a cached sky to a fresh observation after
+    // reconnecting or resuming. Normal forecast transitions are already eased.
+    if(lastSky){
+      const f=1-Math.exp(-Math.min(500,Math.max(0,performance.now()-skyAt))/8500);
+      for(const key of ['cloud','rain','flakes','wet','cover','fog','storm','hail','dx','dz','veil'])
+        w[key]=lastSky[key]+f*(w[key]-lastSky[key]);
+    }
+    current=lastSky=w;skyAt=performance.now();
+    u.valleyFog.value=w.veil*(1-daylight);
     dark=Math.min(1,.66*w.cloud*w.cloud+.34*w.rain+.17*w.flakes+.21*w.storm);
     flash=reduced?.matches?0:w.flash;
     const a=now*.000001;
@@ -89,9 +98,8 @@ window.KubachiWeatherView=function(T,scene,dome,surface,warm,sky,ceiling){
     key.color.lerp(overcast,dark*.88);
     const k=night?.14:.57+.38*day;
     air.setRGB(.71*k,.775*k,.844*k).multiplyScalar(1-.35*dark+.26*flash);
-    if(w.nightFog)target.fog.color.setRGB(.184,.235,.306);
-    else target.fog.color.lerp(air,Math.min(1,dark*.92+w.fog));
-    target.fog.density=w.nightFog?.044:.0038+.0009*dark+.019*w.fog*w.fog+.0027*w.rain;
+    target.fog.color.lerp(air,Math.min(1,dark*.92+w.fog));
+    target.fog.density=.0038+.007*w.veil+.0009*dark+.019*w.fog*w.fog+.0027*w.rain;
     const pos=camera.position;
     const roof=!view&&!windowPass&&(w.rain>.01||w.flakes>.01)&&ceiling(pos.x,pos.z,pos.y-.18)<pos.y+14;
     cut.value=roof?4.7:insideCar?1.74:windowPass?1.25:.58;
@@ -107,7 +115,7 @@ window.KubachiWeatherView=function(T,scene,dome,surface,warm,sky,ceiling){
       const shape=new T.CylinderGeometry(.13,3.07,14,16,5,true);
       shape.translate(0,-7,0);
       const scatter=new T.ShaderMaterial({
-        depthWrite:false,side:T.BackSide,transparent:true,blending:T.AdditiveBlending,
+        uniforms:{strength:{value:0}},depthWrite:false,side:T.BackSide,transparent:true,blending:T.AdditiveBlending,
         vertexShader:`varying vec3 viewRay,face;
           varying float fade;
           void main(){
@@ -115,17 +123,17 @@ window.KubachiWeatherView=function(T,scene,dome,surface,warm,sky,ceiling){
             viewRay=eye.xyz;face=normalMatrix*normal;fade=uv.y;
             gl_Position=projectionMatrix*eye;
           }`,
-        fragmentShader:`varying vec3 viewRay,face;
+        fragmentShader:`uniform float strength;varying vec3 viewRay,face;
           varying float fade;
           void main(){
             float edge=abs(dot(normalize(face),normalize(viewRay)));
             float soft=smoothstep(.0,.335,edge);
-            gl_FragColor=vec4(1.,.88,.66,.169*soft*fade*fade);
+            gl_FragColor=vec4(1.,.88,.66,.169*soft*fade*fade*strength);
           }`
       });
       cones.add(new T.Mesh(shape,scatter),new T.Mesh(shape,scatter));scene.add(cones);
     }
-    cones.visible=true;
+    cones.visible=true;cones.children[0].material.uniforms.strength.value=enabled;
     cones.position.copy(beam.position);
     const a=beam.position,b=beam.target.position;
     const angle=car?heading:Math.atan2(b.z-a.z,b.x-a.x);
@@ -158,7 +166,7 @@ window.KubachiWeatherView=function(T,scene,dome,surface,warm,sky,ceiling){
     }
   }
   function label(short=false){
-    const w=net.get(),t=Math.round(w.temp);
+    const w=current||net.get(),t=Math.round(w.temp);
     const degrees=w.temp==null?'':(t>0?'+':'')+t+'°';
     if(short)return w.name+' '+degrees;
     const source={current:'Москва',forecast:'Москва · прогноз',saved:'Последняя сводка Москвы',local:'Без связи · сезонная погода'}[w.source];

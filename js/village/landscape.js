@@ -26,7 +26,7 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
   const cover=new T.DataTexture(coverPixels,192,192,T.RGBAFormat);
   cover.magFilter=cover.minFilter=T.LinearFilter;cover.needsUpdate=true;
   // Warm overlapping pools on the ground, independent of the coarse terrain normals.
-  const headlights={value:new T.Vector4()},beamSlope={value:new T.Vector2()};
+  const headlights={value:new T.Vector4()},beamSlope={value:new T.Vector3()};
   const wheelOrigin={value:new T.Vector2(5000,5000)};
   const road=pair('grit'),rock=pair('slate'),blocks=pair('limestone'),earth=pair('bank'),wood=pair('timber');
   // Both walks start at the bridge landing and end in the open aisle.
@@ -228,6 +228,7 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
     float pocket=.52*sin(.663*P.x-.527*P.z)+.38*sin(.759*P.z+.48*P.x)+.296*cos(1.661*P.x+.81*P.z);
     float clearing=(1.-smoothstep(-.93,-.248,pocket+patchA.g*.424+patchB.r*.371))*grassy;
     bluff=max(bluff,clearing*smoothstep(.015,.102,1.-absN.y+patchB.g*.163)*.794);
+    if((abs(P.x+93.)<13.&&abs(P.z-79.)<40.)||(abs(P.x+1501.)<50.&&abs(P.z-69.)<44.))bluff*=.13;
     grassTint=mix(grassTint,vec3(.473,.377,.253),clearing*.752);
     vec2 seamUV=vec2(screeUV.x+.137*screeUV.y,-P.y+.153*screeUV.y);
     vec2 roughUV=mix(screeUV,seamUV,oldSlope)*vec2(.264,.367)+.059*patchA.rg;
@@ -303,8 +304,8 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
       tone=mix(tone,pathTint*(.22+1.53*grit),wearOut);
       tone*=.65+.35*smoothstep(.0,.22,edge);
     }
-    if(P.x>-124.&&P.x< -24.&&P.z>30.&&P.z<134.){
-      float trail=texture2D(weddingLane,(P.xz-vec2(-124.,30.))/vec2(100.,104.)).g;
+    if(P.x>-148.&&P.x< -24.&&P.z>30.&&P.z<146.){
+      float trail=texture2D(weddingLane,(P.xz-vec2(-148.,30.))/vec2(124.,116.)).g;
       float worn=smoothstep(.24,.79,trail+.26*patchB.g+.18*patchA.b+.12*(scrub.r-.5));
       vec3 clay=vec3(.52,.414,.302)*(.43+.83*scrub.r+.25*scrub.g+.17*grains.r+.23*patchB.b+.14*patchA.g);
       tone=mix(tone,clay,worn);
@@ -644,7 +645,7 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
           '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )\n shadow=('+disc.join('+')+')*.0625;\n#elif defined( SHADOWMAP_TYPE_VSM )');
         shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',shadow);
         shader.uniforms.headlights=headlights;shader.uniforms.beamSlope=beamSlope;
-        shader.fragmentShader='uniform vec4 headlights;uniform vec2 beamSlope;\n'+shader.fragmentShader.replace('totalEmissiveRadiance+=lamp;',`
+        shader.fragmentShader='uniform vec4 headlights;uniform vec3 beamSlope;\n'+shader.fragmentShader.replace('totalEmissiveRadiance+=lamp;',`
           totalEmissiveRadiance+=lamp;
           if(dot(headlights.zw,headlights.zw)>.5){
             vec2 gap=scapeV.xz-headlights.xy;
@@ -655,7 +656,7 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
             float width=.76+max(0.,reach)*.218;
             vec2 q=(vec2(off-.79,off+.79))/width;
             vec2 glow=exp(-q*q*1.52);
-            falloff*=1.-smoothstep(.9,3.6,abs(above));
+            falloff*=beamSlope.z*(1.-smoothstep(.9,3.6,abs(above)));
             totalEmissiveRadiance+=diffuseColor.rgb*vec3(.497,.431,.326)*falloff*(glow.x+glow.y);
           }
         `);
@@ -2598,18 +2599,19 @@ window.KubachiLandscape=function(T,scene,matte,loader,device){
     if(z===50&&(x===-250||x===-1450))garden(g,x,z,x===-250);
     nextX=1e5;
   }
-  function update(p,dt,t,dimensions){
+  function update(p,dt,t,dimensions,daylight,lamp=0){
     if(dimensions){
       axle.value.set(p.x,p.z,Math.cos(p.a),Math.sin(p.a));
       clearance.value.set(dimensions[1]/2000,dimensions[2]/2000,1-Math.min(1,(p.lift||0)*.74));
     }else clearance.value.z=0;
-    if((p.nightRound||p.blackout||p.nightFog)&&dimensions&&p.roadY!=null){
+    if(lamp>.001&&dimensions&&p.roadY!=null){
       headlights.value.set(p.x,p.z,Math.cos(p.a),Math.sin(p.a));
-      beamSlope.value.set(p.roadY,Math.tan(p.roadPitch||0));
+      beamSlope.value.set(p.roadY,Math.tan(p.roadPitch||0),lamp);
     }else headlights.value.set(0,0,0,0);
     clock.value=(clock.value+dt)%8192;
     hourOfDay.value=Number.isFinite(p.hour)?p.hour:10;
-    dusk.value=p.blackout?0:1-Math.max(0,Math.min(1,1.6*Math.sin((hourOfDay.value-6)*Math.PI/13)));
+    const sun=daylight??Math.max(0,Math.min(1,1.6*Math.sin((hourOfDay.value-6)*Math.PI/13)));
+    dusk.value=(1-sun)*(1-(p.powerLoss??(p.blackout?1:0)));
     const dark=p.hour<7||p.hour>18;
     for(const [mesh,refresh] of coverPatches){
       if(!mesh.parent?.parent)coverPatches.delete(mesh);

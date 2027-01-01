@@ -1,0 +1,239 @@
+/* Secondary screens share the typography, rules and input states of the street. */
+#day .air-fold{border-top:var(--air-rule);margin:8px 0 0;min-width:0}
+#day .air-fold>summary{
+  display:flex;align-items:center;justify-content:space-between;min-height:46px;
+  cursor:pointer;list-style:none;font:850 16px/1.25 Nunito,system-ui,sans-serif;
+  color:var(--air-ink);padding:6px 4px;gap:12px;text-align:left;touch-action:manipulation
+}
+#day .air-fold summary::-webkit-details-marker{display:none}
+#day .air-fold summary:after{
+  content:'';width:8px;height:8px;flex:none;border:solid var(--air-mint);
+  border-width:0 1.8px 1.8px 0;transform:rotate(45deg);margin:-4px 6px 0 0
+}
+#day .air-fold[open]>summary{color:var(--air-mint)}
+#day .air-fold[open]>summary:after{transform:rotate(225deg);margin-top:4px}
+#day .air-fold summary small{display:block;font:650 13px/1.4 Nunito,system-ui,sans-serif;margin:3px 0;color:#d0e3e6}
+#day :is(.air-sprints,.air-start){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 15px;align-items:stretch}
+#day :is(.air-sprints,.air-start)>:only-child{grid-column:1/-1}
+#day .sheet .air-sprints button,#day .sheet .air-start button.main{color:var(--air-mint);border-color:currentColor;font-size:17px}
+#day .sheet :is(.mk-car,.mk-options,.mk-grid,.mk-note,.mk-band,.cc-stake,.cc-toggle,.cc-opt,.cc-legs,.cc-share,.cc-route,.cc-pick,.cc-log,.cc-table,.cc-money,.cc-break){
+  background:none;box-shadow:none;border:0;border-radius:0;color:var(--air-ink)
+}
+#day .sheet :is(.mk-car,.mk-options,.cc-stake,.cc-share,.cc-route){padding-inline:0}
+#day .sheet :is(.mk-header,.cc-end,.mk-band) strong{font-family:Nunito,system-ui,sans-serif;font-weight:900}
+#day .sheet .air-start .cc-share{margin:0}
+#day .sheet :is(.mk-options,.cc-share) button{font-size:14px}
+#day .sheet .air-fold button:focus-visible,#day .air-fold summary:focus-visible{outline:2px solid var(--air-mint);outline-offset:-2px}
+
+/* Leave the radio's touch targets and scroll area entirely outside navigation. */
+#game #car-radio{
+  --amber:var(--air-mint);top:calc(var(--top) + 54px);width:min(278px,calc(100% - 2 * var(--air-side) - 68px));
+  border:0;background:radial-gradient(ellipse 68% 75% at 50% 47%,#07182799,#09182454 53%,transparent 76%);
+  border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  color:var(--air-ink);text-shadow:var(--air-text);font-family:Nunito,system-ui,sans-serif;
+  padding:0;scrollbar-width:thin;scrollbar-color:#eafff96b transparent
+}
+#game #car-radio button{color:var(--air-ink);text-shadow:var(--air-text);font-weight:850;background:none;box-shadow:none}
+#game #car-radio button svg{filter:drop-shadow(0 1px 2px #061419)}
+#game #car-radio .fm-modes{background:none;margin:0;border-radius:0;padding:0;border-top:var(--air-rule)}
+#game #car-radio .fm-modes button{border-radius:0;border-bottom:var(--air-rule)}
+#game #car-radio .fm-modes button[aria-pressed=true]{color:var(--amber);border-color:currentColor}
+#game #car-radio :is(.fm-row,.fm-files){margin:0}
+#game #car-radio :is([data-fm=toggle],[aria-current=true],.fm-files button,button:active){color:var(--amber)}
+#game #car-radio .fm-songs button{border-radius:0;border-bottom:var(--air-rule)}
+#game #car-radio .fm-songs{overflow:visible;max-height:none}
+#game #play button[data-go=radio].tuned:after{background:var(--air-mint)}
+#game #play button[data-go=radio]:is(.tuned,[aria-expanded=true]){color:var(--air-mint)}
+#game:has(#car-radio:not([hidden])) #play button[data-go=radio]{visibility:hidden}
+@media(orientation:portrait){
+  #game #car-radio{--fm-y:56px;right:auto;left:var(--air-side);top:calc(var(--top) + var(--fm-y));
+    max-height:calc(100% - var(--top) - var(--bottom) - 240px - var(--fm-y))}
+  #game:has(#navigator:not([hidden])) #car-radio{--fm-y:calc(62px + clamp(124px,36.5vw,167px))}
+  #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{left:auto;right:var(--edge);top:var(--top)}
+}
+@media(orientation:portrait) and (max-height:665px){
+  #game:has(#car-radio:not([hidden])) #play.village-hud #navigator{width:112px}
+  #game:has(#navigator:not([hidden])) #car-radio{--fm-y:153px}
+}
+@media(orientation:landscape) and (max-height:580px){
+  #game #car-radio{width:242px;max-height:calc(100% - var(--top) - var(--bottom) - 201px)}
+  body:has(#car-radio:not([hidden])) #rp-street{
+    --map-clear:max(150px,min(28vw,175px));left:calc(var(--air-side) + var(--map-clear));
+    max-width:calc(100vw - 2 * var(--air-side) - var(--map-clear) - 251px)
+  }
+  #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{top:var(--top);left:auto;right:calc(var(--edge) + 142px)}
+}
+@media(orientation:landscape) and (max-width:740px){
+  #game:has(#car-radio:not([hidden])) #play.village-hud #driving-views{
+    top:calc(var(--top) - 5px);bottom:auto;right:var(--air-side);flex-direction:row
+  }
+  #game #car-radio{width:220px}
+  body:has(#car-radio:not([hidden])) #rp-street{
+    --map-clear:calc(clamp(106px,39dvh,163px) + 5px);gap:4px;
+    max-width:calc(100vw - 2 * var(--air-side) - var(--map-clear) - 225px)
+  }
+  body:has(#car-radio:not([hidden])) #rp-street[data-layout=cab] .rp-summary{gap:4px}
+}
+@media(orientation:landscape) and (max-height:350px){
+  #game #car-radio{top:calc(var(--top) + 54px);max-height:calc(100% - var(--top) - var(--bottom) - 183px)}
+  #game #car-radio button,#game #car-radio .fm-modes button{min-height:35px}
+  #game #car-radio .fm-info strong{font-size:14px}
+  #game #car-radio .fm-info small{font-size:11px}
+}
+
+/* The portrait, heraldry and quest illustrations keep their original artwork. */
+#day[data-mode=heroes] :is(.cast-title h1,.cast-foot h2,.cast-name,.cast-foot button:not(.cast-strip button)){
+  font-family:Nunito,system-ui,sans-serif;font-weight:900;text-shadow:var(--air-text);color:var(--air-ink)
+}
+#day[data-mode=heroes] :is(.cast-title>div,.cast-foot p,.cast-name svg){color:var(--air-mint);text-shadow:var(--air-text)}
+#day[data-mode=heroes] .cast-strip button[aria-pressed=true]{outline-color:var(--air-mint);box-shadow:0 0 15px #9dffe243}
+#day[data-mode=heroes] :is(.rp-start,.cast-foot .row button,.cast-foot .row button.main){
+  background:none;border:0;border-radius:0;border-bottom:var(--air-rule);box-shadow:none;color:var(--air-ink)
+}
+#day[data-mode=heroes] .cast-foot .row button.main{color:var(--air-mint);border-color:currentColor}
+#day[data-mode=heroes] .cast-foot .row button.main:after{content:' →';padding-left:5px}
+#day[data-mode=heroes] :is(.cast-close,.cast-size){background:none;border:0;box-shadow:none;color:white;filter:drop-shadow(0 1px 2px #0b1521)}
+#day[data-mode=heroes] .rp-start{padding:0 3px;text-shadow:var(--air-text)}
+#day .ph-shell :is(.ed,.clans){--honey:var(--air-mint);color:var(--air-ink)}
+#day .ph-shell :is(.ed,.clans) :is(.ed-tabs,.ed-art,.ed-roles,.ed-seat,.ed-line,.ed-quote,.ed-prize,.cl-banner,.cl-metrics,.cl-event,button),
+#day .ph-shell .cl-door,#game #car-radio .fm-local{
+  background:none;box-shadow:none;border:0;border-radius:0;color:var(--air-ink)
+}
+#day .ph-shell :is(.ed,.clans) button:not(.ed-feature),#day .ph-shell .cl-door{
+  border-bottom:var(--air-rule);min-height:44px;padding-inline:5px
+}
+#day .ph-shell :is(.ed,.clans) button:is(.main,.cl-feature,.cl-on,.ed-selected,[aria-pressed=true]){
+  color:var(--air-mint);border-bottom:1px solid currentColor
+}
+#day .ph-shell .ed-art{padding-left:2px;padding-right:42%}
+#day .ph-shell .ed-art:before,#day .ph-shell .cl-banner:after{display:none}
+#day .ph-shell .ed-art>svg{
+  -webkit-mask-image:linear-gradient(90deg,transparent 13%,#0002 40%,#000 79%);
+  mask-image:linear-gradient(90deg,transparent 13%,#0002 40%,#000 79%)
+}
+#day .ph-shell :is(.ed-art,.cl-banner) strong{font:900 clamp(21px,6vw,26px)/1.08 Nunito,system-ui,sans-serif;letter-spacing:-.02em}
+#day .ph-shell .ed-hook{padding:5px 2px;color:#e1ebec}
+#day .ph-shell .cl-banner{padding:8px 2px 14px;border-bottom:var(--air-rule)}
+#day .ph-shell :is(.cl-kicker,.cl-metrics b,.cl-link,.ed-art small){color:var(--air-mint)}
+#day .ph-shell .clans .cl-warn{color:#ffc5ae}
+#day .ph-shell .ed .air-fold{margin-top:5px}
+#day .ph-shell .ed .air-fold summary{font-size:14px;color:var(--air-mint)}
+#day .ph-shell .ed .ed-rest{margin:0 0 12px}
+#day .ph-shell .ed .ed-rest button{padding-inline:1px}
+#day .ph-shell :is(.ed,.clans) button:active{color:var(--air-mint);opacity:.8}
+
+/* The same glass-free outline is used on foot and on horseback. */
+ #play.village-hud #pad .rack button.round:not([aria-pressed=true]),#play.village-hud #pad .rack button,#play.village-hud #stick,#game #ring .ring-tip,
+#play.riding-heat #ride .rack button[data-hold]{
+  background:none;box-shadow:none;border:1px solid #eefffd85;color:var(--air-ink);
+  text-shadow:var(--air-text);border-radius:50%;backdrop-filter:none;-webkit-backdrop-filter:none
+}
+#play.village-hud #pad .rack button:not(.round),#game #ring .ring-tip{
+  border:0;border-radius:0;border-bottom:var(--air-rule);color:var(--air-mint);padding-inline:3px
+}
+#play.village-hud #stick i{background:#eafffc30;border-color:#d9fffaca;box-shadow:0 1px 5px #06182555}
+#play.village-hud #pad .rack button svg,#play.riding-heat #ride .rack button svg{filter:drop-shadow(0 1px 2px #061620)}
+#play.village-hud #pad .rack button:is(:active,.held),#play.riding-heat #ride .rack button[data-hold]:is(:active,.held){background:#73f9dc20;color:var(--air-mint);border-color:currentColor}
+#play.riding-heat #ride .rack button[data-hold=w]{color:var(--air-mint);border-color:currentColor}
+
+
+/* Keep controls legible against snow without covering the centre of the live scene. */
+#day :is(.rt-editor,.rt-row,.rt-map),#day .rt-editor button,#day .sheet :is(.rt-card,.rt-legs,.rt-library,.rt-info){
+  border:0;box-shadow:none;border-radius:0;background:none;color:var(--air-ink);text-shadow:0 1px 3px #09141cb3
+}
+#day .rt-editor .rt-head,#day .rt-editor .rt-map,#day .rt-editor .rt-spots button,#day .rt-editor .rt-actions button{border-bottom:var(--air-rule)}
+#day .rt-editor :is(.rt-head small,.rt-north,.rt-pin.on,#rt-next),#day .rt-editor button:active{color:var(--air-mint);border-color:currentColor}
+#day .rt-editor .rt-zoom button{font-size:20px;text-shadow:var(--air-text)}
+#day .rt-editor button:disabled{opacity:.5}
+#day .rt-editor .rt-empty{color:#c3d6d8}
+#day[data-mode=court] :is(header,.yd-dock,.yd-near,.yd-body article,.yd-tabs,.yd-row,.yd-foot),
+#day[data-mode=decor] :is(.hm-title,.hm-pick),#day[data-mode=roomPanel] .hm-controls,
+#day[data-mode=circle] :is(.circle-note,.circle-play,#circle-wallet,#circle-place,#circle-load),
+#arrest .stop-line,#arrest button,#bonnet header button{
+  background:none;border:0;box-shadow:none;border-radius:0;text-shadow:var(--air-text);color:var(--air-ink);
+  -webkit-backdrop-filter:none;backdrop-filter:none
+}
+#day[data-mode=court],#day[data-mode=circle],#day[data-mode=decor],#day[data-mode=roomPanel]{
+  --glow:var(--air-mint);background:linear-gradient(#05172285,transparent 26%,transparent 46%,#06141cbe)
+}
+#day[data-mode=court] .yd-dock,#day[data-mode=circle] .circle-note,#day[data-mode=decor] .hm-pick,#day[data-mode=roomPanel] .hm-controls{
+  background:linear-gradient(transparent,#08172166 30%,#0817218a);border-top:var(--air-rule)
+}
+#day[data-mode=court] button:not(.yd-tile,.yd-bone,.yd-swatch,.yd-view,.yd-title,.yd-close),
+#day:is([data-mode=roomPanel],[data-mode=decor]) button:not(.yd-swatch),#day[data-mode=circle] button:not(#circle-tap),
+#arrest button{
+  background:none;border:0;border-bottom:var(--air-rule);border-radius:0;box-shadow:none;
+  color:var(--air-ink);text-shadow:var(--air-text);backdrop-filter:none;-webkit-backdrop-filter:none
+}
+#day[data-mode=court] button:is(.yd-close,.yd-view){background:none;border:0;box-shadow:none;color:var(--air-ink)}
+#day:is([data-mode=roomPanel],[data-mode=decor],[data-mode=court],[data-mode=circle]) button:is(.main,.lead,.picked,.lit,[aria-pressed=true],#circle-foot[aria-pressed=true]),
+#day[data-mode=circle] button:is([data-go=craft],.lead){background:none;color:var(--air-mint);border-bottom:1px solid currentColor}
+#day[data-mode=circle] #circle-tap{border:1px solid currentColor;color:var(--air-mint);background:#081b2336;box-shadow:none;text-shadow:var(--air-text)}
+#day[data-mode=circle] #circle-tap i{border-color:var(--air-mint)}
+#day[data-mode=circle] #circle-tap.hit{background:#85ffcc55;box-shadow:0 0 18px #85ffcc66}
+#arrest{background:linear-gradient(#07121a99,transparent 26%,transparent 60%,#05121ac9)}
+#bonnet header,#bonnet footer{color:var(--air-ink);text-shadow:var(--air-text)}
+#bonnet :is(header,footer) small{color:var(--air-mint)}
+#bonnet header{background:linear-gradient(#06121bd9,transparent)}
+#bonnet footer{background:linear-gradient(transparent,#06121be0)}
+#bonnet header button{filter:drop-shadow(0 1px 2px #091720)}
+#bonnet [data-part=start]{background:#07172262;border:1px solid currentColor;box-shadow:inset 0 0 0 5px #edf9ff12;color:var(--air-mint);text-shadow:var(--air-text)}
+#bonnet.cranking [data-part=start]{color:var(--air-warm)}
+#bonnet.running [data-part=start]{color:#ffbfaa}
+
+
+#day #rc-root details>summary{color:var(--air-mint);border-block:var(--air-rule)}
+#day #rc-root details .rc-entry img{background:none}
+#day #rc-root details .rc-main .rc-entry img{width:36%}
+#day #rc-root details .rc-entry,#day #rc-root .rc-start .rc-one{background:none;border:0;box-shadow:none;border-radius:0;border-bottom:var(--air-rule)}
+#day #rc-root .rc-start .rc-one.main{color:var(--air-mint);border-color:currentColor}
+#day .sheet:has(#rc-root details[open])>.bar{position:static;inset:auto;margin:0;z-index:5;background:none}
+#day #rc-root .rc-hero{isolation:isolate;background:none;position:relative;padding-left:18px;text-shadow:var(--air-text)}
+#day #rc-root .rc-hero:before{
+  content:'';position:absolute;inset:0;z-index:-1;background:url(highland/race-day.webp?v=1) center 46%/cover;
+  -webkit-mask-image:linear-gradient(#0008,transparent);mask-image:linear-gradient(#0008,transparent)
+}
+#game #rc-welcome{border:0;background:radial-gradient(ellipse at 50% 50%,#041620ab,transparent 76%);border-radius:0;box-shadow:none}
+#game #rc-welcome button,#game #rc-welcome .rc-poster span{
+  background:none;border:0;border-radius:0;box-shadow:none;color:var(--air-ink);text-shadow:var(--air-text)
+}
+#game #rc-welcome :is(.rc-poster span,.rc-links svg,.rp-welcome small){color:var(--air-mint);padding-left:0}
+#game #rc-welcome button svg{filter:drop-shadow(0 1px 2px #071720)}
+#game #rc-welcome .rp-welcome{border-top:var(--air-rule)}
+#game #rc-welcome .rc-poster strong{font:900 clamp(25px,7vw,31px)/1.12 Nunito,system-ui,sans-serif;text-shadow:var(--air-text)}
+#game #rc-welcome .rc-poster img{width:40%;bottom:0}
+
+
+#day .rt-editor .rt-spots{display:flex;align-items:center;min-height:44px}
+#day .rt-spots .rt-scroll{min-width:0;flex:1;-webkit-mask-image:linear-gradient(90deg,black 82%,transparent);mask-image:linear-gradient(90deg,black 82%,transparent)}
+#day .rt-editor .rt-spots button.rt-pan{font-size:23px;border:none;color:var(--air-mint)}
+#day .sheet:has(#rc-root details[open]) #rc-root>:not(details){display:none}
+#day .sheet:has(#rc-root details[open]) .over{display:block}
+#game #car-radio[data-page=library]{max-height:calc(44px * 7)}
+#game #car-radio .fm-songs{margin:0}
+#game #car-radio[data-page=library] .fm-info small{color:var(--air-mint)}
+#game #car-radio[data-page=library] .fm-songs button{height:44px}
+@media(orientation:portrait){
+  #game #car-radio[data-page=library]{max-height:min(308px,calc(100% - var(--top) - var(--bottom) - 240px - var(--fm-y)))}
+}
+@media(orientation:landscape) and (max-height:580px){
+  #game #car-radio[data-page=library]{max-height:min(132px,calc(100% - var(--top) - var(--bottom) - 201px))}
+}
+@media(orientation:portrait) and (max-height:600px){
+  #game #car-radio[data-page=mix] :is(.fm-mix label,input[type=range]){min-height:32px;height:32px;margin-block:0}
+  #game #car-radio[data-page=mix] .fm-info small{display:none}
+  #game #car-radio[data-page=library]{max-height:min(132px,calc(100% - var(--top) - var(--bottom) - 240px - var(--fm-y)))}
+}
+@media(orientation:landscape) and (max-width:740px){
+  body:has(#car-radio:not([hidden])) #rp-street[data-layout=cab] .rp-summary .rp-label{display:none}
+}
+@media(orientation:landscape) and (max-height:381px){
+  #game #car-radio[data-page=mix] .fm-info small{display:none}
+  #game #car-radio[data-page=mix] .fm-mix{display:flex;gap:7px}
+  #game #car-radio[data-page=mix] .fm-mix label{display:flex;flex-direction:column;flex:1;min-width:0;gap:0;min-height:0;padding:0;line-height:15px}
+  #game #car-radio[data-page=mix] .fm-mix input{height:34px;margin:0}
+}
+@media(orientation:landscape) and (max-height:350px){
+  #game #car-radio[data-page=library]{max-height:min(105px,calc(100% - var(--top) - var(--bottom) - 183px))}
+  #game #car-radio[data-page=library] .fm-songs button{height:35px}
+}

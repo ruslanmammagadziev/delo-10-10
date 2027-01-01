@@ -193,7 +193,7 @@ window.KubachiMyTracks=function({world,p,spots,names,cloud,trip,b,html,sheet,pan
     panel('routes','<section class="rt-editor"><div class="rt-head">'+b('rtExit','‹')+'<div><small>'+(current.rev?'Правка трассы':'Новая трасса')+'</small><strong id="rt-state"></strong></div><b id="rt-length"></b>'+pad+'</div>'+
       '<div class="rt-map"><canvas id="rt-canvas" aria-label="Дороги Кубачи. Коснись дороги, чтобы поставить метку"></canvas>'+
       '<div class="rt-north">▲<small>С</small></div><div class="rt-zoom">'+b('rtPlus','＋')+b('rtMinus','−')+'<button data-go="rtFit" aria-label="Показать весь маршрут">⛶</button></div></div>'+
-      '<div id="rt-hint" role="status"></div><div class="rt-scroll rt-spots">'+points+'</div>'+
+      '<div id="rt-hint" role="status"></div><div class="rt-spots"><div class="rt-scroll">'+points+'</div><button data-go="rtScroll" class="rt-pan" aria-label="Листать места">›</button></div>'+
       '<div class="rt-row"><div id="rt-points" class="rt-scroll"></div></div>'+
       '<div class="rt-actions"><div id="rt-extra"></div><button class="main" id="rt-next" data-go="rtNext">Далее　›</button></div></section>');
     map=KubachiTrackMap($('rt-canvas'),{world,p,markers,read:()=>({plan,anchors,selected}),choose,select,message});
@@ -297,6 +297,11 @@ window.KubachiMyTracks=function({world,p,spots,names,cloud,trip,b,html,sheet,pan
       render();map.fit();
     }
     if(id.startsWith('rtMark')){const i=+id.slice(6);select(i);if(selected>=0)map.focus(anchors[i])}
+    if(id==='rtScroll'){
+      const rail=el.querySelector('.rt-spots .rt-scroll');
+      if(rail)rail.scrollBy({left:rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-2?-rail.scrollWidth:rail.clientWidth*.68,behavior:'smooth'});
+      return;
+    }
     if(id.startsWith('rtSpot'))choose(markers[+id.slice(6)].pt,selected,true);
   }
   return {button,details,library,act,selection,escape(){

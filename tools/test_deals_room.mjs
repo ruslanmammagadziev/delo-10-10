@@ -51,7 +51,7 @@ test('Есть дело — four room clients, admission, lost ACK, concurrent v
   await sync(0,'do','dial2'+g.tones[2],tower);
   assert.equal(g.phase,3);
 
-  await sync(0,'do','find',g.source?[-445,-924]:[-175.6,7.6]);
+  await sync(0,'do','find',g.source?[-445,-924]:[-182,21.54]);
   await Promise.all([sync(0,'do','vote1',tower),sync(1,'do','vote0',tower)]);
   await sync(0);
   assert.equal(g.phase,5);

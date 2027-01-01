@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 60" fill="none" stroke="#f9d498" stroke-linecap="round" stroke-linejoin="round">
+<defs><g id="leaf"><path d="M150 27Q140 18 150 5Q160 18 150 27Z"/><path d="M150 23V12M150 1v1"/></g>
+<g id="wing"><path d="M3 30H71l5-3 5 3h42M121 29c-17-24-42-7-26-3 7 2 7-6 1-4m25 9c-17 24-42 7-26 3 7-2 7 6 1 4"/><path d="M59 30l-6-3-12 3 12 3zM122 30l-7-3-9 3 9 3Z" fill="#f9d498"/><path d="m76 27 5 3-5 3-5-3Z"/></g></defs>
+<use href="#wing"/><use href="#wing" transform="translate(300 0) scale(-1 1)"/>
+<g stroke-width="1.25"><use href="#leaf"/><use href="#leaf" transform="rotate(45 150 30)"/><use href="#leaf" transform="rotate(90 150 30)"/><use href="#leaf" transform="rotate(135 150 30)"/><use href="#leaf" transform="rotate(180 150 30)"/><use href="#leaf" transform="rotate(225 150 30)"/><use href="#leaf" transform="rotate(270 150 30)"/><use href="#leaf" transform="rotate(315 150 30)"/></g>
+<circle cx="150" cy="30" r="3.8" fill="#f9d498"/></svg>

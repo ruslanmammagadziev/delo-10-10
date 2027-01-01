@@ -66,7 +66,7 @@
 #car-radio .fm-files button{padding:0 12px}
 @media(max-width:570px),(max-height:460px){
  #car-radio{top:var(--top);max-height:calc(100% - var(--top) - var(--bottom) - 155px)}
- #game:has(#car-radio:not([hidden])) #play .v-top{visibility:hidden}
+
  #game:has(#car-radio:not([hidden])) #play :is(.test-links,#objective){visibility:hidden}
 }
 #game:has(#car-radio:not([hidden])) #play.village-hud #wanted{left:var(--edge);right:auto;top:var(--top)}

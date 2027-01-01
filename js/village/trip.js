@@ -253,6 +253,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
         packet.visit=player.visit;if(player.residence!=null)packet.residence=player.residence;packet.guestSeat=player.guestSeat||0;packet.guestTray=player.guestTray||0;
         if(player.guestSip)packet.guestSip=player.guestSip;
       }
+      if(inside===8)Object.assign(packet,{lower:!!player.lower,dish:player.dish||0,sitting:!!player.sitting});
       if(inside&&inside!==10)packet.roomPos=[player.ix||0,player.iz||0];
       if(player.bump?.age<.55&&!player.bump.ack){
         packet.shoulder=[player.bump.age,player.bump.side,player.bump.force];

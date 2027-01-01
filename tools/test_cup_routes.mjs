@@ -8,11 +8,12 @@ import {sprintGrid,sprintStep} from '../server/mayak.mjs';
 
 const atlas=JSON.parse(gunzipSync(readFileSync(new URL('../site/highland/atlas.kz',import.meta.url))));
 const view={};
-for(const file of ['family_estate','estate_site']){
+for(const file of ['family_estate','estate_site','resort']){
   compileFunction(readFileSync(new URL('../js/village/'+file+'.js',import.meta.url),'utf8'),['window'])(view);
 }
 // Apply the same hillside bend used in the live world beside the player's house.
 view.KubachiPlot.registerRoad(atlas);
+view.KubachiResort.registerRoads(atlas);
 const {roads,spots}=atlas;
 const dist=([x,z],[X,Z])=>Math.hypot(X-x,Z-z);
 function onRoad([x,z]){

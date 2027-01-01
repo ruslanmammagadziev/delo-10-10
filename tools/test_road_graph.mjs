@@ -12,7 +12,7 @@ const {lines,snap,build}=graph;
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 assert.ok(lines.length>1600);
 assert.ok(lines.reduce((sum,[p,q])=>sum+distance(p,q),0)>51000);
-assert.deepEqual(snap(...spots[5]),[-1567.4,119]);
+assert.deepEqual(snap(...spots[5]),[-1570,119]);
 assert.equal(snap(NaN,0),null);
 for(const v of [null,[],[spots[5]],[[0,0],[0,NaN]],[[9000,0],[0,0]],Array(11).fill(spots[0]),
   [spots[0],spots[5],spots[0]],[[-1582,119],[-1550,119]],

@@ -83,7 +83,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
     look:Number.isInteger(p.look)&&p.look>=0&&p.look<6?p.look:0,
     ride:op!=='tripOpen'&&op!=='tripJoin'&&token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
     inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};
-  if([1,2,3].includes(p.horse)&&state.car<0&&!state.inside&&!state.ride&&!p.busSeat)state.horse=p.horse;
+  if([1,2,3,4,5,6].includes(p.horse)&&state.car<0&&!state.inside&&!state.ride&&!p.busSeat)state.horse=p.horse;
   if(p.busSeat&&state.car<0&&!state.inside&&!state.ride)state.busSeat=true;
   if((p.fest===1||p.fest===2)&&state.car>=0)state.fest=p.fest;
   if(p.minibus&&state.car===8&&!state.inside)state.minibus=true;
@@ -111,7 +111,11 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
   if(!state.inside&&Array.isArray(p.kinDrivers)){
     state.kinDrivers=p.kinDrivers.slice(0,3).filter(i=>Number.isInteger(i)&&i>=0&&i<1005);
   }
-  if(p.inside===22&&state.car<0&&!state.ride&&Number.isInteger(p.visit)&&p.visit>=0&&p.visit<1005&&pair(p.roomPos)){
+  if(state.inside===8&&state.car<0&&!state.ride&&pair(p.roomPos)){
+    state.lower=p.lower===true;state.sitting=p.sitting===true;
+    state.dish=state.sitting&&!state.lower&&Number.isInteger(p.dish)&&p.dish>0&&p.dish<=5?p.dish:0;
+    state.roomPos=[round(Math.max(-19,Math.min(19,p.roomPos[0]))),round(Math.max(-9.65,Math.min(9.65,p.roomPos[1])))];
+  }else if(p.inside===22&&state.car<0&&!state.ride&&Number.isInteger(p.visit)&&p.visit>=0&&p.visit<1005&&pair(p.roomPos)){
     state.inside=22;state.visit=p.visit;
     if(Number.isInteger(p.residence)&&VillageRules.homes[p.residence]===p.visit)state.residence=p.residence;
     state.guestSeat=Number.isInteger(p.guestSeat)&&p.guestSeat>=1&&p.guestSeat<=4?p.guestSeat:0;
@@ -139,8 +143,10 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
   const fm=p.fm;
   if(state.car>=0&&!state.ride&&!state.inside&&songs.has(fm?.id)&&
      Number.isSafeInteger(fm.ms)&&fm.ms>=0&&fm.ms<=songs.get(fm.id)&&
-     typeof fm.on==='boolean'&&Number.isSafeInteger(fm.at)&&Math.abs(fm.at-now)<4000)
+     typeof fm.on==='boolean'&&Number.isSafeInteger(fm.at)&&Math.abs(fm.at-now)<4000){
     state.fm={id:fm.id,ms:fm.ms,on:fm.on,at:Math.min(now+200,fm.at)};
+    if(['air','news','music'].includes(fm.mode))state.fm.mode=fm.mode;
+  }
   if(state.car>=0&&!state.ride&&Number.isFinite(p.travelSpeed))
     state.travelSpeed=Math.max(0,Math.min(45,p.travelSpeed));
   if(state.car<0&&!state.ride&&!state.inside&&Array.isArray(p.reaction)){
@@ -450,7 +456,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
            FROM (SELECT players->${id}::text d) seated) previous)
         ELSE players END,ARRAY[${id}::text],((players->${id}::text) - ARRAY[
         'vehicle','driveStart','rideVehicle','leftRide','cabin','frameLag','driveCue','street','ridePath','district',
-        'velocity','rates','fest','horse','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','shoulder',
+        'velocity','rates','fest','horse','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','lower','dish','sitting','shoulder',
         'instrument','emote','stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
         'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','spark','errand','visit','residence',
         'guestSeat','guestTray','guestSip','kinDrivers','radioKey','rally','links','rideError','rideCar','clock']) || ${raw}::jsonb ||
@@ -519,7 +525,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
               THEN greatest(0,(point(x,z) <-> dest) - (point(${state.x},${state.z}) <-> dest))
               ELSE 0 END
             FROM (SELECT (prev->>'x')::float x,(prev->>'z')::float z,(prev->>'at')::bigint stamp,
-              CASE WHEN t.cargo=1 THEN point(-175.6,7.6) ELSE point(-1567.4,126.6) END dest
+              CASE WHEN t.cargo=1 THEN point(-182,21.54) ELSE point(-1567.4,126.6) END dest
               FROM (SELECT t.players->${id}::text prev) pose) sample
           ) ELSE 0 END)),
       step=CASE WHEN players->owner->'team'->>'kind'='story' AND players->owner->'team'->>'status' IN ('invite','live') THEN step WHEN step+1=${advance} AND (step<>6 OR EXISTS (

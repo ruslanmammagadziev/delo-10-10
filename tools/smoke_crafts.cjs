@@ -12,7 +12,8 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8995,base='http://127.0.0.1:'+port,
     const key='  let last=0,savedAt=0,loaded=false;';
     assert(source?.includes(key));
     const body=source.replace(key,'window.qa={p,world,h,travel,act,place,get days(){return days},get live(){return live},get ready(){return loaded}};'+key)
-      .replace('const phase=()=>clock()%3600000','const phase=()=>window.fakePhase??clock()%3600000');
+      .replace('const phase=()=>clock()%3600000','const phase=()=>window.fakePhase??clock()%3600000')
+      .replace('cycle=()=>Math.floor(clock()/3600000)','cycle=()=>window.fakePhase===1600000?18:window.fakePhase===2800000?19:Math.floor(clock()/3600000)');
     browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--disable-background-timer-throttling','--disable-renderer-backgrounding']});
     async function client(user){
       const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
@@ -75,7 +76,7 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8995,base='http://127.0.0.1:'+port,
     await page.evaluate(()=>{qa.act('close');qa.place(-3.2,15,-.8)});await page.waitForTimeout(1300);await shot('market');
     await page.evaluate(()=>window.fakePhase=1600000);await page.waitForFunction(()=>qa.p.blackout);
     await page.evaluate(()=>window.fakePhase=2800000);await page.waitForFunction(()=>qa.p.nightFog&&!qa.p.blackout);
-    await page.evaluate(()=>qa.travel(0));await open();await click('horse');await page.waitForFunction(()=>qa.p.horse>0);
+    await page.evaluate(()=>qa.travel(0));await open();await click('horse');await click('mount:6');await page.waitForFunction(()=>qa.p.horse===6);
     assert.deepEqual(errors,[]);console.log('Public camera, dance, convoy, prank, market, blackout, fog, horse OK');
   }catch(e){
     if(page){await shot('error').catch(()=>{});console.error(await page.evaluate(()=>[window.qa?.live?.active,window.qa?.p.action,window.qa?.p.fest,window.qa?.p.car,document.body.innerText.slice(0,400)]).catch(()=>''))}

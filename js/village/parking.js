@@ -65,7 +65,7 @@ window.KubachiParking=function(world,p,h,fleet,cam,toast){
     if(!p.park)return;
     if(p.car>=0||p.ride){forget();return}
     const c=p.park;
-    if(!c.stolen){
+    if(!c.stolen&&!c.hiredCab){
       c.disabled=!!fleet.data(c.car).fault;
       c.damage=fleet.damage(c.car);c.scars=fleet.data(c.car).scars;
       c.paint=h.paint[c.car]??c.paint;c.livery=h.livery?.[c.car]||0;c.kit=h.kits?.[c.car]||0;

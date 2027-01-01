@@ -23,9 +23,17 @@ async function checkControls(a){
    await a.setViewportSize({width,height});await a.waitForTimeout(850);
    const pad=async (k,id)=>point('[data-hold="'+k+'"]',id);
    const gas=await pad('w',1),left=await pad('a',2),right=await pad('d',2),brake=await pad('s',1);
-   await touch('Start',gas);await touch('Start',gas,left);await check('aw');
+   const rings=async()=>assert(await a.evaluate(()=>{
+     const pads=[...document.querySelectorAll('#ride .held')];
+     return pads.length===2&&pads.every(b=>{
+       const bg=getComputedStyle(b),glow=getComputedStyle(b,'::after');
+       return bg.backgroundColor==='rgba(0, 0, 0, 0)'&&bg.backgroundImage==='none'&&bg.boxShadow==='none'&&
+         glow.borderRadius==='50%'&&glow.width===glow.height&&glow.boxShadow!=='none';
+     });
+   }));
+   await touch('Start',gas);await touch('Start',gas,left);await check('aw');await rings();
    await touch('Move',gas,{...right,y:right.y-36});await a.waitForTimeout(100);await check('dw');
-   await touch('Move',brake,right);await a.waitForTimeout(100);await check('ds');
+   await touch('Move',brake,right);await a.waitForTimeout(100);await check('ds');await rings();
    await touch('Cancel');await check('');
    await touch('Start',gas);await touch('Start',gas,right);await check('dw');
    await touch('End',right);await check('w');await touch('End');await check('');
@@ -107,7 +115,7 @@ async function main(){
       const [a,b,c]=pages;
       const open=async page=>{
         await page.evaluate(()=>qa.act('liveWorld'));
-        for(const code of ['lv:talk','lv:openMic'])await page.locator('#lv-pane [data-go="'+code+'"]').first().click();
+        for(const code of ['lv:plus','lv:talk','lv:openMic'])await page.locator('#lv-pane [data-go="'+code+'"]').first().click();
         await page.waitForFunction(()=>qa.social.radio.handsFree());
       };
       const heard=page=>page.waitForFunction(async()=>{
@@ -140,7 +148,7 @@ async function main(){
       const show=(page,code)=>page.evaluate(id=>qa.act(id),code);
       const view=page=>page.evaluate(()=>qa.cloud.api('commons',{seat:qa.live.seat,action:'view'}));
       const before=await all(view);
-      await show(a,'nb:person:'+seats[1]);await click(a,'nb:pay');
+      await show(a,'nb:person:'+seats[1]);await click(a,'lv:extras:'+seats[1]);await click(a,'nb:tools:'+seats[1]);await click(a,'nb:pay');
       await click(a,'nb:send');await click(a,'nb:send');
       await a.waitForSelector('.sheet [data-go="nb:circle"]');
       const after=await all(view);

@@ -17,7 +17,6 @@ const key=t=>t.trim().replace(/[«»]/g,'').replace(/\s+/g,' ');
 for(const {id,batch,wav,entries} of rows){
   if(!wav)throw Error('Missing '+batch);
   const table=db[id]??={};
-  const mask=id==='mask'||id==='h5',pitch=batch.startsWith('benchTalk')?1:batch.startsWith('bench')?[.936,.905,.917,.887][Number(batch.at(-1))]:id==='mask'?1.09:id==='h5'?1.135:id==='h3'?.961:id==='h4'?.94:1;
   const path=join(root,wav);
   const wavdata=cmd(['-i',path,'-ac','1','-ar',String(rate),'-f','s16le','-']);
   const samples=new Int16Array(wavdata.buffer,wavdata.byteOffset,wavdata.length/2);
@@ -40,8 +39,6 @@ for(const {id,batch,wav,entries} of rows){
     if(!group.length)return;
     const input=Buffer.concat(group.map(q=>q.data));
     const fx='highpass=f=86,acompressor=threshold=0.19:ratio=2.8:attack=5:release=90:makeup=1.22,'+
-      (mask?'equalizer=f=1150:t=q:w=1.2:g=3,vibrato=f=5.9:d=0.29,':!batch.startsWith('benchTalk')&&(id==='h3'||id==='h4'||batch.startsWith('bench'))?'vibrato=f=4.9:d=.19,tremolo=f=5:d=.13,':'')+
-      (pitch!==1?'asetrate='+Math.round(rate*pitch)+',aresample=24000,':'')+
       'alimiter=limit=.89:latency=1';
     const audio=cmd(['-f','s16le','-ar','24000','-ac','1','-i','-','-af',fx,'-b:a','64k','-f','mp3','-'],input);
     if(audio.length<1000)throw Error('Empty audio '+batch);
@@ -50,7 +47,7 @@ for(const {id,batch,wav,entries} of rows){
     if(!existsSync(dest))write(dest,audio);
     let offset=0;
     for(const {text,data} of group){
-      const length=data.length/2/rate/pitch;
+      const length=data.length/2/rate;
       // MP3 delay at 24 kHz with pipe output (no Xing header).
       table[key(text)]=[file,Math.round(offset*1000)+46,Math.floor(length*1000)];
       if(!overlay&&id.startsWith('h')&&text===rows.find(r=>r.id===id).entries[0].text)db.hello[+id[1]-1]=text;

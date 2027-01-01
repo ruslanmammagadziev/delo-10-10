@@ -80,13 +80,16 @@ try{
 
   await open('race');
   await Promise.all(names.slice(1).map(u=>send(u,'join')));
-  await send('a','chassis',{},{car:11,paint:0,stripe:1,kit:2**46});
+  await send('a','chassis',{},{car:11,paint:0,stripe:1,kit:2**46,build:[3,2,1,0]});
+  await send('a','chassis',{},{car:9,paint:1,stripe:2,build:[3,3,3,0]});
+  await send('a','chassis',{},{car:9,paint:1,stripe:2,build:[0,0,0,1]});
   await send('b','chassis',{},{car:0,paint:0,stripe:0});
   await send('c','chassis',{},{car:12,paint:0,stripe:0});
   const race=await grid(),pos=drive(race,'a');
   assert.equal(race.members.length,4);assert.equal(pos.car,11);
   assert.equal(race.grid[pid.b][3],0);assert.equal(race.grid[pid.c][3],2);
   assert.equal(race.trim[me][2],2**46);
+  assert.deepEqual(race.builds[me],[[3,2,1,0]]);
   assert.equal(race.places[me],0);
   now=race.start+2000;
   const at=i=>({...pos,x:race.gates[i][0],z:race.gates[i][1]});

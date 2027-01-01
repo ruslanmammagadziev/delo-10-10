@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import {CupRoutes} from '../server/cup_routes.mjs';
 import {MayakTrack} from '../server/mayak_track.mjs';
+import {RoadBuilder} from '../server/road_builder.mjs';
+import {VillageRules} from '../server/village_rules.mjs';
 import {readFileSync as read} from 'node:fs';
 import {gunzipSync,deflateRawSync,inflateRawSync} from 'node:zlib';
 import {compileFunction,runInNewContext} from 'node:vm';
@@ -21,6 +23,7 @@ for(const id of ['wedding_incident','circle_scene','fruit','family_estate','esta
 const C=hooks.KubachiCircleScene,plot=hooks.KubachiPlot;
 const data=(key,folder='highland')=>gunzipSync(read('site/'+folder+'/'+key+'.kz'));
 const atlas=JSON.parse(data('atlas'));
+hooks.KubachiResort.registerRoads(atlas);
 function geometry(key,folder){
   const b=data(key,folder);
   return C.parse(T,C.unpack(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))).geometries;
@@ -43,9 +46,10 @@ const env={T,scene,matte,tiles,focus,atlas,scenery,benches,mats:scenery.mats,win
 const helpers=compileFunction(
   'const {abs,sin,cos,hypot,PI,floor}=Math,clamp=(x,a,b)=>Math.max(a,Math.min(x,b));\n'+
   section(highland,'  function index(','  const focus=')+
+  section(highland,'  function joinBazaarEdges(','  async function request(')+
   section(highland,'  function floorY(','  function actor(')+
   section(highland,'  const weddingNear=','  let lastCheck=')+
-  '\nreturn {index,ground,terrain,pass,cell,keyAt,walkFloor,walkCeiling,footPass,squareSteps,estate:o=>estate=o}',
+  '\nreturn {index,ground,terrain,pass,cell,keyAt,joinBazaarEdges,walkFloor,walkCeiling,footPass,squareSteps,estate:o=>estate=o}',
   Object.keys(env),{filename:'highland_walk.js'})(...Object.values(env));
 const {index,ground,terrain,pass}=helpers;
 const {names,spots}=compileFunction('const {PI}=Math;\n'+
@@ -102,6 +106,7 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
   bounds.push({key,i,j,x0:x+min.x,x1:x+max.x,z0:z+min.z,z1:z+max.z});
   for(const [id,geo] of shapes)g.add(new T.Mesh(geo,scenery.mats[id]));
   hooks.KubachiLantern.strip(g,key,scenery.mats[4]);
+  if(key==='7_7')helpers.joinBazaarEdges(soil);
   hooks.KubachiCombine(T,g,scenery.mats,key);
   hooks.KubachiFestivalYard.mount(T,g,scenery.mats,key);
   plot.prepare(T,g,scenery.mats);
@@ -318,6 +323,53 @@ function clear(a,b){
   if(!forward)return false;
   const back=line(forward,a);
   return back&&Math.abs(back.y-a.y)<.15;
+}
+// Walk from the restaurant across the forecourt, down every flight and
+// back up, then step onto the lip. Keep the water on the other side.
+{
+  const resort=hooks.KubachiResort,pond=resort.parts.find(t=>t.type==='pond');
+  for(const [x,z,u,v] of atlas.roads)for(let k=0;k<=4;k++)
+    assert(!resort.garden(x+(u-x)*k/4,z+(v-z)*k/4),'Vehicle graph crosses hotel garden');
+  for(const lane of atlas.routes)assert(!lane.some(q=>resort.garden(...q)),'Hotel lawn traffic');
+  const w={};
+  compileFunction(source('kin_roads'),['window'])(w);
+  for(const [a,b,lane] of w.KubachiKinRoads.routes)
+    assert(!lane.some(q=>resort.garden(...q)),'Visiting traffic in garden '+[a,b]);
+  for(const [a,b] of RoadBuilder.lines)for(let k=0;k<=4;k++)
+    assert(!resort.garden(a[0]+(b[0]-a[0])*k/4,a[1]+(b[1]-a[1])*k/4),'Custom race in garden');
+  for(const [x,z] of [[-1498.5,42.4],[-1522.7,72],[-1483,65],[-1505,87]])
+    assert(Math.abs(ground(x,z)-pond.y)<.05,'Uneven lakeside walk at '+[x,z]);
+  for(let m=0;m<245;m++)assert(!resort.garden(...MayakTrack.at(m,0)),'Race lane in garden');
+  const car={x:-1540,z:70,a:0,car:0};
+  active=groups.get(helpers.keyAt(car.x,car.z));
+  assert(pass(car,car.x,car.z),'Players can still go off road');
+  for(const bot of [{police:'uaz'},{lane:{}}])assert(!pass({...car,...bot},car.x,car.z));
+  for(const id of [386,374]){
+    const lane=atlas.routes[id];
+    for(let i=1;i<lane.length;i++){
+      const [x,z]=lane[i-1],[u,v]=lane[i];
+      assert(Math.abs(ground(x,z)-ground(u,v))<.25*hypot(u-x,v-z),'Hotel grade '+id+' / '+i);
+    }
+  }
+  const route=[[-1571,163.45],[-1571,160],[-1548,143],resort.world(534,346),resort.world(600,291),resort.walks.pond,pond.p(-20.7,3)];
+  for(let i=1;i<route.length;i++)assert(clear(point(...route[i-1]),point(...route[i])),'Hotel approach blocked at '+i);
+  assert(point(...route[2]).y-point(...route.at(-1)).y>10);
+  for(const stairs of [resort.hotelStairs,resort.ridgeStairs]){
+    for(const side of [-.8,0,.8]){
+      const onFlight=t=>{
+        const [x,,z]=stairs.point(t,side,0);
+        return point(x,z);
+      };
+      const start=onFlight(-2.8),end=onFlight(stairs.length+1);
+      assert(clear(start,end),'Pond stairs blocked at '+[stairs.crest,side]);
+      assert(Math.abs(start.y-end.y-stairs.drop)<.35,'Pond stair approaches');
+    }
+  }
+  assert(resort.inPond(pond.x,pond.z)&&!resort.inPond(...route.at(-1)));
+  const tower=resort.parts.find(t=>t.type==='bath'),porch=point(...resort.walks.tower);
+  assert(clear(porch,point(...tower.p(0,-16.3))));
+  const doorstep=line(porch,{x:tower.p(0,-12.4)[0],z:tower.p(0,-12.4)[1]});
+  assert(doorstep&&line(doorstep,porch),'Hotel tower stairs blocked');
 }
 for(const [id,path] of hooks.KubachiOldQuarter.paths.entries()){
   for(let i=1;i<path.length;i++){
@@ -585,19 +637,81 @@ function replay(tag,route,speed=6.1){
   }
 }
 {
-  const {climb,at}=hooks.KubachiSchool;
-  const ascent=[climb.foot-1,climb.foot+climb.run,-23,-8].map(v=>{
-    const [x,z]=at(climb.x,v);return {x,z};
-  });
-  assert(ground(ascent[3].x,ascent[3].z)-ground(ascent[0].x,ascent[0].z)>5.8,'School must be above culture centre');
-  for(const speed of [2.05,6.1,12.2])replay('School approach',ascent,speed);
+  const {hotelStairs,ridgeStairs,walks}=hooks.KubachiResort;
+  const shore=[hotelStairs.crest,hotelStairs.toe,walks.pond,[-1522.01,80.74],[-1522.73,76.47],
+    [-1521.12,70.16],[-1519.44,66.24],[-1515.34,58.47],[-1510.94,51.86],
+    ridgeStairs.toe,ridgeStairs.crest,[-1551,28.2]].map(([x,z])=>({x,z}));
+  for(const speed of [2.05,6.1,12.2])replay('Hotel stairs, shore and far ridge',shore,speed);
+}
+{
+  const {at,plantY}=hooks.KubachiSchool;
+  const campus=(u,v)=>{const [x,z]=at(u,v);return {x,z}};
+  const yard=campus(0,-8),bank=campus(-1.17,-50);
+  assert.deepEqual(spots[4].slice(0,2),VillageRules.places[4]);
+  const [sx,sz,a]=spots[4];
+  active=groups.get(helpers.keyAt(sx,sz));
+  for(const car of [0,3,8])assert(pass({x:sx,z:sz,a,car},sx,sz),'Blocked school arrival for car '+car);
+  let adjusted=0;
+  for(const [id,x,y,z] of JSON.parse(data('p6_7'))){
+    if(id>4||x< -250||x> -80||z< -62||z>120||hooks.KubachiLantern.clear(x,z))continue;
+    const root=plantY(x,z,y,terrain);
+    assert(root!=null&&Math.abs(root-terrain(x,z))<.05,'School root height at '+[x,z]);
+    if(y-root>.5)adjusted++;
+  }
+  console.log('School plants lowered by more than 50 cm',adjusted);
+  assert(ground(yard.x,yard.z)-ground(bank.x,bank.z)>5.8,'School must be above culture centre');
+  let climb=-Infinity;
+  for(const [x,z] of atlas.routes[310]){
+    if(z<7||z>111)continue;
+    const h=ground(x,z);
+    assert(h>=climb-.02,'Dip before end of school at '+z);
+    climb=h;
+    if(z>=40)for(const d of [-1.6,0,1.6])
+      assert(Math.abs(ground(x+d,z)-ground(yard.x,yard.z))<.04,'School road must stay level at '+z);
+  }
+  assert(ground(-104,83)-ground(-84,83)>7,'Walk remains below grassy bank');
+  for(const u of [-5,-3,-1.17,0,2,3.4,7.3]){
+    const [x,z]=at(u,-29.3);
+    active=groups.get(helpers.keyAt(x,z));
+    assert(!helpers.footPass(person(x,z),x,z,ground(x,z)),'Opening in rear wall at '+u);
+    assert(!helpers.footPass(person(x,z),x,z,ground(x,z)+1.4),'Jump through school at '+u);
+    assert(!pass({x,z,car:0,a:2.08},x,z),'Drive through rear wall at '+u);
+  }
+  for(const speed of [2.05,6.1,12.2])replay('School courtyard',[
+    campus(-28,-8),yard,campus(0,-4)
+  ],speed);
+  for(const v of [-40,-44,-49,-56,-65]){
+    const [x,z]=at(4,v),y=terrain(x,z);
+    assert(Number.isFinite(y)&&Math.abs(plantY(x,z,17,terrain)-y)<.05,'Floating shrubs at '+v);
+  }
+  assert.equal(plantY(-168,0,17,()=>null),null);
+  assert.equal(plantY(-500,0,17,()=>null),17);
   const {path,plots,blocked}=hooks.KubachiBurialPath;
+  const level=ground(...path[9]);
+  // Probe across the bank including the narrow corner, not just along
+  // the centreline. Check the soft verge and guard against a vertical lip.
+  for(const [x,z] of path.filter(([,z])=>z>=62&&z<123)){
+    const profile=Array.from({length:13},(_,i)=>ground(x-i,z));
+    assert(Math.abs(profile[1]-level)<.035&&profile[3]-level<.7,'Abrupt trail edge at '+z);
+    const steepest=Math.max(...profile.slice(1).map((h,i)=>h-profile[i]));
+    assert(steepest<(z<90?1.1:1.85),'School bank too steep at '+z);
+  }
+  for(let z=63;z<=133;z+=2){
+    assert(Math.abs(ground(-100.001,z)-ground(-99.999,z))<.01,'Gap on school slope at '+z);
+  }
+  for(let i=10;i<path.length;i++){
+    const [x,z]=path[i-1],[u,v]=path[i];
+    for(let j=0;j<=32;j++){
+      const h=ground(x+(u-x)*j/32,z+(v-z)*j/32);
+      assert(Math.abs(h-level)<.1,'Rise on lower cemetery path '+[i,j,h]);
+    }
+  }
   const route=path.map(([x,z])=>({x,z}));
   for(const speed of [2.05,6.1,12.2])replay('Bazaar bridge to school road',route,speed);
   for(const [x,z] of path.slice(13,19)){
     assert(!blocked(x,z,.25,false),'Footpath clearance '+[x,z]);
-    assert(blocked(x,z,.7,true),'Car entered footpath '+[x,z]);
-    assert(!helpers.pass({x,z,car:0,a:1.9},x,z),'Drive controller must respect footpath');
+    for(const bot of [{lane:{}},{police:'uaz'},{kin:{}},{pid:'@bus'}])
+      assert(!pass({x,z,car:0,a:1.9,...bot},x,z),'Traffic entered footpath '+[x,z]);
   }
   for(const lot of plots){
     for(const [i,[a,b]] of lot.entries()){
@@ -607,7 +721,42 @@ function replay(tag,route,speed=6.1){
   }
   assert.equal(plots.length,1,'Only the east side has a burial ground');
   assert(!helpers.footPass(person(-71,82),-71,82,ground(-71,82)+1.47),'Jumped inside cemetery');
-  for(const i of [14,15,16,17]){
+  // Use the same garage, loaded terrain, trees and hull tests as the game.
+  // Isolate the drive from randomly arriving traffic.
+  for(const id of ['special_cars','drive_motion'])compileFunction(source(id),['window'])(hooks);
+  atlas.garage.push(...hooks.KubachiSport.specs);
+  const world={atlas:{garage:atlas.garage,routes:[]},ground,scenery,ready:()=>true,
+    pass(p,x,z){active=groups.get(helpers.keyAt(x,z));return pass(p,x,z)}};
+  let drives=0;
+  for(let car=0;car<atlas.garage.length;car++){
+    assert(!world.pass({x:-84,z:83,car,a:0},-81,83),'Drove through cemetery fence '+car);
+    for(let i=9;i<path.length;i++){
+      const [x,z]=path[i-1],dx=path[i][0]-x,dz=path[i][1]-z;
+      const a=Math.atan2(dz,dx),n=ceil(hypot(dx,dz)/.4);
+      for(let j=0;j<=n;j++){
+        const X=x+dx*j/n,Z=z+dz*j/n;
+        assert(world.pass({x:X,z:Z,a,car},X,Z),'Blocked trail '+[car,X,Z]);
+      }
+    }
+    for(const fps of [15,30,60,120])for(const [from,to,dir] of [
+      [path[14],path[17],1],[path[17],path[14],1],[path[16],path[18],1],[path[18],path[16],-1],
+      [path[15],[-104,83],1],[[-104,83],path[15],1],[path[15],[-104,83],-1]
+    ]){
+      const [x,z]=from,dx=to[0]-x,dz=to[1]-z;
+      const p={x,z,car,a:Math.atan2(dz*dir,dx*dir),speed:0};
+      const hits=[],motion=hooks.KubachiDriveMotion(world,p,kind=>hits.push(kind));
+      motion.reset();
+      const remaining=()=>hypot(p.x-to[0],p.z-to[1]);
+      for(let i=0;i<14*fps&&remaining()>.45;i++){
+        motion.step(1/fps,Math.abs(p.speed)>4?0:dir);
+        assert(Number.isFinite(p.roadY+p.roadPitch+p.roadRoll+p.chassis.y));
+      }
+      assert(remaining()<=.45&&!hits.length,'Trail drive '+[car,fps,from,to,dir,p.x,p.z,hits]);
+      drives++;
+    }
+  }
+  console.log('Cemetery trail and school bank',drives,'drives including reverse OK');
+  for(const i of [14,15,16,17,18,19]){
     const [x,z]=path[i],[a,b]=path[i-1],[c,d]=path[i+1],L=hypot(c-a,d-b);
     const at=r=>({x:x+r*(d-b)/L,z:z-r*(c-a)/L});
     for(const r of [-4,-2,-.76,.76,2.75]){

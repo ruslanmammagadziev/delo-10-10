@@ -14,7 +14,7 @@ globalThis.KubachiBigCases=(()=>{
   ];
   const {hypot,abs,min,max,sin,cos,PI}=Math;
   const cafe=[22.33,53.18,.37],tower=[101.25,92.3,1.25],shop=[-384.4,-890.4,-.54],
-    hotel=[-1567.4,126.6,1.67],school=[-175.6,7.6,2.19],square=[-8.72,13.44,2.13],
+    hotel=[-1567.4,126.6,1.67],school=[-182,21.54,2.08],square=[-8.72,13.44,2.13],
     spring=[-614.4,-517.4,-1.8],factory=[-445.4,-924.4,-1.48];
   const entry={case:cafe,signal:tower,rush:shop};
   const item=g=>items.find(x=>x.key===g.key);

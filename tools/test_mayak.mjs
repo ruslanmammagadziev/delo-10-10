@@ -15,7 +15,8 @@ function step(d,player,ms,cmd=null){
   const change=sprintStep(d,player,cmd,d.start+ms,(reason,winner)=>({...d,reason,winner,phase:'done'}));
   if(change)Object.assign(d,change);
 }
-assert.ok(track.length>3100&&track.length<3120);
+// The start now rounds the west side of the hotel instead of cutting through the garden.
+assert.equal(Math.round(track.length),3098);
 const {KubachiDriveMotion}=(()=>{const w={};compileFunction(readFileSync('js/village/drive_motion.js','utf8'),['window'])(w);return w})();
 const atlas=JSON.parse(gunzipSync(readFileSync('site/highland/atlas.kz')));
 const sports={};compileFunction(readFileSync('js/village/special_cars.js','utf8'),['window'])(sports);

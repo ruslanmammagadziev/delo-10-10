@@ -4,6 +4,7 @@ import {forRace} from './my_tracks.mjs';
 import {championship,openCup,cupStep,cupView} from './cup.mjs';
 import {validTrim,newSprint,sprintLobby,sprintGrid,sprintStep,sprintView} from './mayak.mjs';
 import {MayakTrack as course} from './mayak_track.mjs';
+import {RaceGarage} from './race_garage.mjs';
 import {special,duration,pair,setup,playRound} from './rounds.mjs';
 // The room owns one contest. Clients supply driving poses, never elapsed
 // time, the next gate, the winner, or the arrest percentage.
@@ -49,6 +50,10 @@ function step(row,id,req,now,nonce,snapshot){
   if(d.phase==='invite'){
     if(now-d.at>300000||!lookup(d.host)||cmd==='quit'&&host)return done('cancel');
     if(cmd==='chassis'&&mine&&['race','Night','Slide'].includes(d.mode)&&validTrim(req)){
+      if(req.build!==undefined){
+        if(!RaceGarage.valid({},[req.build])||req.build[3]!==0)return;
+        (d.builds??={})[me]=[req.build];
+      }
       (d.cars??={})[me]=req.car;
       (d.trim??={})[me]=[req.paint,req.stripe,req.kit||0];
       return d;

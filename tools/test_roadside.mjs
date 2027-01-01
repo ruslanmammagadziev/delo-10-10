@@ -14,7 +14,9 @@ for(const fps of [15,30,60,120])for(const reply of [-1,0,1,2]){
   const w={atlas:{routes:[],garage},ground:()=>0,ready:()=>true,orderCar:()=>true,pass:(c,x,z)=>!barrier||z<6||z>7};
   const clips=[],lines=[];
   const m=game.KubachiDriveMotion(w,p,()=>{},(...args)=>story.contact(...args));
-  const story=game.KubachiRoadside(w,p,m,msg=>lines.push(msg));
+  const story=game.KubachiRoadside(w,p,m,msg=>assert.fail('Unexpected caption '+msg),{
+    warm(){},stop(){},hero:()=>1,speak(role,words,opts){lines.push(words);opts.end?.();return true}
+  });
   const law=game.KubachiPursuit(w,p,m,(msg,ms,cue)=>{if(cue)clips.push(cue)},()=>{});
   w.atlas.routes=routes;
   story.demo();

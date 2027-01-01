@@ -2,7 +2,7 @@ import {readFileSync as read} from 'node:fs';
 import {compileFunction} from 'node:vm';
 global.window=global;global.addEventListener=()=>{};
 const source=n=>read('js/village/'+n+'.js','utf8').replaceAll('\r','');
-for(const n of ['voice_index','voices','turns','missions','memory','courier','mystery','road_lines'])compileFunction(source(n))();
+for(const n of ['voice_index','street_voices','voices','turns','missions','memory','courier','mystery','road_lines'])compileFunction(source(n))();
 const section=(file,from,to)=>compileFunction('return '+source(file).split(from)[1].split(to)[0])();
 const pitches=section('crew','const pitches=',';\n');
 const events=section('family','const events=',';\n');

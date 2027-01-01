@@ -124,13 +124,14 @@ window.KubachiFestival=function(ui){
   async function act(id){
     const [,op,arg]=id.split(':');
     if(!seat()){
-      if(op==='race')redirect='race';
+      if(op==='race'||op==='horses')redirect=op;
       return show('start');
     }
-    if(run.driving)return ['reset','quit','nitro'].includes(op)?run.act(op):undefined;
+    if(run.driving)return (op==='quit'||!run.race.horse&&['reset','nitro'].includes(op))?run.act(op):undefined;
     if(op==='back')return show();
     if(op==='return')return close();
     if(op==='event'||op==='meet'){last=0;wake();return show(op)}
+    if(op==='call'&&arg)return run.act(op,arg);
     if(op==='call'||op==='invite'){
       signal(op==='call'?'fire':'show');close();toast('Приглашение отправлено в село');return;
     }
@@ -318,6 +319,6 @@ window.KubachiFestival=function(ui){
   return {cancelRedirect(){redirect=''},act,receive,poll,clear,tick,handles,cards,prompt,entered(){
     if(redirect){const to=redirect;redirect='';run.act(to)}
   },page:k=>k==='race'?run.page():k==='event'?eventPage():meetPage(),title:k=>titles[k],
-    render:people=>run.driving?people.filter(u=>run.race.members.some(m=>m.pid===u.pid)):people,
-    step:run.step,hud:run.hud,get driving(){return run.driving},get race(){return run.race},get board(){return board}};
+    render:people=>run.driving?run.race.horse?run.traffic:people.filter(u=>run.race.members.some(m=>m.pid===u.pid)).concat(run.traffic):people,
+    step:run.step,hud:run.hud,get driving(){return run.driving},get course(){return run.course},get race(){return run.race},get board(){return board}};
 };

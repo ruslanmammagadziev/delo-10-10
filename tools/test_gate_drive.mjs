@@ -22,8 +22,8 @@ const tiles=new Map(),focus=[],scenery={blocksRock:()=>false},parkedCars=[];
 let benches,estate;
 ${high.slice(high.indexOf('  function index('),high.indexOf('  const focus=' )).replace('let estate,household;','')}
 ${high.slice(high.indexOf('  function pass(p'),high.indexOf('  let lastCheck='))}
-return {tiles,terrain,ground,index,pass,ready:()=>true,atlas,setEstate(value){estate=value}};`,['atlas','mats','T']);
-const mWorld=doWorld(atlas,mats,T);
+return {tiles,terrain,ground,index,pass,ready:()=>true,atlas,setEstate(value){estate=value}};`,['atlas','mats','T','window']);
+const mWorld=doWorld(atlas,mats,T,hooks);
 const {terrain}=mWorld;
 for(const i of [5,6]){
  const g=new T.Group();g.position.set(300*i-2050,0,50);

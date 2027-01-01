@@ -50,8 +50,8 @@ window.KubachiSquareChat=function({cloud,seat,byId,html,entry,button,toast,opene
     if(older)log.scrollTop+=log.scrollHeight-old;
     else if(atEnd||rows.at(-1)?.mine||!c.rendered)log.scrollTop=log.scrollHeight;
     c.rendered=true;
-    box.querySelector('.lv-info').textContent=c.pub?'Видно всему селу · последний час':c.online?'Личный чат · история сохраняется':'Собеседник не в сети · история сохранена';
-    box.querySelector('#lv-write input').disabled=!c.online;
+    box.querySelector('.lv-info').textContent=c.pub?'Видно всему селу · последний час':c.offline?'Сейчас не в сети · прочтёт при входе':c.online?'Личный чат · история сохраняется':'Собеседник не в сети · история сохранена';
+    box.querySelector('#lv-write input').disabled=!(c.online||c.offline);
   }
   async function read(c,text='',older=false){
     if(!valid(c)||c.pending)return;
@@ -62,7 +62,7 @@ window.KubachiSquareChat=function({cloud,seat,byId,html,entry,button,toast,opene
       const requested=latest;
       const r=await api({action:text?'post':'history',peer:c.peer,ref:c.ref,text,before:older?c.rows[0]?.id:undefined});
       if(!valid(c))return;
-      c.ref=r.ref;c.title=r.title;c.online=r.online;
+      c.ref=r.ref;c.title=r.title;c.online=r.online;c.offline=!!r.offline;
       c.peer=r.peer||c.peer;c.retryAt=Date.now()+6500;
       if(text&&input.value.trim()===text)input.value='';
       if(older){c.rows=r.messages.concat(c.rows);c.more=r.more}
@@ -78,13 +78,13 @@ window.KubachiSquareChat=function({cloud,seat,byId,html,entry,button,toast,opene
     }catch(e){
       if(!valid(c))return;
       if(e.message==='expired'){
-        c.online=false;c.retryAt=Infinity;c.rows=[];render(c,false);
+        c.online=c.offline=false;c.retryAt=Infinity;c.rows=[];render(c,false);
         c.box.querySelector('#lv-log').innerHTML='<p>Разговор сейчас недоступен.</p>';
       }else{
         if(!c.rendered)c.box.querySelector('#lv-log').innerHTML=button('refreshMail','Попробовать ещё раз');
         toast(e.message==='later'?'Подожди немного перед отправкой':'Нет связи. Попробуй ещё раз');
       }
-    }finally{c.pending=false;form.querySelector('button').disabled=!c.online}
+    }finally{c.pending=false;form.querySelector('button').disabled=!(c.online||c.offline)}
   }
   function draw(box,page,id){
     if(!available||!['rooms','commons','thread','chat'].includes(page)){current=null;return false}
@@ -98,7 +98,7 @@ window.KubachiSquareChat=function({cloud,seat,byId,html,entry,button,toast,opene
       '<div id="lv-log" role="log" aria-live="polite"><p>Загружаем сообщения…</p></div>'+
       '<form id="lv-write"><input aria-label="Сообщение" maxlength="240" autocomplete="off" placeholder="'+(c.pub?'Напиши всему селу':'Напиши сообщение')+'" enterkeyhint="send">'+
       '<button type="submit" class="main">Отправить</button></form><small class="lv-info"></small>';
-    box.querySelector('form').onsubmit=e=>{e.preventDefault();const text=box.querySelector('input').value.trim();if(text&&c.online)read(c,text)};
+    box.querySelector('form').onsubmit=e=>{e.preventDefault();const text=box.querySelector('input').value.trim();if(text&&(c.online||c.offline))read(c,text)};
     read(c);return true;
   }
   function act(op){

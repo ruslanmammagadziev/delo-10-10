@@ -105,6 +105,8 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   let index=0,playing=false,inCar=false,stream,wire,blob='',message='',page='main',generation=0;
   let saved=0,pending=false;
   let shared=false,remote='',signal=null,quiet=false,blocked=false,ended=false,localIndex=0,loaded=-1;
+  let warming=false,warmed=false,retryAt=0,lastSeek=-Infinity,fadeIn=false;
+  const stationMode=()=>remote?signal?.mode:broadcast.mode;
   try{index=Math.min(musicCount-1,Math.max(0,Number(localStorage.kubachiStation)|0))}catch{}
   backTo=index;
   const pane=document.createElement('section');
@@ -126,7 +128,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     '<button data-fm="air">Эфир</button><button data-fm="news">Новости</button><button data-fm="music">Музыка</button></div>'+
     '<div class="fm-row">'+btn('library','Плейлист')+btn('back','Предыдущая песня','prev')+btn('toggle','Слушать','play')+
     btn('next','Следующая песня')+btn('mix','Громкость')+'</div>'+
-    '<div class="fm-mix" hidden>'+[['motor','Мотор'],['street','Улица'],['radio','Радио']].map(([k,t])=>
+    '<div class="fm-mix" hidden>'+[['radio','Радио'],['motor','Мотор'],['street','Улица']].map(([k,t])=>
       '<label>'+t+'<input type="range" data-volume="'+k+'" min="0" max="100" value="'+Math.round(engine.volume(k)*100)+'"><output></output></label>').join('')+'</div>'+
     '<div class="fm-list" hidden><div class="fm-songs"></div><div class="fm-files"><button data-fm="add">＋ Свои песни</button><button data-fm="clear">Очистить</button></div></div>'+
     '<input hidden multiple type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav">';
@@ -140,13 +142,14 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     const song=tracks[index],main=page==='main',list=page==='library';
     const local=dispatch(),story=find('.fm-local');
     if(story){
-      story.hidden=!main||!local||broadcast.mode==='music';
+      story.hidden=!main||!local||!!remote||stationMode()==='music';
       if(local&&!story.hidden&&story.dataset.ref!==local.id){
         story.dataset.ref=local.id;
         story.querySelector('summary').textContent='Коротко · '+local.title;
         story.querySelector('p').textContent=villageBulletin(local);
       }
     }
+    if(pane.dataset.page!==page)pane.scrollTop=0;
     pane.dataset.page=page;pane.toggleAttribute('data-listener',!!remote);
     find('.fm-modes').hidden=!main||!!remote;
     for(const k of ['air','news','music'])find('[data-fm='+k+']').setAttribute('aria-pressed',String(broadcast.mode===k));
@@ -170,8 +173,9 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     toggle.disabled=false;
     if(remote&&main){
       find('strong').textContent=signal?song.name:'Радио водителя';
-      find('small').textContent=message||(isMuted()?'Звук выключен':!signal?'Ждём музыку водителя':
-        !signal.on?'Водитель поставил на паузу':quiet?'Без звука у тебя':song.id?'Шуточные новости · Вместе':'Вместе с водителем');
+      const station={air:'Эфир',music:'Музыка',news:'Новости'}[stationMode()]||(song.id?'Новости':'Кубачи FM');
+      find('small').textContent=message||(isMuted()?'Звук выключен':!signal?'Ждём радио водителя':
+        !signal.on?'Водитель поставил на паузу':quiet?'Без звука у тебя':station+' · Вместе с водителем');
       toggle.disabled=!signal?.on;
       const action=toggle.disabled?'Ждём эфира':playing?'Заглушить у себя':'Слушать вместе';
       toggle.setAttribute('aria-label',action);
@@ -180,6 +184,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(!list)return;
     find('[data-fm=clear]').hidden=tracks.length===built;
     const menu=find('.fm-songs');
+    if(!message&&!isMuted())find('small').textContent='Листай вниз ↓';
     menu.replaceChildren(...tracks.map((t,i)=>{
       if(t.id)return null;
       const button=document.createElement('button');
@@ -198,7 +203,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   // recording always plays from this device, no audio or user filenames in poses.
   function snapshot(at){
     if(remote||!inCar||!stream||!tracks[index]?.key||loaded!==index||stream.error)return;
-    return {id:tracks[index].key,ms:Math.max(0,Math.round(stream.currentTime*1000)),
+    return {id:tracks[index].key,mode:broadcast.mode,ms:Math.max(0,Math.round(stream.currentTime*1000)),
       on:!!(playing&&!stream.paused&&!stream.seeking&&stream.readyState>=3),at:Math.round(at)};
   }
   function notice(){
@@ -209,16 +214,14 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(stream){stream.pause();stream.playbackRate=1}
     refresh();notice();
   }
-  function fail(){
+  function fail(error){
     if(!playing)return;
     blocked=true;
-    message=remote?'Повторить подключение':'Нет связи · нажми ▶ ещё раз';pause();
+    const gesture=error?.name==='NotAllowedError';
+    retryAt=remote&&!gesture?roomNow()+2000:0;
+    message=gesture?'Нажми, чтобы слушать':remote?'Восстанавливаем эфир…':'Нет связи · нажми ▶ ещё раз';pause();
   }
-  function start(change){
-    if(!inCar||remote&&(!signal?.on||quiet||isMuted()||blocked))return;
-    if(isMuted())unmute();
-    const ac=engine.context();
-    if(!ac){blocked=true;message='Звук недоступен';refresh();return}
+  function connect(ac){
     if(!stream){
       stream=new Audio();stream.preload='none';stream.playsInline=true;
       stream.onended=()=>{
@@ -226,22 +229,50 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
         if(!remote)advance();
         else{ended=true;pause()}
       };
-      stream.onerror=fail;
+      stream.onerror=()=>{if(stream.error)fail()};
       stream.onwaiting=notice;
       stream.onplaying=()=>{
-        if(!playing||loaded!==index)return;
+        if(!playing||loaded!==index||stream.paused)return;
+        warmed=true;
         if(tracks[index].id)broadcast.remember(tracks[index].id);
-        if(remote)align(true);else notice();
+        if(remote){
+          // A seek fires playing again. Chasing every 65 ms of decoder
+          // latency here can prevent the first audible frame indefinitely.
+          align(false);
+          if(fadeIn){
+            fadeIn=false;
+            wire.gain.setTargetAtTime(1,ac.currentTime,.018);
+          }
+        }else notice();
       };
       stream.onloadedmetadata=()=>{if(remote)align(true)};
-      stream.onseeked=()=>{if(remote)align(false);else notice()};
+      stream.onseeked=notice;
       try{
         wire=ac.createGain();
         ac.createMediaElementSource(stream).connect(wire);
         wire.connect(engine.radioBus());
-      }catch{blocked=true;message='Радио недоступно';stream=null;refresh();return}
+      }catch{stream=null;return false}
     }
-    message='';playing=true;
+    return true;
+  }
+  // The driver signal is private until the server confirms the seat. A
+  // WebView can require a tap on this exact element before a later play().
+  // Prime it with 10 ms of silence during boarding, never with a user file.
+  function prepare(){
+    if(isMuted()||document.hidden||warmed||warming||playing||loaded>=0)return;
+    const ac=engine.context();
+    if(!ac||!connect(ac))return;
+    warming=true;
+    wire.gain.value=0;
+    stream.src='data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+    stream.play().then(()=>{warmed=true;if(loaded<0)stream.pause()}).catch(()=>{}).finally(()=>{warming=false});
+  }
+  function start(change){
+    if(!inCar||remote&&(!signal?.on||quiet||isMuted()||blocked||document.hidden))return;
+    if(isMuted())unmute();
+    const ac=engine.context();
+    if(!ac||!connect(ac)){blocked=true;message='Радио недоступно';refresh();return}
+    message='';playing=true;retryAt=0;lastSeek=-Infinity;fadeIn=!!remote;
     const reload=change||loaded!==index||stream.error||!stream.src;
     if(reload){
       loaded=index;stream.src=url();
@@ -253,9 +284,9 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
       wire.gain.value=0;
       align(true);
     }else wire.gain.value=1;
-    stream.play().catch(()=>{
+    stream.play().catch(error=>{
       if(token!==generation||!playing)return;
-      blocked=true;message='Нажми, чтобы слушать';pause();
+      fail(error);
     });
     refresh();notice();
   }
@@ -317,18 +348,17 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     const drift=target-stream.currentTime;
     // Seek once on boarding or after an interruption. Small clock errors
     // are inaudibly absorbed by pitch-preserving playback rate correction.
-    const tolerance=(join||!signal.on) ? .065 : .285;
-    if(Math.abs(drift)>tolerance){
-      stream.playbackRate=1;stream.currentTime=target;
+    const tolerance=(join||!signal.on) ? .065 : .15;
+    if(Math.abs(drift)>tolerance&&(join||roomNow()-lastSeek>=1000)){
+      stream.playbackRate=1;stream.currentTime=target;lastSeek=roomNow();
     }else{
       const rate=Math.abs(drift)<.048||!signal.on?1:1+Math.sign(drift)*(Math.abs(drift)>.13?.034:.018);
       if(Math.abs(stream.playbackRate-rate)>.001)stream.playbackRate=rate;
     }
-    if(wire.gain.value===0&&playing)wire.gain.setTargetAtTime(1,engine.context().currentTime,.018);
   }
   function follow(driver){
     const next=driver?.pid===remote&&driver.car>=0&&!driver.inside&&!driver.ride&&
-      roomNow()-driver.at<4500?driver.fm:null;
+      roomNow()-driver.at<4500&&roomNow()-driver.fm?.at<4500?driver.fm:null;
     const ix=next?(byKey.get(next.id)??-1):-1;
     const previous=signal;
     const fresh=previous!==next;
@@ -341,6 +371,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     const change=index!==ix||!previous;
     const flip=change||previous.on!==signal.on;
     if(change){index=ix;message='';blocked=false}
+    if(!change&&previous.mode!==signal.mode)refresh();
     if(flip||signal.ms+700<previous.ms)ended=false;
     const listen=signal.on&&!quiet&&!isMuted()&&!ended&&!document.hidden;
     if(!listen){
@@ -349,7 +380,8 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
       if(fresh&&!signal.on)align(true);
       return;
     }
-    if(!blocked&&(change||!playing))start(change);
+    if(blocked&&retryAt&&roomNow()>=retryAt)blocked=false;
+    if(!blocked&&(change||!playing||stream.paused&&!stream.ended))start(change);
     else if(fresh&&playing)align(false);
   }
   function passengerToggle(){
@@ -462,6 +494,14 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   document.addEventListener('pointerdown',e=>{
     if(!pane.hidden&&!e.target.closest('#car-radio,[data-go=radio],[data-hold]'))close();
   },true);
+  // A restored ride or a WebView returning from the background may not
+  // have had a boarding gesture. Retry on the next tap without changing
+  // a passenger's mute choice or double-handling the listen button.
+  for(const event of ['touchend','click','keydown'])document.addEventListener(event,e=>{
+    if(!remote||quiet||isMuted()||document.hidden||e.target.closest?.('[data-fm=toggle]'))return;
+    if(blocked&&signal?.on){blocked=false;start(false)}
+    else if(!signal?.on)prepare();
+  },{capture:true,passive:true});
   function sync(car,available,ride='',driver=null,passenger=false){
     if(!available)close();
     const peer=car&&ride?ride:'';
@@ -469,7 +509,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
       pause();
       if(!remote)localIndex=index;
       remote=peer;signal=null;message='';page='main';
-      quiet=ended=blocked=false;
+      quiet=ended=blocked=false;retryAt=0;
       if(!remote){index=localIndex;loaded=-1}
       refresh();
     }
@@ -484,9 +524,10 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   }
   function debug(){
     return {index,currentTime:stream?.currentTime||0,paused:!stream||stream.paused,remote,
-      mode:broadcast.mode,drift:signal&&stream?position()-stream.currentTime:null,playing,track:tracks[index]?.key};
+      mode:stationMode(),drift:signal&&stream?position()-stream.currentTime:null,playing,blocked,track:tracks[index]?.key};
   }
-  return {sync,close,snapshot,debug,nextSong(){if(inCar&&!remote)choose(shiftSong(index,1))},get audible(){return playing&&stream&&!stream.paused&&stream.readyState>=2&&engine.volume('radio')>0},get visible(){return !pane.hidden},toggle(){
+  return {sync,close,snapshot,debug,board(pid){sync(true,false,pid);prepare()},
+    nextSong(){if(inCar&&!remote)choose(shiftSong(index,1))},get bulletin(){return !!tracks[index]?.id&&playing},get audible(){return playing&&stream&&!stream.paused&&stream.readyState>=2&&engine.volume('radio')>0},get visible(){return !pane.hidden},toggle(){
     if(!inCar)return;
     if(!pane.hidden)return close();
     page='main';pane.hidden=false;if(!blocked)message='';refresh();

@@ -92,7 +92,9 @@ window.KubachiSeries=function(T,world,p,cam,trip,ui,sprint){
     const share=mine&&desk.space(d)?'<div class="cc-share">'+b('share','Позвать друзей')+'</div>':'';
     sheet(title(d),'<div id="cc-root" class="mk-lobby">'+routes+
       '<div class="mk-car">'+prev+'<div><img alt="" src="'+carPhoto(car)+'"><canvas id="mk-car" width="456" height="200" hidden></canvas>'+desk.garage(draft,'duelCk',own)+'</div>'+next+'</div>'+desk.picker(draft,'duelCk',offroad?rules.fourByFour:null)+
-      tune+amounts+(night?share+sprint.night.rules(keys,d):'')+(d.bots?.length?action:'')+'<div class="mk-grid">'+friends+'</div>'+(d.bots?.length?'':action)+(night?'':share)+
+      amounts+(night?sprint.night.rules(keys,d):'')+'<div class="air-start">'+action+share+'</div>'+
+      (tune?'<details class="air-fold" data-fold="cup"><summary>Настройки заезда</summary>'+tune+'</details>':'')+
+      '<div class="mk-grid">'+friends+'</div>'+
       '<p>'+info[champ?'Grand':d.mode]+' '+sprint.tip+(night||offroad?'':' Срезка возвращает на дорогу.')+'</p>'+
       (mine?b('duelQuit',host?'Отменить':paid?'Отменить и вернуть взнос':'Выйти'):'')+'</div>','duel',
       (champ?km(seriesLength(d))+' · '+legs(d)+(legs(d)===5?' этапов':' этапа'):'Кубачи · гонки')+' · '+d.members.length+'/4');

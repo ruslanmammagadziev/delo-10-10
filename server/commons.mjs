@@ -7,7 +7,7 @@ export async function commonsSchema(sql){
     village int PRIMARY KEY, rev bigint NOT NULL DEFAULT 0, doc jsonb NOT NULL DEFAULT '{}')`;
   await sql`INSERT INTO kb_commons(village) VALUES(1) ON CONFLICT DO NOTHING`;
 }
-const gestures=['hand','hug','five','photo','dance','home','ride','keys','tow','taxi','radio','family'];
+const gestures=['hand','hug','five','photo','dance','home','ride','lift','keys','tow','taxi','radio','family'];
 const idOK=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{24}$/.test(s);
 const distance=(p,a)=>p?.away||p?.inside?Infinity:Math.hypot(p.x-a[0],p.z-a[1]);
 const createUser=()=>({balance:12000,bouquets:2,garage:[],recent:[],wins:0,run:0,house:[],quiet:false});
@@ -32,8 +32,17 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
   const checkCab=v=>{
     const job=users[v.uid]?.work;
     check(job?.role==='taxi'&&job.seat===v.seat&&!v.pose.away&&!v.pose.inside&&v.pose.car>=0&&!v.pose.riding,409,'cabOff');
-    check(!(job.trip%2),409,'cabBusy');
+    check(!(job.trip%2)&&!job.cab?.paid,409,'cabBusy');
   };
+  // A lift is requested by the pedestrian. Only the driver can share their
+  // village invitation, and only with the two live seats that met at the car.
+  const atDoor=(walker,driver,model)=>{
+    const a=walker?.pose,b=driver?.pose;
+    return a&&b&&near(a,b)&&!a.inside&&!a.riding&&a.car<0&&!a.horse&&!a.action&&
+      b.car>=0&&b.car===model&&!b.riding&&Math.abs(b.speed)<1.2&&b.lift<.26&&
+      Math.hypot(a.x-b.x,a.z-b.z)<4.5&&users[driver.uid]?.work?.role!=='van';
+  };
+  const sameSeats=o=>who(o.a)===o.walker&&who(o.b)===o.driver;
   const nowWeek=rules.week(now);
   const active=q.action!=='view',num=n=>Number.isSafeInteger(n)&&n>=1&&n<=25000;
   const story=(key,uid=id,item=0)=>{
@@ -124,6 +133,10 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       if(q.kind==='keys')check(!offers.some(o=>o.kind==='keys'&&o.a===id&&now-(o.ok||o.at)<(o.ok?600000:30000)),409,'pending');
       if(['ride','keys','radio','tow'].includes(q.kind))check(pose.car>=0&&!pose.riding&&Math.abs(pose.speed)<2,409,'car');
       if(['ride','home'].includes(q.kind))check(idOK(q.invite)&&me.hubKey===q.invite,409,'party');
+      if(q.kind==='lift'){
+        check(atDoor(me,target,q.model),409,'door');
+        check(!offers.some(o=>o.kind==='lift'&&o.a===id&&!o.ok&&now-o.at<30000&&sameSeats(o)),409,'pending');
+      }
       if(q.kind==='taxi'){
         checkCab(target);
         check(!cabs.has(id)&&!cabs.has(to),409,'cabBusy');
@@ -132,13 +145,20 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       }
       if(q.kind==='family')check(!user.family&&!other.family,409,'family');
       check(!offers.some(o=>o.a===id&&!o.ok&&o.b===to&&now-o.at<30000),409,'pending');
-      offers.push({a:id,b:to,at:now,ref:nonce(),kind:q.kind,invite:['ride','home'].includes(q.kind)?q.invite:undefined,spot:q.kind==='taxi'?q.spot:undefined,model:pose.car,...(q.kind==='keys'?{paint:pose.paint,kit:pose.kit,livery:pose.livery,x:pose.x,z:pose.z,yaw:pose.a}:{})});
+      offers.push({a:id,b:to,at:now,ref:nonce(),kind:q.kind,invite:['ride','home'].includes(q.kind)?q.invite:undefined,spot:q.kind==='taxi'?q.spot:undefined,model:pose.car,
+        ...(q.kind==='lift'?{walker:me.seat,driver:target.seat,model:target.pose.car}:{}),
+        ...(q.kind==='keys'?{paint:pose.paint,kit:pose.kit,livery:pose.livery,x:pose.x,z:pose.z,yaw:pose.a}:{})});
     }else if(['yes','no','stop'].includes(action)){
       const o=offers.find(v=>v.ref===key&&visibleToMe(v));
       check(o&&(o.b===id||action==='stop'),409,'expired');
       if(action==='yes'){
         check(!o.ok&&now-o.at<30000&&visible(o.a),409,'expired');
         const src=players.get(o.a).pose,owner=users[o.a];
+        if(o.kind==='lift'){
+          check(sameSeats(o)&&atDoor(players.get(o.a),me,o.model),409,'door');
+          check(idOK(q.invite)&&me.hubKey===q.invite,409,'party');
+          o.invite=q.invite;
+        }
         if(!['home','taxi','family','ride'].includes(o.kind))check(near(pose,src),409,'far');
         if(o.kind==='family'){
           check(!owner.family&&!user.family,409,'family');
@@ -168,7 +188,8 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       const o=offers.find(v=>v.ref===key&&v.b===id&&v.kind==='taxi'&&v.ok&&!v.done);
       check(o&&visible(o.a)&&now-o.ok<600000&&pose.car>=0&&players.get(o.a).pose.riding&&near(pose,players.get(o.a).pose)
         &&Math.abs(pose.speed||0)<1.2&&distance(pose,rules.places[o.spot])<30&&distance({x:o.start[0],z:o.start[1]},rules.places[o.spot])>75,409,'far');
-      spend(users[o.a],300);reward(id,300);payShift(user,'taxi',300);o.done=true;cabs.delete(id);cabs.delete(o.a);story('taxi');
+      check(user.work?.role==='taxi'&&user.work.seat===q.seat,409,'shift');
+      spend(users[o.a],300);reward(id,300);payShift(user,'taxi',300,now);o.done=true;cabs.delete(id);cabs.delete(o.a);story('taxi');
     }else if(action==='pool'||action==='take'||action==='split'){
       const mate=users[user.family];check(mate&&mate.family===id,409,'family');
       if(action==='pool'){spend(user,500);user.deposit=(user.deposit||0)+500}
@@ -266,7 +287,7 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
   }
   const work=professions({doc,cabs,players,user,id,pose,q,now,check,nonce,name,visible,who,target,to,other,distance,reward,spend});
   if(work.dirty)dirty=true;
-  doc.offers=offers.filter(o=>now-(o.ok||o.at)<(!o.ok?30000:['radio','keys','taxi','tow'].includes(o.kind)?600000:18000));
+  doc.offers=offers.filter(o=>(o.kind!=='lift'||sameSeats(o))&&now-(o.ok||o.at)<(!o.ok?30000:['radio','keys','taxi','tow'].includes(o.kind)?600000:18000));
   doc.races=races.filter(r=>!r.ended||now-r.ended<30000);
   const label=uid=>({pid:visible(uid)?who(uid):undefined,name:visible(uid)?name(uid):'Житель'});
   const exhibitor=doc.exhibit?.uid;
@@ -274,6 +295,13 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
   const taxiHere=o=>{
     const car=players.get(o.b)?.pose;
     return car&&visible(o.b)&&!car.away&&!car.riding&&car.car>=0&&Math.abs(car.speed||0)<1.2&&near(pose,car);
+  };
+  const invitation=o=>{
+    if(!o.ok||!o.invite)return;
+    if(o.kind==='lift'){
+      const driver=players.get(o.b);
+      if(o.a===id&&driver?.hubKey===o.invite&&atDoor(me,driver,o.model))return o.invite;
+    }else if(o.kind==='taxi'?o.a===id&&!o.done&&taxiHere(o):o.b===id)return o.invite;
   };
   const view={now,rp:work.rp,exhibit:exhibition?{...label(exhibitor),cars:users[exhibitor].garage.map(({model,paint,kit,livery})=>({model,paint,kit,livery}))}:null,balance:user.balance,quiet:user.quiet,garage:user.garage,house:user.house,bouquets:user.bouquets,
     recent:user.recent.filter(visible).map(who),service:user.service,
@@ -284,7 +312,7 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       arrived:o.kind==='taxi'&&o.b===id&&o.ok&&!o.done&&distance(pose,rules.places[o.spot])<30&&Math.abs(pose.speed||0)<1.2,
       taxiMeters:o.kind==='taxi'&&o.ok&&o.a===id&&visible(o.b)&&!players.get(o.b).pose.away?
         Math.ceil(distance(pose,[players.get(o.b).pose.x,players.get(o.b).pose.z])):undefined,
-      invite:o.ok&&((o.kind==='taxi'?o.a:o.b)===id)&&(o.kind!=='taxi'||!o.done&&taxiHere(o))&&o.invite||undefined,spot:o.spot,done:o.done,skip:o.skip,model:o.model,paint:o.paint,kit:o.kit,livery:o.livery,x:o.x,z:o.z,a:o.yaw,incoming:o.b===id,...label(party(o))})),
+      invite:invitation(o),spot:o.spot,done:o.done,skip:o.skip,model:o.model,paint:o.paint,kit:o.kit,livery:o.livery,x:o.x,z:o.z,a:o.yaw,incoming:o.b===id,...label(party(o))})),
     sales:sales.filter(s=>!blocked.has(s.uid)).slice(-80).map(({uid,bids,...s})=>({...s,...label(uid),mine:id===uid,
       bids:id===uid?bids.filter(b=>visible(b.uid)).map(b=>({...label(b.uid),price:b.price})):[]})),
     shops:rows.filter(v=>v.uid!==id&&visible(v.uid)&&users[v.uid]?.house.some(j=>j>=3&&j!==6))

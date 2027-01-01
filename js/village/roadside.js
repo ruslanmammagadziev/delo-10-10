@@ -74,7 +74,7 @@ window.KubachiRoadside=function(world,p,motion,say,voice){
     q.x+=l*cos(a);q.z+=l*sin(a);return false;
   }
   const within=s=>!p.inside&&s.cars.some(c=>near(c,p)<19);
-  function text(s,t){if(within(s))say(t,2600)}
+
   function prompt(){
     const s=scene;
     return s&&p.car<0&&!p.ride&&!p.inside&&!p.hit&&s.phase==='talk'&&!s.result&&
@@ -90,14 +90,11 @@ window.KubachiRoadside=function(world,p,motion,say,voice){
   }
   function speak(s,who,words){
     s.who=who;s.t=0;s.pending=false;
-    const car=s.cars[who];
-    const label=who===2?(p.heroName||'Вы'):(['Семёрка','Хэтчбек','Приора','Нива'][car.car]||'Водитель');
-    const hint=label+' · '+words;
     s.delay=Math.max(2.5,words.length*.061);
     if(!within(s))return;
-    if(!voice){text(s,hint);return}
+    if(!voice)return;
     const token=++s.token;
-    const fallback=()=>{if(s===scene&&s.token===token){s.pending=false;text(s,hint)}};
+    const fallback=()=>{if(s===scene&&s.token===token){s.pending=false}};
     s.pending=true;
     const ok=voice.speak(who===2?voice.hero():who?'gold':'blue',words,{
       group:'crash',pid:who===2?'me':s.people[who].pid,background:true,fallback,
@@ -105,7 +102,7 @@ window.KubachiRoadside=function(world,p,motion,say,voice){
       start:seconds=>{
         if(s!==scene||s.token!==token)return;
         s.t=0;s.delay=seconds+.11;
-        if(voice.captions())say(hint,seconds*1000);
+
       },
       end:()=>{if(s.token===token)s.pending=false}
     });
@@ -141,8 +138,8 @@ window.KubachiRoadside=function(world,p,motion,say,voice){
     lead.wait=2.2;tail.distracted=1.12;
     if(voice){
       const words='Эй, полегче! Тут люди вообще-то!';
-      const fallback=()=>text({cars:[lead]},words);
-      voice.speak('blue',words,{group:'crash',background:true,fallback,start:()=>{if(voice.captions())fallback()}});
+
+      voice.speak('blue',words,{group:'crash',background:true});
     }
   }
   function step(dt){
@@ -156,9 +153,9 @@ window.KubachiRoadside=function(world,p,motion,say,voice){
         end();
         const words='Да ты на бампер посмотри!';
         if(within(s)){
-          const fallback=()=>text(s,words);
-          if(voice)voice.speak('blue',words,{group:'crash',background:true,fallback,start:()=>{if(voice.captions())fallback()}});
-          else fallback();
+
+          if(voice)voice.speak('blue',words,{group:'crash',background:true});
+
         }
         return;
       }

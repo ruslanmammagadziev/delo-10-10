@@ -1,0 +1,242 @@
+"""Re-cut the original speech takes without pitch effects. Run from work/game.
+Inputs are private Sound masters and edit decisions stored next to the game.
+No microphone input, client speech synthesis or changes to music/FX.
+"""
+from pathlib import Path
+import collections, json, re, hashlib, wave, subprocess
+import numpy as np
+from scipy import signal
+from functools import lru_cache
+
+src = Path('../bot-studio/voice-natural')
+out = Path('site/audio')
+js = Path('js/village')
+rate = 24000
+frame = rate//100
+dump = lambda x: json.dumps(x,ensure_ascii=False,separators=(',',':'))
+read = lambda file: json.loads(file.read_text('utf-8-sig'))
+
+@lru_cache(maxsize=6)
+def recording(path):
+    if path.suffix=='.wav':
+        with wave.open(str(path)) as f:
+            assert f.getsampwidth()==2
+            hz=f.getframerate()
+            data=np.frombuffer(f.readframes(f.getnframes()),'<i2').reshape(-1,f.getnchannels()).mean(1)
+            if hz!=rate: data=signal.resample_poly(data,rate,hz)
+    else:
+        raw = subprocess.check_output(['ffmpeg','-loglevel','error','-i',str(path),'-ac','1','-ar',str(rate),'-f','s16le','-'])
+        data=np.frombuffer(raw,'<i2').astype(float)
+    return signal.sosfilt(signal.butter(2,69,'highpass',fs=rate,output='sos'),data)
+
+def energy(data):
+    return np.sqrt(np.mean(data[:len(data)//frame*frame].reshape(-1,frame).astype(float,copy=False)**2,axis=1))
+
+def segments(path,lines):
+    data=recording(path)
+    env=energy(data)
+    cuts=[0]
+    for a,b in zip(lines,lines[1:]):
+        mid=round((a['end']+b['start'])*50)
+        gap=min(range(max(cuts[-1]+12,mid-42),min(len(env)-11,mid+43)),key=lambda i:env[i-9:i+9].max()+abs(i-mid)*.75)
+        if env[gap-3:gap+3].max()>160:print('check transition',a['text'][-30:],gap/100)
+        cuts.append(gap)
+    cuts.append(len(env))
+    return [(path,lo*frame,hi*frame) for lo,hi in zip(cuts,cuts[1:])]
+
+def master(data):
+    # Gate only the outer studio pauses. Preserve breaths, final consonants
+    # and pauses *inside* the performance. Estimate speech level on voiced
+    # blocks so a moment of silence does not increase the gain.
+    rms=energy(data)
+    active=np.flatnonzero(rms>max(39,min(108,np.percentile(rms,90)*.033)))
+    assert len(active)>5,len(data)
+    a=max(active[0]-10,0)
+    # Some takes begin with a short transient followed by a silent gap.
+    # Leave a generous lead-in for unvoiced consonants and breaths.
+    onset=np.flatnonzero(rms>max(160,np.percentile(rms,90)*.055))
+    if len(onset) and onset[0]-a>27:
+        a=onset[0]-16
+    # A few studio files have a single click at the very end.
+    if len(active)>12 and active[-1]-active[-3]>60:
+        active=active[:-2]
+    b=min(active[-1]+15,len(rms))
+    x=data[a*frame:b*frame].copy()
+    top=np.percentile(rms[active],84)
+    x*=min(5.5,4180/top)
+    # Soft knee only on occasional hard consonants.
+    m=np.abs(x)
+    x=np.sign(x)*(np.minimum(m,19000)+5400*np.tanh(np.maximum(0,m-19000)/5400))
+    x[:frame]*=np.linspace(0,1,frame)
+    x[-frame:]*=np.linspace(1,0,frame)
+    return x.astype('<i2')
+
+def pack(name,lines,hashsize=10):
+    rows=[]; parts=[]; ms=0
+    for data in lines:
+        x=master(data)
+        assert len(x)>frame*25
+        duration=len(x)//frame*10
+        rows.append([None,ms,duration])
+        parts.extend((x.tobytes(),bytes(frame*2*11)))
+        ms+=duration+110
+    tmp=src/'master.mp3'
+    subprocess.run(['ffmpeg','-loglevel','error','-y','-f','s16le','-ar',str(rate),'-ac','1','-i','pipe:0','-b:a','64k',str(tmp)],input=b''.join(parts),check=True)
+    buf=tmp.read_bytes()
+    if hashsize:name+='-'+hashlib.sha256(buf).hexdigest()[:hashsize]
+    file=out/(name+'.mp3')
+    if not file.exists() or file.read_bytes()!=buf:file.write_bytes(buf)
+    for row in rows: row[0]=name
+    return rows
+
+def span(cut):
+    path,a,b=cut
+    return recording(path)[a:b]
+
+def sessions():
+    spec=read(src/'sessions.json')
+    takes={}
+    for name,p in spec['takes'].items():
+        lines=p['lines']
+        takes[name]=[]
+        for line,(path,a,b) in zip(lines,segments(src/p['file'],lines)):
+            if 'cut_ms' in line:b=min(b,a+line['cut_ms']*rate//1000)
+            takes[name].append((line,(path,a,b)))
+    groups={}
+    for key,decisions in spec['edits'].items():
+        items=[takes[take][n] for take,n in decisions]
+        rows=[]
+        # Keep whole stories local to one small mobile download.
+        size=8 if key.startswith(('dvor3','dvor4')) else 10
+        for start in range(0,len(items),size):
+            group=items[start:start+size]
+            clips=pack('say-'+key.lower(),[span(cut) for _,cut in group])
+            for (line,_),clip in zip(group,clips):
+                rows.append([re.sub(r'^\[[^\]]+\] *','',line['text']),*clip])
+        groups[key]=rows
+    (js/'sessions.js').write_text('// Edited single-speaker performances, milliseconds. Generated by tools/master_dialogue.py\nwindow.KubachiSessions='+dump(groups).replace('],[','],\n[')+';\n','utf8')
+    print('situational',sum(map(len,groups.values())))
+
+def acoustic_key(text):
+    return ' '.join(text.replace('«','').replace('»','').split())
+
+def archive():
+    # Keep the approved caption set and every manual splice. Only replace a
+    # source with a clean master when the speaker/line can be matched.
+    base=Path('../voice')
+    db=json.loads((src/'original_index.js').read_text('utf8').split('Speech=')[1].strip()[:-1])
+    changes=read(base/'reviewed.json')['changed']
+    alts=collections.defaultdict(list)
+    batches=read(base/'sources.json')
+    for file in sorted(base.glob('*.json')):
+        obj=read(file)
+        if isinstance(obj,dict) and {'id','wav','entries','batch'}<=obj.keys():
+            batches.append(obj)
+    batches+=read(base/'dubnew.json')
+    for d in batches:
+        path=base/d['wav']
+        if not path.is_file():continue
+        for line,cut in zip(d['entries'],segments(path,d['entries'])):
+            if not line.get('skip'):
+                alts[(d['id'],acoustic_key(line['text']))].append((d['batch'],cut))
+    # For manually shortened or alternate takes, the approved time range
+    # wins. The edit list is derived from comparing both speech envelopes.
+    locked={(role,text) for _,role,text,*_ in read(src/'verify-old.json')}
+    match=collections.Counter()
+    for role,lines in db.items():
+        if not isinstance(lines,dict):continue
+        group=[];length=0
+        def flush():
+            if not group:return
+            for (key,_),cut in zip(group,pack('v'+role,[audio for _,audio in group])):
+                lines[key]=cut+lines[key][3:]
+            group.clear()
+        for key,entry in lines.items():
+            items=entry if isinstance(entry[0],list) else [entry]
+            options=alts[role,key]
+            reviewed=key in changes.get(role,{})
+            if reviewed:
+                options=[(b,cut) for b,cut in options if not b.startswith(('bench','take'))]
+            if (role,key) in locked or len(items)>1 or not options or (reviewed and not any(b.startswith('towntalk') for b,_ in options)):
+                # Retain exact hand edits and reviewed repairs that do not
+                # correspond to an isolated whole line in the original WAVs.
+                parts=[]
+                for name,offset,duration,*_ in items:
+                    pcm=recording(src/'original'/(name+'.mp3'))
+                    parts.append(pcm[offset*24:(offset+duration)*24])
+                data=np.concatenate(parts)
+                match['edited']+=1
+            else:
+                def rank(option):
+                    batch,(_,a,b)=option
+                    return (batch.startswith('towntalkBF'),batch.startswith('towntalk'),batch.startswith('take'),
+                        batch.startswith('townk'),-abs((b-a)/24-entry[2]))
+                data=span(max(options,key=rank)[1])
+                match['master']+=1
+            if length+len(data)>23*rate:flush();length=0
+            group.append((key,data));length+=len(data)
+        flush()
+    (js/'voice_index.js').write_text('// Generated by tools/master_dialogue.py\nwindow.KubachiSpeech='+dump(db).replace('],"','],\n"')+';\n','utf8')
+    print('archive',match)
+
+def patrol():
+    # Same event IDs, order and server counts as the approved drive takes.
+    old=(src/'patrol_lines.js').read_text('utf8')
+    clips={}
+    for j in range(11):
+        p=Path('../voice-rp')
+        d=read(p/(str(j)+'.json'))
+        rows=[{'start':4*i+.3,'end':4*i+3.7,'text':s} for i,s in enumerate(t for _,g in d['script'] for t in g)]
+        for row,cut in zip(rows,segments(p/d['name'],rows)):clips.setdefault(row['text'],cut)
+    pattern=r'\[("[^"\n]*"),"(rp-cop-[\da-f]+)",(\d+),(\d+)\]'
+    entries=collections.defaultdict(list)
+    for m in re.finditer(pattern,old):entries[m[2]].append(m)
+    replacements={}
+    for group in entries.values():
+        audio=[span(clips[json.loads(m[1])]) for m in group]
+        for m,cut in zip(group,pack('rp-cop',audio,12)):
+            assert 500<=cut[2]<4200
+            replacements[m[0]]=dump([json.loads(m[1]),*cut])
+    assert len(replacements)==317
+    (js/'patrol_lines.js').write_text(re.sub(pattern,lambda m: replacements[m[0]],old),'utf8')
+    print('police',len(replacements))
+
+def porch():
+    p=Path('../bot-studio/voices-porch')
+    bank={}
+    for row in read(p/'lines.json'):
+        if not row['id'].startswith('R'): continue
+        takes=row['lines']
+        audio=[span(cut) for cut in segments(p/row['file'],takes)]
+        newer=read(src/'street.json')['lane'+row['id'][1]]
+        latest=segments(src/newer['file'],newer['lines'])
+        for i,cut in enumerate(latest):
+            if i in {'R4':[0,5],'R3':[3,6],'R6':[4]}.get(row['id'],[]):continue
+            audio[i]=span(cut)
+            takes[i]['text']=re.sub(r'^\[[^\]]+\] *','',newer['lines'][i]['text'])
+        for line,clip in zip(takes,pack('selo-'+row['id'].lower()+'-02',audio,0)):
+            text=acoustic_key(line['text']).replace('зажав зэт.','зажав Z.')
+            if text=='И что?':text='И что?!'
+            bank.setdefault(row['role'],{})[text]=clip
+    # Six lines per story. The women perform alternating turns, with
+    # three consecutive stories grouped into a single small audio file.
+    spec=read(src/'bench.json')
+    for key,take in spec['takes'].items():
+        bench,seat,batch=map(int,key[-3:])
+        actor=['h3','r7','keeper','r3'][2*bench+seat]
+        cuts=segments(src/take['file'],take['lines'])
+        for start in range(0,len(cuts),9):
+            clips=pack('bench-'+key[-3:],[span(c) for c in cuts[start:start+9]])
+            for i,clip in enumerate(clips,start):
+                text=spec['spoken'][bench][batch*7+i//3][1+seat+2*(i%3)]
+                assert acoustic_key(text) not in bank.setdefault(actor,{})
+                bank[actor][acoustic_key(text)]=clip
+    assert sum(map(len,bank.values()))==241
+    (js/'street_voices.js').write_text('// Edited street and bench cuts in milliseconds. Generated by tools/master_dialogue.py\nwindow.KubachiPorch='+dump(bank).replace('],"','],\n"')+';\n','utf8')
+    print('street',sum(map(len,bank.values())))
+
+if __name__=='__main__':
+    sessions()
+    porch()
+    patrol()
+    archive()

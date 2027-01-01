@@ -1270,14 +1270,35 @@ window.KubachiPortraits=function(T,library,loader){
       p.needsUpdate=true;
     }};
   }
-  function person(i=0,family=0,hero=0,knitter=0){
+  function swimKit(body,i,w){
+    const navy=color(w?0x143e51:0x182b48),trim=color(0x5dc4be);
+    const base=w?navy:color(tone[i]);
+    put(body,loft('swim-torso'+w,[[-.093,.101,.153],[.031,.125,.17],[.164,.121,.163],[.30,.14,.19],[.369,.132,.209],[.406,.105,.179],[.455,.072,.089],[.54,.064,.071]]),base);
+    put(body,loft('swim-belt',[[-.1,.132,.175],[.063,.132,.176],[.086,.126,.168]]),navy);
+    put(body,loft('swim-stripe',[[.051,.133,.178],[.072,.131,.171]]),trim);
+    if(w){
+      const tunic=put(body,loft('swim-tunic',[[-.281,.193,.247],[-.143,.171,.224],[.062,.137,.188],[.187,.137,.175]]),navy);
+      const border=put(body,loft('swim-hem',[[-.284,.195,.25],[-.264,.196,.249]]),trim);
+      // Gather the hem over the lap on the spa bench. Both trouser legs stay fully covered.
+      const lap=pearl(body,navy,.159,-.013,0,.238,.112,.201);
+      lap.visible=false;
+      return {base,seatCloth(seated){
+        lap.visible=seated;
+        tunic.scale.y=border.scale.y=seated?.42:1;
+        tunic.position.y=border.position.y=seated?.036:0;
+      }};
+    }
+    return {base};
+  }
+  function person(i=0,family=0,hero=0,knitter=0,swim=false){
     const who=window.KubachiHeroes?.[hero];
     if(who){i=who.look;family=who.profile}
     i=clamp(i|0,0,5);family=clamp(family|0,0,5);
     const w=[0,1,3].includes(i),root=new T.Group(),body=newGroup(root);
     root.userData.passengerRig=true;
     root.scale.setScalar(who?.height??(w?.987:1.058));
-    const {gown,base}=outfit(body,i,w,hero,knitter),face=head(body,i,family,hero),skull=face.root;
+    if(swim)hero=0;
+    const {gown,base,seatCloth}=swim?swimKit(body,i,w):outfit(body,i,w,hero,knitter),face=head(body,i,family,hero),skull=face.root;
     if(knitter){
       if(!hero)face.expression.traits=knitter===3?new T.Vector4(.74,.96,.39,-.63):
         new T.Vector4(knitter===2?-.32:.36,.97,knitter===2?-.53:.68,.26);
@@ -1288,7 +1309,7 @@ window.KubachiPortraits=function(T,library,loader){
     }
     skull.position.set(w?.004:.013,w?.619:hero===2?.631:hero===4?.624:.611,0);skull.scale.setScalar(w?.966:1.015);
     const scarf=w?wrap(body,i,skull,hero,knitter):null;
-    const pants=trousers();
+    const pants=swim?(w?base:color(tone[i])):trousers();
     const limbs=[-1,1].map(d=>{
       const arm=newGroup(body);arm.position.set(0,.377,(w?.166:.194)*d);
       const hand=newGroup(arm);hand.position.y=-.286;
@@ -1387,12 +1408,16 @@ window.KubachiPortraits=function(T,library,loader){
       const leg=put(thigh,loft('leg',[
         [-.442,.039,.039],[-.414,.064,.06],[-.394,.065,.06],[-.34,.064,.061],[-.291,.073,.064],[-.18,.088,.076],[-.11,.103,.083],[-.044,.111,.088],[.002,.101,.081],[.023,.087,.068],[.031,.003,.002]
       ],.002),pants);
-      if(w)leg.visible=false;
+      if(w&&!swim)leg.visible=false;
+      if(swim&&!w){
+        put(thigh,loft('swim-trunks',[[-.306,.092,.084],[-.187,.106,.091],[-.042,.125,.103],[.053,.107,.084]]),color(0x182b48));
+        put(thigh,loft('swim-leg-band',[[-.303,.094,.086],[-.279,.097,.088]]),color(0x5dc4be));
+      }
       const boot=put(shin,loft('trouser',[
         [-.424,.06,.05],[-.405,.064,.054],[-.395,.063,.05],[-.379,.068,.056],[-.37,.061,.056],
         [-.324,.057,.053],[-.225,.061,.055,-.006],[-.154,.073,.061,-.013],[-.109,.07,.064,-.012],[-.068,.065,.06,-.009],[-.039,.07,.065,-.005],[0,.062,.059],[.029,.05,.048],[.052,.001,.001]
       ],.0024),pants);
-      if(w){
+      if(w&&!swim){
         boot.scale.set(.73,.505,.72);boot.position.y=-.204;
       }
       if(hero===2||hero===5){
@@ -1408,6 +1433,9 @@ window.KubachiPortraits=function(T,library,loader){
       ],.0003),shoe);
       if(!w)for(let j=0;j<4;j++)rope(foot,'lace'+j,[[.063+j*.013,.002-j*.006,-.026],[.075+j*.013,.01-j*.007,0],[.071+j*.013,.002-j*.006,.026]],.0019,color(0x181519));
       else pearl(foot,gold,.112,-.012,0,.007,.004,.018);
+      if(swim){
+        foot.clear();pearl(foot,pants,.049,-.038,0,.117,.048,.045);
+      }
       return {d,arm,hand,wrist,palm,thigh,shin,foot,sleeve,tailor,clearDress};
     });
     const hem=hero===2||hero===4?coatSkirt(body,limbs,hero):null;
@@ -1421,6 +1449,7 @@ window.KubachiPortraits=function(T,library,loader){
     let time=i*.87+family*1.361,phase=0,stride=0,pace=0;
     let springing=false,lead=1;
     function animate(dt,speed=0,action='',clock=0,actor){
+      seatCloth?.(!!actor?.sitting);
       time+=dt;
       // The world controller owns height. These weights only move the
       // skeleton relative to the feet, including anticipation and recovery.

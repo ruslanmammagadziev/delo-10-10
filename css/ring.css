@@ -4,7 +4,8 @@
 #play:has(#duets)~#ring,#play:has(#road-talk)~#ring{display:none}
 #ring button{touch-action:none}
 #tamga{position:absolute;left:50%;bottom:var(--bottom);width:var(--hub);height:var(--hub);min-height:0;margin-left:calc(var(--hub)/-2);padding:0;border:0;border-radius:50%;
-  background:url("TAMGA_SVG") center/contain no-repeat;box-shadow:none;filter:drop-shadow(0 3px 5px #000a);pointer-events:auto}
+  box-shadow:none;filter:drop-shadow(0 3px 5px #000a);pointer-events:auto}
+#tamga,#pause-menu .pause-head i{background:url("TAMGA_SVG") center/contain no-repeat}
 #tamga:active{filter:drop-shadow(0 2px 3px #000a) brightness(1.12);transform:scale(.95)}
 #tamga.ph-new:after{top:5px;right:5px}
 .ring-tip{position:absolute;left:50%;bottom:calc(var(--bottom) + 162px);transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:14px;background:#121517e6;color:#fff;font-size:14px;white-space:nowrap}
@@ -22,6 +23,9 @@
 #ring .ring-wheel button.ph-new:after{top:-3px;right:50%;margin-right:-22px}
 .ring-mid{position:absolute;inset:32.5%;border-radius:50%;display:grid;place-content:center;text-align:center;background:#15181ad9;box-shadow:inset 0 0 0 1px #ffffff26;color:#fff;pointer-events:none;line-height:1.15}
 .ring-mid b{font:400 clamp(20px,6vw,25px)/1.1 Georgia,serif}.ring-mid small{font-size:13px;color:#c4ccce;max-width:118px}
+#ring .ring-wheel button.ring-center{left:50%;top:50%;width:35%;height:35%;border-radius:50%;place-content:center;pointer-events:auto;color:#2a1d00;background:#ffda90;box-shadow:inset 0 0 0 2px #ffeabe;font-size:clamp(12px,calc(var(--d)*.044),17px);font-weight:800}
+#ring .ring-wheel button.ring-center[hidden]{display:none}
+#ring .ring-wheel button.ring-center.on{background:#ffefc2}
 .ring-extra{position:absolute;left:var(--edge,12px);right:var(--edge,12px);bottom:calc(44% + min(47vw,210px) + 12px);display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
 #ring .ring-extra button{min-height:46px;padding:0 13px;border-radius:23px;background:#15181aed;border:1px solid #fff3;box-shadow:none;color:#f4f5f2;font-size:14px}
 #ring .ring-extra button.on{background:#ffcf6b;color:#2a1d00}

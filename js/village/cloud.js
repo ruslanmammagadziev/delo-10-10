@@ -70,6 +70,15 @@ window.KubachiCloud=(()=>{
       rev=account.rev;
       try{backup=JSON.parse(read(key))}catch{}
       ready=true;
+      if(account.village){
+        let pendingPulse=false;
+        const pulse=async()=>{
+          if(pendingPulse||document.hidden)return;
+          pendingPulse=true;
+          try{await api('activity')}catch{}finally{pendingPulse=false}
+        };
+        window.setInterval?.(pulse,20000);document.addEventListener('visibilitychange',pulse);
+      }
       let state=account.state;
       if(backup?.pending){
         if(backup.rev===rev){state=JSON.parse(backup.pending);queue(state)}
@@ -147,6 +156,10 @@ window.KubachiCloud=(()=>{
       if(trophies.length>=(owner.trophies?.length||0))owner.trophies=trophies;
       return owner.trophies;
     },
+    get village(){return account?.village},
+    get alerts(){return read(key+'.alerts')||'all'},
+    set alerts(mode){if(key&&['all','friends','off'].includes(mode))put(key+'.alerts',mode)},
+    notifyVillage(u){return this.alerts==='all'||this.alerts==='friends'&&u?.relation==='friend'},
     get profile(){return account?.profile},get active(){return !!launch()},get ready(){return ready},get label(){return label},
     get conflict(){return conflict},get saved(){return ready&&!conflict&&!pending&&!writing}};
 })();

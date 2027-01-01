@@ -127,7 +127,7 @@ window.KubachiWeddingIncident=(()=>{
       if(p.detained||p.inside||hypot(p.x+6,p.z+1)>21){
         if(state.size)reset();return;
       }
-      const cars=[p,...peers].filter(c=>c.car>=0&&!c.ride&&!c.inside&&!c.detained&&hypot(c.x+6,c.z+1)<16&&(c.lift||0)<1.6);
+      const cars=[p,...peers].filter(c=>(c.car>=0||c.horse&&!c.hit&&!c.stale&&!c.duelling)&&!c.ride&&!c.inside&&!c.detained&&hypot(c.x+6,c.z+1)<16&&(c.lift||0)<1.6);
       let near=null;
       for(const c of cars){
         const [u,v]=local(c.x,c.z);

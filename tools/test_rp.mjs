@@ -109,14 +109,16 @@ test('A cab can take either a resident or a village call. Cancellation and expir
   await visit(33,1);await visit(34);await visit(35);
   const call=i=>req(i,null,{kind:'taxi',peer:seat[33],spot:4},'ask');
   const busy=async()=> (await req(35)).rp.peers.find(v=>v.pid===seat[33])?.occupied;
-  await reject(call(34));await shift(33,'taxi');
+  await reject(call(34));await req(33,'shift',{role:'taxi',cashier:true});
   assert.equal(await busy(),false);
   const job=await req(33,'fare');assert.equal(job.rp.occupied,true);
   assert.equal(await busy(),true);await reject(call(34));await reject(shift(33,'mechanic'));
   await req(33,'drop');
   const first=await call(34);
   assert.equal(await busy(),true);await reject(call(35));await reject(shift(33,''));
+  await req(33,'lastFare',{last:true});
   await req(34,null,{ref:first.links.find(o=>o.kind==='taxi').ref},'stop');
+  assert.equal((await req(33)).rp.cab.last,false);
   assert.equal(await busy(),false);
   await call(35);now+=31000;await visit(33,1);await visit(35);
   assert.equal(await busy(),false);
@@ -124,13 +126,14 @@ test('A cab can take either a resident or a village call. Cancellation and expir
 });
 test('Real taxi only pays for the actual host seat, never a different car or a repeated claim',async()=>{
   await visit(7,2);await visit(8);
-  await shift(7,'taxi');
+  await req(7,'shift',{role:'taxi',cashier:true});
   const pose=extra=>({x:-8.72,z:13.44,a:0,car:-1,seq:++seq,...extra});
   const order=await req(8,null,{peer:seat[7],spot:4,kind:'taxi'},'ask');
   const ref=order.links.find(o=>o.kind==='taxi').ref;
   const host=await api(7,{op:'tripOpen',social:true,village:true,pose:pose({car:2})});
   const accepted=await req(7,null,{ref,invite:host.invite},'yes');
   assert.equal(accepted.rp.occupied,true);
+  await req(7,'lastFare',{last:true});
   await reject(req(7,'fare'));await reject(shift(7,'mechanic'));
   const ticket=(await req(8)).links.find(o=>o.ref===ref);
   assert.equal(ticket.invite,host.invite);
@@ -145,6 +148,8 @@ test('Real taxi only pays for the actual host seat, never a different car or a r
   await visit(7,2,4);
   assert.equal((await req(7)).links.find(o=>o.ref===ref).arrived,true);
   const completed=await req(7,null,{ref},'fare');
+  assert.equal(completed.rp.cab.paid,300);
+  assert.equal(completed.rp.role,'');
   assert.equal(completed.balance,accepted.balance+300);
   assert.equal(completed.rp.record.taxi.total,300);assert.equal(completed.rp.occupied,false);
   await reject(req(7,null,{ref},'fare'));
@@ -319,4 +324,39 @@ test('Two line drivers compete for a queue, validate change and receive one fare
   assert.equal((await open(first)).balance,base+120);
   now+=21000;await pullIn(second,0);
   assert.ok((await req(second,'vanPay',{index:80})).rp.van.paid);
+});
+
+test('Taxi receipt locks the next offer, rejects a stale tap and retains payouts across a shift',async()=>{
+  const i=86;
+  await visit(i,1);
+  const start=await req(i,'shift',{role:'taxi',cashier:true});
+  let total=0;
+  for(let n=0;n<4;n++){
+    const [from,to]=R.fares[n];
+    await visit(i,1,from);
+    await req(i,'fare',{trip:2*n});
+    if(n===3)await req(i,'lastFare',{last:true});
+    now+=14000;
+    await visit(i,0,to);
+    await assert.rejects(req(i,'fare',{trip:2*n+1}),e=>e.message==='cabModel');
+    await visit(i,1,to);
+    const paid=await req(i,'fare',{trip:2*n+1});
+    const c=paid.rp.cab,amount=n===3?260+180:260;
+    total+=amount;
+    assert.equal(c.paid,amount);assert.equal(c.fare,260);
+    assert.equal(c.total,total);assert.equal(c.rides,n+1);
+    assert.equal(paid.balance,start.balance+total);
+    await reject(req(i,'fare',{trip:2*n+1}));
+    if(n===3){
+      assert.equal(c.closed,true);assert.equal(paid.rp.role,'');
+    }else{
+      await reject(req(i,'fare',{trip:2*n+2}));
+      await reject(req(i,'nextFare',{at:c.at-1}));
+      await req(i,'nextFare',{at:c.at});
+      await reject(req(i,'fare',{trip:2*n+1}));
+    }
+  }
+  const restart=await req(i,'shift',{role:'taxi',cashier:true});
+  assert.equal(restart.rp.cab.total,0);assert.equal(restart.balance,start.balance+total);
+  assert.equal((await shift(i,'')).rp.role,'');
 });

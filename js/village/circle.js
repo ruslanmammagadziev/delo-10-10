@@ -135,10 +135,10 @@ window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,aw
     if(exchange){
       const {part,who,lines}=exchange;
       title=part%2?['Расул','Ахмед','','Мадина'][who]:'Вы';
-      body=lines[part];message='';
-      buttons=b('reply',part===1?'Дальше':part===4?'К покупкам':'Дальше',true)+(part===1?b('thanks',lines[4]):'');
+      body='';message='';
+      buttons=b('reply',part===1?'Дальше':part===4?'К покупкам':'Дальше',true)+(part===1?b('thanks','Поблагодарить'):'');
     }else if(['food','silver','gifts'].includes(stage))buttons=b('ask','Спросить совета')+buttons;
-    else if(['guests','yard'].includes(stage))buttons+=exits('guestTalk','Поговорить с гостями');
+    else if(['guests','yard'].includes(stage))buttons+=exits('guestTalk','Гости свадьбы');
     const entry=stage==='square'||stage==='yard';
     $('#circle-bottom').innerHTML='<div class="circle-note"><strong>'+title+'</strong><p aria-live="polite">'+(message||body)+'</p></div><div class="circle-choices">'+buttons+'</div>';
     $('#circle-wallet').textContent=data.silver+' ✦';

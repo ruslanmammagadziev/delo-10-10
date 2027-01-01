@@ -11,6 +11,8 @@ window.KubachiHighland=async function(canvas){
     pixel=device.scale(innerWidth,innerHeight,devicePixelRatio);
     renderer.setDrawingBufferSize(innerWidth,innerHeight,pixel);
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+    // Resizing clears the WebGL buffer even when simulation is suspended.
+    if(document.getElementById('pause-menu')?.open)renderer.render(scene,camera);
   }
   resize();addEventListener('resize',resize);renderer.shadowMap.enabled=device.shadows;
   renderer.shadowMap.type=device.phone?T.PCFShadowMap:T.PCFSoftShadowMap;
@@ -149,10 +151,11 @@ window.KubachiHighland=async function(canvas){
     try{
       const [x,z]=key.split('_').map(Number),g=group();
       const shapes=await fetchData('d'+key);
-      if(key==='7_7')joinBazaarEdges(shapes.get(4));
       g.position.set(x*300-2050,0,z*300-2050);
       for(const [i,geo] of shapes)mesh(geo,mats[i],g);
       KubachiLantern.strip(g,key,mats[4]);
+      // Grading the school bank also moves vertices on the western seam.
+      if(key==='7_7')joinBazaarEdges(shapes.get(4));
       window.KubachiCombine?.(T,g,mats,key,scenery.localGrove);
       window.KubachiFestivalYard?.mount(T,g,mats,key);
       plot.prepare(T,g,mats);
@@ -209,7 +212,13 @@ window.KubachiHighland=async function(canvas){
       rows.sort((a,b)=>a.d-b.d||a.row[1]-b.row[1]||a.row[3]-b.row[3]);
       for(const {row:[,X,Y,Z,a,s=1,t=1,h=1]} of rows){
         if(m.count>=(i===1?92:160))break;
-        o.position.set(X,Y,Z);o.rotation.y=-a*PI/180;o.scale.set(s,h,t);o.updateMatrix();m.setMatrixAt(m.count++,o.matrix);
+        let rootY=Y;
+        if(i<=4){
+          if(X> -1780&&X< -1260&&Z> -95&&Z<299)rootY=terrain(X,Z);
+          else if(window.KubachiSchool)rootY=window.KubachiSchool.plantY(X,Z,Y,terrain);
+        }
+        if(rootY==null)continue;
+        o.position.set(X,rootY,Z);o.rotation.y=-a*PI/180;o.scale.set(s,h,t);o.updateMatrix();m.setMatrixAt(m.count++,o.matrix);
       }
     }
     for(const m of batches.values())m.instanceMatrix.needsUpdate=true;
@@ -462,8 +471,8 @@ window.KubachiHighland=async function(canvas){
       return parts;
     };
   }
-  function person(look=0,family=0,hero=0,knitter=0){
-    const model=studio.person(look,family,hero,knitter),root=new T.Group();
+  function person(look=0,family=0,hero=0,knitter=0,swim=false){
+    const model=studio.person(look,family,hero,knitter,swim),root=new T.Group();
     root.add(model.root);
     let play;
     return {...model,root,animate(dt,speed,action,t,p){
@@ -553,15 +562,16 @@ window.KubachiHighland=async function(canvas){
     const badge=p.police||(!car&&p.rpPatrol?'officer':'')||(p.car===7&&(p.rpPatrol||p.stolen&&p.patrolRide)?'uaz':'');
     const simple=p.laneArt&&!p.portrait;
     const mounted=!car&&!inside&&!p.hit&&!p.action&&p.horse&&window.KubachiHorses;
-    const ready=car&&cars.has(p.car),style=(mounted?'horse'+p.horse:'')+badge+(p.minibus||p.lineVan?'bus':'')+(ready?'c'+p.car+'-'+p.paint:simple?'dist':'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
+    const swim=inside===8&&KubachiHotel.wet(p);
+    const ready=car&&cars.has(p.car),style=(swim?'spa':'')+(mounted?'horse'+p.horse:'')+badge+(p.minibus||p.lineVan?'bus':'')+(ready?'c'+p.car+'-'+p.paint:simple?'dist':'p')+':'+p.look+'-'+(p.profile||0)+'-'+(p.hero||0);
     let item=actors.get(id);
     if(item?.style!==style){
       remove(id);
-      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,tyreGround):coach(p.car,p.paint,badge==='uaz',!!(p.minibus||p.lineVan))):simple?p.laneArt.distant(p):person(p.look,p.profile,p.hero,p.knitter),o=group();
+      const model=ready?(p.car>=10?KubachiSport(T,p.car,p.paint,studio.person(p.look||0,0,p.hero),coach.fitDriver,scene,tyreGround):coach(p.car,p.paint,badge==='uaz',!!(p.minibus||p.lineVan))):simple?p.laneArt.distant(p):person(p.look,p.profile,p.hero,p.knitter,swim),o=group();
       const shadow=new T.Mesh(plane,blob);o.add(shadow);shadow.scale.set(ready?5.35:1.16,1,ready?2.63:.86);
       shadow.position.y=ready?.042:.022;o.add(model.root);item={model,o,style};
       if(mounted){
-        shadow.scale.set(3.06,1,1.36);
+        shadow.scale.set(2.84,1,1.06);
         item.horse=KubachiHorses.build(T,o,model,p.horse);
       }
       if(badge)item.patrol=patrolArt.decorate(o,model,{...p,police:badge});
@@ -590,6 +600,14 @@ window.KubachiHighland=async function(canvas){
         o.position.y+=p.lift;
         o.rotation.z=p.flightPitch??o.rotation.z;o.rotation.x=p.flightRoll??o.rotation.x;
       }
+      // Short suspension response, also for parked cars without a running chassis.
+      if(p.hoofRock){
+        const {until,pitch,roll}=p.hoofRock,age=.56-(until-performance.now())*.001;
+        if(age>=0&&age<.56){
+          const spring=Math.sin(age*20)*Math.exp(-age*6);
+          o.rotation.x+=roll*spring;o.rotation.z+=pitch*spring;
+        }
+      }
       // The soft contact patch must not hang under a flying chassis.
       // The sun still casts the real silhouette on the terrain.
       o.children[0].visible=!(p.lift>.025);
@@ -608,6 +626,7 @@ window.KubachiHighland=async function(canvas){
     if(!car){
       o.children[0].visible=true;
       window.KubachiMarsh?.pose(model,p,t,o);
+      if(inside===8)hotelRoom.pose(model,p,t,o);
       if(p.pull)window.KubachiMarsh?.strain(model,p);
       if(item.tool)item.tool.visible=!!p.rpWrench;
       if(p.rpWrench&&model.limbs&&model.body){
@@ -804,7 +823,7 @@ window.KubachiHighland=async function(canvas){
       if(estate.root.visible)estate.update(p,dt,peers);
     }
   }
-  let coffeeRoom,guestRoom;
+  let coffeeRoom,guestRoom,hotelRoom;
   function insideScene(p){
     const key=p.inside+'-'+(p.home||'');
     if(key===roomKey)return;
@@ -819,6 +838,10 @@ window.KubachiHighland=async function(canvas){
     if(p.inside===22){
       guestRoom??=KubachiVisitRoom.build(T,scenery,loader);
       room=guestRoom.root;scene.add(room);return;
+    }
+    if(p.inside===8){
+      hotelRoom??=KubachiHotelArt(T);
+      room=hotelRoom.root;scene.add(room);return;
     }
     const geo=rooms.get(p.inside);
     room=group();room.position.set(0,-500,0);mesh(geo,matte,room);
@@ -919,6 +942,9 @@ window.KubachiHighland=async function(canvas){
   }
   function pass(p,x,z,feet){
     if(x< -2199||x>1399||z< -2199||z>1199||p.inside)return false;
+    const traffic=p.car>=0&&(p.police||p.lane||p.kin);
+    if(traffic&&window.KubachiResort?.garden(x,z))return false;
+    if(x< -1479&&x> -1523&&z>46&&z<90&&window.KubachiResort?.inPond(x,z)&&!KubachiResort.inPond(p.x,p.z))return false;
     // Guests already occupy those rows, so the visitor's aisle constraint
     // must not trap them when stepping aside or falling. Keep the same
     // physical tables, stage and columns that stop a vehicle.
@@ -970,9 +996,10 @@ window.KubachiHighland=async function(canvas){
     // Sample along the car for trunks and the hand-modelled house. Triangle
     // tests below cover the actual bumper corners, including long vans.
     const n=car?Math.ceil(l/w)*2:0;
+    const avoidTrail=!!traffic||p.pid==='@bus';
     for(let j=0;j<=n;j++){
       const d=n?(l-w*.54)*(2*j/n-1):0,X=x+c*d,Z=z+s*d;
-      if(typeof window!=='undefined'&&window.KubachiBurialPath?.blocked(X,Z,w,car))return false;
+      if(typeof window!=='undefined'&&window.KubachiBurialPath?.blocked(X,Z,w,avoidTrail))return false;
       if(scenery.blocksTree?.(X,Z,w)&&h<base+4.3)return false;
       if(p.fairBlock?.(X,Z,w))return false;
       if(typeof laneLife!=='undefined'&&laneLife?.blocked(p,X,Z,w,h))return false;
@@ -1100,11 +1127,22 @@ window.KubachiHighland=async function(canvas){
       lastCheck=performance.now();stream(p.x,p.z);
     }
     if(interior===22)peers=peers.filter(q=>q.inside===22&&q.visit===p.visit);
-    scenery.update(p,dt,clock,atlas.garage[subject.car]);insideScene(p);home(p,dt,peers);
+    const loss=p.powerLoss||0,mistLevel=p.valleyMist||0;
+    // The next game day starts at 07:30. Ease into dawn over the end of
+    // the night. An outage affects the lamps, never the sun or the clock.
+    const dawn=clamp((p.hour-23.55)/.45,0,1);
+    const day=clamp(1.6*sin((p.hour-6)*PI/13),0,1)+dawn*dawn*(3-2*dawn)*1.6*sin(1.5*PI/13),amber=1-day;
+    const midnight=!!(p.nightRound&&car&&!interior);
+    const lamp=midnight?1:Math.max(loss,interior?0:mistLevel*.65)*(1-day*.83);
+    scenery.update(p,dt,clock,atlas.garage[subject.car],day,lamp);insideScene(p);home(p,dt,peers);
     if(estate&&p.shared&&estate.root.visible)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
     household?.update(p,peers,clock);
-    indoorGlow.visible=!!p.inside&&!p.blackout;
-    if(interior===22){
+    indoorGlow.visible=!!p.inside&&loss<1;
+    if(interior===8){
+      hotelRoom.update(p,peers,clock,day);
+      indoorGlow.position.set(p.ix,-497.42+KubachiHotel.height(p),p.iz+.5);
+      indoorGlow.color.setHex(p.lower?0xbadfff:0xffe6c6);indoorGlow.intensity=.63;
+    }else if(interior===22){
       indoorGlow.position.set(.38,-497.39,-1.68);indoorGlow.intensity=.61;
       indoorGlow.color.setHex(guestRoom.update(p,peers,p.familyArt));
     }else if(interior===21){
@@ -1112,6 +1150,7 @@ window.KubachiHighland=async function(canvas){
       indoorGlow.intensity=.901*familyRooms.lights[KubachiRooms.roomAt(p.ix,p.iz)].x;
       indoorGlow.color.setHex(0xffefe4);
     }else{indoorGlow.position.set(1.45,-497.5,.55);indoorGlow.intensity=1.45;indoorGlow.color.setHex(0xffd99a)}
+    if(interior!==21)indoorGlow.intensity*=1-loss;
     coffeeRoom?.show(p,peers);
     showWorld(!interior,x,z);
     const fair=!interior&&window.KubachiFestivalYard?.near(x,z);
@@ -1131,7 +1170,6 @@ window.KubachiHighland=async function(canvas){
     const residents=[];
     const renderActor=q=>{
       let shown=f?.poses.get(q)||household?.pose(q)||q;
-      if(shown.car>=0&&(p.blackout||p.nightFog)&&shown.hour!==22)shown={...shown,hour:22};
       const grip=shown.carriedHandle;
       if(Number.isFinite(grip?.x))shown={...shown,a:grip.a,x:grip.x,z:grip.z,supportY:grip.y};
       const outside=interior===21&&shown.inside===0&&hypot(shown.x-plot.x,shown.z-plot.z)<85;
@@ -1163,8 +1201,6 @@ window.KubachiHighland=async function(canvas){
     const sunDir=dome.material.uniforms.sunDir.value.set(-42+arc*8,48,-32+arc*54);
     warm.target.position.set(sx,y,sz);warm.position.copy(warm.target.position).add(sunDir);
     scenery.market?.update(p,peers,dt);
-    const outage=!!p.blackout,fogNight=!!p.nightFog;
-    const day=outage||fogNight?0:clamp(1.6*sin((p.hour-6)*PI/13),0,1),amber=1-day;
     window.KubachiMarsh?.draw(T,scene,p,clock,day,actors);
     warm.color.setRGB(1,.902-.32*amber,.786-.39*amber);
     warm.intensity=interior?.22:.145+.659*day;sky.intensity=interior?.76:.47+.164*day;
@@ -1174,24 +1210,25 @@ window.KubachiHighland=async function(canvas){
     const mist=overlook?.(x,z,interior||p.nightRound?0:p.hour,day)||0;
     if(mist){warm.intensity*=1-.47*mist;sky.intensity*=1+.152*mist}
     scene.fog.color.setRGB(.37+.47*day,.44+.443*day,.6+.308*day);
-    const midnight=!!(p.nightRound&&car&&!interior||outage||fogNight&&!interior);
-    weather.update(day,midnight,fogNight);
+    weather.update(day,midnight,mistLevel);
     if(interior)weather.hide();
     dome.material.uniforms.midnight.value=midnight?1:0;
-    beam.visible=midnight;
-    rearGlow.visible=midnight&&car;
+    beam.visible=lamp>.001;
+    rearGlow.visible=beam.visible&&car;
     beam.angle=car?.617:.46;
-    beam.intensity=!car?2.13:outage||fogNight?1.72:1.12;
+    beam.intensity=lamp*(!car?2.13:midnight?1.12:1.72);
     if(midnight){
       scene.fog.color.setRGB(.077,.102,.178);
       sky.intensity=.27;sky.groundColor.setHex(0x81798c);
       warm.color.setRGB(.48,.68,1);warm.intensity=.23;
+    }
+    if(beam.visible){
       const U=cos(p.a),V=sin(p.a),slope=Math.tan(p.roadPitch||0),nose=p.car===10?2.36:2.13;
       beam.position.set(x+U*nose,y+.74+nose*slope,z+V*nose);
       beam.target.position.set(x+U*14,y+14*slope-.55,z+V*14);
       rearGlow.position.set(x-U*nose,y+.48-nose*slope,z-V*nose);
-      rearGlow.intensity=p.handbrake?.48:.14;
-      if(outage){warm.intensity=.103;sky.intensity=.191}
+      rearGlow.intensity=lamp*(p.handbrake?.48:.14);
+      if(!interior)sky.intensity*=1-.36*loss*(1-day);
       if(!car){
         // A warm hand light follows the direction of the view. Keep its cone
         // on the path ahead even on the steep ribbons of the old village.
@@ -1201,10 +1238,10 @@ window.KubachiHighland=async function(canvas){
         beam.target.position.set(x+dx*reach,base+clamp(groundY-base,-3.4,3.4)-.34,z+dz*reach);
       }
     }
-    weather.scatter(fogNight&&!interior,car,beam,p.a);
+    weather.scatter(!interior&&day<.25?mistLevel*(1-day*4):0,car,beam,p.a);
     // Open up the view smoothly as the square and the tower come into frame.
     const approach=(cx,cz,heading)=>{
-      if(interior||stage||car)return 0;
+      if(interior||stage||car||p.horse)return 0;
       const w=clamp(1-hypot(x-cx,z-cz)/8,0,1)*clamp((cos(yaw-heading)-.55)*2.6,0,1);
       return w*w*(3-2*w);
     };
@@ -1260,7 +1297,8 @@ window.KubachiHighland=async function(canvas){
     const extraArm=car&&!cam.driver?clamp((atlas.garage[subject.car]?.[1]||0)*.001-4.45,0,1.1)*1.62*portrait:0;
     const lens=car&&!parked&&!cam.driver?cam.driveLens:null;
     const raised=lens?.rise>0;
-    const dist=car?6.29+(lens?.extend||0)+extraArm+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:p.horse?5.18:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
+    const galloping=p.horse&&p.duelling;
+    const dist=galloping?6.8:car?6.29+(lens?.extend||0)+extraArm+cam.pursuit*1.3+cam.liftTail*.8-cam.tailVan*3.4:interior?2.56:p.horse?6.48:stage?3.72:3.97+scenic*(1.21+portrait*1.52);
     let arm=dist,roofSlope=Infinity;
     const underpass=!car&&!interior&&hypot(x+13.5,z-23.3)<7&&y<1.61;
     if(!interior&&!stage){
@@ -1328,6 +1366,7 @@ window.KubachiHighland=async function(canvas){
       high=Math.max(behind-.86,follow+cam.extraY);
     }else cam.extraY=null;
     camera.position.set(backX,high+(car?1.24:p.horse?1.94:1.49)+arm*(interior?.1:car?.16:.225)+cam.pitch*arm+(stage?.43:0),backZ);
+    if(galloping)camera.position.y+=Math.min(1,arm/5)*1.1;
     if(raised)camera.position.y+=lens.rise*Math.min(1,arm/4);
     if(car&&p.duelling&&!cam.driver)camera.position.y+=(p.patrolRide?2.85:1.19)*Math.min(1,arm/5);
     if(car)camera.position.y+=cam.pursuit*.65+cam.liftTail*3.2+cam.tailVan*3.1;
@@ -1365,7 +1404,7 @@ window.KubachiHighland=async function(canvas){
     }else cam.cafeShift=cam.cafeWide=0;
     const pan=tower*.77-plaza*.36+cafe*(cafePan*3.7-1.02)+cam.cafeShift;
     const ahead=1.42+(raised?lens.lead*Math.min(1,arm/4):0);
-    camera.lookAt(x+dx*ahead-dz*pan,follow+(car?1.02:p.horse?1.56:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*ahead,z+dz*ahead+dx*pan);
+    camera.lookAt(x+dx*ahead-dz*pan,follow+(car?1.02:p.horse?1.32:1.16)+tower*2.72+plaza*.6+cafe*.54+shrine*1.54+arcade*.53-cam.pitch*ahead,z+dz*ahead+dx*pan);
     const rush=car&&!cam.driver&&!chase?clamp((abs(p.speed||0)-5)/19,0,1):0;
     cam.rush=car?(cam.rush||0)+(rush-(cam.rush||0))*(1-Math.exp(-dt*2.4)):0;
     if(car&&p.duelling&&!cam.driver&&cam.packRoll)camera.rotateZ(cam.packRoll);
@@ -1565,6 +1604,8 @@ window.KubachiHighland=async function(canvas){
       const rate=11+Math.max(0,abs(delta)-.05)*70;
       cam.gaze+=delta*(1-Math.exp(-dt*rate));
       camera.rotateX(cam.gaze-angle);
+      if(cam.eyeYaw)camera.rotateY(-cam.eyeYaw);
+      if(cam.eyePitch)camera.rotateX(-cam.eyePitch);
     }else cam.gaze=null;
     if(!car&&!interior)KubachiTower.view(p,cam,camera,actors.get('me')?.o);
     scenery.stairOpen.value=p.climb?1:0;
@@ -1639,6 +1680,15 @@ window.KubachiHighland=async function(canvas){
       }
       for(const o of residents)o.visible=false;
     }else facade?.hide();
+    if(cam.fish){
+      if(interior||car||abs(p.speed)>.22||p.hit||p.horse||!KubachiResort.fishView(p.x,p.z))cam.fish=null;
+      else{
+        const [u,v,X,Z]=cam.fish;
+        camera.position.set((u+X)*.5,110.17,(v+Z)*.5);
+        camera.lookAt(X,106.58,Z);
+      }
+    }
+    if(interior===8)hotelRoom.view(camera,p,cam,actors);
     if(interior===22)guestRoom.view(camera,p,cam,actors,peers);
     eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);
@@ -1649,7 +1699,7 @@ window.KubachiHighland=async function(canvas){
   }
   function label(p){
     if((p.inside===10||p.inside===21)&&actors.get(p.pid)?.o.visible===false)return null;
-    const a=v(p.inside?p.ix:p.x,(p.inside?-500:p.footY??floorY(p.x,p.z))+(p.inside===22&&p.guestSeat?.76:p.orchardSeat?1.49:p.sitting?1.62:p.horse?2.78:2.03),p.inside?p.iz:p.z);
+    const a=v(p.inside?p.ix:p.x,(p.inside===8?-500+KubachiHotel.height(p)-(KubachiHotel.swimming(p)?1.21:0):p.inside?-500:p.footY??floorY(p.x,p.z))+(p.inside===22&&p.guestSeat?.76:p.orchardSeat?1.49:p.sitting?1.62:p.horse?2.78:2.03),p.inside?p.iz:p.z);
     const pose=performanceFrame?.poses.get(p);
     if(pose){a.x=pose.x;a.z=pose.z}
     a.project(camera);
@@ -1669,6 +1719,7 @@ window.KubachiHighland=async function(canvas){
   const start=await Promise.all([atlasData,fetchData('people'),fetchData('rooms'),request('7_7'),landmark('square')]);
   [atlas,avatar,rooms]=start;
   plot.registerRoad(atlas);
+  window.KubachiResort?.registerRoads(atlas);
   atlas.garage.push(...KubachiSport.specs);
   const studio=KubachiPortraits(T,avatar,loader);
   const coach=window.KubachiCoachwork(T,atlas,cars,{ground:tyreGround,renderer,scene,camera,person:studio.person});

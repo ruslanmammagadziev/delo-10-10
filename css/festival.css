@@ -108,3 +108,95 @@
   #day #lv-pane .lf-paths button{padding:5px 6px;gap:2px;font-size:12.5px}
   #day #lv-pane:has(.lf-paths)>.lv-note{font-size:12px}
 }
+
+/* Quick public heat. Player names stay inside their own flex column. */
+#lv-pane .lf-peer,#lv-pane .lf-bots,#lv-pane .lf-guests button,.lf-call{display:flex;align-items:center;gap:8px;min-width:0}
+#lv-pane .lf-peer>:first-child,#lv-pane .lf-guests span,.lf-call>div{flex:1;min-width:0}
+#day #lv-pane .lf-peer button:first-child{width:auto;flex:1 1 0%}
+#day #lv-pane .lf-fast{width:auto;flex:none}
+#day #lv-pane .lf-fast,#day #rc-root .rc-quick{min-height:44px;background:#ffe098;color:#32230e;font-size:15px;box-shadow:none;border:0;padding:9px 13px;border-radius:14px}
+#day #rc-root .rc-quick{width:100%;margin-bottom:10px}
+#lv-pane .lf-switch{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;flex:1}
+#day #lv-pane .lf-switch button{min-height:43px;font-weight:800;font-size:14px;padding:8px 4px;box-shadow:none}
+#day #lv-pane .lf-switch button.lf-pick{background:#ffdf91;color:#30220d;border-color:#ffdf91}
+#day #lv-pane .lf-cover.lf-moon{background:linear-gradient(12deg,#151322f5,#20243830),url(highland/race-night.webp) center/cover}
+#lv-pane .lf-bots strong,#lv-pane .lf-guests>strong{font-size:14px;color:#ffedc8}
+#lv-pane .lf-guests{display:grid;gap:6px;min-width:0}
+#day #lv-pane .lf-guests button{min-height:44px;padding:10px 12px;box-shadow:none;text-align:left}
+#lv-pane .lf-guests b{color:#ffdc88;font-size:13px}
+#lv-pane .lf-guests span,.lf-call strong,.lf-call small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body .lf-call{position:fixed;z-index:125;top:calc(var(--top,10px) + 52px);left:50%;transform:translateX(-50%);width:min(94vw,448px);padding:10px 8px 10px 15px;gap:5px;border:1px solid #f7dab568;border-radius:17px;background:#152321f5;color:#fff;box-shadow:0 6px 24px #10090466;pointer-events:auto;font:700 15px/1.3 Nunito,sans-serif}
+body .lf-call.lf-moon{background:#191b31f7}
+body .lf-call[hidden],body:has(.lf-call:not([hidden])) #rc-welcome,body:has(.lf-call:not([hidden])) #notify{display:none!important}
+.lf-call small{font-size:12px;color:#eddcc2;margin-top:3px}
+body .lf-call button{touch-action:manipulation;min-height:44px;min-width:39px;border-radius:12px;border:0;background:#ffffff0b;box-shadow:none;color:white;padding:6px;font-size:23px}
+body .lf-call button.lf-go{padding:9px 12px;background:#ffda87;color:#312416;font:800 15px Nunito,sans-serif}
+@media (max-height:510px){body .lf-call{top:var(--top,6px);padding-block:6px}}
+
+/* Horse racing. Keep the centre available for the crest of the next hill. */
+#day #lv-pane .lf-cover.eq-cover{
+  background:linear-gradient(95deg,#092928 0%,#124540 39%,#0d392d47 70%,#10292100),var(--coat) right 35%/auto 153% no-repeat,#283a30;
+  text-shadow:0 2px 6px #051e1bbb
+}
+#day #lv-pane .eq-cover small{color:#ffe0a1}
+#day #lv-pane .eq-choice img{height:clamp(78px,13dvh,124px);border:1px solid #ffdc883b}
+#play.riding-heat #ride{justify-content:space-between}
+#play.riding-heat #ride [data-hold=w]{font-size:clamp(15px,4vw,20px)}
+#eq-panel{
+  position:absolute;bottom:calc(135px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  width:min(268px,82vw);padding:10px 15px 13px;border:1px solid #cfe5da61;border-radius:20px;
+  pointer-events:none;background:linear-gradient(152deg,#0b2a25ee,#0c1920e8);color:#fff;
+  box-shadow:0 6px 21px #071a1533;font:800 13px/1.2 Nunito,sans-serif;font-variant-numeric:tabular-nums
+}
+#eq-panel>div{display:flex;justify-content:space-between;align-items:center}
+#eq-panel #eq-lane,#eq-panel #eq-power{position:relative;background:#d3fcf329;height:5px;border-radius:8px;margin:6px 0 0}
+#eq-panel #eq-lane{height:9px;margin:9px 0 12px}
+#eq-panel i{height:100%;display:block;background:#ffcd6b;border-radius:8px;position:absolute}
+#eq-lane em{position:absolute;background:white;border-radius:50%;width:13px;height:13px;transform:translateX(-50%);box-shadow:0 0 0 2px #172425}
+#eq-panel #eq-power i,#eq-panel .inside i{background:#75e8be}
+#eq-panel.tired #eq-power i{background:#ff935a}
+#eq-goal,#eq-hits{color:#ffda8b}
+#eq-force{color:#9df4d2}
+#eq-panel.tired #eq-force{color:#ffb997}
+@media (orientation:landscape) and (min-width:602px){
+  #eq-panel{bottom:auto;top:var(--top);width:clamp(174px,29vw,245px);padding:8px 13px 10px}
+}
+@media (max-height:460px){
+  #eq-panel{font-size:12px}
+  #eq-panel #eq-lane{margin:6px 0 9px}
+}
+
+#tags span.eq-name{max-width:84px;font:800 11px/1.2 Nunito,sans-serif;color:#adf6dd;background:#0d332de0;border-color:#86eac778;padding:3px 8px;pointer-events:none}
+#tags span.eq-name.eq-bot{color:#fff3ca;background:#1a2229bf;border-color:#fff3}
+#tags span.eq-name[hidden]{display:none}
+@media (orientation:landscape) and (min-width:602px){
+  #play.riding-heat #vs-count:has(#lf-count){top:38%}
+  #play.riding-heat #vs-top .vs-card:has(#lf-time){max-width:min(235px,31vw)}
+}
+
+/* Direct invitations use the same two targets on the street and in the directory. */
+#lv-pane .lf-invite{display:grid;gap:9px}
+#day #lv-pane .lf-invite button{min-height:84px;padding:15px 30% 15px 17px;text-align:left;color:#fffdf1;justify-content:flex-start;font-size:clamp(16px,4vw,21px);font-weight:900;line-height:1.1;border-radius:16px;text-shadow:0 1px 5px #07161090;border:1px solid #ffffff32}
+#day #lv-pane .lf-road{background:linear-gradient(94deg,#10211ff7 3%,#112822c9 44%,transparent 78%),url(highland/race-alfa.webp) right 8px center/auto 85% no-repeat,url(highland/race-day.webp) center/cover}
+#day #lv-pane .lf-ride{background:linear-gradient(94deg,#251f17f5,#2b2318c9 44%,transparent 76%),url(highland/horse-2.webp?v=1) right 37%/auto 160% no-repeat,#64523d}
+#lv-pane .lf-wait,#lv-pane .lf-stepper{display:flex;align-items:center;gap:10px;min-width:0}
+#lv-pane .lf-wait{padding:12px 0}
+.lf-wait b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lf-wait span{margin-left:auto;white-space:nowrap;font-size:14px}
+.lf-wait i{width:8px;height:8px;border-radius:50%;background:#f8c06a;flex:none}
+#lv-pane .lf-stepper{justify-content:center;gap:17px}
+#day #lv-pane .lf-stepper button{width:50px;min-height:44px;line-height:1;font-size:22px;padding:5px}
+#day #lv-pane .lf-stepper strong{min-width:76px;text-align:center}
+#day #lv-pane .lf-stepper button:disabled{opacity:.38}
+.vc-social summary{cursor:pointer;padding:14px 5px;font-weight:800}
+#pause-menu .lf-call{line-height:1.3;font-size:15px}
+#pause-menu .lf-call button{display:flex;align-items:center;justify-content:center;color:white;padding:6px;width:auto;border:0}
+#pause-menu .lf-call .lf-go{color:#312416;padding-inline:12px;background:#ffda87}
+@media(orientation:landscape) and (max-height:510px){
+  #lv-pane .lf-invite{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #day #lv-pane .lf-invite button{min-height:72px;padding:12px max(60px,34%) 12px 12px}
+  #lv-pane:has(.lf-list)>.lf-stepper{grid-column:1}
+}
+
+#day #lv-pane .lf-person strong{font:800 clamp(24px,6vw,32px)/1.12 'Sofia XC',Nunito,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#day #lv-pane .lf-person span{flex:none}

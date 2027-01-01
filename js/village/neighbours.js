@@ -148,21 +148,22 @@ window.KubachiNeighbours=(()=>{
     // vestibule. The long hall runs WNW along the road above the school.
     const {rect,warp}=axes(-123,-10,.43633),roof=0xb03839;
     const H=20.04;
-    const walls=shell(rect(-39.25,-6.86,-13.45,6.86),4.4,10.68,H,0xf5f2e9,0x9c998b);
-    const head=shell(rect(-13.54,-11.85,-2,11.85),4.21,9.33,H+.27,0xf5f2e7,0x847b71);
-    const front=shell(rect(-2.2,-4.41,.4,4.41),5.08,8.67,14.23,0xe9e7da);
+    const walls=shell(rect(-39.25,-6.86,-13.45,6.86),4.4,10.68,H,0xffffff,0x9c998b);
+    const head=shell(rect(-13.54,-11.85,-2,11.85),4.21,9.33,H+.27,0xffffff,0x847b71);
+    const front=shell(rect(-2.2,-4.41,.4,4.41),5.08,8.67,14.23,0xffffff);
     hip(-39.68,-7.26,-9.1,7.26,H,2.51,roof,false,.73,warp);
     hip(-13.99,-12.24,-1.62,12.24,H+.27,2.69,0xb53639,true,.56,warp);
     hip(-2.96,-4.78,.74,4.78,14.23,.85,roof,true,.65,warp);
     for(const f of [walls[1],walls[3],head[2],head[1],head[3]]){
       const W=f.L,N=W>18?7:3;
-      for(const dy of [13.76,19.6])f.ledge(W/2,dy,W+.12,.2,.17,0xe2dacb,3);
+      for(const dy of [13.76,19.6])f.ledge(W/2,dy,W+.12,.2,.17,0xf7f8f7,3);
       for(let j=0;j<N;j++){
         const s=(j+.5)*W/N;
         f.opening(s,14.67,1.86,3.73,0xdeebe9,3,3);
         if(f===head[2]&&Math.abs(s-W/2)>5)for(const y of [10.33])f.opening(s,y,1.91,2.34,0xd5dad7,3,2);
         else if(f===walls[3]||f===head[3])f.opening(s,11.38,1.64,1.98,0xe5e2d6);
-        f.ledge(j*W/N+.1,19.65,.23,5.97,.124,0xe3e0d1,3);
+        // Ledges use centre height. Keep the pilasters between the two bands.
+        f.ledge(j*W/N+.1,16.68,.23,5.84,.124,0xf7f8f7,3);
       }
     }
     const f=front[2],m=f.L/2;

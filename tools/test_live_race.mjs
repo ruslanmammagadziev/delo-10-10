@@ -67,7 +67,7 @@ test('A current public seat and an allowed car are mandatory. Public sync remain
   const r=await race(a,'create',null,{route:3,car:2});
   assert.equal(r.members[0].name,a.name);verify(r);
   const n=queries,v=await village(b);assert.equal(queries,n+1);
-  assert.deepEqual(v.race,{id:r.id,route:3,phase:'lobby',count:1,joined:false});
+  assert.deepEqual(v.race,{id:r.id,route:3,phase:'lobby',count:1,joined:false,organizer:a.seat});
   assert.equal(v.peers[0].livery,3);assert.equal(v.peers[0].kit,2**47);
   await village(a,{...base,livery:4,kit:2**48});
   const p=(await village(b)).peers[0];assert.equal(p.kit,0);assert.equal(p.livery,0);
@@ -171,6 +171,8 @@ test('All four tracks are finishable on the actual road. Result, next heat and p
       assert.deepEqual(x,y);assert.equal(x.phase,'done');
       assert(x.members.every(v=>v.finish>r.startAt));
       assert.equal(x.winner,x.members.find(p=>p.slot===0).pid);
+      const [winner]=await sql`SELECT victories,equestrian FROM kb_live WHERE seat=${x.winner}`;
+      assert.deepEqual(winner,{victories:1,equestrian:0});
       continue;
     }
     const crossing=await sync(a,r,{pose:poseAt(r,road.length+.08)});
@@ -230,6 +232,31 @@ test('The clock closes a timed-out race without inventing a winner. An inactive 
   const x=await race(a,'create',null,{car:1,route:0});
   await advance(20500,a,b);assert.equal(await sync(b,x),null);
 });
+test('Lobby changes preserve the grid and apply each driver’s own validated build',async()=>{
+  const {a,b,r}=await group();
+  const build=[1,0,3,3],trim=[4,2,2**46];
+  await reject(race(b,'join',r.id,{car:3,build:[3,3,3,3]}),'build');
+  await reject(race(b,'join',r.id,{car:3,trim:[4,0,2**48]}),'build');
+  await sync(b,r,{tuning:true});
+  await reject(race(a,'start',r.id),'tuning');
+  const joined=await race(b,'join',r.id,{car:3,build,trim});
+  assert.equal(joined.members.length,2);
+  assert.equal(member(joined,b).slot,member(r,b).slot);
+  assert.deepEqual(member(joined,b).trim,trim);
+  const changed=await race(a,'join',r.id,{car:7,build:[3,2,0,0]});
+  assert.equal(member(changed,b).car,3);
+  assert(!member(changed,b).trim&&!member(changed,b).build);
+  assert.deepEqual(member(await sync(b,r),b).build,build);
+  await race(a,'start',r.id);
+  await reject(race(b,'join',r.id,{car:4}),'started');
+  await sync(a,r,{ready:true});await sync(b,r,{ready:true});
+  await advance(8200,a,b);
+  const boost=(u,car,shot)=>race(u,'nitro',r.id,{pose:poseAt(r,4,0,car),shot}).then(s=>member(s,u).fuel);
+  assert.equal(await boost(a,7,1),undefined);
+  assert.equal((await boost(b,3,1)).used,1);
+  await advance(7100,a,b);
+  assert.equal((await boost(b,3,2)).used,2);
+});
 test('Public boost is per-seat, rechargeable, sequenced and blocked during a reset',async()=>{
   const {a,b,r}=await started();
   const fire=(shot,speed=10)=>race(a,'nitro',r.id,{pose:{...poseAt(r,4),speed},shot}).then(x=>member(x,a).fuel);
@@ -248,4 +275,162 @@ test('Public boost is per-seat, rechargeable, sequenced and blocked during a res
   assert.equal((await fire(3)).used,2);
   await advance(1200,a,b);
   assert.equal((await fire(3)).used,3);
+});
+
+test('Public night sprint: only the named visitor gets a call, another driver can help recruit, bots finish on the shared clock',async()=>{
+  now+=600000;
+  const a=await enter(),b=await enter(),c=await enter(),d=await enter();
+  await reject(race(a,'create',null,{car:1,route:2,bots:4}),'invalid');
+  await reject(race(a,'create',null,{car:1,route:2,to:'not_here'}),'absent');
+  const r=await race(a,'create',null,{car:1,route:2,to:b.seat,night:true});
+  assert.equal((await village(b)).race.from,a.seat);
+  assert.equal((await village(c)).race.from,undefined);
+  await reject(race(d,'call',r.id,{to:c.seat}),'private');
+  await race(b,'join',r.id,{car:1});
+  await reject(race(b,'bots',r.id,{bots:2}),'host');
+  await race(b,'call',r.id,{to:c.seat});
+  assert.equal((await village(c)).race.from,b.seat);
+  await race(c,'join',r.id,{car:2});
+  const field=await race(a,'bots',r.id,{bots:2});
+  assert.equal(field.members.length,5);assert.equal(field.night,true);
+  assert.equal(field.members.filter(x=>x.bot).length,2);
+  assert.equal(new Set(field.members.map(x=>x.slot)).size,5);
+  await race(a,'start',r.id);
+  await reject(race(a,'call',r.id,{to:d.seat}),'started');
+  for(const driver of [a,b,c])await sync(driver,r,{ready:true});
+  await advance(12000,a,b,c);
+  let u=await sync(a,r);
+  assert.equal(u.phase,'live');assert(u.members.at(-1).m>20);
+  assert.deepEqual(u.members.slice(-2),(await sync(b,r)).members.slice(-2));
+  for(let i=0;i<36&&u.phase==='live';i++){
+    await advance(10000,a,b,c);
+    for(const driver of [a,b,c])u=await sync(driver,r);
+  }
+  assert.equal(u.phase,'done');
+  assert.equal(u.winner,'pace0');assert.equal((await sync(a,r)).winner,u.winner);
+});
+test('A real entrant always takes precedence over a bot in a full field',async()=>{
+  const {a,r}=await group(11);
+  const x=await race(a,'bots',r.id,{bots:3});assert.equal(x.bots,1);
+  const b=await enter();
+  const full=await race(b,'join',r.id,{car:2});assert.equal(full.bots,0);assert.equal(full.members.length,12);
+});
+
+test('mounted heats use a shared clock, directions and gates, never a client finish or car',async()=>{
+  for(const [route,path] of RaceSpec.bridle(MayakTrack).entries()){
+    now+=500000;
+    const a=await enter(),b=await enter(),options={route,horse:true,bots:1,coat:6,to:b.seat};
+    await assert.rejects(race(a,'create',null,{...options,route:2}));
+    let r=await race(a,'create',null,options);
+    const invite=(await village(b)).race;
+    assert.equal(invite.horse,true);assert.equal(invite.from,a.seat);
+    await assert.rejects(race(b,'join',r.id,{car:1}));
+    await assert.rejects(race(b,'join',r.id,{horse:true,coat:7}));
+    r=await race(b,'join',r.id,{horse:true,coat:2});
+    assert.equal(member(r,b).coat,2);assert.equal(member(r,a).coat,6);
+    assert.equal(r.members.length,3);verify(r);
+    await race(a,'start',r.id);await sync(b,r,{ready:true});
+    r=await sync(a,r,{ready:true});assert.equal(r.startAt,now+8000);
+    await advance(8000,a,b);
+    r=await sync(a,r,{pose:poseAt(r,100),reins:{from:0,keys:'4'.repeat(100)}});
+    assert.equal(member(r,a).m,0);
+    await assert.rejects(sync(a,r,{reins:{from:0,keys:'9'}}));
+    const s=RaceSpec.saddle(member(r,a).slot);
+    for(let i=0;i<60&&r.phase!=='done';i++){
+      const from=s.tick;
+      let keys='';
+      for(let j=0;j<40&&!s.time;j++){
+        const d=(path.flags[s.passed]?.side||0)-s.side;
+        const k=4+(Math.abs(d)>.34?Math.sign(d):0);
+        keys+=k;RaceSpec.stride(path,s,k);
+      }
+      await advance(2000,a,b);
+      r=await sync(a,r,{reins:{from,keys}});
+      assert.equal(member(r,a).m,s.m);
+      if(!i){
+        r=await sync(a,r,{reins:{from,keys}});
+        assert.equal(member(r,a).m,s.m);
+      }
+      r=await sync(b,r,{reins:{from:i*40,keys:'1'.repeat(40)}});
+    }
+    assert.equal(s.hits,path.flags.length);
+    assert.equal(r.phase,'done');assert.equal(r.winner,a.seat);
+    assert.equal(member(r,a).finish-r.startAt,s.time);
+    const [winner]=await sql`SELECT victories,equestrian FROM kb_live WHERE seat=${r.winner}`;
+    assert.deepEqual(winner,{victories:0,equestrian:1});
+    assert.ok(member(r,b).finish>member(r,a).finish);
+    verify(r);
+  }
+});
+
+test('six horse lanes, human priority, host migration and a delayed rider',async()=>{
+  now+=500000;
+  const riders=[];
+  for(let i=0;i<7;i++)riders.push(await enter());
+  const [host,b,c]=riders,choice={horse:true,coat:3};
+  let r=await race(host,'create',null,{...choice,route:1,bots:3});
+  for(const u of riders.slice(1,6))r=await race(u,'join',r.id,choice);
+  assert.equal(r.members.length,6);assert(!r.members.some(u=>u.bot));
+  assert.equal(new Set(r.members.map(u=>u.rider.side)).size,6);
+  await reject(race(riders[6],'join',r.id,choice),'busy');
+  await race(host,'leave',r.id);
+  r=await race(b,'start',r.id);
+  assert.equal(r.host,b.seat);
+  for(const u of riders.slice(1,6))r=await sync(u,r,{ready:true});
+  await advance(8000,...riders);
+  await advance(7200,...riders);
+  r=await sync(c,r,{reins:{from:0,keys:'4'.repeat(120)}});
+  let s=member(r,c).rider;
+  assert.equal(s.tick,120);
+  assert(s.m<66);
+  r=await sync(c,r,{reins:{from:120,keys:'4'.repeat(80)}});
+  assert.equal(member(r,c).rider.tick,144);
+  r=await race(b,'leave',r.id);
+  assert(!member(r,b));assert.equal(r.host,c.seat);
+  await assert.rejects(sync(c,r,{reins:{from:144,keys:'0'.repeat(121)}}));
+});
+
+test('a direct challenge is private until both consent, then either can see the same grid',async()=>{
+  now+=500000;
+  const a=await enter(),b=await enter(),c=await enter();
+  const ask=()=>request(a,'invite',null,{to:b.seat,horse:true,route:0,coat:2});
+  const {invite:i}=await ask();
+  assert.equal((await ask()).invite.id,i.id);
+  assert.equal((await village(b)).invite.from,a.seat);
+  assert.equal((await village(a)).invite.to,b.seat);
+  assert.ok(!(await village(c)).invite);
+  assert.ok(!(await village(a)).race);
+  await reject(request(c,'accept',i.id,{coat:1}),'private');
+  await reject(request(c,'invite',null,{to:b.seat,route:1,car:1}),'invited');
+  const r=await race(b,'accept',i.id,{coat:1});
+  verify(r);
+  assert.equal(r.host,a.seat);
+  assert.equal(r.members.length,2);
+  assert.equal(member(r,a).coat,2);
+  assert.equal(member(r,b).coat,1);
+  assert.equal((await village(a)).race.joined,true);
+  assert.ok(!(await village(b)).invite);
+  assert.equal((await race(b,'accept',i.id,{coat:1})).members.length,2);
+  assert.equal((await sync(a,r)).id,r.id);
+  assert.equal((await race(a,'bots',r.id,{bots:2})).members.length,4);
+  assert.equal((await race(a,'start',r.id)).phase,'grid');
+});
+test('rejection, cancellation and expiration leave the village free for a new event',async()=>{
+  now+=500000;
+  const a=await enter(),b=await enter();
+  const ask=async()=>(await request(a,'invite',null,{to:b.seat,night:true,route:1,car:1})).invite.id;
+  let id=await ask();
+  await request(b,'decline',id);
+  assert.ok((await village(a)).invite.declined);
+  assert.ok(!(await village(b)).invite);
+  await reject(ask(),'slow');
+  await advance(8200,a,b);
+  id=await ask();await request(a,'cancel',id);
+  await reject(request(b,'accept',id,{car:1}),'expired');
+  id=await ask();await advance(47000,a,b);
+  await reject(request(b,'accept',id,{car:1}),'expired');
+  assert.ok(!(await village(a)).race);
+  const r=await race(b,'accept',await ask(),{car:1});
+  assert.ok(r.night);
+  assert.equal(r.members.length,2);
 });

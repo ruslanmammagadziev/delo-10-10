@@ -1,5 +1,6 @@
 import {craftSchema,craft} from './craft.mjs';
 import {commonsSchema,commons} from './commons.mjs';
+import {residentSchema,activity,census,residents} from './residents.mjs';
 import {liveRace} from './live_race.mjs';
 import {square,squareSchema} from './square.mjs';
 import {liveSchema,live,exitLive,publicName} from './live.mjs';
@@ -58,6 +59,7 @@ export async function schema(sql){
     uid text PRIMARY KEY, nick text NOT NULL, rev integer NOT NULL DEFAULT 0,
     state jsonb, changed timestamptz NOT NULL DEFAULT now())`;
   await sql`ALTER TABLE kb_players ADD COLUMN IF NOT EXISTS last_supply text`;
+  await residentSchema(sql);
   await sql`CREATE TABLE IF NOT EXISTS kb_bonds (
     a text NOT NULL, b text NOT NULL, since timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(a,b))`;
   await sql`CREATE TABLE IF NOT EXISTS kb_rooms (
@@ -82,6 +84,9 @@ function pose(p,name){
 export async function play(sql,{id,name,username},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
+  if(op==='residents')return residents(sql,id,q,check,nonce);
+  if(op==='census')return census(sql,id,check);
+  if(op==='activity')return activity(sql,id,nonce);
   if(op==='voiceIce'){
     const urls=(process.env.TURN_URLS||'').split(',').map(s=>s.trim()).filter(s=>/^turns?:[a-z0-9.-]+:\d+(\?transport=(tcp|udp))?$/i.test(s));
     if(!urls.length||!process.env.TURN_SECRET)return {};
@@ -115,12 +120,13 @@ export async function play(sql,{id,name,username},q){
   if(op==='load'||op==='bank')await raceRefunds(sql,id);
   if(op==='load'){
     const [[p],prizes,mail]=await Promise.all([
-      sql`INSERT INTO kb_players(uid,nick) VALUES(${id},${name})
+      sql`INSERT INTO kb_players(uid,nick,joined_ms) VALUES(${id},${name},${Date.now()})
         ON CONFLICT(uid) DO UPDATE SET nick=excluded.nick RETURNING rev,state`,
       nightList(sql,id),
       sql`SELECT receipt FROM kb_deal_mail WHERE uid=${id} ORDER BY issued LIMIT 80`
     ]);
-    return {...p,name,profile:id,...prizes,...(mail.length?{dealMail:mail.map(x=>x.receipt)}:{})};
+    const village=await activity(sql,id,nonce,true).catch(()=>null);
+    return {...p,name,profile:id,...(village?{village}:{}),...prizes,...(mail.length?{dealMail:mail.map(x=>x.receipt)}:{})};
   }
   if(op==='save'){
     const s=q.state;

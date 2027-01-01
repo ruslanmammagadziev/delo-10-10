@@ -30,6 +30,7 @@ function playLocal(h={day:1,hour:12,rep:0}){
   const api=w.KubachiLife({p,world,spots,trip,h,pedestrians,save,names:Array(20).fill('Тест'),
     b:(id,label)=>'['+id+']'+label,card:(id,label)=>'['+id+']'+label,para:x=>x,row:(...a)=>a.join(''),list:(...a)=>a.join(''),
     sheet:(title,body)=>{result.open=body;result.title=title},close:()=>{result.open=''},
+    voice:{neighbour(who,text,o){result.voice=text;result.cut=o?.recording?.join()},greet(){}},
     locate(){},occupied:()=>p.car>=0,toast:msg=>result.log.push(msg),news:{note(){}},
     credit:n=>{result.cash+=n;save()}
   });
@@ -77,8 +78,13 @@ for(const [k,[i,hour]] of samples){
       r.approach(job.b);r.act('lifePick'+(branch+1));
     }
     r.act('lifeChoose'+branch);
-    if(k<12)r.approach(i);
-    assert.ok(r.result.open.includes(c[4+branch][2]));
+    if(k<12){
+      assert.equal(r.result.cut,'dvor'+Math.floor(k/4)+','+(5*(k%4)+3+branch));
+      r.approach(i);
+      assert.equal(r.result.cut,'echo'+Math.floor(k/4)+','+(2*(k%4)+branch));
+    }
+    assert.ok(r.result.voice.includes(c[4+branch][2]));
+    assert.ok(!r.result.open.includes(c[4+branch][2]));
     r.act('lifeFinish');
     const cash=r.result.cash;
     assert.ok(cash>0);r.act('lifeFinish');assert.equal(r.result.cash,cash);
@@ -86,7 +92,8 @@ for(const [k,[i,hour]] of samples){
     assert.equal(r.h.neighbours.book.length,1);
     const future=playLocal(r.result.saved);future.h.day++;
     future.approach(i);
-    assert.ok(future.result.open.includes(c[4+branch][3]));
+    assert.ok(future.result.voice.includes(c[4+branch][3]));
+    assert.ok(!future.result.open.includes(c[4+branch][3]));
     assert.equal(future.api.work(i,99),c[4+branch][4]);
   }
 }

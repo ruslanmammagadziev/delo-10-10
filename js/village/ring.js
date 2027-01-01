@@ -1,7 +1,7 @@
 // One niello medallion opens the whole menu. Hold it, slide to a sector and
 // let go, or tap twice. The nodes live outside #play: the HUD is redrawn while
 // a finger may still be down, and a gesture must survive that.
-window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
+window.KubachiRing=({play,icon,sectors,extras,center,go,back,seen})=>{
   const n=8,q=Math.PI*2/n,root=document.createElement('div');
   root.id='ring';
   const at=(r,a)=>[50+r*Math.sin(a),50-r*Math.cos(a)].map(v=>v.toFixed(2));
@@ -12,11 +12,12 @@ window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
   root.innerHTML='<div class="ring-veil" role="menu" aria-label="Меню игры" aria-hidden="true"><div class="ring-extra"></div>'+
     '<div class="ring-wheel"><svg viewBox="0 0 100 100" aria-hidden="true">'+Array.from({length:n},(_,k)=>'<path d="'+shape(k)+'"/>').join('')+'</svg>'+
     Array.from({length:n},(_,k)=>{const [x,y]=at(35,k*q);return '<button role="menuitem" tabindex="-1" data-sector="'+k+'" style="left:'+x+'%;top:'+y+'%"></button>'}).join('')+
-    '<div class="ring-mid"><b></b><small></small></div></div></div>'+
+    '<div class="ring-mid"><b></b><small></small></div><button class="ring-center" role="menuitem" tabindex="-1" hidden></button></div></div>'+
     '<p class="ring-tip" hidden>Удержи и веди пальцем</p>'+
     '<button id="tamga" aria-label="Меню" aria-haspopup="menu" aria-expanded="false" title="Меню · Q"></button>';
   play.after(root);
   const find=s=>root.querySelector(s),hub=find('#tamga'),wheel=find('.ring-wheel'),mid=find('.ring-mid'),tip=find('.ring-tip');
+  const core=find('.ring-center');
   const marks=[...root.querySelectorAll('path')],keys=[...root.querySelectorAll('[data-sector]')];
   let list=[],picked=-1,extra=null,press=null,open=false;
   let hinted=!!seen(),until=0;
@@ -32,12 +33,16 @@ window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
     picked=k;extra=chip;
     marks.forEach((e,i)=>e.classList.toggle('on',i===k));keys.forEach((e,i)=>e.classList.toggle('on',i===k));
     root.querySelectorAll('[data-extra]').forEach(e=>e.classList.toggle('on',e===chip));
+    core.hidden=!core.dataset.extra||k>=0||!!chip&&chip!==core;
     mid.firstChild.textContent=k<0?'':list[k][1];
-    mid.lastChild.textContent=k<0?chip?chip.textContent:'Куда?':list[k][3];
+    mid.lastChild.textContent=!core.hidden?'':k<0?chip?chip.textContent:'Куда?':list[k][3];
   }
   function show(){
     if(open)return;
     open=true;list=sectors();
+    const action=center?.();
+    core.dataset.extra=action?.[0]||'';
+    core.innerHTML=action?icon(action[2],34)+action[1]:'';
     keys.forEach((e,k)=>{e.innerHTML=icon(list[k][2],28)+list[k][1];e.classList.toggle('ph-new',!!list[k][4]);e.classList.toggle('ring-rp',list[k][0]==='nb:rp')});
     find('.ring-extra').innerHTML=extras().map(([id,label,ico])=>'<button role="menuitem" tabindex="-1" data-extra="'+id+'">'+icon(ico,18)+label+'</button>').join('');
     pick(-1);root.classList.add('open');hub.setAttribute('aria-expanded','true');find('.ring-veil').setAttribute('aria-hidden','false');
@@ -53,6 +58,7 @@ window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
   function aim(e){
     const r=wheel.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,d=Math.hypot(x,y)/r.width;
     if(d>=.19&&d<=.52)return pick(Math.round((Math.atan2(x,-y)+Math.PI*2)/q)%n);
+    if(d<=.175&&core.dataset.extra)return pick(-1,core);
     pick(-1,document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-extra]')||null);
   }
   root.onpointerdown=e=>{
@@ -92,6 +98,7 @@ window.KubachiRing=({play,icon,sectors,extras,go,back,seen})=>{
     if(e.key==='Escape'||e.code==='KeyQ')hide();
     else if(/^Arrow(Left|Right|Up|Down)$/.test(e.key))pick((picked+(/Right|Down/.test(e.key)?1:picked<0?n:n-1))%n);
     else if((e.key==='Enter'||e.key===' ')&&picked>=0)choose(list[picked][0]);
+    else if(e.key==='Enter'&&!core.hidden)choose(core.dataset.extra);
     else return;
     e.preventDefault();
   }

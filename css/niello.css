@@ -145,8 +145,8 @@ body:has(#race-call:not([hidden])):has(#play:not([hidden])) #notify{top:calc(var
 #play #ride .rack [data-hold][data-hold]{width:var(--pw);height:var(--ped);min-height:0;border-radius:18px;border:1px solid #ffffff30;background:var(--dark);color:#fff;font-size:15px;font-weight:800;box-shadow:none}
 #play #ride .rack [data-hold=s][data-hold]{height:calc(var(--ped)*.82)}
 #play #ride .rack [data-hold=w][data-hold]{height:var(--gas);background:#ffcf6b;border-color:#ffe5ad;color:#241900}
-#play #ride .rack [data-hold].held.held{background:#eef1f1;color:#15181a;border-color:#fff}
-#play #ride .rack [data-hold=w].held.held{background:#ffe3a3}
+#play.riding-heat #ride .rack [data-hold].held{background:#eef1f1;color:#15181a;border-color:#fff}
+#play.riding-heat #ride .rack [data-hold=w].held{background:#ffe3a3}
 #play #ride [data-go=horn][data-go]{width:62px;height:62px;margin:0 auto 12px;border:3px solid #0000;color:#eef1f1;background:linear-gradient(#121517,#121517) padding-box,var(--rimmed) border-box;box-shadow:0 3px 6px #0008}
 #pace{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:calc(var(--bottom) + var(--ped) + 12px);color:#fff;text-shadow:0 2px 10px #000c,0 0 2px #000a;pointer-events:none;white-space:nowrap;line-height:.8}
 #pace b{font:800 clamp(46px,14vw,58px)/.8 'Sofia XC','Arial Narrow',Nunito,sans-serif;font-variant-numeric:tabular-nums}

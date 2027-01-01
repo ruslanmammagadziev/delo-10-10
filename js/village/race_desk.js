@@ -50,6 +50,8 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
     trip.send({duel:{action:'bots',id:d.id,count,level}});
   }
   let page,plan,tracks,exit,model;
+  // Short company rounds have no boost button or track survey.
+  const preset=i=>tracks[page].noBoost?[...R.presets[i].slice(0,3),0]:R.presets[i];
   function open(draft,road,cb){
     model=draft.car;tracks=road;page=draft.leg||0;exit=cb;
     plan=draft.builds.map(row=>row.slice());
@@ -57,14 +59,15 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
     tg.back(()=>act('dynExit'));draw();
   }
   function draw(){
-    const {track,name,svg}=tracks[page],tune=plan[page],used=R.cost(tune),stats=R.setup(tune,model);
-    const turns=track.turns.length,distance=Math.round(track.length);
-    const bend=track.turns.reduce((n,t)=>n+Math.abs(t.delta),0)*1000/Math.max(1,distance);
+    const {track,name,svg,noBoost}=tracks[page],tune=plan[page],used=R.cost(tune),stats=R.setup(tune,model);
+    const turns=track?.turns.length,distance=Math.round(track?.length||0);
+    const bend=(track?.turns||[]).reduce((n,t)=>n+Math.abs(t.delta),0)*1000/Math.max(1,distance);
     const pick=distance<800?3:bend>4.45?0:1;
     const option=(id,label,sel,disabled=false)=>b('dyn'+id,label,sel?'rd-selected':'',disabled).replace('<button','<button aria-pressed="'+sel+'"');
     const bills=R.prices.flatMap((price,i)=>Array(price[tune[i]]).fill(i)).concat(Array(R.budget-used).fill(4));
     const legs=plan.length===1?'':'<div class="rd-legs"><span>Этап</span>'+plan.map((_,i)=>option('Leg'+i,i+1,i===page)).join('')+'</div>';
     const cards=parts.map((row,i)=>{
+      if(noBoost&&i===3)return '';
       const opts=row.map((label,j)=>{
         const price=R.prices[i][j],short=used-R.prices[i][tune[i]]+price-R.budget;
         return option('P'+i+j,label+'<small>'+(!price?'0':short>0?'ещё '+short:price+' очк.')+'</small>',j===tune[i],short>0);
@@ -72,10 +75,10 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
       return '<div class="rd-part rd-'+i+'"><div><b>'+names[i]+'</b><span>'+hints[i][tune[i]]+'</span></div><div class="rd-options">'+opts+'</div></div>';
     }).join('');
     const node=el.querySelector('#dyn');
-    node.innerHTML=legs+'<div class="rd-road">'+(svg||'')+'<div><b>'+html(name)+'</b><span>'+distance+' м · поворотов '+turns+'</span></div>'+
+    node.innerHTML=legs+'<div class="rd-road">'+(svg||'')+'<div><b>'+html(name)+'</b><span>'+(track?distance+' м · поворотов '+turns:'Заезд без нитро')+'</span></div>'+
       '<strong>'+Math.round(R.top(stats)*3.6)+'<small>км/ч</small></strong></div>'+
-      '<div class="rd-styles">'+styles.map((s,i)=>option('Style'+i,s,R.presets[i].every((x,k)=>tune[k]===x))).join('')+'</div>'+
-      '<div class="rd-hint">'+(pick===3?'Короткий заезд':pick===0?'Много виражей':'Длинные прямые')+' · попробуй «'+styles[pick]+'»</div>'+cards+
+      '<div class="rd-styles">'+styles.map((s,i)=>option('Style'+i,s,preset(i).every((x,k)=>tune[k]===x))).join('')+'</div>'+
+      (track?'<div class="rd-hint">'+(pick===3?'Короткий заезд':pick===0?'Много виражей':'Длинные прямые')+' · попробуй «'+styles[pick]+'»</div>':'')+cards+
       '<div class="rd-total"><div><span><b>'+used+' / 10</b> очков'+(plan.length>1?' на этап':'')+'</span><div class="rd-meter">'+bills.map(i=>'<i class="rd-'+i+'"></i>').join('')+'</div></div>'+
       '<div class="rd-save">'+b('dynReset',plan.length>1?'Сбросить этап':'Сбросить')+b('dynSave',plan.length>1?'Сохранить всё':'Применить','main')+'</div></div>';
   }
@@ -86,7 +89,7 @@ window.KubachiRaceDesk=function({b,sheet,el,tg,trip,html,cars}){
       const row=plan[page].slice();
       row[+id.at(-2)]=+id.at(-1);
       if(R.cost(row)<=R.budget)plan[page]=row;
-    }else if(id.startsWith('dynStyle'))plan[page]=R.presets[+id.at(-1)].slice();
+    }else if(id.startsWith('dynStyle'))plan[page]=preset(+id.at(-1)).slice();
     else if(id==='dynReset')plan[page]=[0,0,0,0];
     draw();
   }

@@ -16,7 +16,6 @@ window.KubachiLaneStories=function(ui){
     ['Вчера на этой улице так тихо было, что соседу через три дома пожелали здоровья.','Человек сказал «на минуту выйду». Мы ему уже второй раз чай греем.']
   ];
   const manner=['Заходи, как раз вовремя.','Салам! Есть минутка?','Можно тебя на секунду?','Вай, вот ты где!'];
-  const overheard=['Чей стакан?','Слышишь звон?','Куда делись абрикосы?','К столу!','Подержишь край?','Поможешь с водой?','В кадр!','Что посадим?','Послушай-ка!','Нитка запуталась','Есть минутка?','Слышно отсюда?'];
   const {hypot,ceil,abs}=Math;
   const host=i=>person(i*2).name;
   const here=i=>near(sites[i][0],sites[i][1]);
@@ -93,21 +92,21 @@ window.KubachiLaneStories=function(ui){
       const accepted=j.side<0?u?.errand:same(trip.state.errand)?trip.state.errand:null;
       if(accepted&&j.side!==accepted[3]){
         j.side=accepted[3];j.relay=true;j.test??=0;changed();locate();
-        if(ticket&&ticket.i===i&&ui.talking?.())talk();
-        toast('Вести от друга · '+end(j)[1]);return;
+        if(ticket&&ticket.i===i&&ui.talking?.())return talk();
+        ui.voice?.neighbour(person(q.localId),end(j)[j.a===i?2:1],{pid:q.pid,recording:resolution(j,i)});return;
       }
     }
     if(m.job||today(i)||past(i)||relation(i)<0||!ui.free?.()||q.range>2.85)return;
     const t=clock().time,k=variant(i,q.stage.job);
     if(abs(t-heardAt)>55&&!heard.includes(k)&&!heard.includes('y'+i)){
       heardAt=t;heard.unshift(k,'y'+i);heard.length=Math.min(heard.length,18);
-      react(i);toast(q.name+' · «'+overheard[q.stage.job]+'»',2450);
+      react(i);ui.voice?.greet(person(q.localId),{pid:q.pid,background:true,near:()=>!p.inside&&p.car<0&&near(q.x,q.z)<7});
     }
   }
   function prompt(){
     if(!current||occupied())return null;
     const i=current.lane,j=m.job;
-    const action=relation(i)<0?'Извиниться':j&&target(j)===i?(j.side<0?'Спросить':'Вернуться'):'Поговорить';
+    const action=relation(i)<0?'Извиниться':j&&target(j)===i?(j.side<0?'Спросить':'Вернуться'):'Дела двора';
     return ['lifeTalk'+current.localId,action+' · '+current.name];
   }
   function work(i,job){
@@ -135,8 +134,8 @@ window.KubachiLaneStories=function(ui){
     const j=m.job,c=j&&cases[j.k],to=j&&target(j);
     const visit=i=>current?.lane===i&&!occupied()?prompt()[0]:'lifeGo'+i;
     const task=j?card(visit(to),j.side<0?'По дороге · '+host(to):'Вернуться · '+host(to),c[0],
-      (j.side<0?c[1]:end(j)[1])+' · '+ceil(here(to))+' м',true)+
-      row(b(visit(to),visit(to).startsWith('lifeTalk')?'Поговорить':'Вести к дому'),b('lifeDrop','Отказаться')):'';
+      (j.side<0?'Узнать у соседей':'Вернуться за наградой')+' · '+ceil(here(to))+' м',true)+
+      row(b(visit(to),visit(to).startsWith('lifeTalk')?'Дела двора':'Вести к дому'),b('lifeDrop','Отказаться')):'';
     const options=[],seen=new Set();
     for(const [i,d] of sites.map((_,i)=>[i,here(i)]).sort((a,b)=>a[1]-b[1])){
       if(j&&(j.a===i||j.b===i))continue;
@@ -144,20 +143,44 @@ window.KubachiLaneStories=function(ui){
       if(seen.has(job)||seen.has(host(i))||today(i))continue;
       const k=variant(i,job);
       seen.add(job);seen.add(host(i));
-      options.push(card(visit(i),place(i)+' · '+ceil(d)+' м',host(i)+' · '+(visit(i).startsWith('lifeTalk')?'поговорить':a.when.toLowerCase()),
-        relation(i)<0?'Ждут извинений':peerAt(i)?'Здесь начал историю друг':j?chat[job][0]:past(i)?.a===i&&h.day<=past(i).day+1?'Узнать, что изменилось':cases[k][0]));
+      options.push(card(visit(i),place(i)+' · '+ceil(d)+' м',host(i)+' · '+(visit(i).startsWith('lifeTalk')?'дела двора':a.when.toLowerCase()),
+        relation(i)<0?'Ждут извинений':peerAt(i)?'Здесь начал историю друг':j?a.when:past(i)?.a===i&&h.day<=past(i).day+1?'Узнать, что изменилось':cases[k][0]));
       if(options.length===4)break;
     }
-    const archive=m.book.slice(0,7).map(o=>card('lifeGo'+o.a,'День '+o.day+' · '+host(o.a),cases[o.k][0],end(o)[2])).join('');
+    const archive=m.book.slice(0,7).map(o=>card('lifeGo'+o.a,'День '+o.day+' · '+host(o.a),cases[o.k][0],'Дело завершено')).join('');
     sheet('По соседству',task+(goal()?b('lifeStop','Скрыть маршрут'):'')+
       para(j?'Можно заглянуть и к другим соседям. История сохранится.':'Выбери двор или просто подойди к человеку на улице.')+
       options.join('')+(ui.kin?.()?.familiar?.()||'')+(archive?'<h3>Чем всё кончилось</h3>'+archive:''),'lanes','Кубачи · день '+h.day);
+  }
+  // The long stories have a memory question between the invitation
+  // and the dilemma. Both endings have their own recorded reply.
+  function caseLine(k,beat){
+    const long=k<12,n=long?4:6;
+    return ['dvor'+((long?0:3)+Math.floor((k%12)/n)),k%n*(long?5:4)+beat-(!long&&beat>1?1:0)];
+  }
+  function resolution(j,i){
+    // The neighbour makes a choice. Back at the first house, the host
+    // recounts what actually happened afterwards.
+    if(j.k<12&&j.a===i&&j.b!==i)return ['echo'+Math.floor(j.k/4),2*(j.k%4)+j.side];
+    return caseLine(j.k,3+j.side);
   }
   function panel(i,title,text,buttons){
     const who=person(current.localId);
     if(relation(i)>=0&&ui.kin?.()&&buttons.length<=2&&!buttons.some(id=>/lifePick|lifeChoose|lifeFinish/.test(id)))
       buttons=[...buttons,ui.kin().link(i)];
-    sheet(title,'<div class="lane-line">'+para(text)+list(...buttons)+'</div>','lane',who.name+' · '+(who.role?'Здесь живёт '+host(i):friendly(i)));
+    const k=cases.findIndex(c=>c[0]===title),j=m.job;
+    let recording;
+    if(relation(i)<0)recording=['home',4];
+    else if(k>=0){
+      const c=cases[k];
+      const beat=!j||j.k!==k?0:j.side>=0?3+j.side:c[6]&&text===c[6][0]?1:text.endsWith(c[3])?2:0;
+      recording=beat>=3?resolution(j,i):caseLine(k,beat);
+    }else if(past(i)&&text.includes(end(past(i))[3])){
+      recording=resolution(past(i),i);
+    }
+    if(recording)ui.voice?.neighbour(who,text,{pid:current.pid,group:'lane',recording});
+    else ui.voice?.greet?.(who,{pid:current.pid});
+    sheet(title,'<div class="lane-line">'+list(...buttons)+'</div>','lane',who.name+' · '+(who.role?'Здесь живёт '+host(i):friendly(i)));
   }
   function talk(){
     const i=current.lane,who=person(current.localId),a=current.stage,prev=past(i),j=m.job;
@@ -186,7 +209,7 @@ window.KubachiLaneStories=function(ui){
     const greeting=relation(i)>1?'Свои пришли! ':relation(i)>0?'Радость какая, опять вместе! ':manner[who.temper]+' ';
     if(!j&&!today(i)&&(!prev||prev.a!==i||h.day>prev.day+1||other)){
       Object.assign(ticket,{k,d:invite?invite[1]:null});
-      return say(c[0],greeting+c[1],b('lifeAccept',other?'Вместе с другом':k<12?'Узнать у соседей':'Поучаствовать','main'),b('lifeChat',prev?'А как прошлое дело?':'Просто поговорить'));
+      return say(c[0],greeting+c[1],b('lifeAccept',other?'Вместе с другом':k<12?'Узнать у соседей':'Поучаствовать','main'),b('lifeChat',prev?'А как прошлое дело?':'Как дела?'));
     }
     ticket.echo=echo;
     say(a.when+' · '+place(i),greeting+(echo||casual),b('lifeChat','Поболтать'),b('close','До встречи'));
@@ -204,13 +227,16 @@ window.KubachiLaneStories=function(ui){
     if(!ticket||ticket.i!==i||ticket.id!==current.localId)return close();
     const seat=ticket;ticket=null;
     if(id==='lifeSorry'&&relation(i)<0){
-      tie(i,0);save();close();return toast(current.name+' · «Мир. Дальше потише, ладно?»');
+      tie(i,0);save();close();return ui.voice?.neighbour(person(current.localId),'Мир. Дальше потише, ладно?',{pid:current.pid,recording:['home',3]});
     }
     if(relation(i)<0)return talk();
     if(id==='lifeChat'){
       if(!relation(i))tie(i,1);
-      const o=past(i);m.chats=(m.chats||0)+1;save();react(i);
-      return panel(i,'На минутку',o&&!seat.echo?end(o)[3]:chat[current.stage.job][m.chats%2],[b('close','До встречи')]);
+      m.chats=(m.chats||0)+1;save();react(i);
+      close();
+      const prev=past(i);
+      if(!seat.echo&&prev)return ui.voice?.neighbour(person(current.localId),end(prev)[2],{pid:current.pid,group:'lane',recording:resolution(prev,i)});
+      return ui.voice?.greet(person(current.localId),{pid:current.pid});
     }
     if(id==='lifeAccept'&&seat.k!=null&&!j&&!today(i)){
       const k=seat.k,d=k<12?seat.d??destination(i):i;
@@ -227,7 +253,8 @@ window.KubachiLaneStories=function(ui){
     if(/^lifeChoose[01]$/.test(id)&&i===j.b&&j.side<0&&(!cases[j.k][6]||j.test)){
       j.side=+id.at(-1);react(i);locate();changed();
       if(i===j.a)return talk();
-      close();return toast(end(j)[1]+' · Назад к дому · '+host(j.a),4800);
+      close();ui.voice?.neighbour(person(current.localId),end(j)[1],{pid:current.pid,recording:caseLine(j.k,3+j.side)});
+      return toast('Назад к дому · '+host(j.a),4800);
     }
     if(id==='lifeFinish'&&i===j.a&&j.side>=0&&!today(i)){
       m.book.unshift({a:i,b:j.b,k:j.k,side:j.side,day:h.day});

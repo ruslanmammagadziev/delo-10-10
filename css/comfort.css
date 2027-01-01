@@ -79,9 +79,9 @@
  }
  #play #ride .rack [data-hold=s][data-hold]{height:var(--ped)}
  #play #ride .rack [data-hold=w][data-hold]{background:linear-gradient(145deg,#ffe4a1,#ffcb66 65%);border-color:#ffe8b8}
- #play #ride .rack [data-hold].held.held{background:#ffdb8e;border-color:#fff3c5;color:#20170b;box-shadow:inset 0 2px 6px #62401445,0 0 14px #ffcd724d}
- #play #ride .rack [data-hold=w].held.held{background:#fff0c7}
- #play #ride .rack [data-hold=s].held.held{background:#ffd1ab}
+ #play.riding-heat #ride .rack [data-hold].held{background:#ffdb8e;border-color:#fff3c5;color:#20170b;box-shadow:inset 0 2px 6px #62401445,0 0 14px #ffcd724d}
+ #play.riding-heat #ride .rack [data-hold=w].held{background:#fff0c7}
+ #play.riding-heat #ride .rack [data-hold=s].held{background:#ffd1ab}
  #play #ride .rack [data-hold] svg{width:34px;height:34px;stroke-width:1.9}
  #play:has(#ride) #wheel#wheel{gap:var(--dg);right:var(--side);max-width:calc(100vw - 2 * var(--side) - var(--run) - 14px)}
  #play:has(#ride) #wheel#wheel button{
@@ -124,14 +124,13 @@
    legible pedals and a clear middle for steering with the mouse. */
 @media (orientation:landscape) and (min-width:800px) and (min-height:450px) and (pointer:fine){
  #play:has(#ride),#play:has(#ride)~#ring{--pw:88px;--gas:92px;--ped:86px;--hand:48px}
- #play #ride .rack [data-hold]{gap:6px}
- #play #ride .rack [data-hold=a]{--key:'A'}
- #play #ride .rack [data-hold=d]{--key:'D'}
- #play #ride .rack [data-hold=s]{--key:'S'}
- #play #ride .rack [data-hold=w]{--key:'W'}
- #play:has(#ride) #wheel#wheel button[data-hold=h]{--key:'Shift';gap:6px;width:auto;padding-inline:9px}
+ #play.riding-heat #ride .rack [data-hold]{gap:6px}
+ #play.riding-heat #ride .rack [data-hold=a]{--key:'A'}
+ #play.riding-heat #ride .rack [data-hold=d]{--key:'D'}
+ #play.riding-heat #ride .rack [data-hold=s]{--key:'S'}
+ #play.riding-heat #ride .rack [data-hold=w]{--key:'W'}
  #play:has(#ride) #wheel#wheel button.rd-nitro{min-width:104px}
- #play #ride .rack [data-hold]::after,#play:has(#ride) #wheel [data-hold=h]::after{
+ #play.riding-heat #ride .rack [data-hold]::after{
    content:var(--key);border:1px solid currentColor;opacity:.8;min-width:21px;padding:2px 4px;
    border-radius:5px;font:800 11px/1.1 Nunito,sans-serif;pointer-events:none;
  }
@@ -147,27 +146,31 @@
 #driving-views{
  position:absolute;right:var(--side,var(--edge,14px));top:calc(50% - 65px);
  display:flex;flex-direction:column;align-items:center;padding:3px;gap:3px;
- background:#10191de8;border:1px solid #ffffff47;border-radius:20px;
- box-shadow:0 2px 6px #0003;-webkit-touch-callout:none;user-select:none
+ border:1px solid transparent;-webkit-touch-callout:none;user-select:none
 }
 #play #hudbot[hidden]~#driving-views{display:none}
 #play #driving-views button{
- display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+ display:flex;align-items:center;justify-content:center;position:relative;
  padding:0;width:54px;height:48px;min-height:0;border:0;border-radius:16px;
  background:none;color:#fff;box-shadow:none;font:800 11px/1 Nunito,sans-serif;
  -webkit-backdrop-filter:none;backdrop-filter:none;transform:none
 }
-#driving-views button+button:before{content:'';position:absolute;top:50%;width:32px;height:1px;background:#ffffff30}
-#play #driving-views button:active,#play #driving-views button[aria-pressed=true]{background:#ffcf6b;color:#241900}
+#play #driving-views svg{width:30px;height:30px;stroke-width:1.55;pointer-events:none}
+#play #driving-views [data-go=rear] svg{width:33px;height:33px}
+#driving-views [data-go=face]::after{
+ content:"";position:absolute;bottom:3px;width:24px;height:2px;border-radius:1px;pointer-events:none;
+ background:linear-gradient(90deg,transparent var(--lens),var(--drive-mint) var(--lens) calc(var(--lens) + 20%),transparent 0),#ffffff59;
+ box-shadow:0 1px 3px #07171b99
+}
+#play #driving-views button:active,#play #driving-views button[aria-pressed=true]{color:var(--drive-mint)}
 #driving-views output{
  position:absolute;right:calc(100% + 8px);top:50%;transform:translateY(-50%);
- padding:7px 11px;white-space:nowrap;color:#ffe0a2;background:#10191deb;border-radius:15px;
+ padding:7px 11px;white-space:nowrap;color:var(--drive-mint);
  font:800 13px/1.2 Nunito,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none
 }
 @media (orientation:landscape){
  #driving-views{flex-direction:row;top:calc(var(--top) + 60px)}
  #play:has(#driving-views) #cc-hud{right:calc(var(--side,14px) + 127px)}
- #driving-views button+button:before{top:auto;left:50%;width:1px;height:29px}
 }
 @media (orientation:landscape) and (max-height:510px){
  body:has(#ptt:not([hidden])) #play:has(#driving-views){--view-offset:121px}
@@ -184,4 +187,72 @@
 @media (orientation:landscape) and (min-height:511px){
  #play:has(#wanted:not([hidden])) #driving-views{top:calc(var(--top) + 109px)}
  body:has(#ptt:not([hidden])) #play:has(#wanted:not([hidden])) #driving-views{right:calc(var(--side,var(--edge,14px)) + 57px)}
+}
+
+/* «Воздух». The rings are visual only. Touch capture and swipes still use
+   the entire rectangular pedal, including the corners and the gap. */
+#play{--drive-mint:#a6ffe1}
+#play:not(.riding-heat) #ride .rack button[data-hold]{
+ height:var(--gas);position:relative;isolation:isolate;align-items:center;justify-content:center;
+ color:#fff;background:none;border:0;box-shadow:none;transform:none;
+ -webkit-backdrop-filter:none;backdrop-filter:none
+}
+#play:not(.riding-heat) #ride .rack button[data-hold]::before,
+#play:not(.riding-heat) #ride .rack button[data-hold]::after{
+ content:"";position:absolute;inset:0;margin:auto;width:min(100%,var(--gas));
+ height:auto;aspect-ratio:1;max-height:100%;border-radius:50%;pointer-events:none;
+ z-index:-1;background:radial-gradient(circle,#02151930 0%,#0413150b 68%,transparent 71%);
+}
+#play:not(.riding-heat) #ride .rack button[data-hold]::before{
+ background:conic-gradient(from 25deg,transparent,#fff9 66deg,transparent 152deg 183deg,#fffb 245deg,transparent 325deg);
+ -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 1.7px),#000 calc(100% - 1px));
+ mask:radial-gradient(closest-side,transparent calc(100% - 1.7px),#000 calc(100% - 1px))
+}
+#play:not(.riding-heat) #ride .rack button[data-hold=w]{color:var(--drive-mint)}
+#play:not(.riding-heat) #ride .rack button[data-hold=w]::before{
+ background:conic-gradient(from 205deg,#a1fce4,transparent 129deg,#baffeb 224deg,#a1fce4)
+}
+#play:not(.riding-heat) #ride .rack button[data-hold] svg{
+ width:clamp(30px,calc(.49 * var(--pw)),45px);height:auto;stroke-width:1.8;
+ filter:var(--hud-symbol);pointer-events:none
+}
+#play:not(.riding-heat) #ride .rack button[data-hold]:is(.held,:active){color:var(--drive-mint);background:none;box-shadow:none}
+#play:not(.riding-heat) #ride .rack button[data-hold]:is(.held,:active)::before{background:var(--drive-mint)}
+#play:not(.riding-heat) #ride .rack button[data-hold]:is(.held,:active)::after{
+ background:radial-gradient(circle,#143e4259,#6ff7d446);box-shadow:inset 0 0 13px #8dffeb73
+}
+#play:not(.riding-heat) #ride .rack button[data-hold=s]:is(.held,:active){color:#ffdda9}
+#play:not(.riding-heat) #ride .rack button[data-hold=s]:is(.held,:active)::before{background:#ffdda9}
+#play:not(.riding-heat) #ride .rack button[data-hold=s]:is(.held,:active)::after{
+ background:#70321b44;box-shadow:inset 0 0 13px #ffc57977
+}
+#play:has(#ride) #wheel#wheel button:is([data-go=exit],[data-go=horn],[data-hold=h]),
+#play:has(#ride) #ride button[data-go=horn][data-go]{
+ background:none;border:0;box-shadow:none;color:#fff;padding:0;transform:none;
+ -webkit-backdrop-filter:none;backdrop-filter:none
+}
+#play:has(#ride) :is(#wheel,#ride) :is([data-go=exit],[data-go=horn],[data-hold=h]) svg{
+ width:25px;height:25px;stroke-width:1.65;filter:var(--hud-symbol);pointer-events:none
+}
+#play:has(#ride) #wheel button[data-hold=h] svg{width:32px;height:32px;stroke-width:1.55}
+#play:has(#ride) #wheel#wheel button:is([data-go=exit],[data-go=horn],[data-hold=h]):is(.held,:active),
+#play.skid:has(#ride) #wheel#wheel button[data-hold=h],
+#play:has(#ride) #ride button[data-go=horn][data-go]:is(.held,:active){color:var(--drive-mint)}
+@media (orientation:portrait) and (min-height:511px){
+ #play:not(.riding-heat):has(#ride),#play:not(.riding-heat):has(#ride)~#ring{--gas:112px}
+ #play:not(.riding-heat):has(#ride)~#ring #tamga{bottom:calc(var(--bottom) + (var(--gas) - var(--hub)) / 2)}
+ #play #ride button[data-go=horn][data-go]{margin-bottom:calc((var(--gas) - 62px) / 2)}
+}
+/* The normal village header reserves the right corner for both views.
+   Leave pursuit indicators and the race instruments in their own layouts. */
+@media (orientation:landscape) and (min-width:640px){
+ #play.village-hud:has(#driving-views):not(:has(#wanted:not([hidden]))) header.v-top{
+   right:calc(var(--side) + 132px)
+ }
+ #play.village-hud:not(:has(#wanted:not([hidden]))) #driving-views{
+   right:var(--side);top:calc(var(--top) - 5px)
+ }
+ #play.village-hud:has(#driving-views):not(:has(#wanted:not([hidden]))) #look::after{
+   content:"";width:1px;height:23px;align-self:center;background:#ffffff73;box-shadow:0 1px 3px #02131a9c
+ }
 }

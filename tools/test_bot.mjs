@@ -18,7 +18,8 @@ test('Start always presents one primary launch button and genuine game destinati
   const game=read('site/index.html','utf8');
   assert(game.includes('property="og:image" content="'+cover+'"'));
   assert(game.includes(intro));assert(intro.length<=120&&description.length<=512);
-  assert(read('site/brand/kubachi-rp.jpg').length>10000);
+  assert(read('site'+new URL(cover).pathname).length>10000);
+  assert(read('site/kubachi/index.html','utf8').includes('property="og:image" content="'+cover+'"'));
   assert.equal(card.photo,cover);
   assert(card.caption.includes('Войти в село')&&game.includes('Войти в село'));
   for(const b of buttons){

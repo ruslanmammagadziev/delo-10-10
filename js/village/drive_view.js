@@ -51,10 +51,10 @@ window.KubachiDriveView=(()=>{
     panel.id='driving-views';
     panel.setAttribute('role','group');panel.setAttribute('aria-label','Обзор за рулём');
     const glyph=path=>'<svg width="24" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
-    panel.innerHTML='<button data-go="face" aria-keyshortcuts="V" title="Сменить вид · V">'+
-      glyph('M5 7h3l2-3h4l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM15.5 13a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0')+'Камера</button>'+
-      '<button data-go="rear" aria-label="Посмотреть назад" aria-keyshortcuts="B" title="Посмотреть назад · удерживай или нажми B">'+
-      glyph('M12 3v4M5 7h14q2 0 2.5 2l.5 6q0 2-2.5 2h-15Q2 17 2 15l.5-6Q3 7 5 7ZM6 17l4-6m8 6-4-6M12 14v1')+'Сзади</button>'+
+    panel.innerHTML='<button data-go="face" aria-keyshortcuts="V">'+
+      glyph('M3 9Q3 7 5 7H8L10 4H15L17 7H20Q22 7 22 9V18Q22 20 20 20H5Q3 20 3 18ZM16.3 13A3.8 3.8 0 1 1 8.7 13A3.8 3.8 0 1 1 16.3 13ZM18.8 10H19')+'</button>'+
+      '<button data-go="rear" aria-label="Посмотреть назад" aria-keyshortcuts="B">'+
+      glyph('M12 3V7M3.3 7H20.7Q22 7 22 8.8L23 15Q23.5 18 21 18H3Q.5 18 1 15L2 8.8Q2 7 3.3 7ZM5 18L9.5 11M19 18L14.5 11M12 10V11M12 14V15.5')+'</button>'+
       '<output aria-live="polite" hidden></output>';
     const [lens,back,label]=panel.children;
     let last=-1,hideAt=0;
@@ -64,6 +64,7 @@ window.KubachiDriveView=(()=>{
       const i=state.current(),next=cam.rear?views.length:i;
       if(last!==next){
         back.setAttribute('aria-pressed',String(!!cam.rear));
+        lens.style.setProperty('--lens',100*i/views.length+'%');
         lens.setAttribute('aria-label','Сменить вид · '+views[i].name);
         label.textContent=cam.rear?'Вид назад':views[i].name+' · '+(i+1)+'/'+views.length;
         hideAt=last<0&&!cam.rear?0:now+1200;last=next;

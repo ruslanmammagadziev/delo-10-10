@@ -29,7 +29,10 @@ window.KubachiTG = (() => {
       button.hidden=!canFull();
       button.setAttribute('aria-label',label);
       button.title=label;
-      if(button.dataset.go)button.textContent=label;
+      if(button.getAttribute?.('role')==='switch'){
+        button.setAttribute('aria-checked',String(exit));
+        button.querySelector('span').textContent=exit?'Вкл':'Выкл';
+      }else if(button.dataset.go)button.textContent=label;
       else button.querySelector('path')?.setAttribute('d',exit?'M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6':'M9 4H4v5m11-5h5v5m0 6v5h-5M4 15v5h5');
     }
   }

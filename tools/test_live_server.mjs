@@ -49,6 +49,13 @@ test('Opt-in, bounded world pose, neutral identity, DDL-free single-query heartb
   assert.equal(v.speed,-8);assert.equal(v.lift,2.1);assert.equal(v.look,5);
   privateFields(r,secret.pass,secret.code);
   await reject(send(1,A,{inside:22}),'invalid');await reject(send(1,A,{inside:21}),'invalid');
+  await send(1,A,{inside:8,ix:-15.86,iz:6.24,sitting:true,dish:4});
+  const diner=peer(await send(2,B,{inside:8}),A);
+  assert.equal(diner.inside,8);assert.equal(diner.ix,-15.86);assert.equal(diner.iz,6.24);
+  assert(diner.sitting&&!diner.lower&&diner.dish===4);
+  await send(1,A,{inside:8,lower:true,ix:12.18,iz:7.63,dish:5});
+  const spa=peer(await send(2,B,{inside:8,lower:true}),A);
+  assert(spa.lower&&!spa.sitting&&!spa.dish&&spa.ix===12.18&&spa.iz===7.63);
   await send(1,A,{inside:10,sitting:true,ix:.3,iz:2.71,car:3,run:true,speed:4});
   const cafe=peer(await send(2,B),A);assert(cafe.sitting);assert.equal(cafe.ix,.3);assert.equal(cafe.iz,2.71);
   assert.equal(cafe.car,-1);assert(!cafe.run);assert.equal(cafe.speed,0);
@@ -332,13 +339,14 @@ test('Visit messages cannot leak to a bystander, a blocked contact or another vi
   await send(310,a);await reject(say(310,a,other,'Уже офлайн'),'expired');
 });
 
-test('Public visit list only returns offline display names and coarse time, never an address or profile',async()=>{
+test('Rolling day includes online members and completed public visits without addresses or profiles',async()=>{
   now+=90000000;
   const arrive=(i,name,anonymous=false)=>play(sql,{id:uid(i),name},{op:'live',action:'arrive',seq:next(),pose,visits:true,anonymous});
   const a=await arrive(501,'Тимур'),b=await arrive(502,'Лейла'),c=await arrive(503,'PrivateAccount',true);
   const recent=()=>live(501,'visits',{seat:a.seat});
   assert.equal(b.listing,true);
-  assert.equal((await recent()).total,0);
+  const online=await recent();
+  assert.equal(online.total,2);assert(online.people.every(v=>v.online));
   await reject(live(504,'visits',{seat:a.seat}),'closed');
   await leave(502,b);await leave(503,c);
   let page=await recent();
@@ -347,7 +355,8 @@ test('Public visit list only returns offline display names and coarse time, neve
   for(const s of ['PrivateAccount',b.seat,c.seat,uid(502)])assert(!JSON.stringify(page).includes(s));
   for(const entry of page.people)assert.deepEqual(Object.keys(entry).sort(),['age','name']);
   const back=await arrive(502,'Лейла');
-  assert.equal((await recent()).total,1);
+  const again=await recent();
+  assert.equal(again.total,2);assert.equal(again.people.filter(v=>v.name==='Лейла').length,1);
   const hidden=await live(502,'listing',{seat:back.seat,show:false});
   assert.equal(hidden.listing,false);await leave(502,back);
   assert.equal((await recent()).total,1);
@@ -394,4 +403,23 @@ test('The only scheduled shuttle can be taken once, at its door, and released or
   assert.equal((await request(other,two,'hold')).until,0);
   assert.equal((await send(owner,one,here)).shuttle,null);
   await assert.rejects(request(owner,one,'take'));
+});
+
+test('The 24h roster survives a transfer into a private car party, slot recycling and more than 100 visitors',async()=>{
+  now+=90000000;
+  const arrive=(i,name)=>play(sql,{id:uid(i),name},{op:'live',action:'arrive',seq:next(),pose,visits:true});
+  await arrive(2001,'Тимур');
+  await play(sql,{id:uid(2001),name:'Тимур'},{op:'tripOpen',social:true,pose:{...pose,seq:next()}});
+  const first=now;
+  now+=1000;
+  for(let i=0;i<101;i++)await leave(2010+i,await arrive(2010+i,'Участник '+i));
+  const observer=await arrive(2002,'Наблюдатель');
+  const list=()=>live(2002,'visits',{seat:observer.seat});
+  const page=await list();
+  assert.equal(page.total,102);assert.equal(page.people.length,102);
+  assert.equal(page.people.at(-1).name,'Тимур');assert(!page.people.at(-1).online);
+  now=first+86400000;
+  const later=await arrive(2003,'Второй наблюдатель');
+  const after=await live(2003,'visits',{seat:later.seat});
+  assert.equal(after.total,102);assert(!after.people.some(v=>v.name==='Тимур'));
 });

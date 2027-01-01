@@ -70,3 +70,16 @@ button.vd-beat{bottom:calc(var(--bottom,10px) + 43px);left:50%;transform:transla
   .vd-fair .vd-master .vd-jewel{max-height:72px}
   .vd-fair .list{margin-top:6px;grid-template-columns:1fr 1fr}
 }
+
+.vd-coats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vd .vd-coats button.vd-coat{display:block;position:relative;overflow:hidden;padding:0;border:1px solid #e8dfbc44;border-radius:16px;background:radial-gradient(ellipse at 68% 46%,#a6bcb1,#526e69 68%,#465853);color:#fff8e9;min-width:0}
+.vd-coat img{display:block;width:100%;aspect-ratio:444/290;object-fit:cover}
+.vd-coat span{display:block;background:linear-gradient(transparent,#0b161edf 78%);position:absolute;inset:auto 0 0;text-align:left;padding:26px 10px 9px}
+.vd-coat:focus-visible,.vd-coat:active{outline:2px solid var(--gold);outline-offset:1px}
+@media(min-width:560px),(orientation:landscape){
+ .vd-coats{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ .sheet:has(.vd-stable){width:min(96vw,610px)}
+ .vd-coat span{padding:18px 8px 6px}
+}
+
+body #notify.mount-name{top:calc(var(--top) + 10px);padding:6px 14px}

@@ -120,8 +120,10 @@ window.KubachiSkyline=function(T,scene,tiles,ridge,windTime={value:0},climate={v
     const tris=new T.Uint16BufferAttribute(indices,1);
     for(let a=0;a<12;a++)for(let b=0;b<12;b++){
       const geo=new T.BufferGeometry(),v=[];
-      for(let x=a*20;x<=a*20+20;x++)for(let z=b*20;z<=b*20+20;z++)
-        v.push(x*15-2200,heights[x*241+z]/16-.22,z*15-2200);
+      for(let x=a*20;x<=a*20+20;x++)for(let z=b*20;z<=b*20+20;z++){
+        const X=x*15-2200,Z=z*15-2200,Y=heights[x*241+z]/16-.22;
+        v.push(X,window.KubachiResort?.valley(X,Z,Y)??Y,Z);
+      }
       geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
       geo.setIndex(tris);geo.computeVertexNormals();geo.computeBoundingSphere();
       const m=new T.Mesh(geo,ground);root.add(m);

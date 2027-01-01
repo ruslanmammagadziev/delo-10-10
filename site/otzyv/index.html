@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07141e">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Оставить отзыв · Кубачи RP</title>
+<meta name="description" content="Расскажите, что запомнилось и что стоит улучшить в игре.">
+<meta property="og:title" content="Оставить отзыв · Кубачи RP">
+<meta property="og:description" content="Расскажите, что запомнилось и что стоит улучшить в игре.">
+<meta property="og:image" content="https://delo-10-10-seven.vercel.app/kubachi/cover-night.jpg">
+<link rel="icon" href="/kubachi/tamga.svg">
+<link rel="stylesheet" href="/kubachi/style.css">
+<script type="module" src="/kubachi/form.js"></script>
+</head>
+<body class="otzyv"><main>
+<nav><a href="/kubachi/">Кубачи RP</a><img src="/kubachi/tamga.svg" width="39" height="39" alt=""></nav>
+
+<article id="entry"><p class="eyebrow">Отзыв об игре</p>
+<h1>Впечатления от игры</h1>
+<p>Поставьте оценку или укажите, что игра не открылась. На остальные вопросы можно ответить по желанию.</p>
+<form>
+<fieldset>
+<legend>Как вам игра в целом?</legend>
+<div class="scores"><label><input type="radio" name="score" value="1" required><span>1</span></label><label><input type="radio" name="score" value="2" required><span>2</span></label><label><input type="radio" name="score" value="3" required><span>3</span></label><label><input type="radio" name="score" value="4" required><span>4</span></label><label><input type="radio" name="score" value="5" required><span>5</span></label></div>
+<div class="ends"><span>Не понравилась</span><span>Очень понравилась</span></div>
+<label class="check"><input type="radio" name="score" value="0"> Игра не открылась</label>
+</fieldset>
+<label id="liked">Что особенно запомнилось?<textarea name="favorite" maxlength="1000" rows="2" placeholder="Например, узнал двор, где рос"></textarea></label>
+<label><span id="question">Что стоит поправить в первую очередь?</span><textarea name="note" maxlength="1800" rows="3" placeholder="Где вы были и что произошло?"></textarea></label>
+<label>На чём вы играли?
+<select name="device"><option value="">Можно пропустить</option><option value="android">Android</option><option value="ios">iPhone или iPad</option><option value="computer">Компьютер</option><option value="other">Другое устройство</option></select></label>
+<details><summary>Приложить снимок экрана</summary>
+<p>Скройте личные сообщения, контакты и имена других игроков.</p>
+<label class="upload"><input type="file" id="files" accept="image/*" ><span>＋ &nbsp;Выбрать снимок</span></label>
+<div id="previews"></div><p role="status" id="fileStatus"></p>
+</details>
+<label>Как с вами связаться? <small>по желанию</small>
+<input name="contact" maxlength="100" autocomplete="off" placeholder="@имя в Telegram для уточнений"></label>
+
+<p class="minor">Ответ получит только Руслан, автор игры. Можно ответить без имени. Контакт нужен лишь для уточнений.</p>
+<p id="result" role="alert"></p>
+<button type="submit" class="primary">Отправить отзыв →</button>
+</form>
+</article>
+<article id="thanks" hidden>
+<p class="eyebrow" id="receipt"></p><h1>Спасибо за помощь!</h1>
+<p>Ваш отзыв сохранён и отправлен автору игры.</p>
+<a class="primary" href="/mesto/">Предложить место на карте</a>
+<p><a href="/kubachi/">Вернуться к игре →</a></p>
+</article>
+</main></body></html>

@@ -40,6 +40,7 @@ window.KubachiWalk=function(world,p,space){
     const ox=p.inside?p.ix:p.x,oz=p.inside?p.iz:p.z;
     const contact=space?.constrain(ox,oz,ox+dx,oz+dz,y,substep);
     if(contact){dx=contact[0]-ox;dz=contact[1]-oz}
+    if(p.inside===8)return KubachiHotel.move(p,dx,dz);
     if(p.inside===22)return KubachiVisitRoom.move(p,dx,dz);
     if(p.inside===21)return KubachiRooms.move(p,dx,dz);
     if(p.inside){
@@ -113,11 +114,12 @@ window.KubachiWalk=function(world,p,space){
       }
       const dx=vx*h,dz=vz*h;
       if((dx||dz||space?.near)&&!advance(dx,dz,y)){
-        // Slide along the fence instead of freezing both axes on a corner.
-        let moved=abs(dx)>1e-6&&advance(dx,0,y)||abs(dz)>1e-6&&advance(0,dz,y);
+        // A mounted rider must turn away from a wall. Resolving each axis
+        // separately makes the horse skate sideways without turning.
+        let moved=!p.horse&&(abs(dx)>1e-6&&advance(dx,0,y)||abs(dz)>1e-6&&advance(0,dz,y));
         // A rotated doorway can block both world axes while a tangent
         // remains open. Only accept a short, forward-going step.
-        if(!moved&&!air){
+        if(!moved&&!air&&!p.horse){
           for(const angle of [.349,-.349,.611,-.611,.92,-.92,1.3,-1.3]){
             const c=Math.cos(angle),s=Math.sin(angle);
             if(advance(c*dx-s*dz,s*dx+c*dz,y)){moved=true;break}

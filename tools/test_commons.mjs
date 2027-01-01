@@ -52,8 +52,9 @@ test('Sprint protects stakes, selects an actual arrival, settles spectators and 
   await req(2,'join',{ref});await req(3,'bet',{ref,peer:seat[1]});await req(1,'go',{ref});
   const balance=(await req(1)).balance;
   now+=5300;
+  const [finishX,finishZ]=VillageRules.places[4];
   for(let j=1;j<=6;j++){
-    now+=900;await visit(1,{x:1-29*j});await visit(2);await req(2);
+    now+=900;await visit(1,{x:1+(finishX-1)*j/6,z:finishZ*j/6});await visit(2);await req(2);
   }
   assert.equal((await req(1)).balance,balance+1000);
   const result=await req(1);
@@ -145,6 +146,41 @@ test('The Niva and snow bank leave all market arrivals clear and help is registe
   await reject(req(2,'help',{cycle}));
   await visit(2,{x:X-3,z:Z,car:-1});
   assert.equal((await req(2,'help',{cycle})).event.count,1);
+});
+test('A nearby pedestrian needs the stopped driver’s consent, even for an existing party',async()=>{
+  now+=60000;seq=now-1000;
+  await visit(1,{car:1},'arrive');await visit(2,{car:-1,x:3},'arrive');await visit(3,{},'arrive');
+  const pose=(car,x)=>({x,z:0,a:0,car,seq:++seq});
+  const driver=await api(1,{op:'tripOpen',social:true,village:true,pose:pose(1,1)});
+  const ask=()=>req(2,'ask',{peer:seat[1],kind:'lift',model:1});
+  await visit(1,{car:1,speed:6});await reject(ask());
+  await visit(1,{car:1,x:16});await reject(ask());
+  await visit(1,{car:1});await visit(2,{car:-1,x:3,horse:1});await reject(ask());
+  await visit(2,{car:-1,x:3});
+  const first=(await ask()).links.at(-1);
+  assert(!first.invite);
+  await req(1,'no',{ref:first.ref});
+  assert(!(await req(2)).links.some(v=>v.ref===first.ref));
+  const {ref}=(await ask()).links.at(-1);
+  const yes={ref,invite:driver.invite};
+  await reject(ask());
+  await reject(req(3,'yes',yes));
+  await reject(req(1,'yes',{ref,invite:'z'.repeat(24)}));
+  await visit(1,{car:2});await reject(req(1,'yes',yes));
+  await visit(1,{car:1});await visit(2,{car:-1,x:12});
+  await reject(req(1,'yes',yes));
+  await visit(2,{car:-1,x:3});
+  await req(1,'yes',yes);
+  assert(!(await req(3)).links.some(v=>v.ref===ref));
+  const ticket=async()=>(await req(2)).links.find(v=>v.ref===ref)?.invite;
+  await visit(1,{car:1,speed:5});assert(!await ticket());
+  await visit(1,{car:1});
+  const invite=await ticket();assert.equal(invite,driver.invite);
+  const guest=await api(2,{op:'tripJoin',social:true,invite,pose:pose(-1,3)});
+  const state=await api(2,{op:'tripSync',room:guest.room,seat:guest.me,pose:{...pose(-1,1),ride:driver.me,rideVehicle:driver.vehicle}});
+  assert.equal(state.ride,driver.me);
+  for(let i=0;i<3;i++){now+=7000;await visit(1,{car:1});await visit(2,{car:-1,x:3})}
+  assert(!await ticket());
 });
 test('TURN response uses ephemeral credentials and ignores invalid addresses',async()=>{
   const keys=['TURN_URLS','TURN_SECRET'],saved=keys.map(k=>process.env[k]);

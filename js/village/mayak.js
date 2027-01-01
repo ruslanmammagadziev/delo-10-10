@@ -65,10 +65,10 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
       host?b('duelGo',solo?'Пробный заезд':ok?'Дать старт':'Ждём готовности','main',!ok):
       b('duelMkSign',d.signed.includes(me)?'Готово · ждём старта':'Я готов','main',d.signed.includes(me));
     sheet(route,'<div class="mk-lobby"><div class="mk-car">'+arrows[0]+'<div><img alt="" src="'+carPhoto(car)+'"><canvas width="456" height="200" id="mk-car" hidden></canvas>'+desk.garage(draft,'duelMk',mine)+'</div>'+arrows[1]+'</div>'+desk.picker(draft,'duelMk')+
-      '<div class="mk-note">Своя машина у каждого · по 10 очков</div>'+
-      tuning+(d.bots?.length?action:'')+'<div class="mk-grid">'+participants+'</div>'+(d.bots?.length?'':action)+
-      (mine&&desk.space(d)&&!(host&&solo&&ui.pairing)?b('share','Позвать друзей'):'')+
-      para(pack.tip+' За срезку вернём на трассу.')+
+      '<div class="air-start">'+action+(mine&&desk.space(d)&&!(host&&solo&&ui.pairing)?b('share','Позвать друзей'):'')+'</div>'+
+      '<details class="air-fold" data-fold="sprint"><summary>Настройки заезда</summary>'+
+      '<div class="mk-note">Своя машина у каждого · по 10 очков</div>'+tuning+
+      para(pack.tip+' За срезку вернём на трассу.')+'</details><div class="mk-grid">'+participants+'</div>'+
       (solo?para('Одному доступна тренировка без награды.'):'')+
       (mine?b('duelQuit',host?'Отменить':'Покинуть гонку'):'')+'</div>','duel','Спринт · '+km(path.length)+' · '+d.members.length+'/4');
     preview(car,paint,draft.stripe,draft.kit);
@@ -210,9 +210,9 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="vs-clock"></strong><span id="vs-goal"></span><div id="vs-line"><i></i></div></div>'+
         round('openChat','Чат с друзьями','chat')+b('duelQuit','Выйти')+'</div>'+
         '<div id="vs-count"></div>'+KubachiPace.html+pack.html+
-        '<div id="wheel">'+round('duelReset','На трассу','rescue')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+'<button data-hold="h">Дрифт</button></div>'+
+        '<div id="wheel">'+round('duelReset','На трассу','rescue')+(p.raceSetup?.nitro?b('duelNitro','Нитро','rd-nitro'):'')+hold('h','Дрифт','drift')+'</div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
-        round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div></div>';
+        round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','brake')+hold('w','Газ','throttle')+'</div></div></div>';
     }
     const finished=d.finish[me],rest=path.length-progress;
     const t=ceil((d.until-max(now,d.start))/1000),reset=(d.recovery[me]||0)+path.freeze-now;

@@ -5,7 +5,8 @@
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),diff=(a,b)=>atan2(sin(a-b),cos(a-b));
   const html=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   let timer;
-  function toast(s,ms=3400){
+  function toast(s,ms=3400,compact=false){
+    $('notify').classList.toggle('mount-name',compact===true);
     clearTimeout(timer);$('notify').textContent=s;$('notify').hidden=false;
     timer=setTimeout(()=>$('notify').hidden=true,ms);
   }
@@ -31,7 +32,7 @@
   spots[1]=KubachiCafe.approach;
   spots[3]=KubachiPlot.points.home;
   spots[7][2]=-.335;spots[8][2]=-1.044;
-  spots[5][2]=1.67;spots[4][2]=2.19;spots[2]=[101.25,92.3,1.25];spots[0]=[-8.72,13.44,2.13];
+  spots[5][2]=1.67;spots[4]=[-182,21.54,2.08];spots[2]=[101.25,92.3,1.25];spots[0]=[-8.72,13.44,2.13];
   // Start on the shoulder with a clear run past the corner on the tower road.
   spots.push([54.73,44.56,-2.58],[-8.1,.25,2.65-PI],[-12.32,20.42,2],[-500,850,-.76],[-571,-293,-1.124]);
   spots[13]=[-10.3,7.81,-64*PI/180];
@@ -46,6 +47,7 @@
   p.farm=farm;p.news=news;
   p.canRestoreCar=i=>i===h.auto&&h.own.includes(i)&&!p.inside&&!p.wanted&&!p.stolen;
   const cam={yaw:p.a,pitch:.015};
+  const navigation=KubachiNavigator(p,world.atlas.roads);
   const driveView=KubachiDriveView.create(cam,p),viewControls=KubachiDriveView.controls(driveView,cam,play);
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
@@ -67,6 +69,8 @@
     road:'M7 21 9 3m8 18L15 3M12 4v3m0 4v3m0 4v3',
     x:'M6 6l12 12M6 18 18 6',
     downshift:'M2 18c5 0 1-4 5-4m-1 8c5 0 2-5 6-5M8 10l2-6h9l2 6v5H8zM8 10h13M10 15v2m9-2v2',
+    throttle:'M5 12L12 5L19 12M5 19L12 12L19 19',brake:'M5 9L12 16L19 9',
+    drift:'M5 11V8L7.2 4H16.8L19 8V13H5ZM5 8H19M7 10.5H8M16 10.5H17M6 13V14M18 13V14M7 16Q12 17 7 19T7 22M17 16Q22 17 17 19T17 22',
     horn:'M3 10h4l9-5v14l-9-5H3zM6 14l1 5h3l-1-4M19 9q2 3 0 6M21 6q4 6 0 12',
     radio:'M3 8h18v12H3zM3 8l15-5M8 11.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M14 13h4M14 16h3',
     phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M10 5h4M11 19h2',
@@ -82,6 +86,8 @@
     auto:'M4 11l2-6h12l2 6M4 11h16l2 3v5H2v-5zM6 15h2m8 0h2M5 19v2m14-2v2',
     up:'M4 16l8-8 8 8',down:'M4 8l8 8 8-8',left:'M11 4l-8 8 8 8M3 12h18',right:'M13 4l8 8-8 8M21 12H3',
     jump:'M12 20V4M4 12l8-8 8 8',
+    horse:'M5 21c0-3.8 4.1-5.2 5.2-8.1L5 15.8l-2.8-2.4 4-6.2L9 5.4 8.4 2l4.4 2.1C19 4.8 21 11.4 21 21M12.8 4.1c4.9 3 5.2 9.9 4.2 13.3M8.1 9l.4-.2M4 11l2.8 3.4',
+    gallop:'M5 11l7-6 7 6M5 18l7-6 7 6',
     talk:'M3.5 4.5h12V13H9l-3.5 3v-3h-2zM18.5 8.5h2V17h-2v3L15 17h-4.5',
     flag:'M5 22V3M5 4q4-2.500 7.500 0T20 4v9.500q-4 2.500-7.500 0T5 13.500M12.500 4v9.500M5 9q4-2.500 7.500 0T20 9',
     door:'M5 21V3h11v18M3 21h18M12.500 11.500v1.500M16 6h3v15',
@@ -96,14 +102,123 @@
   const b=(id,label,cls='',off=false)=>'<button data-go="'+id+'" class="'+cls+'" '+(off?'disabled':'')+'>'+label+'</button>';
   const row=(...a)=>'<div class="row">'+a.join('')+'</div>',list=(...a)=>'<div class="list">'+a.join('')+'</div>';
   const wallet=()=>'<b>'+data.silver+' ✦</b>',para=x=>'<p>'+x+'</p>';
+  let mouseAnchor=null,lookUntil=0,mouseCaptured=false;
+  const looking=()=>!!drag||performance.now()<lookUntil;
   const grips=new Map(),taps=new Map();
   function releaseInputs(){
+    mouseAnchor=null;lookUntil=0;cam.eyeYaw=cam.eyePitch=0;
+    if(document.pointerLockElement===canvas){mouseCaptured=false;document.exitPointerLock?.()}
     driveView.clear();grips.clear();taps.clear();
     keys.clear();touches.clear();boostSlides.clear();driveKeys.clear();showHolds();
     touchX=touchY=0;drag=null;if($('stick'))$('stick').firstChild.style.transform='';
   }
   function reset(){EngineSound.stop();releaseInputs();p.speed=p.turn=0}
+  // Keep room clocks and other drivers authoritative. Only private simulation
+  // can be suspended entirely. A normal sheet resets the drivetrain on open.
+  const sharedRace=()=>live.festival.driving||duel.active();
+  const linkedMotion=()=>sharedRace()||p.ride||convoy.active();
+  let pauseState=null,pendingMap=false;
+  function resumeGame(){
+    if(!pauseState)return;
+    const {box,chart,views}=pauseState;
+    views?.dispose();chart?.dispose();
+    pauseState=null;opened='';tg.back(null);
+    box.close?.();el.replaceChildren();el.hidden=true;play.hidden=false;$('tags').hidden=false;
+    releaseInputs();last=performance.now();world.device.clear();lastHUD='';
+    EngineSound.setMuted(!!h.quiet);hearYard();live.wake();
+  }
+  // M, the navigator and the wheel use exactly the same atlas as Escape.
+  function openPage(page){
+    if(pauseState)return;
+    if(opened)close(page);
+    pauseGame(page);
+  }
+  function pauseGame(direct=''){
+    if(!loaded||opened||custody.active||play.hidden||document.hidden)return;
+    radio.close();ring.hide();releaseInputs();paneTap=null;
+    window.dispatchEvent(new Event('kubachi-menu-pause'));
+    const racing=sharedRace(),online=!!(live.active||trip.state);
+    const box=document.createElement('dialog');
+    box.id='pause-menu';box.setAttribute('aria-labelledby','pause-title');
+    box.setAttribute('aria-describedby','pause-note');
+    const note=racing?'Заезд продолжается':
+      p.ride?'Водитель продолжает поездку.':convoy.active()?'Погоня продолжается.':
+      online?'В селе время идёт':'Игра остановлена';
+    const action=(key,label,symbol)=>'<button data-pause="'+key+'">'+icon(symbol,20)+label+'</button>';
+    function context(){
+      const here=spots.reduce((i,_,j)=>((j<=11||j===17)&&distance(j)<distance(i))?j:i,0);
+      const set=(selector,text)=>{
+        const node=box.querySelector(selector);
+        if(node.textContent!==text)node.textContent=text;
+      };
+      set('.pause-time',timeText(racing||p.ride?p.hour:undefined));
+      set('.pause-weather',world.weather.label(true));
+      set('.pause-near span',names[here]+' · '+KubachiPauseMap.distance(distance(here)));
+    }
+    box.innerHTML=`
+      <div class="pause-head">
+        <i aria-hidden="true"></i><strong>Кубачи RP</strong>
+        <span class="pause-time"></span>
+        <span class="pause-weather"></span>
+        ${wallet()}
+      </div>
+      <div class="pause-title">
+        <h2 id="pause-title">Пауза</h2>
+        <p id="pause-note">${note}</p>
+      </div>
+      <div class="pause-links">
+        <button data-pause="continue" autofocus>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M4 3Q4 1 6 2L18 9Q20 10 18 11L6 18Q4 19 4 17Z"/></svg>
+          Продолжить<kbd>Esc</kbd>
+        </button>
+        ${racing?action('help','Управление','book')+action('sound','','tune'):
+          action('map','Карта и игроки','map')+action('settings','Настройки','tune')}
+        ${racing?'<p id="pause-help" hidden>'+(p.horse?'W — галоп, A и D — поворот, S — замедлиться.':'WASD — движение, Shift — ручник, V — камера, B — взгляд назад.')+'</p>':''}
+      </div>
+      <div class="pause-near"><small>Ближайшее место</small><span></span></div>
+      ${KubachiPauseMap.markup}
+    `;
+    context();
+    const sound=box.querySelector('[data-pause=sound]');
+    function soundLabel(){
+      if(sound)sound.innerHTML=icon('tune',19)+(h.quiet?'Включить звук':'Убрать звук');
+    }
+    soundLabel();
+    box.onclick=e=>{
+      const id=e.target.closest('[data-pause]')?.dataset.pause;
+      if(!id||pauseState?.box!==box)return;
+      if(id==='help'){$('pause-help').hidden=!$('pause-help').hidden;return}
+      if(id==='sound'){h.quiet=!h.quiet;save();soundLabel();return}
+      if(id==='map'||id==='settings')return pauseState.views.open(id);
+      resumeGame();
+    };
+    const back=()=>pauseState?.views.back();
+    box.oncancel=e=>{e.preventDefault();back()};
+    pauseState={box};opened='pause';
+    if(online&&!linkedMotion()&&p.airY==null){p.speed=p.turn=0;live.wake();trip.send()}
+    EngineSound.setMuted(true);voice.stop();inspector.stop();hearYard();
+    $('notify').hidden=$('tags').hidden=play.hidden=true;
+    el.dataset.mode='pause';el.replaceChildren(box);el.hidden=false;
+    if(box.showModal)box.showModal();else box.setAttribute('open','');
+    pauseState.chart=KubachiPauseMap({box,p,atlas:world.atlas,spots,names,navigation,context,
+      course:live.festival.course||duel.course,locked:racing||!!run,
+      target:()=>run?.finish??(racing?null:marker),
+      choose(id,x,z){
+        if(run||sharedRace())return;
+        if(id==='pin'){spots.pin=[x,z,0];names.pin='Моя метка'}
+        marker=id;lastHUD='';
+        if(direct&&id!=null)queueMicrotask(()=>{if(pauseState?.box===box)resumeGame()});
+      }});
+    const goal=activeGoal();
+    const suggested=!racing&&!run&&goal?.at!=null&&spots[goal.at]?goal:null;
+    pauseState.views=KubachiPauseViews({suggested,box,chart:pauseState.chart,p,h,live,party:()=>peers,trip,cloud,social,club,
+      spots,names,cars,world,tg,inVehicle,stationLinks,distance,b,icon,html,locked:racing||!!run,
+      direct,apply:activity,leave(id){resumeGame();act(id)},resume:resumeGame});
+    if(direct)pauseState.views.open(direct);
+    tg.back(back);
+  }
   function close(next){
+    if(pauseState)resumeGame();
     const wasChat=opened==='chat';
     if(opened==='liveWorld'&&!live.active)live.cancelEntry();
     if(opened==='fruit')p.gardenView=null;
@@ -123,9 +238,11 @@
     el.dataset.mode=id==='circle'?id:'sheet';el.innerHTML=content;tg.back(close);
   }
   function sheet(title,content,id='sheet',over='Кубачи  /  '+wallet()){
-    if(id==='lane'||id==='lanes'||id==='villageClub'||id==='liveWorld'){clearTimeout(timer);$('notify').hidden=true}
+    const expanded=id==='duel'&&opened===id?el.querySelector('.air-fold[open]')?.dataset.fold:null;
+    if(id==='hotel'||id==='lane'||id==='lanes'||id==='villageClub'||id==='liveWorld'){clearTimeout(timer);$('notify').hidden=true}
     if(id==='crew'&&$('notify').textContent.startsWith('Вместе ✓'))$('notify').hidden=true;
     panel(id,'<section class="sheet"><div class="bar"><span class="over">'+over+'</span>'+b('close','×')+'</div>'+(title?'<h2>'+title+'</h2>':'')+content+'</section>');
+    if(expanded)for(const group of el.querySelectorAll('.air-fold'))if(group.dataset.fold===expanded)group.open=true;
   }
   const space=KubachiPersonalSpace(world,p,ping);
   const walk=KubachiWalk(world,p,space);
@@ -155,14 +272,12 @@
     ping();
   }
   const motion=KubachiDriveMotion(world,p,vehicleHit,(a,b,speed)=>roadside.contact(a,b,speed));
-  const voice=KubachiVoices(p,h);
+  const voice=KubachiVoices(p,h,save);
   world.acting=voice.acting;
   const benches=KubachiKnitting(T,world,p,h,cam,voice,toast,save);
   world.benches=benches;
   function spoken(role,text,group='street'){
-    const fallback=()=>toast(text);
-    if(voice.captions())fallback();
-    voice.speak(role,text,{group,fallback});
+    voice.neighbour(role,text,{group});
   }
   const roadside=KubachiRoadside(world,p,motion,(msg,ms)=>{if(!law.rank()&&!run)toast(msg,ms)},voice);
   const inspector=KubachiInspector(()=>h.quiet,voice);
@@ -194,7 +309,7 @@
   const caughtHere=stars=>arrestScene(stars,Math.min(data.silver,stars*40));
   function report(text,ms,cue){
     if(cue){
-      if(voice.busy==='owner'||voice.busy==='arrest'||custody.active)return;
+      if(['owner','arrest','radio','scene','lane'].includes(voice.busy)||custody.active)return;
       const words=text.replace(/^Инспектор · /,'');
       if(voice.find('cop',words))voice.speak('cop',words,{group:'radio',pid:'patrol',fallback:()=>toast(text,ms)});
       else return toast(text,ms);
@@ -210,8 +325,9 @@
     if(car===p&& !custody.active)law.raise('Наезд на свадьбе');
   },line=>{
     const words=line.match(/«(.+)»/)?.[1];
-    if(!words||law.rank()||inspector.speaking)return toast(line);
-    voice.speak('mask',words,{group:'joke',fallback:()=>toast(line),start:()=>{if(voice.captions())toast(line)}});
+    if(!words)return toast(line);
+    if(law.rank()||inspector.speaking)return;
+    voice.neighbour('mask',words,{group:'joke'});
   });
   function demoMenu(){
     if(!chaseDemo)return;
@@ -255,9 +371,7 @@
     voice.warm(role,words);
     custody.seize(owner,from,()=>{
       const line=words;
-      const caption=()=>toast((cop?'Инспектор':'Водитель')+' · '+line,3400);
-      if(voice.captions())caption();
-      voice.speak(role,line,{group:'owner',pid:owner.pid,fallback:caption});
+      voice.neighbour(role,line,{group:'owner',pid:owner.pid});
     },()=>{detained=null;play.hidden=false;lastHUD='';trip.send()});
     cam.driver=cam.show=false;cam.yaw=p.a=c.a;cam.pitch=.015;
     EngineSound.preload(p.car);
@@ -280,7 +394,7 @@
     const near=chapter?.song?0:festivalRide?14:Math.min(...speakers.map(s=>s.d));
     const tuned=(p.car>=0||!!p.ride)&&!!radio.audible;
     weddingLevel=tuned?0:clamp((53-near)/37,0,1);
-    music.update(near,!!h.quiet,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song||festivalRide?null:speakers,!!voice.busy||inspector.speaking,tuned);
+    music.update(near,!!h.quiet||!!pauseState,!!(p.inside||chapter&&!chapter.song||document.hidden||custody.active||p.incident.active()||!loaded),chapter?.song||festivalRide?null:speakers,!!voice.busy||inspector.speaking,tuned);
   }
   let checkParking=false,lastDriver,rideShade=false,rideLinked=false;
   function recoveryView(driver){
@@ -304,11 +418,12 @@
   function place(x,z,a,surface,keepPark=false){
     p.horse=0;
     lastDriver=p.rideOrigin=p.rideVehicle=null;p.rideConfirmed=p.rideInstant=false;p.pedal=0;
+    if(p.inside===8)hotel.clear();
     if(p.inside===22)kin?.forget();
     p.withdraw=0;p.gateStep=null;p.gardenPull=0;p.drawStep=null;p.bucketFull=p.drawTime=p.drawAt=p.wellLid=0;p.orchardSeat=0;p.teaAt=p.teaLift=0;
     benches.stop();if(!keepPark)park.forget();roadside.end();
     if(run){run=null;toast('Перемещение прервало испытание')}
-    p.climb=null;cam.survey=cam.zoom=cam.hill=false;
+    p.climb=null;cam.fish=null;cam.survey=cam.zoom=cam.hill=false;
     checkParking=p.car>=0;
     motion.reset();walk.reset(surface);cam.walkY=null;
     if(p.inside===10)coffee.leave();
@@ -379,7 +494,10 @@
       if(!flood&&p.lift>.18)return toast('Дождись приземления');
       const out=park.exit(flood);
       if(!out)return toast('Нет места у дверей · переставь машину');
-      if((p.marketDemo||p.minibus)&&!flood){park.forget();p.marketDemo=false;}
+      // Unlike a showroom demo, a service cab stays at its last stop.
+      if(p.hiredCab&&p.marketDemo&&p.car===1){
+        p.park.hiredCab=true;p.hiredCab=p.marketDemo=p.clubCar=false;
+      }else if((p.marketDemo||p.minibus)&&!flood){park.forget();p.marketDemo=false;}
       stopAction();reset();motion.reset();walk.reset(out.y);cam.driver=false;
       Object.assign(p,{x:out.x,z:out.z,a:out.a,car:-1,stolen:false,flatMask:0,patrolRide:false,scars:null,damage:null,ride:'',patrol:null});
       cam.yaw=out.a;cam.pitch=.03;cam.walkY=null;cam.show=false;
@@ -389,10 +507,15 @@
       }
       checkParking=false;trip.send();lastHUD='';return;
     }
-    if(on&&park.nearby()&&(p.park.stolen||h.auto===p.park.car)){
+    if(on&&p.park?.hiredCab&&!park.nearby()){
+      if(!p.inside)club?.act('nb:work:findCab');
+      return toast('Вернись к служебной машине');
+    }
+    if(on&&park.nearby()&&(p.park.hiredCab||p.park.stolen||h.auto===p.park.car)){
       const c=p.park;
       if(c.hood)return toast('Сначала закрой капот');
       stopAction();reset();motion.reset();walk.reset();cam.driver=false;
+      if(c.hiredCab)p.hiredCab=p.marketDemo=p.clubCar=true;
       Object.assign(p,{x:c.x,z:c.z,a:c.a,car:c.car,paint:c.paint,kit:c.kit||0,livery:c.livery||0,stolen:c.stolen,flatMask:c.flatMask||0,patrolRide:c.patrolRide,loanDamage:c.loanDamage,ride:'',scars:c.scars,damage:c.damage});
       cam.yaw=c.a;cam.pitch=.015;park.forget();world.orderCar(p.car);
       EngineSound.preload(p.car);
@@ -438,7 +561,7 @@
   const duel=KubachiDuel(T,world,p,cam,trip,motion,{raceDesk,styling,cars,cloud,data,save,bank:()=>phone.act('phBank'),carPhoto:i=>carPhoto(i),b,list,row,para,sheet,html,close,toast,place,play,enter,friends,walk,space,keep,
     trackButton:tracks.button,trackDetails:tracks.details,trackList:tracks.library,chosenTrack:tracks.selection,
     hold:(...args)=>hold(...args),round:(...args)=>round(...args),
-    get opened(){return opened},get drag(){return drag},
+    get opened(){return opened},get drag(){return looking()},
     blocked:()=>run||law.rank()||p.ride||p.hit||p.climb||p.inside||p.hover||crew.open()||convoy.open()||custody.active,
     record(d){
       const slide=d.mode==='Slide',book=h.circuit?.[d.mode];
@@ -555,10 +678,13 @@
     }
   });
   const coffee=KubachiCoffee.game({publicWorld:()=>live.active?live:null,p,h,voice,data,trip,residents,b,html,row,list,para,sheet,close,toast,save,friend,ping,cam,el});
-  const chat=KubachiConversation(film,i=>{
+  function chat(i,party=false){
+    close();
+    if(!residents[i])return;
+    voice.greet(i,{party});
     if(residents[i].p.lastTalk===h.day)return;
     residents[i].p.lastTalk=h.day;friend(i,1,'Обменялись новостями.');save();
-  },()=>voice.hero());
+  }
   const cast=[4,3,6,5,2,7].map(i=>residents[i]);
   p.floor=KubachiWeddingFloor(cast);
   const family=KubachiFamily({data,voice,town:{memory,visits:{all:residents},consult,album:()=>(
@@ -707,6 +833,7 @@
     tg.back(()=>friends());
   }
   function friends(tab=0){
+    if(!Number.isInteger(tab)||tab<0||tab>2)tab=0;
     if(!cloud.ready)return sheet('Вместе в Кубачи',para(cloud.active?'Не удалось подтвердить вход. Открой игру заново из Telegram.':'Открой мини-приложение со своего аккаунта. Тогда можно приглашать друзей и сохранять игру на сервере.')+
       b('telegram','Открыть в Telegram','main'),'friends');
     const r=trip.state,match=r?.duel&&r.duel.phase!=='done';
@@ -724,7 +851,8 @@
         (!active?clanButton()+court.entry():'')+
         (r?'<div class="company-exit">'+b('askLeave','Выйти из компании')+'</div>':'');
     }else if(!active&&tab===1){
-      body=b('deal','Есть дело · 1–4 игрока','main')+duel.menu()+b('phCup','★　Кубок недели','more-rounds');
+      const quick=!r||r.village?'<div class="air-sprints">'+b('lf:race',icon('auto',23)+'Гонка','main')+b('lf:horses','Скачки　›','main')+'</div>':'';
+      body=quick+b('deal','Есть дело · 1–4 игрока')+duel.menu()+b('phCup','Кубок недели','more-rounds');
     }else if(!active){
       body=(r?para('Глава '+r.stage+'/8 · '+phases[r.stage]):para('Выберите дело на двоих или соберите компанию до десяти человек.'))+
         list(b(r?'crewList':'hostStory','Выбрать общее задание','main'),b(r?'convoy':'hostKeys','Угон вместе · 2–4 игрока'),r?b('team','Пропавшая застёжка　›'):'')+
@@ -894,8 +1022,8 @@
             friend(j.save?3:2,1,line);ping();save();
           }
           const reward=paid?'+40 ✦ · '+(j.save?'Мадина':'Камиль')+' +1':'';
-          const fallback=()=>toast(line+(paid?' · '+reward:''),5100);
-          voice.speak('mask',line,{group:'joke',fallback,start:()=>{if(voice.captions())fallback();else if(paid)toast(reward)}});
+          if(paid)toast(reward);
+          voice.neighbour('mask',line,{group:'joke'});
         }else toast('Пас ушёл к пальтару. Напарнику нужно выбрать ответ до броска.');
       }
       if(p.prank&&clock-p.prank.at>=19)p.prank=null;
@@ -1137,33 +1265,22 @@
       (r?crew.offer('story','Разделить роли с друзьями'):'')+row(b('board','Дневник'),!duet&&k!==6?b(hint?'campaign':'hintStory',hint?'Скрыть подсказку':'Подсказка'):''),
       'team',(r?'Вместе':'Пропавшая застёжка')+' · '+(k+1)+'/8');
   }
-  const timeText=()=>{const hour=sharedStreet.hour(h.hour);return String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')};
-  function map(){
-    $('notify').hidden=true;
-    const g=activeGoal(),target=!run&&marker==null&&!guided&&['campaign','team'].includes(g?.page)?null:targetOf(g);
-    const goal=target!=null?card(run?'runPanel':marker!=null?'stop'+marker:g.page,run?'Финиш':marker!=null?'Моя метка':g.label,names[target],Math.ceil(distance(target))+' м · '+(run?'Условия':marker!=null?'Место на карте':g.title),true):'';
-    const places=tracks.button()+'<div class="grid">'+b('lifeBook','По соседству')+names.map((name,i)=>b('stop'+i,name)).join('')+'</div>';
-    sheet('Карта села',goal+'<div id="village-map">'+
-      '<div id="vm-tabs"><button data-vm="now">Онлайн <b id="vm-count"></b></button><button data-vm="places">Места</button><button id="vm-history" data-vm="past">За сутки</button></div>'+
-      '<div id="vm-panel"><canvas id="map" width="820" height="516" aria-label="Карта села с игроками и местами"></canvas>'+
-        '<div id="vm-legend"><span>Я</span><span>Свои</span><span>Игроки</span></div>'+
-        '<small>© OpenStreetMap contributors · ODbL · Microsoft Building Footprints · CDLA Permissive 2.0</small></div>'+
-      '<div id="vm-details"><div id="vm-status"><strong id="vm-info"></strong><button id="vm-back" data-vm="now" hidden>Всё село</button></div>'+
-        '<div id="map-party"></div><div id="vm-pages" hidden><button data-step="-1" aria-label="Предыдущие игроки">‹</button><span></span><button data-step="1" aria-label="Следующие игроки">›</button></div><div id="vm-places">'+places+'</div>'+
-        '<div id="vm-live">'+b('liveWorld',icon('people',20)+' Живые Кубачи　›','vm-link')+'</div></div>'+
-      '<div id="vm-recent"></div></div>','map');
-    cleanup=KubachiVillageMap({p,live,party:()=>peers,cloud,trip,world,social,club,spots,names,cars,station,target,inVehicle,b,html,icon,go:act});
-  }
+  const timeText=(hour=sharedStreet.hour(h.hour))=>{return String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')};
+  function map(){openPage('map')}
   const interiors=[4,10,11,1,5,8,6,9,16,0,0,3,14,0,7];
-  function station(i){
+  function stationLinks(i){
     const room=interiors[i];
-    sheet(names[i],list(i===17&&onBridge()?para('Ты на мосту. Спустись по ступеням на площадь. Вход под арку между фонарями.'):'',
+    return list(i===17&&onBridge()?para('Ты на мосту. Спустись по ступеням на площадь. Вход под арку между фонарями.'):'',
       i===2?b('ascend','Подняться на башню','main'):i===0?b('stop2','Акайла-кала · панорама'):i>=18?b('travel'+i,'Смотреть со склона','main'):'',
       i===13||i===16?b('party','В свадебный круг','main'):'',
-      i>=18?'':b('travel'+i,'Перейти · '+Math.round(distance(i))+' м','main'),b('mark'+i,'Идти по указателю'),i<15?b('drive'+i,'Подъехать на машине'):'',
-      room?b('enter'+i,'Зайти внутрь'):'',
+      i>=18?'':b('travel'+i,'Перейти · '+Math.round(distance(i))+' м','main'),b('mark'+i,'Построить маршрут'),i<15?b('drive'+i,'Подъехать на машине'):'',
+      room?b('enter'+i,i===5?'В ресторан и спа':'Зайти внутрь'):'',
+      i===5?b('garden:stairs','Спуск к пруду')+b('garden:pond','Лужайка и рыбы')+b('garden:tower','Башня отеля'):'',
       i===0?b('circle-doors','Магазины и кафе')+b('cargo','Ящик абрикосов'):i===3?b('home','Обустройство'):i===2?b('circle-tower','Ворота башни'):i===17&&!onBridge()?b('circle-arch','Под арку'):[1,5,6,11].includes(i)?b('business','Дело и серебро'):'',
-      trip.state?b('so:rally:'+i,'Позвать компанию сюда'):'',b('map','Карта')));
+      trip.state?b('so:rally:'+i,'Позвать компанию сюда'):'',b('map','Карта'));
+  }
+  function station(i){
+    sheet(names[i],stationLinks(i));
   }
   // The map point is the start of the approach, 33 m from the actual doorway.
   const atUpperDoor=()=>!p.inside&&p.car<0&&!p.ride&&!run&&dist(-290.76,-911.02)<5.5;
@@ -1387,11 +1504,14 @@
   }
   function enterHouse(i){
     if(i===3)return enterFamily();
-    if((i===7&&atUpperDoor())||(i===1&&atCafe())){
+    if(i===5&&!p.inside&&p.car<0&&!p.ride&&atHotel()){
+      marker=null;close();delete h.guest;stopAction();reset();lastHUD='';
+    }else if((i===7&&atUpperDoor())||(i===1&&atCafe())){
       marker=null;close();delete h.guest;stopAction();reset();lastHUD='';
     }else travel(i);
     if(i===1){cafeYaw=cam.yaw;coffee.enter();cam.pitch=.015}
     walk.reset();p.inside=interiors[i];
+    if(i===5){hotel.enter();trip.send();live.wake();return}
     const entrances={0:[-.64,.78,-.26],6:[-.79,.69,-.28],7:[-.88,.05,0],8:[-.88,.05,0],11:[-.93,1.48,.38],12:[-.9,-1,.38]};
     [p.ix,p.iz,p.a]=i===1?live.arrivalPoint([-.8,0,0],true):entrances[i]||[-.8,0,0];
     cam.yaw=p.a;trip.send();
@@ -1403,7 +1523,7 @@
       b('vd:wedding','Общая свадьба · Кортеж и подарки'),
       !here?b('travel16','Войти в круг','main'):p.offer?b('withdraw','Отозвать приглашение','main'):b('inviteDance','Пригласить на танец','main'),
       here?b('tricks','Розыгрыши пальтаров'):b('inviteDance','Пригласить на танец'),watch,
-      b('guestTalk','Поговорить с гостями'),b('circle-yard','Лезгинка на счёт'),b('circle-guests','Угостить гостей')),'party','Базар　/　Музыка и танцы');
+      b('guestTalk','Гости свадьбы'),b('circle-yard','Лезгинка на счёт'),b('circle-guests','Угостить гостей')),'party','Базар　/　Музыка и танцы');
   }
   // Only movement towards the buyer counts. A map jump never adds mileage.
   const boxMeters=k=>k===1?88:870;
@@ -1575,20 +1695,7 @@
   const upgrades=[['flooring','Ремонт первого этажа',1200],['upper','Обустроить второй этаж',5200],
     ['garden','Разбить огород',450],['cow','Купить корову',1350],['well','Ремонт колодца',680],['balcony','Мебель на террасу',980]];
   const furnishings=[['Герань',60],['Ковёр',100],['Фонари',140],['Гирлянда',180],['Чеканный кувшин',220],['Сундук',260],['Картина',310],['Верстак',390]];
-  function settings(){
-    sheet('Настройки',para('Сдвинь джойстик немного, чтобы идти, до упора — бежать. Кнопка ×2 ускоряет бег. Проведи пальцем по экрану, чтобы оглядеться.')+
-      para('WASD · движение, зажми Shift для бега ×2, Z · шаг, E · машина, F · действие, M · карта, R · вернуться на дорогу, пробел · прыжок.')+
-      para('В гонке проведи от газа вверх до нитро или нажми N. Ручник — Shift. В салоне веди пальцем по экрану, чтобы осмотреться.')+
-      (tg.canFull?.()?row(b('fullscreen',tg.fullscreen()?'Выйти из полного экрана':'На весь экран')):'')+
-      row(b('subtitles','Субтитры · '+(h.subtitles?'вкл':'выкл')),b('voices','Послушать героев'))+
-      (world.device.phone?para('Графика на этом устройстве · '+world.device.rate(false)+' кадр/с максимум')+
-        row(...[['auto','Авто'],['eco','Экономия'],['fast','Плавно']].map(([key,label])=>b('render-'+key,label,world.device.mode===key?'main':'')))+
-        para('Авто меняет разрешение под нагрузкой. Если телефон греется, выбери «Экономия» и выключи тени.'):'')+
-      row(b('audio','Звук · '+(h.quiet?'выкл':'вкл')),b('quality','Тени · '+(world.renderer.shadowMap.enabled?'вкл':'выкл')),b('rescueNow','Вернуть на дорогу'))+
-      '<p data-moscow>'+html(world.weather.label())+'</p><small>Погода по данным <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" style="color:inherit">Open-Meteo</a> · CC BY 4.0</small>'+
-      '<p data-cloud>'+cloud.label+'</p>'+(cloud.conflict?row(b('server','С сервера'),b('local','С устройства')):'')+
-      '<small>Кубачи · 13 / Модели KubachiSquare · WebGL</small>');
-  }
+  function settings(){openPage('settings')}
   function buy(cost,fn){
     if(data.silver<cost)return toast('Нужно ещё '+(cost-data.silver)+' ✦');
     data.silver-=cost;fn();save();ping();
@@ -1849,10 +1956,11 @@
     const t=i<3?memory.pending(i):null;
     if(t&&direct&&nearby===i)return film.scene(i,t.title,[[1,t.text,'point']],{
       tag:'История соседа',options:[...t.options.map(([label,pay],n)=>[label+(pay?' · '+pay+' ✦':''),()=>act('choice'+(i*2+n))]),['Ещё',()=>profile(i)]]});
+    if(t)voice.neighbour(i,t.text,{group:'scene'});
     const storyIndex=t?stories.findIndex(a=>a.title===t.title):-1;
-    sheet(r.name,(t?para('<b>'+t.title+'</b> · '+t.text)+list(...t.options.map(([name,pay],n)=>b('choice'+(i*2+n),name+(pay?' · '+pay+' ✦':'')))):'')+para(memory.status(i)+' · '+(r.p.log[0]||'Загляни на чай!'))+
+    sheet(r.name,(t?para('<b>'+t.title+'</b>')+list(...t.options.map(([name,pay],n)=>b('choice'+(i*2+n),name+(pay?' · '+pay+' ✦':'')))):'')+para(memory.status(i))+
       (storyIndex>=0?consult(storyIndex):'')+
-      list(memory.angry(i)?b('apology'+i,'Извиниться лично','main'):'',b('greet'+i,'Поговорить'),b('visit'+i,'Зайти в гости'),b('invite'+i,'Пригласить домой'),b('people','К знакомым')));
+      list(memory.angry(i)?b('apology'+i,'Извиниться лично','main'):'',b('greet'+i,'Поздороваться'),b('visit'+i,'Зайти в гости'),b('invite'+i,'Пригласить домой'),b('people','К знакомым')));
   }
   function activity(id,n){
     const i=h.auto;
@@ -1861,7 +1969,7 @@
       case 'fullscreen':return tg.toggleFull().then(ok=>{if(!ok)toast('Полный экран недоступен в этом окне')});
       case 'subtitles':h.subtitles=!h.subtitles;save();return settings();
       case 'voices':return startChooser();
-      case 'audio':h.quiet=!h.quiet;if(h.quiet){inspector.stop();voice.stop()}EngineSound.setMuted(h.quiet);hearYard();if(!h.quiet)music.unlock();save();return settings();
+      case 'audio':h.quiet=!h.quiet;if(h.quiet){inspector.stop();voice.stop()}EngineSound.setMuted(!!pauseState||h.quiet);hearYard();if(!h.quiet&&!pauseState)music.unlock();save();return settings();
       case 'render-auto':case 'render-eco':case 'render-fast':
         world.device.choose(id.slice(7));return settings();
       case 'quality':world.device.shadows=world.renderer.shadowMap.enabled=!world.renderer.shadowMap.enabled;return settings();
@@ -1918,7 +2026,7 @@
       case 'keysStory':
         return sheet('Чужие ключи',para('Сосед остановился у дороги и не заглушил мотор. Сможешь оторваться от патруля?')+
           para('Нажми «Угнать» у двери. Уходи из поля зрения на 12 секунд. Если тебя зажмут на 2,6 секунды, машину вернут, а штраф составит до 40 ✦ за звезду.')+
-          para('На скорости удерживай поворот и скользни с газа на «Дрифт». На клавиатуре удерживай Shift.')+
+          para('На скорости удерживай поворот и скользни с газа на значок машины со следами заноса. На клавиатуре удерживай Shift.')+
           row(b('scenario','К машине','main'),b('garage','Назад')));
       case 'yardDrive':
         if(law.rank()||run||convoy.open())return toast('Сначала закончи поездку');
@@ -2025,8 +2133,7 @@
           const feedback=residents.map((r,i)=>r.p.score===old[i]?'':r.name+' '+(r.p.score>old[i]?'+':'')+(r.p.score-old[i])).filter(Boolean);
           save();ping();
           const who=answer.next??answer.other??j;
-          return film.scene(j,t.title,[[1,answer.line,residents[j].p.score<old[j]?'argue':'five']],{end:true,detail:[answer.pay?'+'+answer.pay+' ✦':'',...feedback].filter(Boolean).join(' · '),cta:'Что дальше?',after:()=>sheet(answer.pay?'Сделка · +'+answer.pay+' ✦':'Соседи запомнят',para(answer.line)+
-            (answer.other!=null?para('<b>'+residents[answer.other].name+'</b> · '+residents[answer.other].p.log[0]):'')+
+          return film.scene(j,t.title,[[1,answer.line,residents[j].p.score<old[j]?'argue':'five']],{end:true,detail:[answer.pay?'+'+answer.pay+' ✦':'',...feedback].filter(Boolean).join(' · '),cta:'Что дальше?',after:()=>sheet(answer.pay?'Сделка · +'+answer.pay+' ✦':'Соседи запомнят',
             para(feedback.join(' · ')||memory.status(j))+
             (!heard?para('Позже выяснилось · '+KubachiTurns.evidence[idx]):'')+
             row(b('town-person'+who,answer.next!=null?'Продолжить · '+residents[who].name:'К соседу','main'),b('people','К знакомым')))});
@@ -2042,7 +2149,7 @@
         const mine=id.startsWith('invite')||id.startsWith('town-');
         const field=mine?'invited':'host',person=residents[n];
         if(!person.p[field]){person.p[field]=true;friend(n,1,'Пили чай вместе.');save()}
-        enterHouse(mine?3:14);h.guest=n;voice.speak(n,'А вот и чай!',{pid:'resident',fallback:()=>toast('А вот и чай!')});return;
+        enterHouse(mine?3:14);h.guest=n;voice.neighbour(n,'А вот и чай!',{pid:'resident',recording:['home',1]});return;
       }
       case 'case':answer=[];return casePage(n);
       case 'clue':{
@@ -2079,26 +2186,47 @@
 
   const invite=/^(?:trip|yard)_[a-zA-Z0-9_-]{24}$/.test(tg.param)?tg.param.slice(5):'';
   const yardInvite=!!invite&&tg.param.startsWith('yard_');
-  const hold=(id,text,ico)=>'<button aria-label="'+text+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+(id==='w'?text:id==='s'?'Стоп':icon(ico,31))+'</button>';
+  const shortcuts={a:'A ArrowLeft',d:'D ArrowRight',s:'S ArrowDown',w:'W ArrowUp',h:'Shift Space'};
+  const hold=(id,text,ico)=>'<button aria-label="'+text+'" aria-keyshortcuts="'+shortcuts[id]+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+
+    (ico?icon(ico,31):text)+'</button>';
   const cabinButton=()=>b('face',icon('look',21)+'<span>'+(cam.driver?'Снаружи':'Салон')+'</span>','ride-cabin');
   const round=(id,label,ico)=>'<button aria-label="'+label+'" data-go="'+id+'" class="round">'+icon(ico,24)+'</button>';
   const sprintActive=()=>sprint||keys.has('ShiftLeft')||keys.has('ShiftRight');
-  const sprintButton=()=>'<button data-go="sprint" class="round" aria-label="Ускоренный бег ×2" aria-pressed="'+sprintActive()+'">'+icon('sprint',26)+'<span aria-hidden="true">×2</span></button>';
+  const sprintButton=()=>'<button data-go="sprint" class="round" aria-label="'+(p.horse?'Галоп':'Ускоренный бег ×2')+'" aria-pressed="'+sprintActive()+'">'+icon(p.horse?'gallop':'sprint',26)+'<span aria-hidden="true">'+(p.horse?'Галоп':'×2')+'</span></button>';
   const seatFree=u=>trip.state.peers.filter(q=>q.ride===u.pid).length<(u.car===11?1:u.car===8?2:3);
+  function onFootAtCar(){
+    return p.car<0&&!p.inside&&!p.horse&&!p.climb&&!p.action&&!p.ride&&!p.hit&&!p.orchardSeat&&!p.carriedHandle&&
+      !cam.bench&&!cam.survey&&!law.rank()&&!run;
+  }
+  function atCar(u,limit){
+    return dist(u.x,u.z)<limit&&(!u.to||u.to.run||dist(u.to.x,u.to.z)<limit)&&
+      abs((p.footY??world.ground(p.x,p.z))-world.ground(u.x,u.z))<=1.7;
+  }
   function nearCar(pid){
-    if(!trip.state||p.car>=0||p.inside||p.climb||p.action||p.ride||p.hit||p.orchardSeat||cam.bench||cam.survey||law.rank()||run)return;
+    if(!trip.state||!onFootAtCar())return;
     let best=3.8,choice;
     for(const u of peers){
       if(u.lineVan&&!u.lineDoor)continue;
       if(pid&&u.pid!==pid||u.car<0||u.ride||u.inside||inFlight(u)||movingCar(u)||!peerReady(u))continue;
       const d=dist(u.x,u.z);
-      if(u.to&&!u.to.run&&dist(u.to.x,u.to.z)>=best)continue;
-      if(d>=best||!seatFree(u)||abs((p.footY??world.ground(p.x,p.z))-world.ground(u.x,u.z))>1.7)continue;
+      if(!atCar(u,best)||!seatFree(u))continue;
       if(trip.state.chase?.phase==='live'&&trip.state.chase.members.includes(u.pid))continue;
       if(['live','grid'].includes(trip.state.duel?.phase)&&trip.state.duel.members.includes(u.pid))continue;
       best=d;choice=u;
     }
     return choice;
+  }
+  function rideChoice(contact){
+    if(!onFootAtCar()||deals.onFoot()||p.lineVanNearby)return;
+    const driver=(!contact||contact.together)&&nearCar(contact?.partyPid);
+    if(driver)return ['passenger','Сесть · '+html(Array.from(driver.name).slice(0,12).join('')),driver.pid];
+    return club?.liftChoice(contact);
+  }
+  function rideButton(contact){
+    const choice=rideChoice(contact);
+    if(!choice)return '';
+    const [id,label,pid]=choice;
+    return b(pid?'passenger:'+pid:id,pid?'Сесть пассажиром':label,'main');
   }
   // The passenger has no vehicle of their own to park. Check both doors
   // against the current terrain and nearby cars, including on a forced exit.
@@ -2145,6 +2273,7 @@
     p.rideVehicle=driver.vehicle;p.rideConfirmed=rideLinked=false;
     rideActors.clear();heardImpact=trip.now();
     p.ride=driver.pid;p.car=-1;p.x=driver.x;p.z=driver.z;p.a=driver.a;
+    if(!service)radio.board(driver.pid);
     checkParking=false;$('notify').hidden=true;trip.send();lastHUD='';
   }
   function leavePassenger(reason){
@@ -2171,10 +2300,17 @@
   }
   const nearYard=()=>!p.inside&&p.car<0&&!p.ride&&!run&&!law.rank()&&dist(KubachiPlot.x,KubachiPlot.z)<25;
   const carryRoute=()=>p.pail>0&&nearYard()&&!p.action&&!p.orchardSeat&&!p.climb&&!cam.survey;
+  const atHotel=()=>dist(-1571,163.1)<8.6;
   function nextAction(g=activeGoal()){
+    if(p.inside===8)return hotel.prompt();
+    if(!p.inside&&p.car<0&&!p.horse&&!p.ride&&!p.hit&&!run&&!law.rank()&&KubachiResort.fishView(p.x,p.z))
+      return ['pond-view',cam.fish?'Назад':'Рыбы'];
+    if(!p.inside&&p.car<0&&!p.ride&&!p.horse&&!p.hit&&!run&&!law.rank()&&atHotel())return ['enter5','В ресторан'];
     if(p.horse)return ['horse','Спешиться'];
     const transit=shuttle.prompt();
     if(p.car<0&&!p.ride&&p.lineVanNearby)return ['nb:work:rideVan','В маршрутку'];
+    const ride=rideChoice();
+    if(ride)return ride;
     if(transit)return transit;
     if(!run&&!law.rank()&&!deals.active()&&days?.atFair())return ['vd:fair','Ярмарка'];
     if(fun?.prompt())return fun.prompt();
@@ -2222,14 +2358,10 @@
     const socialAction=!run&&!law.rank()&&club?.prompt();if(socialAction)return socialAction;
     const gathering=live.active&&!run&&!law.rank()&&live.festival.prompt();
     if(gathering)return gathering;
-    const visitor=!run&&!law.rank()&&!nearCircle(p)&&!nearCar()&&live.prompt();
+    const visitor=!run&&!law.rank()&&!nearCircle(p)&&live.prompt();
     if(visitor)return visitor[0].startsWith('lv:person:')?['nb:person:'+visitor[0].slice(10),visitor[1]]:visitor;
-    const driver=nearCar();
-    if(driver)return ['passenger','Сесть · '+html(Array.from(driver.name).slice(0,12).join(''))];
     const intervene=!run&&!law.rank()&&roadside.prompt();
     if(intervene)return intervene;
-    const seat=!run&&!law.rank()&&!p.climb&&!cam.survey&&benches.prompt();
-    if(seat&&(cam.bench||!g||!within(g)||g.page!=='campaign'))return seat;
     const service=park.action();
     if(!run&&service)return service;
     selectedCar=run||p.car>=0?null:law.nearby();
@@ -2248,7 +2380,7 @@
     if(!law.rank()&&p.car<0&&!p.action&&distance(13)<2.7&&dist(-6,-1)>=4.25)return ['party','Свадьба'];
     const local=life.prompt();
     if(local&&distance(i)>1.24&&!(marker==null&&g?.at!=null&&g.at!=='life'&&within(g))&&!atCafe()&&!atUpperDoor()&&!keep.near(p))return local;
-    if(nearby!=null&&p.car<0&&!p.action&&!law.rank()&&!crew.open()&&!(marker==null&&g?.at!=null&&within(g)))return ['town-person'+nearby,'Поговорить · '+residents[nearby].name];
+    if(nearby!=null&&p.car<0&&!p.action&&!law.rank()&&!crew.open()&&!(marker==null&&g?.at!=null&&within(g)))return nearby<3&&memory.pending(nearby)?['town-person'+nearby,'Дело · '+residents[nearby].name]:['greet'+nearby,'Привет · '+residents[nearby].name];
     if(marker==null&&g?.at!=='life'&&(g?.at!=null||g?.page==='crew'&&crew.member()&&g.title!=='Жди передачу'&&g.title!=='Твой этап готов')&&within(g)&&p.action!=='dance'&&!inviteMenu&&!tricks&&!p.offer&&!p.prank)
       return [g.page==='campaign'&&!trip.state?'do'+path():g.action,g.page!=='crew'&&g.at==null?'К разгадке':g.title];
     if(dist(-6,-1)>=4.25&&dist(-6,-1)<9.9&&p.car<0&&!p.action&&!law.rank())return ['party','Свадьба'];
@@ -2287,6 +2419,11 @@
   // reset the speed or drop a held joystick.
   const ringSeen=on=>{try{if(on)localStorage.setItem('kubachi-ring','1');return !!localStorage.getItem('kubachi-ring')}catch{return !!on}};
   const ring=KubachiRing({play,icon,seen:ringSeen,go:id=>act(id),back:f=>tg.back(f),
+    center(){
+      if(p.car>=0||p.ride||p.inside||p.hit||p.climb||p.sitting||p.orchardSeat||p.action||p.carriedHandle||
+        cam.survey||run||duel.active()||live.festival.driving||club?.racing())return;
+      return p.horse?['horse','Спешиться','horse']:['vd:horse','Лошадь','horse'];
+    },
     sectors(){
       const r=trip.state,away=Math.round(distance(3));
       return [['races','Гонки','flag','Один или с другом'],['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
@@ -2313,15 +2450,16 @@
   // One round button speaks for whoever or whatever is closest. The caption is
   // a name or a short verb, the icon tells people, doors and cars apart.
   const deeds=[
-    [/^(lv:person:|town-person|lifeTalk|guestTalk|kin:menu|mediate|listenBench|do0$|crew$|convoy|yd:open)/,'talk'],
-    [/^(passenger|steal|convoyGo|convoyBack|tyres|hoodOpen|hoodClose|bonnet)/,'auto'],
+    [/^horse$/,'horse'],
+    [/^(lv:person:|town-person|lifeTalk|guestTalk|kin:menu|mediate|greet|do0$|crew$|convoy|yd:open)/,'talk'],
+    [/^(passenger|nb:lift:|steal|convoyGo|convoyBack|tyres|hoodOpen|hoodClose|bonnet)/,'auto'],
     [/^(enter|fromDeck|toDeck|outside|kin:leave|home$|circle-arch|gardenGrip)/,'door'],
     [/^(party|dance)/,'dance'],[/^(circle-doors|fruit:sale|sell|deliver|business)/,'bag'],
-    [/^(cafe|circle-gifts|tea|kin:tea|kin:sit)/,'cup'],[/^(ascend|finishClimb|circle-tower)/,'up'],
+    [/^(ht:sit|ht:menu|cafe|circle-gifts|tea|kin:tea|kin:sit)/,'cup'],[/^(ascend|finishClimb|circle-tower)/,'up'],
     [/^(panorama|hill|viewRoom|stopView|clue)/,'look'],[/^(stop\d|runPanel)/,'map']];
   function deed([id,label],cls=''){
     const ico=/^(Остановиться|Встать)$/.test(label)?'x':deeds.find(([test])=>test.test(id))?.[1]||'hand';
-    const name=id==='do0'?'Амин':label==='Остановиться'?'Стоп':label.replace(/^(Поговорить|Сесть|Угнать|Продать) · /,'').replace(/ · ★+$/,'');
+    const name=id==='passenger'?'Сесть':id==='do0'?'Амин':label==='Остановиться'?'Стоп':label.replace(/^(Поговорить|Угнать|Продать) · /,'').replace(/ · ★+$/,'');
     return '<button data-go="'+id+'" class="deed '+cls+'" aria-label="'+label+'">'+icon(ico,30)+'<span aria-hidden="true">'+name+'</span></button>';
   }
   function places(tower=false){
@@ -2341,16 +2479,17 @@
       '<button id="lv-count" data-go="liveWorld" aria-label="Игроки онлайн" hidden>'+icon('people',18)+'<span></span></button>'+
       '<div id="look">'+(p.car>=0||p.ride?round('radio','Радио Кубачи','radio'):testDrive?round('phone','Телефон','phone'):'')+'</div>'+
       (testDrive&&p.car<0&&!p.ride?round('face','Повернуть камеру','look'):'')+'</header>'+
+      '<button id="navigator" data-go="map" aria-label="Открыть маршрут на карте" hidden><canvas width="368" height="312"></canvas></button>'+
       '<div id="objective" hidden></div>'+(demos?'<div class="test-links">'+demos+'</div>':'');
   }
   function hud(g,visiblePeers=peers){
-    ring.hint(!p.inside&&p.car<0&&!p.ride&&!run&&!p.action&&!p.hit&&!trip.state&&!ring.open);
+    ring.hint(!p.horse&&!p.inside&&p.car<0&&!p.ride&&!run&&!p.action&&!p.hit&&!trip.state&&!ring.open);
     play.classList.toggle('ringed',!testDrive&&!p.drawStep&&!p.drawAt);
     if(p.drawStep||p.drawAt){
       if(lastHUD!=='drawing'){lastHUD='drawing';play.innerHTML='';reset()}
       return;
     }
-    const benchLine=benches.label();play.classList.toggle('listening',!!benchLine);
+    const benchLine=voice.busy==='bench';
     const r=trip.state,drive=p.car>=0||!!p.ride,act=nextAction(g);
     const crewCar=convoy.member()&&convoy.open();
     // The story waits in the diary. It gets a pointer only after the player
@@ -2361,8 +2500,8 @@
     const routed=story?guided:!!(run||marker!=null||crewCar||testDrive||g);
     const marketAction=!deals.active()&&usedMarket?.near(),demo=drive&&marketAction?.[0]==='um:home';
     play.classList.toggle('clan-area',!!(marketAction||clans?.near()));
-    races.tick(!marketAction&&!clans?.near()&&!testDrive&&!drive&&!routed&&!deals?.playing()&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!roadside.choosing&&!keep.roof(p)&&!nearCircle(p)&&!carryRoute()&&!benchLine,
-      loaded?!tg.param&&!entryRole&&!p.lineVanNearby&&!club?.role()&&!r&&!ring.open&&!touchX&&!touchY&&Math.abs(p.speed||0)<.2&&!p.lift&&!drive&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!deals.playing()&&!roadside.choosing&&!benchLine:null);
+    races.tick(!atHotel()&&!marketAction&&!clans?.near()&&!testDrive&&!drive&&!routed&&!deals?.playing()&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!roadside.choosing&&!keep.roof(p)&&!nearCircle(p)&&!carryRoute()&&!benchLine,
+      loaded?!atHotel()&&marker==null&&!p.horse&&!tg.param&&!entryRole&&!p.lineVanNearby&&!club?.role()&&!r&&!ring.open&&!touchX&&!touchY&&Math.abs(p.speed||0)<.2&&!p.lift&&!drive&&!p.inside&&!p.action&&!p.hit&&!p.climb&&!p.orchardSeat&&!cam.survey&&!law.rank()&&!deals.playing()&&!roadside.choosing&&!benchLine:null);
     const target=routed?targetOf(g):null,arrived=routed&&!run&&marker==null&&within(g);
     const page=crewCar?'convoy':run?'runPanel':marker!=null?'stop'+marker:story?'map':g?.page||(chaseDemo?'demoMenu':testDrive?'teslaHelp':'board');
     const task=run?.tasks[run.leg];
@@ -2375,7 +2514,7 @@
     const spare=!run&&!yard&&(keep.roof(p)||keep.near(p)||p.inside===11||distance(0)<14);
     const visiting=p.inside===22,roomName=visiting?(p.residence!=null?VillageRules.properties[p.residence]:kin.family(p.visit).name):p.inside===21&&KubachiRooms.name(p.ix,p.iz);
     const carrying=!deals.active()&&carryRoute();
-    const id=[routed,roomName,carrying,garden.portions(),servedTea(),!!p.teaAt,...(demo?['um:home']:act),benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,g?.page==='deal'?'deal':title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
+    const id=[routed,p.sitting,roomName,carrying,garden.portions(),servedTea(),!!p.teaAt,...(demo?['um:home']:act),benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,g?.page==='deal'?'deal':title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
       lastHUD=id;
       play.classList.add('village-hud');
@@ -2386,7 +2525,7 @@
       play.innerHTML=topBar(visiting?'kin:menu':carrying?'orchard':roomName?'housePlan':page,carrying?'В сад':roomName||(taskHere?names[target]||title:title),r)+
         (visiting?'<div id="quick">'+(act[0]!=='kin:leave'?b('kin:leave','Во двор'):'')+'</div>':p.inside===10?'<div id="quick">'+b('cafeTale','Истории')+(act[0]==='outside'?'':b('outside','На улицу'))+'</div>':
           panoramic?'':yard?inviteBar:spare&&!drive&&!keep.roof(p)&&p.inside===11?'<div id="quick">'+b('outside','Во двор')+'</div>':'')+
-        (benchLine?'<div class="bench-strip glass"><strong>'+html(benchLine)+'</strong>'+b('nextTale','Ещё история　›')+'</div>':'')+
+
         (roadside.choosing?'<div id="road-talk" class="glass" role="group" aria-label="Что ответить водителям"><strong>Что ответить?</strong>'+KubachiRoadLines.choices.map(([label,line],i)=>b('replyDriver'+i,'<b>'+label+'</b><span>'+line+'</span>')).join('')+b('mediate','Не вмешиваться')+'</div>':'')+
         '<div id="herd-alert" hidden><svg viewBox="0 0 32 32" width="31" height="31" aria-hidden="true"><path d="M11 9C5 10 3 6 3 3Q0 12 9 13M21 9C27 10 29 6 29 3Q32 12 23 13M10 15L4 13Q5 18 10 18M22 15L28 13Q27 18 22 18M9 12Q16 6 23 12L21 23Q16 30 11 23Z M11 22Q16 19 21 22M12 15L14 16M20 15L18 16" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><div><strong></strong><small></small></div><i></i></div>'+
         '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button>'+
@@ -2394,16 +2533,18 @@
           (p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):round('exit','Выйти','quit'))+
           (p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+
           (convoy.guest()?'':round('horn','Сигнал · H','horn'))+(convoy.mixed()?b('cover','На меня','main'):p.ride||p.hover?'':'<button data-go="rescue" hidden>На дорогу</button>')+
-          (fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?'<button data-hold="h" aria-label="Дрифт" title="Ручник · Shift">Дрифт</button>':'')+'</div>':'')+
+          (fleet.broken()?b('bonnet','К двигателю','main'):!p.hover&&!p.ride?hold('h','Дрифт','drift'):'')+'</div>':'')+
         '<div id="hudbot">'+(p.ride?convoy.guest()?'<div class="rack ride-crew">'+cabinButton()+b('convoy','Экипаж')+b('convoyDecoy',convoy.decoyLabel(),'main',!convoy.started()||!!convoy.cooldown())+'</div>':
           shuttle.aboard()?'<div class="ride-strip">'+b('bus',icon('auto',21)+'<span id="bus-next"><small>Маршрутка</small><strong>В пути</strong></span>')+cabinButton()+b('exit',icon('quit',18)+'Выйти')+'</div>':
           '<div class="ride-strip">'+b('friends',icon('auto',21)+'<span id="ride-driver"><small></small><strong></strong></span>')+
             cabinButton()+b('exit',icon('quit',18)+'Выйти')+'</div>':drive?
-        (demo?'<button data-go="um:home" id="um-trip" aria-label="Пробная поездка, вернуться к продавцу"></button>':'')+'<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>':
+        (demo?'<button data-go="um:home" id="um-trip" aria-label="Пробная поездка, вернуться к продавцу"></button>':'')+'<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div><div class="rack">'+hold('s','Тормоз','brake')+hold('w','Газ','throttle')+'</div></div>':
         panoramic?'<div class="rack panorama">'+(p.climb?b('reverseStair','Назад'):b('zoomVista',cam.zoom?'Шире':'Ближе')+(cam.hill?'':b('descend','Вниз')))+b(...act,'main')+'</div>':
         p.orchardSeat?'<div id="pad">'+(garden.portions()?b('fruit:eat','Шашлык · '+garden.portions(),'main'):'')+(servedTea()?b('teaSip',p.teaAt?'Пьём чай':'Выпить чаю','main',!!p.teaAt):'')+b('teaStand','Встать',servedTea()?'':'main')+'</div>':
         visiting?(p.guestSeat?'':'<div id="stick"><i></i></div>')+
           '<div id="pad">'+(p.guestSeat?b('kin:stand','Встать'):act[0]!=='kin:menu'?b('kin:menu',p.residence!=null?'Дом':'Семья'):'')+deed(act)+'</div>':
+        p.inside===8?(p.sitting?'':'<div id="stick"><i></i></div>')+
+          '<div id="pad"><div class="rack">'+(p.sitting&&!p.lower?b('ht:up','Встать'):act[0]!=='ht:guide'?b('ht:guide','Отель'):'')+deed(act)+'</div></div>':
         p.inside===10?(p.sitting?b('cafeStand','Встать','',!!p.cafe.sip):'<div id="stick"><i></i></div>')+
         '<div id="pad">'+(p.cafe.drink?(p.sitting&&!p.cafe.sip?b('cafeSip','Выпить'):''):b('cafeOrder',coffee.brewing?'Готовим…':'Кофе','',coffee.brewing))+deed(act)+'</div>':
         '<div id="stick"><i></i></div><div id="pad">'+(act[0]==='bonnet'&&p.park?.hood?b('hoodClose','Закрыть капот'):'')+
@@ -2478,17 +2619,18 @@
       badge.classList.toggle('caught',(convoy.remote?.arrest??law.arrest)>0);
     }
     play.classList.toggle('skid',!!(drive&&p.drifting));
-    $('task').hidden=!routed&&!drive||p.inside===10||!!panoramic||!!$('jest')||!drive&&!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6&&!deals.active());
+    $('task').hidden=!routed&&!drive||p.inside===8||p.inside===10||!!panoramic||!!$('jest')||!drive&&!run&&marker==null&&!testDrive&&!crewCar&&(!g||!!partner&&!r&&path()!==6&&!deals.active());
     play.classList.toggle('joking',!!$('jest'));
     $('look').hidden=!$('look').firstChild||!!panoramic||!!p.sitting||!!stars&&!drive&&!testDrive;
     play.classList.toggle('observing',!!panoramic);
-    const pin=$('objective'),bearing=$('bearing'),meters=target==null?0:Math.ceil(distance(target));
+    const nav=navigation.render($('navigator'),marker!=null&&!run&&!p.inside&&!panoramic&&!p.climb&&!$('jest')?spots[marker]:null,drive?p.a:cam.yaw);
+    const pin=$('objective'),bearing=$('bearing'),meters=target==null?0:Math.ceil(nav?.length??distance(target));
     const spot=spots[target],locked=arrived||!spot;
     bearing.hidden=locked;
     bearing.textContent=locked?'✓':'↑';
     if(run?.near&&task==='turn')bearing.style.transform='rotate('+aim()+'rad)';
     else if(!locked){
-      const [x,z]=target==='deal'?spot:yardGuide(target)??spot;
+      const [x,z]=nav?.aim??(target==='deal'?spot:yardGuide(target)??spot);
       bearing.style.transform='rotate('+diff(atan2(z-p.z,x-p.x),cam.yaw)+'rad)';
     }else bearing.style.transform='';
     const compact=r?.peers.length&&innerWidth<375;
@@ -2524,7 +2666,8 @@
     const prefixText=compact&&!drive&&!run&&prefix.startsWith('Вместе · ')?prefix.slice(9):prefix;
     $('distance').textContent=fleet.broken()?'Не заводится':prefixText+freight+(target==null||arrived&&drive||seat&&!peerReady(driver)?'':arrived?' · На месте':' · '+remain);
     if(!run&&!drive&&arrived)$('distance').textContent=compact?label:label+' · Здесь';
-    if(g?.page==='deal'){
+    if(nav) $('distance').textContent=nav.near?'На месте':remain+' · '+nav.hint;
+    if(!nav&&g?.page==='deal'){
       const step=g.label.split(' · ')[0].replaceAll(' ','');
       const role=g.label.split(' · ')[1]?.replace(/ край$/,'')||'';
       $('distance').textContent=step+(drive||!arrived&&innerWidth<375?'':' · '+role)+(arrived?'':' · '+remain);
@@ -2568,9 +2711,14 @@
       const id='tag-'+u.pid;
       let tag=$(id);
       if(!tag){tag=document.createElement('span');tag.id=id;$('tags').append(tag)}
-      if(u.publicGuest&&!tag.className){
-        tag.className='lv-tag';tag.tabIndex=0;tag.setAttribute('role','button');
-        tag.onclick=()=>{if(live.active&&!opened&&!ring.open&&p.car<0)live.act('lv:person:'+u.pid)};
+      const contact=u.publicGuest?u:trip.state?.village&&u.pid&&live.active&&live.people.find(q=>q.together&&q.partyPid===u.pid);
+      const clickable=!!contact&&(p.car<0||abs(p.speed)<.6);
+      if(contact||tag.className==='lv-tag'){
+        tag.contactId=contact?.pid;tag.tabIndex=clickable?0:-1;
+      }
+      if(contact&&!tag.className){
+        tag.className='lv-tag';tag.setAttribute('role','button');
+        tag.onclick=()=>{if(live.active&&!opened&&!ring.open&&tag.tabIndex===0&&tag.contactId)live.act('lv:person:'+tag.contactId)};
         tag.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tag.click()}};
       }
       const xy=u.publicGuest?projected.get(u)?.slice():world.label(sharedStreet.nameplate(fun.label(u)));tag.hidden=!xy||p.inside!==u.inside||p.inside===22&&p.visit!==u.visit||p.ride===u.pid||dist(u.x,u.z)>62||!!u.ride;
@@ -2584,7 +2732,7 @@
           tag.margin=tag.offsetWidth/2+4;
         }
         if(u.publicGuest){
-          const [x,y]=xy;tag.tabIndex=p.car<0?0:-1;
+          const [x,y]=xy;
           if(publicTags.length>=3||(!u.inside&&dist(u.x,u.z)>32)||y<92||y>innerHeight-145||x<5||x>innerWidth-5){tag.hidden=true;return}
           // Fan neighbouring tags apart before stacking. The pointer stays on
           // the projection of the correct avatar, not the centre of its label.
@@ -2663,11 +2811,12 @@
   // camera pan, even if WebKit suppresses the compatibility click.
   const onPress=new Set(['face','rear','horn','radio','passenger','outside','enter3','fromDeck','toDeck','decorate','roomPanel','room:closed','housePlan','viewRoom','gardenGrip','teaMenu','fruit:sale','fruit:eat','teaSip','teaStand','wellWater',
     'jump','sprint','cover','lf:nitro','duelBoost','duelNitro','duelReset','duelJump','duelMark','duelFind']);
+  const instantAction=id=>onPress.has(id)||id.startsWith('deal:do:')||id.startsWith('nb:lift:');
   play.onpointerdown=e=>{
     // A second finger doesn't generate a compatibility click on iOS. Capture
     // it separately so releasing it cannot cancel the joystick's pointer.
     const pressed=e.target.closest('[data-go]');
-    const instant=pressed&&(onPress.has(pressed.dataset.go)||pressed.dataset.go.startsWith('deal:do:'))?pressed:null;
+    const instant=pressed&&instantAction(pressed.dataset.go)?pressed:null;
     if(instant&&!instant.disabled&&e.button===0){
       e.preventDefault();captureThumb(e);
       if(instant.classList.contains('rd-nitro')){
@@ -2753,6 +2902,8 @@
   addEventListener('pagehide',()=>{save();reset()});
   let paneTap;
   canvas.onpointerdown=e=>{
+    if(document.pointerLockElement===canvas)return;
+    mouseAnchor=null;
     canvas.setPointerCapture(e.pointerId);drag=e;
     paneTap=!p.inside&&p.car<0&&!p.ride&&p.speed<.1&&dist(KubachiPlot.x,KubachiPlot.z)<40?e:null;
   };
@@ -2761,8 +2912,46 @@
        hypot(e.clientX-paneTap.clientX,e.clientY-paneTap.clientY)<9&&world.focusWindow(e.clientX,e.clientY))ping();
     paneTap=null;
   };
+  // A mouse moves the view on hover. Touch, stylus and held drags keep
+  // their original direction. Never accumulate deltas across UI boundaries.
+  const forgetMouse=()=>{mouseAnchor=null};
+  canvas.addEventListener('pointerenter',forgetMouse);
+  canvas.addEventListener('pointerleave',forgetMouse);
+  document.addEventListener('pointerlockchange',()=>{
+    forgetMouse();
+    const lost=mouseCaptured&&document.pointerLockElement!==canvas;
+    mouseCaptured=document.pointerLockElement===canvas;
+    // Some browsers consume the Esc keydown when unlocking the pointer.
+    if(lost&&document.hasFocus()&&!minimized&&!ring.open&&!radio.visible)pauseGame();
+  });
   canvas.onpointermove=e=>{
-    if(!drag||e.pointerId!==drag.pointerId)return;
+    if(!drag){
+      if(e.pointerType!=='mouse')return;
+      const last=mouseAnchor;mouseAnchor=e;
+      if(!loaded||opened||e.buttons||e.altKey||e.ctrlKey||document.hidden||ring.open||radio.visible||
+         custody.active||cam.shot||p.climb||touches.size||cam.rear||play.hidden)return;
+      const locked=document.pointerLockElement===canvas;
+      if(!locked&&(!last||last.timeStamp===e.timeStamp||e.timeStamp-last.timeStamp>1200))return;
+      const dx=locked?e.movementX:e.clientX-last.clientX;
+      const dy=locked?e.movementY:e.clientY-last.clientY;
+      if(!Number.isFinite(dx+dy)||!dx&&!dy)return;
+      const gain=clamp(5.8/innerWidth,.0028,.0075);
+      if(p.car>=0&&cam.driveLens?.id==='hood')return;
+      lookUntil=performance.now()+1850;cam.show=false;
+      if(p.ride&&cam.driver)return KubachiRideCabin.drag(cam,-dx,dy);
+      if(p.car>=0&&cam.driver){
+        cam.eyeYaw=clamp((cam.eyeYaw||0)+dx*gain,-1.44,1.44);
+        cam.eyePitch=clamp((cam.eyePitch||0)+dy*gain*.71,-.54,.62);return;
+      }
+      if(p.inside===21&&p.surveyRoom===3){
+        cam.windowYaw+=dx*gain;
+        cam.windowPitch=clamp(cam.windowPitch+dy*gain*.75,-.85,1);return;
+      }
+      cam.yaw+=dx*gain;
+      cam.pitch=clamp(cam.pitch+dy*gain*.68,-.3,cam.survey?1.6:.61);
+      return;
+    }
+    if(e.pointerId!==drag.pointerId)return;
     if(paneTap&&hypot(e.clientX-paneTap.clientX,e.clientY-paneTap.clientY)>8){paneTap=null;world.focusWindow()}
     if(p.car>=0&&!p.ride&&(cam.rear||cam.driveLens?.id==='hood')){drag=e;return}
     if(p.ride&&cam.driver){KubachiRideCabin.drag(cam,e.clientX-drag.clientX,e.clientY-drag.clientY);drag=e;return}
@@ -2778,6 +2967,14 @@
   document.addEventListener('freeze',releaseInputs);
   addEventListener('keydown',e=>{
     if(!loaded)return;
+    const escape=e.key==='Escape'||e.code==='Escape';
+    if(escape&&e.repeat){e.preventDefault();return}
+    if(pauseState){
+      if(escape){e.preventDefault();pauseState.views.back()}
+      else if(e.target.tagName==='INPUT')return;
+      else if(!['Tab','Enter',' ','ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.key))e.preventDefault();
+      return;
+    }
     if(radio.visible){
       if(e.key==='Escape'){e.preventDefault();radio.close();return}
       if(e.target.closest?.('#car-radio')&&!/^(Key[WASD])$/.test(e.code))return;
@@ -2807,6 +3004,15 @@
     if(e.key==='Escape'&&opened==='routes')return tracks.escape();
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
+    if(escape){e.preventDefault();pauseGame();return}
+    if(e.code==='KeyL'&&!e.repeat&&canvas.requestPointerLock&&!radio.visible){
+      if(document.pointerLockElement===canvas){mouseCaptured=false;document.exitPointerLock?.()}
+      else try{
+        const result=canvas.requestPointerLock();
+        result?.catch(()=>toast('Свободный обзор доступен над игровым полем'));
+      }catch{forgetMouse()}
+      return;
+    }
     if(p.car>=0&&/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)){
       e.preventDefault();
       if(!keys.has(e.code)){keys.add(e.code);showHolds()}
@@ -2823,15 +3029,20 @@
       const key=play.querySelectorAll('.ed-keys button')[+e.code.at(-1)-1];
       if(key){e.preventDefault();return act(key.dataset.go)}
     }
+    if(live.festival?.driving&&p.horse){
+      if(['KeyQ','KeyE'].includes(e.code)){e.preventDefault();if(!e.repeat)act('lf:quit');return}
+      if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();
+      keys.add(e.code);showHolds();return;
+    }
     if(live.festival?.driving&&e.code==='KeyN'){e.preventDefault();if(!e.repeat)act('lf:nitro');return}
-    if(live.festival?.driving&&['KeyQ','Escape','KeyR','KeyV','KeyE'].includes(e.code)){
+    if(live.festival?.driving&&['KeyQ','KeyR','KeyV','KeyE'].includes(e.code)){
       e.preventDefault();if(!e.repeat)act(e.code==='KeyR'?'lf:reset':e.code==='KeyV'?'face':'lf:quit');return;
     }
     if(e.code==='KeyQ'&&!e.repeat&&play.classList.contains('ringed')){e.preventDefault();return ring.show()}
     if(e.code==='Space'&&p.car>=0&&!p.hover&&!(testDrive&&p.car===11)){e.preventDefault();keys.add(e.code);if(!e.repeat)showHolds();return}
     if(duel.active()){
-      if(!e.repeat&&['KeyE','KeyR','KeyV','KeyF','KeyN','Escape'].includes(e.code))
-        return act({KeyE:'duelTake',KeyR:'duelReset',KeyV:'face',KeyF:'duelBoost',KeyN:'duelNitro',Escape:'duelQuit'}[e.code]);
+      if(!e.repeat&&['KeyE','KeyR','KeyV','KeyF','KeyN'].includes(e.code))
+        return act({KeyE:'duelTake',KeyR:'duelReset',KeyV:'face',KeyF:'duelBoost',KeyN:'duelNitro'}[e.code]);
       keys.add(e.code);return;
     }
     const cmd={KeyE:p.car>=0||p.ride?'exit':'auto',KeyM:'map',KeyF:nextAction()[0],KeyJ:chaseDemo?'demoMenu':testDrive?'teslaHelp':'board',Space:testDrive&&p.car===11?'flight':'jump',KeyR:'rescue',KeyV:'face'}[e.code];
@@ -2850,20 +3061,33 @@
   ];
   let nearby,homeGuest,street=[],visitorCars=[];
   const pedestrians=KubachiPedestrians(world,(npc,car,force)=>{
+    if(car.horse&&(car===p||npc===p)){
+      if(car===p)horses.recoil(force);
+      window.EngineSound?.impact?.('person',force);ping();live.wake();
+    }
     if(npc===p&&car===p.serviceBus){
       toast(force>=3.45?'Тебя сбила маршрутка':'Маршрутка задела тебя');ping();live.wake();
     }
     if(car===p&&npc.localId!=null){life.hit(npc,force);news.note('crash');return}
     if(car!==p||!/^v\d+$/.test(npc.pid))return;
     const i=Number(npc.pid.slice(1)),hard=force>=3.45;
-    friend(i,hard?-2:-1,hard?'Ты сбил меня на дороге.':'Ты задел меня машиной.');
+    friend(i,hard?-2:-1,hard?'Ты сбил меня на дороге.':car.horse?'Ты задел меня лошадью.':'Ты задел меня машиной.');
     news.note('crash');h.rep-=hard?2:1;save();ping();toast(residents[i].name+' · '+(hard?'Ты меня сбил!':'Осторожнее!'));
-  },(npc,car)=>{if(car===p)law.raise('Наезд')});
-  life=KubachiLife({kin:()=>kin,T,world,p,h,data,trip,pedestrians,spots,names,save,toast,news,credit,close,sheet,card,b,para,row,list,html,ping,
+  },(npc,car,force)=>{
+    if(car===p)law.raise('Наезд');
+    else if(npc.police&&car.peer&&car.remote&&!car.police)law.interrupt(npc,force);
+  });
+  // Keep patrol predictions separate from the player preview cache.
+  const patrolFeet=KubachiPedestrians(world,null,(_,car,force)=>{
+    EngineSound.impact?.('person',force);
+    law.raise('Наезд');
+    p.patrolChanged=true;
+  });
+  life=KubachiLife({voice,kin:()=>kin,T,world,p,h,data,trip,pedestrians,spots,names,save,toast,news,credit,close,sheet,card,b,para,row,list,html,ping,
     occupied:()=>!!(run||p.car>=0||p.inside||p.ride||p.action||p.hit||p.climb||p.hover||cam.survey||law.rank()||crew.open()||convoy.open()||custody.active||duel.active()),
     talking:()=>opened==='lane',free:()=>!opened&&marker==null&&!nearCar()&&!nearYard()&&!(activeGoal()&&within(activeGoal()))&&distance(closest())>2,view:()=>cam.yaw,locate(){marker=null;lastHUD=''}});
   world.laneLife=life;
-  kin=KubachiKin({life,p,h,trip,motion,world,save,toast,close,sheet,para,row,list,b,card,html,place,names,cars,pedestrians,
+  kin=KubachiKin({voice,life,p,h,trip,motion,world,save,toast,close,sheet,para,row,list,b,card,html,place,names,cars,pedestrians,
     nearby:life.nearby,opened:()=>opened,locked:()=>!!(run||p.hit||p.climb||p.hover||p.action||p.gateStep||p.drawStep||law.rank()||crew.open()||convoy.open()||custody.active||duel.active()),
     enter(i,x,z){
       if(p.inside===10)coffee.leave();
@@ -2982,18 +3206,49 @@
     save();
   }
   function trackCar(car,dt){
+    if(!cam.driver)cam.eyeYaw=cam.eyePitch=0;
+    else if(!looking()&&abs(car.speed)>1){
+      const k=Math.exp(-dt*4);cam.eyeYaw=(cam.eyeYaw||0)*k;cam.eyePitch=(cam.eyePitch||0)*k;
+    }
     if(p.ride&&cam.driver&&cam.cabin){cam.yaw=car.a+cam.cabin.yaw;return}
     // Fade to the bonnet on a stop instead of orbiting when atan2
     // crosses the reverse axis. Preserve each player's manual look.
     const lead=car.drifting?.6*atan2(car.sway||0,car.speed)*clamp((car.speed-3)/5,0,1):.071*(car.turn||0)*clamp(car.speed/9,0,1);
-    if(!drag){
+    if(!looking()||cam.driver){
       const motion=car.cabinMotion;
       const anticipate=motion&&car.viewDelay==null&&car.driveCue?
         clamp(diff(car.to.a+(car.turnRate||0)*Math.min(.24,car.sampleAge),car.a),-.145,.145):0;
       cam.yaw+=diff(car.a+lead+anticipate,cam.yaw)*(1-Math.exp(-dt*(motion?7.6:5.9)));
     }
   }
-  function village(dt=0){
+  function mountedTravel(dt,speed,physical,traffic){
+    let impact,vehicle;
+    const test=c=>{
+      const hit=pedestrians.horseCar(p,c,dt,true);
+      if(hit&&(!impact||hit.t>impact.t||hit.t===impact.t&&hit.force>impact.force)){
+        impact=hit;vehicle=c;
+      }
+    };
+    if(p.park)test(p.park);
+    for(const c of traffic)test(c);
+    for(const c of physical){
+      if(c.car>=0)test(c);
+      else if(c.park)test(c.park);
+    }
+    if(!impact)return speed;
+    const {force,into,nx,nz,t}=impact;
+    // A brush turns the horse along the panel. A direct hit arrests it
+    // just short of the panel; releasing or turning frees it immediately.
+    const graze=into>0&&into<.5&&speed>1;
+    if(graze)p.a=atan2(sin(p.a)+nz*into,cos(p.a)+nx*into);
+    if(pedestrians.rockCar(vehicle,impact,performance.now())){
+      horses.recoil(force,!graze);
+      window.EngineSound?.impact?.('car',force);
+      ping();live.wake();if(trip.state)trip.send();
+    }
+    return graze?speed*.64:into>0?speed*Math.max(0,1-t):speed;
+  }
+  function village(dt=0,riders=[]){
     p.people=null;
     if(p.inside||S.circle||dist(-6,-1)<7){life.clear();kin.travel.clear()}
     nearby=null;
@@ -3001,7 +3256,7 @@
     if(p.inside===10)return coffee.visitors();
     if(p.inside||S.circle)return [];
     const traffic=sharedStreet.traffic(motion.traffic());
-    const vehicles=traffic.concat(visitorCars);
+    const vehicles=traffic.concat(visitorCars,riders);
     if(shuttle.visible)vehicles.push(shuttle.bus);
     const witnesses=law.actors().filter(q=>!p.hiddenTraffic?.(q));
     for(const u of witnesses)if((u.exit??1)>.6)pedestrians.resident(u,[p,...vehicles],dt,true);
@@ -3012,7 +3267,7 @@
     }
     witnesses.push(...convoy.cars());
     if(dist(-6,-1)<7)return [...witnesses,...traffic];
-    const t=(live.active?live.clock():Date.now())/1000,list=[],cars=[p,...vehicles.filter(q=>q.car>=0)];
+    const t=(live.active?live.clock():Date.now())/1000,list=[],cars=[p,...vehicles.filter(q=>q.car>=0||q.horse)];
     for(const [i,x,z,X,Z] of locals){
       if(dist(x,z)>36){pedestrians.forget('v'+i);continue}
       const k=t/(8+i%4)+i*1.36,u=.5+.5*sin(k),a=atan2(Z-z,X-x)+(cos(k)<0?PI:0);
@@ -3069,6 +3324,7 @@
     p.kit=p.clubCar&&p.marketDemo?p.kit:!p.marketDemo&&p.car>=0&&!p.stolen?h.kits?.[p.car]||0:0;
     if(p.car<0){p.marketDemo=false;p.stolen=p.patrolRide=false;p.flatMask=0;p.pedal=0;lastImpact=null}
     if(p.inside===22&&p.guestSeat){street=kin.inside();p.speed=0;return}
+    if(p.inside===8&&p.sitting){p.speed=0;street=[];return}
     if(p.inside===10&&p.sitting){street=coffee.visitors();return}
     if(p.climb){if(keep.move(p,dt))finishClimb();return}
     if(cam.survey&&keys.size===0){walk.step(dt,0,0);return}
@@ -3085,14 +3341,6 @@
       if(p.rideVehicle&&driver.vehicle&&p.rideVehicle!==driver.vehicle)return leavePassenger('changed');
       lastDriver=driver;
       limitRidePrediction(driver);
-      const ground=world.ground(driver.x,driver.z);
-      if(ground!=null&&driver.heave!=null&&driver.cabinMotion){
-        const y=ground+(driver.lift||0)+driver.heave;
-        const c=driver.cabinMotion,prev=c.height;
-        c.height=prev==null||Math.abs(y-prev)>1.4?y:prev+(y-prev)*(1-Math.exp(-dt*24));
-        driver.chassis={car:driver.car,y:c.height,pitch:driver.roadPitch,roll:driver.roadRoll,
-          nod:driver.nod,lean:driver.lean};
-      }
       p.lift=driver.lift||0;
       p.x=driver.x;p.z=driver.z;p.a=driver.a;p.speed=driver.speed??driver.travelSpeed??(driver.run?hypot(driver.to.x-driver.x,driver.to.z-driver.z)/driver.dt:0);
       street=passengerScene(driver,dt);p.roadTrap=convoy.remote?.trap;
@@ -3117,7 +3365,7 @@
     p.engineDead=waiting||p.disabled&&!p.hover;
     const others=live.active?live.nearby().filter(q=>!q.stale&&dist(q.x,q.z)<21):[];
     const physical=shuttle.visible?peers.concat(others,shuttle.bus):others.length?peers.concat(others):peers;
-    const meters=motion.step(dt,p.lineVan&&p.lineDoor?0:f,u,p.stolen?0:h.tune[p.car]||0,fleet.wear(),brake,sharedStreet.contacts(deals.active()&&dealCars.length?physical.concat(dealCars):physical));
+    const meters=motion.step(dt,p.lineVan&&p.lineDoor?0:f,u,p.stolen?0:h.tune[p.car]||0,fleet.wear(),brake,sharedStreet.contacts(deals.active()&&dealCars.length?physical.concat(dealCars):physical,convoy.cars()));
     if(drive&&!p.hover&&!p.inside&&marsh?.wet(p.x,p.z)){
       const depth=marsh.water-(world.ground(p.x,p.z)??marsh.water);
       if(depth>0&&!(p.lift>.26))p.speed*=Math.exp(-dt*1.94*depth);
@@ -3138,7 +3386,24 @@
       if(boxAmount(h.cargo)===100){save();toast('Пробег зачтён · передай ящик до срока')}
     }
     if(landing&&!p.descend&&p.hover)toast('Посадка отменена. Найди свободную дорогу');
-    roadside.step(dt);street=village(dt);
+    const riders=physical.filter(q=>q.horse&&q.car<0&&!q.stale&&!q.ride&&!q.riding&&!q.away&&!q.inside&&!q.duelling);
+    // Each driver resolves a visible rider locally. Never accept damage
+    // instructions from another player.
+    if(drive)for(const horse of riders){
+      const hit=pedestrians.horseCar(horse,p,dt);
+      if(hit&&pedestrians.rockCar(p,hit,performance.now())){
+        const a=cos(p.a),b=sin(p.a);
+        vehicleHit('car',Math.min(7,hit.force*.53),hit.nx*a+hit.nz*b,hit.nz*a-hit.nx*b);
+        live.wake();
+      }
+    }
+    roadside.step(dt);street=village(dt,riders);
+    street=patrolFeet.friends(p,street,dt,true);
+    if(p.patrolChanged){
+      p.patrolChanged=false;p.patrol=law.snapshot();
+      if(trip.state)trip.send();
+      live.wake();
+    }
     if(drive&&wasAirborne!==(p.lift>.085)&&trip.state?.peers.length&&performance.now()-lastMove>155){
       lastMove=performance.now();trip.send();
     }
@@ -3156,7 +3421,7 @@
       if(p.hit)p.speed=0;
       if(p.speed)p.surveyRoom=0;
       if(p.speed){cam.show=false;tricks=inviteMenu=false;if(p.action==='dance'){stopAction();trip.send()}if(!p.horse)p.a=cam.yaw+atan2(u,f)}
-      if(p.horse)horses.step(dt,u,f,walking,boost);
+      if(p.horse)horses.step(dt,u,f,walking,boost,speed=>mountedTravel(dt,speed,physical,street));
     }
     if(!drive){
       const before=p.action,ox=p.x,oz=p.z,down=!!p.hit;
@@ -3166,7 +3431,7 @@
       if(!p.inside&&floor)people.push(...floor.cast,...world.crowdContacts);
       if(!p.inside&&window.KubachiFestivalYard?.near(p.x,p.z))people.push(...window.KubachiFestivalYard.contacts);
       space.prepare(people,dt);
-      if(!down&&!drag&&f>.46&&abs(u)<.103&&world.estate){
+      if(!down&&!p.horse&&!looking()&&f>.46&&abs(u)<.103&&world.estate){
         const turn=world.estate.guide(p,dt);
         if(turn){p.speed=turn.speed;cam.yaw+=diff(turn.angle,cam.yaw);p.a=cam.yaw}
       }
@@ -3177,7 +3442,10 @@
         lastMarketRoom=room;
       }
       const drivers=physical.filter(q=>(q.remote||q===p.serviceBus)&&!q.stale&&q.car>=0&&!q.inside&&!q.ride);
-      pedestrians.player(p,sharedStreet.traffic(motion.traffic()).filter(q=>q.car>=0).concat(drivers),dt,ox,oz);
+      const obstacles=sharedStreet.traffic(motion.traffic()).concat(convoy.cars().filter(q=>q.patrolBody)).filter(q=>q.car>=0).concat(drivers);
+      if(!p.horse)obstacles.push(...riders);
+      pedestrians.player(p,obstacles,dt,ox,oz);
+      if(p.hit&&p.horse){p.horse=0;live.wake()}
       if(down!==!!p.hit&&trip.state)trip.send();
       if(down&&!p.hit){walk.reset(p.footY);walk.step(0,0,0)}
       if(before!==p.action&&trip.state?.peers.length)trip.send();
@@ -3359,7 +3627,26 @@
   }
   function act(id){
     if(custody.active)return;
-    if(id==='horse')return horses.toggle();
+    const requestedDriver=id?.startsWith('passenger:')?id.slice(10):undefined;
+    if(requestedDriver)id='passenger';
+    if(id==='pond-view'){
+      cam.fish=cam.fish?null:KubachiResort.fishView(p.x,p.z);
+      lastHUD='';return;
+    }
+    if(id?.startsWith('garden:')){
+      const loc=KubachiResort.walks[id.slice(7)];
+      if(!loc||sharedRace()||run||law.rank()||p.ride||deals.active()||club?.racing())return toast('Заверши поездку перед прогулкой');
+      close();marker=null;p.car=-1;p.stolen=p.marketDemo=false;place(...loc,undefined,true);live.wake();return;
+    }
+    if(id?.startsWith('ht:'))return hotel.act(id.slice(3));
+    if(p.inside===8&&['jump','auto','rescue','horse','roomAction'].includes(id))return;
+    if(live.festival.driving&&(id==='horse'||id?.startsWith('mount:')))return;
+    if(id==='horse'||id?.startsWith('mount:')&&!p.horse){
+      const before=p.horse;
+      horses.toggle(id==='horse'?undefined:+id.slice(6));
+      if(p.horse!==before){sprint=false;live.wake()}
+      return;
+    }
     if(p.horse&&['jump','auto','passenger','rideNow','steal','busBoard','busTake','dance'].includes(id))return toast('Сначала спешись');
     if(id?.startsWith('vd:'))return days.act(id);
     if(['bus','busExit','busBoard','busTake'].includes(id))return shuttle.act(id);
@@ -3368,7 +3655,9 @@
     if(id==='stopclub')return club?.act('nb:race');
     if(id?.startsWith('nb:')&&!live.festival.driving)return club?.act(id);
     if(live.festival.driving&&id!=='face'&&id!=='horn'&&id!=='close')return;
+    if(id==='stoppin')return sheet('Моя метка',para('До точки по прямой '+Math.round(distance('pin'))+' м')+b('map','Посмотреть на карте')+b('unmark','Убрать метку','main'),'pin');
     if(id==='stopguest')return live.act('lv:person:'+guestTarget);
+    if(id==='residents'||id?.startsWith('residents:'))return openPage(id);
     if(id==='liveWorld'||id?.startsWith('lv:'))return live.act(id);
     if(id?.startsWith('so:'))return social.act(id);
     if(id?.startsWith('cl:'))return clans.act(id);
@@ -3462,8 +3751,7 @@
       if(law.rank()||convoy.active()||p.climb)return toast('Телефон будет доступен после погони или подъёма');
       return phone.act(id);
     }
-    if(id==='nextTale')return benches.next();
-    if(id==='listenBench'){if(!club?.listen())benches.listen();lastHUD='';return}
+
     if(/^benchAt[01]$/.test(id)){
       if(run||p.ride||p.car>=0||law.rank()||convoy.active()||p.hit)return toast('Загляни на лавочку пешком, когда освободишься');
       close();marker=null;place(...benches.visit(Number(id.at(-1))));return;
@@ -3555,6 +3843,7 @@
       case 'enter':return enterHouse(n);
       case 'outside':
         if(opened)close();
+        if(p.inside===8){hotel.clear();reset();$('notify').hidden=true;p.a=cam.yaw=-PI/2;cam.pitch=.015;live.wake()}
         if(p.inside===10){coffee.leave();reset();p.a=cam.yaw=cafeYaw??spots[1][2]}
         walk.reset();p.inside=0;lastHUD='';trip.send();return;
       case 'roomAction':return p.inside<=2||p.inside===15?home():business();
@@ -3595,7 +3884,13 @@
         return join();
       }
       case 'dance':close();return dance();
-      case 'auto':return inCar(true);
+      case 'auto':{
+        const choice=rideChoice();
+        if(!choice)return inCar(true);
+        const [action,label,pid]=choice;
+        return sheet('Выбери место',list(b(pid?'passenger:'+pid:action,label,'main'),b('ownWheel','За руль своей машины')),'chooseRide','Кубачи　/　Поездка');
+      }
+      case 'ownWheel':close();return inCar(true);
       case 'demoMenu':return demoMenu();
       case 'newChase':if(chaseDemo)scenario();return;
       case 'wantedStart':if(chaseDemo&&n>=1&&n<=5){startStars=n;scenario()}return;
@@ -3623,7 +3918,7 @@
       case 'rideFast':case 'rideSmooth':
         if(p.ride)p.rideInstant=id==='rideFast';
         return close();
-      case 'passenger':return boardPassenger();
+      case 'passenger':return boardPassenger(requestedDriver);
       case 'sprint':
         sprint=!sprint;
         play.querySelector('[data-go="sprint"]')?.setAttribute('aria-pressed',String(sprintActive()));
@@ -3704,7 +3999,7 @@
     const a=e.target.closest('[data-go]');
     if(!a||a.disabled)return;
     if(container===el&&opened==='duel'&&e.detail&&a!==duelPress)return;
-    if(!e.detail||container!==play||!onPress.has(a.dataset.go)&&!a.dataset.go.startsWith('deal:do:'))act(a.dataset.go);
+    if(!e.detail||container!==play||!instantAction(a.dataset.go))act(a.dataset.go);
   };
   const stories=[...memory.editions,...family.events.map(([title,text,a,b])=>({title,text,options:[[a],[b]]}))];
   stories.street=memory.street;
@@ -3798,7 +4093,10 @@
   addEventListener('kubachi-resume',()=>{minimized=false;last=performance.now();world.device.clear()});
   let last=0,savedAt=0,loaded=false;
   function frame(t){
-    const menu=!!opened&&!p.ride&&!convoy.active()&&!['film','chat','heroes','fitting','circle'].includes(opened);
+    if(pauseState&&!live.active&&!trip.state&&!linkedMotion()){
+      last=t;requestAnimationFrame(frame);return;
+    }
+    const menu=!!opened&&!p.ride&&!convoy.active()&&!(pauseState&&sharedRace())&&!['film','chat','heroes','fitting','circle'].includes(opened);
     if(loaded&&(minimized||document.hidden||!world.device.frame(t,menu))){
       requestAnimationFrame(frame);return;
     }
@@ -3806,6 +4104,9 @@
     if(p.ride||rideShade)recoveryView(p.ride&&peers.find(q=>q.pid===p.ride));
     if(opened==='friends'&&t>=companyTick){companyTick=t+340;refreshCompany()}
     social.tick(t);if(loaded){live.tick(t,dt);club?.tick(t,dt);for(const u of peers)u.voiceLevel=social.radio?.level?.(u.pid)||0}if(marker==='guest')trackGuest(live.byId(guestTarget));phone.tick(dt);court.tick();kin.tick(peers);
+    if(pauseState&&!linkedMotion()){
+      requestAnimationFrame(frame);return;
+    }
     sharedStreet.update(peers,dt,live);
     const freeRoad=loaded&&!duel.active()&&!live.festival.driving&&!S.circle;
     const roadTraffic=sharedStreet.traffic(motion.traffic());
@@ -3813,7 +4114,7 @@
     const pastureTime=(live.active?live.clock():Date.now())*.001;
     p.serviceBus=shuttle.visible?shuttle.bus:null;
     const roadUsers=live.active?peers.concat(live.nearby()):peers;
-    visitorCars=roadUsers.filter(q=>q.car>=0&&!q.ride&&!q.riding&&!q.stale&&!q.inside&&!q.away&&dist(q.x,q.z)<55);
+    visitorCars=roadUsers.filter(q=>law.canIntercept(q)&&dist(q.x,q.z)<(law.rank()?convoy.active()?650:148:55));
     p.cattle=cattle.tick(p,pastureTime,freeRoad,dt,roadUsers,roadTraffic);
     if(opened&&t>=nextWeatherLabel){
       nextWeatherLabel=t+2000;
@@ -3853,7 +4154,9 @@
       refreshDecor();
     }
     if(opened==='convoy')convoy.refresh();
-    benches.frame(t,!deals.active()&&!duel.active()&&!opened&&!p.inside&&!run&&!p.climb&&!cam.survey&&!law.rank()&&!custody.active&&!p.ride&&!p.action);
+    const speaker=!live.festival.driving&&!duel.active()&&!p.horse&&!p.action?nearby:null;
+    benches.frame(t,!live.festival.driving&&!p.horse&&!deals.active()&&!duel.active()&&!opened&&!p.inside&&!run&&!p.climb&&!cam.survey&&!law.rank()&&!custody.active&&!p.ride&&!p.action);
+    voice.approach(speaker,'v'+speaker,()=>!opened&&!p.inside&&p.car<0&&!run&&!p.ride&&!p.hit&&!law.rank()&&street.some(q=>q.pid==='v'+speaker&&!q.hit&&dist(q.x,q.z)<6));
     if(custody.active){
       detained.hour=sharedStreet.hour(h.hour);
       radio.sync(false,false);
@@ -3864,6 +4167,7 @@
       if(custody.active)world.draw(detained,[...custody.actors(),...nearby,...peers.filter(u=>!u.stale&&!u.inside&&!u.ride&&u.pid!==detained.pid)],dt,trip.clock(),cam);
       requestAnimationFrame(frame);return;
     }
+    if(p.inside===8)hotel.tick(t);
     coffee.frame(t,peers,opened);
     if(p.drawAt||peers.some(u=>u.drawAt)){
       const clock=trip.now();
@@ -3915,7 +4219,7 @@
     // One player's menu must not put everyone else's patrol on hold.
     const oldSweep=p.sweepFrom;
     if(p.ride&&needsYard&&world.ready(p.x,p.z))update(0);
-    if((!opened||opened==='chat'||p.ride||convoy.active())&&!loading){
+    if((!opened||opened==='chat'||p.ride||convoy.active()||pauseState&&sharedRace())&&!loading){
       if(checkParking&&!p.inside&&p.car>=0){
         checkParking=false;
         if(!world.pass(p,p.x,p.z))rescue(true);
@@ -3938,7 +4242,7 @@
         trophyLook(p);trophyLook(p.park);
       }
     }
-    p.hour=['festival','power'].includes(deals.key())?21:duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:sharedStreet.hour(p.ride?remotePeer(p.ride)?.hour??h.hour:h.hour);if(p.inside||p.ride||p.car>=0||duel.active())p.horse=0;
+    p.hour=['festival','power'].includes(deals.key())?21:live.festival.driving?p.nightRound?22:13:duel.active()&&(p.nightRound||trip.state.duel.mode==='Shadow')?22:sharedStreet.hour(p.ride?remotePeer(p.ride)?.hour??h.hour:h.hour);if(p.inside||p.ride||p.car>=0||duel.active())p.horse=0;
     days?.tick(dt);hearYard();if(!duel.active()&&!p.incident.active())socialDance(t);
     const preview=opened==='heroes'||opened==='fitting'||!!S.circle;
     radio.sync(!preview&&(p.car>=0||!!p.ride),!opened&&!ring.open&&!duel.active(),
@@ -3973,6 +4277,7 @@
       const afterPlay=loaded?fun.frame(actors):null;
       if(p.lineWalkers)actors.push(...p.lineWalkers);
       days?.beforeDraw(actors);
+      motion.presentCars(actors,dt);
       world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
       days?.afterDraw();
       EngineSound.weather(world.weather.state);
@@ -3986,6 +4291,7 @@
     if(!loaded&&(!loading||opened)){
       KubachiIntro.ready(()=>{
         loaded=true;last=performance.now();
+        if(pendingMap&&!document.hidden){pendingMap=false;map()}
         requestAnimationFrame(frame);
       });
       return;
@@ -4028,12 +4334,13 @@
         !(friend.car>=0&&(inFlight(friend)||movingCar(friend))))return meet(friend,true);
       friends();toast('Вы вместе · выбери, где встретиться');
     }});
-  const live=KubachiLiveWorld({ui:{world,T,h,cam,meetGuest,carPhoto,drive:motion,road:duel.publicRoad,travel,play,hold,round,
+  const live=KubachiLiveWorld({ui:{world,T,h,cam,meetGuest,carPhoto,rideButton,styling,raceDesk,drive:motion,road:duel.publicRoad,travel,play,hold,round,
       clearHUD(){lastHUD='';checkParking=false;play.className='';play.innerHTML='';$('tags').replaceChildren();dismiss();reset()},
       clearTraffic(){for(const c of motion.traffic().slice())motion.remove(c);street=[]},
       canMove:()=>!p.stolen&&!law.rank()&&!p.ride&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&(!trip.state||trip.state.village&&!p.court&&!crew.open()&&!convoy.open()&&!trip.state.peers.some(v=>v.ride===trip.state.me)),
-      drag:()=>drag,playHorn},cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
+      drag:looking,playHorn},cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
     blocked:()=>testDrive||!!(duel.active()||run||custody.active||p.court||S.circle)});
+  const hotel=KubachiHotel.service({p,cam,b,sheet,list,toast,trip,live,close,reset,walk});
   function herdImpact(event){
     const {kind,power,nx,nz,at}=event;
     if(kind==='horn'){
@@ -4068,7 +4375,6 @@
     }
   }
   const cattle=KubachiCattle.build(T,world);
-  window.KubachiRiderAudio=true;
   const horses=window.KubachiHorses.game({p,world,cam,toast,trip,close});
   const days=window.KubachiVillageDays({p,world,T,h,data,cloud,live,trip,toast,save,b,row,list,para,html,sheet,close,opened:()=>opened,travel,act,spots,cars,price,cam,icon,choose,place,resetDance:stopAction,beat:music.beat,
     dismissToast(){clearTimeout(timer);$('notify').hidden=true},
@@ -4080,9 +4386,24 @@
     board:bus=>boardPassenger(null,bus),steal:bus=>steal(false,bus),
     drop:q=>{place(q.x,q.z,q.a,q.y??q.surface,true);live.wake()}
   });
-  club=window.KubachiVillageClub?.({p,live,ptt:social.radio,world,T,cloud,trip,go:act,close,opened:()=>opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam,
+  club=window.KubachiVillageClub?.({p,live,voice,ptt:social.radio,world,T,cloud,trip,go:act,close,opened:()=>opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam,
     lineTraffic:()=>sharedStreet.traffic(motion.traffic()).concat(peers,live.people,street,shuttle.visible?[shuttle.bus]:[],club?.actors()||[]),
+    atCar,onFootAtCar,seatFree,
     boardTaxi(pid){if(!nearCar(pid))return false;boardPassenger(pid);return !!p.ride},
+    personal:()=>h.auto,nearPark:park.nearby,
+    takeCar(){close();inCar(true);live.wake()},
+    returnCab(){
+      if(p.park?.hiredCab&&!p.park.salvage)park.forget();
+      if(p.hiredCab&&p.marketDemo&&p.car===1){
+        if(!p.ride)inCar(false);
+        if(p.park?.hiredCab)park.forget();
+        if(p.hiredCab){p.marketDemo=false;p.car=-1;place(p.x,p.z,p.a)}
+        p.clubCar=false;
+      }
+      p.hiredCab=false;live.wake();lastHUD='';
+    },
+    isMarked:(x,z)=>marker!=null&&spots[marker]?.[0]===x&&spots[marker]?.[1]===z,
+    workBlocked:()=>!!(run||deals.playing()||duel.active()||cam.survey||p.climb||p.drawStep||p.drawAt||p.horse||law.rank()||convoy.active()),
     allowed:()=>!outingBlocked()&&!live.festival.driving&&!club?.racing(),travel,place,home:enterFamily,visit:visitClub,meet,muted:()=>h.quiet,
     address(i){if(p.car>=0)inCar(false);if(p.car<0)kin.reside(i)},
     say(cue){
@@ -4131,7 +4452,7 @@
   else if(tg.chapter==='yard'||tg.goal)travel(16);
   else if(tg.chapter==='tower')travel(2);
   else if(tg.chapter==='next')campaign();
-  else if(tg.openMap)map();
+  else if(tg.openMap)pendingMap=true;
   else if(tg.param==='friends')social.open();
   else if(tg.param==='live')live.list();
   }
@@ -4144,6 +4465,7 @@
   else startGame();
   addEventListener('visibilitychange',()=>{
     reset();hearYard();world.device.clear();last=performance.now();
+    if(loaded&&pendingMap&&!document.hidden){pendingMap=false;map()}
     if(document.hidden){save();cloud.flush()}
     else music.unlock();
   });

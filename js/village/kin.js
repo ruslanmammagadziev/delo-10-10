@@ -114,6 +114,7 @@ window.KubachiKin=function(ui){
     enter(i,x,z);
     [p.ix,p.iz]=Room.spawn(otherGuests(i));
     p.inside=22;p.visit=i;p.familyArt=family(i).subject;p.guestSeat=0;p.guestTray=0;p.guestSip=0;p.sitting=false;p.speed=0;
+    ui.voice?.greet(family(i).host,{near:()=>p.inside===22&&p.visit===i});
     ui.face(-PI/2);
     trip.send();
   }
@@ -130,7 +131,7 @@ window.KubachiKin=function(ui){
     if(p.inside!==22)return;
     const i=p.visit,personal=p.residence!=null;
     close();forget();place(...(exit||exitPoint(i)));exit=null;
-    if(!personal)toast(family(i).host.name+' · «Заходите ещё!»');
+    if(!personal)ui.voice?.neighbour(family(i).host,'Заходите ещё!',{recording:['home',0]});
   }
   function meet(q){
     if(p.inside===22&&p.visit===q.visit)return close();
@@ -170,12 +171,13 @@ window.KubachiKin=function(ui){
     'Взялись подписывать фотографии школьников. Учительница всех по походке узнаёт. Вот только как её на фото покажешь?'
   ];
   function visiting(i){
-    return travel.incoming(i,clock()).map(j=>b('kin:chat:'+j,'Поговорить · '+family(j).relative.name)).join('');
+    return travel.incoming(i,clock()).map(j=>b('kin:chat:'+j,'В гостях · '+family(j).relative.name)).join('');
   }
   function cousin(j){
     if(!travel.incoming(p.visit,clock()).includes(j))return guestMenu();
     const f=family(j),s=state(j);
-    sheet(f.relative.name,para(sayings[f.subject])+para('А к нам в следующий раз заходи! Дома тебя встретит '+f.host.name+'.')+
+    ui.voice?.neighbour(f.relative,sayings[f.subject]+' А к нам в следующий раз заходи! Дома тебя встретит '+f.host.name+'.',{recording:['echo3',f.subject]});
+    sheet(f.relative.name,
       list(b('kin:pin:'+j,'Отметить двор на карте'),b('kin:menu','Назад')),'kin',f.name+' · '+s.reason);
   }
   function guestMenu(){
@@ -186,7 +188,7 @@ window.KubachiKin=function(ui){
     const at=r.filter(q=>q.guestSeat).length+Number(!!p.guestSeat);
     sheet(f.name,familyInfo(i)+para(r.length?'С вами · '+r.map(q=>html(q.heroName||q.name)).join(', '):'Зови друзей через «Вместе».')+
       (proof?para('За прошлым чаем · '+gifts[proof[2]]):'')+
-      visiting(i)+list(b('kin:tale','Послушать семью'),b('friends','Вместе · за столом '+at+' / 4'),b('kin:leave','Выйти во двор')),'kin','В гостях · '+specialties[f.subject]);
+      visiting(i)+list(b('kin:tale','Семейная история'),b('friends','Вместе · за столом '+at+' / 4'),b('kin:leave','Выйти во двор')),'kin','В гостях · '+specialties[f.subject]);
   }
   function seat(forced){
     const other=new Set(otherGuests().map(u=>u.guestSeat));
@@ -228,8 +230,7 @@ window.KubachiKin=function(ui){
     const i=p.visit,f=family(i),prev=history[i];
     const k=f.subject,again=prev&&(prev[0]<h.day||prev[1]>1);
     const speaker=again?f.relative:f.host;
-    const subject=again&&state(i).at===i?speaker.name:f.host.name;
-    sheet(subject,para(again?returns[k]:notes[k])+list(b('close','Спасибо за рассказ!')),'kin',f.name+' · '+specialties[k]);
+    close();ui.voice?.neighbour(speaker,again?returns[k]:notes[k],{recording:['home',(again?14:6)+k]});
   }
   function prompt(){
     if(p.guestSeat)return ['kin:tea','Угостить'];

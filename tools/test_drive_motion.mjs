@@ -324,3 +324,25 @@ for(const fps of [15,30,60,120])for(const sign of [-1,1]){
   assert(Math.max(...distances)-Math.min(...distances)<.1,'Map-axis dependence');
 }
 console.log('Driving OK · 5 frame rates, apex '+Math.min(...jumps).toFixed(2)+'–'+Math.max(...jumps).toFixed(2)+' m · airborne controls, landing, centre and glancing hits, mass transfer, overtaking and wall recovery');
+
+// Curved, downhill-to-steeper-downhill transitions used to stay glued
+// because no single integration step reduced support by the old threshold.
+for(const fps of [15,30,60,120]){
+  for(const car of [0,2,5,7,8,11]){
+    const bend=(x,L)=>x<0?0:x<L?x*x/(2*L):x-L/2;
+    for(const [pace,rise,expect] of [[20,.30,true],[7,.30,false],[20,.04,false]]){
+      const {p,m}=fixture(x=>-.05*x-rise*bend(x,5));
+      p.car=car;p.x=-8;p.speed=pace;
+      let maxHeight=0,launches=0;
+      for(let j=0;j<fps*2.3;j++){
+        const ground=p.airY==null;
+        m.step(1/fps,p.speed<pace?.45:0,0);
+        if(ground&&p.airY!=null)launches++;
+        maxHeight=Math.max(maxHeight,p.lift);
+      }
+      assert.equal(launches,+expect,JSON.stringify({fps,car,pace,rise,maxHeight}));
+      assert.equal(p.lift,0);
+      if(expect)assert(maxHeight>.38&&maxHeight<1.65);
+    }
+  }
+}

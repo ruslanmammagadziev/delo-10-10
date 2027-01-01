@@ -1,6 +1,6 @@
 // Nearby members of a private trip use one street. This supplements the
 // existing high-rate passenger stream. It never rebroadcasts another seat's
-// cars, changes a local pursuit, or sends a public visitor to the room.
+// cars, accepts remote damage commands, or sends a public visitor to the room.
 window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   const {min,max,atan2,cos,sin,hypot,exp}=Math;
   const ids=new WeakMap(),cars=new Map(),cuts=new Map();
@@ -32,7 +32,13 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     const all=motion.traffic().concat(law.actors()).filter(q=>
       (q.car>=0||q.police)&&(!scripted(q)||ownBait)&&near(q)<143&&!(stop&&q.car<0&&near(q)<3));
     const score=q=>near(q)-(q.police?115:0);
-    return {...(p.serviceBus?.lag?{busLag:p.serviceBus.lag}:{}),herd:p.herd,rows:all.sort((a,b)=>score(a)-score(b)).slice(0,16).map(q=>row(q,stop)),stop};
+    const falls=[];
+    const rows=all.sort((a,b)=>score(a)-score(b)).slice(0,16).map(q=>{
+      const r=row(q,stop);
+      if(r[17])falls.push([r[0],q.hit.side<0?-1:1,+!!q.hit.forward,number(q.lift)]);
+      return r;
+    });
+    return {...(p.serviceBus?.lag?{busLag:p.serviceBus.lag}:{}),herd:p.herd,rows,stop,...(falls.length?{falls}:{})};
   };
   // Local active units still intercept their own target. An ambient copy
   // hidden by the other driver's street must not hit or be stolen by us.
@@ -50,21 +56,49 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     const kind=row.length===18?row[11]:0,active=kind&&row[12];
     const door=kind?row[13]:row[11]||0,parked=!kind&&!!row[12];
     const key=source.pid+'-'+id;
-    const delay=min(age,.34),vx=cos(A)*v-sin(A)*sway,vz=sin(A)*v+cos(A)*sway;
-    const x=X+delay*vx,z=Z+delay*vz;
     let q=cars.get(key);
+    const vx=cos(A)*v-sin(A)*sway,vz=sin(A)*v+cos(A)*sway;
+    let limit=.34;
+    // On a slow uplink a straight pursuit can freeze several metres short
+    // of a stopped suspect. Extend only a clear approach to the same stop
+    // distance as pursuit.js. Never project a turn, roadblock or skid.
+    if(active&&age>.34&&v>1&&!fall&&!door&&!signal&&!throwing&&exit===1&&
+       !source.district.stop&&Math.abs(turn)<.12&&Math.abs(sway)<.4&&world?.pass){
+      if(q?.ray===row)limit=q.limit;
+      else{
+        const x=source.x-X,z=source.z-Z,along=x*cos(A)+z*sin(A);
+        const gap=car<0?(source.car<0?1.23:2.63):(source.car<0?3.28:5.07);
+        if(along>gap&&along<20&&Math.abs(z*cos(A)-x*sin(A))<1.6&&
+          Math.abs(source.speed??source.velocity?.[0]??source.travelSpeed??0)<1.6){
+          const stop=min(1.22,.34+5/v,(along-gap)/v);
+          const probe={x:X,z:Z,a:A,car};
+          while(limit<stop){
+            const t=min(stop,limit+.65/v);
+            if(!world.pass(probe,X+t*vx,Z+t*vz))break;
+            limit=t;
+          }
+        }
+      }
+    }
+    const delay=min(age,limit),x=X+delay*vx,z=Z+delay*vz;
     if(!q||q.car!==car){
       q={pid:'laneRoom'+(++local),inside:0,car,x,z,a:A,remote:true};
       cars.set(key,q);
     }
+    if(active&&age>.34){q.ray=row;q.limit=limit}
     const jump=hypot(x-q.x,z-q.z)>8;
-    const k=jump?1:1-exp(-dt*17),lead=delay<.34?dt*(1-k):0;
+    const k=jump?1:1-exp(-dt*17),lead=delay<limit?dt*(1-k):0;
     q.sweepFrom=jump?{x,z,a:A}:{x:q.x,z:q.z,a:q.a};
     q.x+=k*(x-q.x)+lead*vx;q.z+=k*(z-q.z)+lead*vz;q.a+=k*norm(A-q.a);
-    const speed=age>.65?0:v;
+    const speed=age>max(.65,limit)?0:v;
+    const pose=fall&&source.district.falls?.find(r=>r[0]===id);
     Object.assign(q,{paint,look,hero,turn,sway,speed,travelSpeed:Math.abs(speed),
       police:kind===1?'uaz':kind===2?'officer':undefined,idle:!active,
-      door,parked,kin:!kind&&!!door,signal,exit,throwing,hit:fall?{age:fall,fall:true,side:1}:null});
+      // Use the same timeout as the display list. An older stopped van
+      // must stay solid until it disappears or the arrest shot starts.
+      patrolBody:!!kind&&!source.stale&&!source.district.stop,sampleAge:age,
+      door,parked,kin:!kind&&!!door,signal,exit,throwing,lift:pose?.[3]||0,
+      hit:fall?{age:min(3.35,fall+age),fall:true,side:pose?.[1]||1,forward:!!pose?.[2]}:null});
     return key;
   }
   let people=[];
@@ -92,7 +126,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       return;
     }
     const now=square?live.clock():trip.now();
-    const sources=state.peers.filter(q=>q.district&&!q.inside&&!q.ride&&
+    const sources=state.peers.filter(q=>q.district&&!q.inside&&!q.ride&&!q.stale&&
       now-q.district.at<2600&&near(q)<148);
     // Election order is shared by both endpoints, even when the host is
     // a passenger or somewhere else in the village. Avoid switching every
@@ -172,11 +206,21 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     for(const q of cars.values())result.push(q);
     return result;
   }
-  function contacts(list){
-    if(!cars.size||p.car<0||p.ride)return list;
+  function contacts(list,convoy=[]){
+    if(!cars.size&&!convoy.length||p.car<0||p.ride)return list;
     const result=list.slice();
-    for(const q of cars.values())if(q.car>=0&&near(q)<14)
-      result.push({...q,peer:true,courseBody:true});
+    // Pass the visible patrol replica itself into the rebound solver.
+    // Ordinary traffic keeps following the street owner's lane clock.
+    function include(q){
+      if(q.car<0||near(q)>=14)return;
+      if(!q.police)result.push({...q,peer:true,courseBody:true});
+      else if(q.patrolBody){
+        q.peer=true;q.onRam=law.ram;
+        result.push(q);
+      }
+    }
+    for(const q of cars.values())include(q);
+    for(const q of convoy)include(q);
     return result;
   }
   const nameplate=q=>cuts.get(q?.pid)?.nameplate()||q;

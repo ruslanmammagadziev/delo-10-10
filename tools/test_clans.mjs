@@ -120,7 +120,7 @@ test('Двор · durable membership, private meetings and cup settlement',async
     await sync(0,'do','sample0',[98.3,87.6]);
     await sync(0,'do','sample2',[101.7,97.3]);
     for(let i=0;i<3;i++)await sync(i%2,'do','dial'+i+g.tones[i],tower);
-    await sync(0,'do','find',g.source?[-445,-924]:[-175.6,7.6]);
+    await sync(0,'do','find',g.source?[-445,-924]:[-182,21.54]);
     await Promise.all([sync(0,'do','vote1',tower),sync(1,'do','vote0',tower)]);
     await sync(0);
     await Promise.all([sync(0,'do','air',tower),sync(1,'do','air',tower)]);

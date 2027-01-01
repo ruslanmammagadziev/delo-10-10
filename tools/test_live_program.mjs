@@ -17,7 +17,7 @@ function client(){
   const now=()=>origin+time;
   const context={window,document:{addEventListener:noop,getElementById:()=>notify},FestivalRules,MayakTrack,CupRoutes,RaceSpec,queueMicrotask,
     Date:{now},performance:{now:()=>time},RaceGarage:{setup:()=>({})},EngineSound:{stop:noop,preload:noop}};
-  for(const file of ['live_run','festival','live_world']){
+  for(const file of ['horses','riding_race','live_run','festival','live_world']){
     runInNewContext(readFileSync(new URL('../js/village/'+file+'.js',import.meta.url),'utf8'),context);
     Object.assign(context,window);
   }
@@ -86,4 +86,30 @@ test('A race server outage restores the original position and a delayed response
   await a.f.act('lf:create');await a.f.act('lf:start');await a.tick(19000);
   assert.equal(a.f.driving,false);assert.equal(a.p.car,3);assert.equal(a.p.x,-245);
   done(heat('live'));await flush();assert.equal(a.f.driving,false);assert.equal(a.f.race,null);
+});
+
+test('Horse shortcut opens only after village consent, both trails and all six coats are selectable',async()=>{
+  const a=client();
+  await a.f.act('lf:horses');assert.equal(a.calls.length,0);
+  await a.live.act('lv:enter');
+  assert.match(a.box.innerHTML,/Скачки/);
+  assert.match(a.box.innerHTML,/По хребту/);
+  assert.match(a.box.innerHTML,/Быстрый луг/);
+  for(let i=1;i<=6;i++){
+    assert.ok(a.box.innerHTML.includes('/highland/horse-'+i+'.webp'));
+    await a.f.act('lf:next');
+  }
+  await a.f.act('lf:day');assert.match(a.box.innerHTML,/Открытый заезд/);
+});
+
+test('a stale village heartbeat while adding a bot is renewed once and retains the same command',async()=>{
+  const a=client();
+  await a.enter();await a.f.act('lf:race');
+  a.replies.push(heat());await a.f.act('lf:create');
+  a.replies.push(Promise.reject(Error('closed')),{...heat(),bots:1});
+  await a.f.act('lf:bots:1');
+  const retry=a.calls.slice(-3);
+  assert.deepEqual(retry.map(x=>[x.op,x.action]),[['liveRace','bots'],['live','sync'],['liveRace','bots']]);
+  assert.equal(retry[0].seq,retry[2].seq);
+  assert.equal(a.f.race.bots,1);
 });

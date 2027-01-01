@@ -6,25 +6,34 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 let clock=90000;
 const code=readFileSync('js/village/car_radio.js','utf8');
-function client(localStorage={}){
+function client(localStorage={},policy={}){
   const node={setAttribute(){},hidden:true,querySelector(){return {}},querySelectorAll(){return []},append(){}};
-  const document={createElement:()=>node,getElementById:()=>node,addEventListener(){},querySelector(){}};
+  const events={};
+  const document={createElement:()=>node,getElementById:()=>node,addEventListener(k,f){events[k]=f},querySelector(){}};
   const window={KubachiBulletins:bulletins};
-  let player;
+  let player,creates=0;
   class Audio{
-    constructor(){player=this}
-    readyState=4;duration=169;currentTime=0;paused=true;
+    constructor(){player=this;creates++}
+    readyState=4;duration=169;time=0;paused=true;seeks=0;
+    get currentTime(){return this.time}
+    set currentTime(t){this.seeks++;this.time=t}
     pause(){this.paused=true}
-    async play(){this.paused=false;this.onplaying()}
+    async play(){
+      if(policy.block&&!this.allowed&&!policy.gesture)throw {name:'NotAllowedError'};
+      this.allowed=true;
+      this.paused=false;this.onplaying();
+    }
   }
-  const ac={currentTime:0,createGain:()=>({gain:{cancelScheduledValues(){},setTargetAtTime(){}},connect(){}}),
+  const gain={cancelScheduledValues(){},setTargetAtTime(n){this.value=n}};
+  const ac={currentTime:0,createGain:()=>({gain,connect(){}}),
     createMediaElementSource:()=>({connect(){}})};
   runInNewContext(code,{window,document,Audio,localStorage});
-  const radio=window.KubachiRadio({context:()=>ac,volume:()=>1,radioBus(){}},()=>false,()=>{},()=>clock);
+  const radio=window.KubachiRadio({context:()=>ac,volume:()=>1,radioBus(){}},()=>!!policy.mute,()=>{policy.mute=false},()=>clock);
   function click(fm,index){
     node.onclick({target:{closest:()=>({dataset:{fm,index}})}});
   }
-  return {radio,click,end:()=>player.onended()};
+  return {radio,click,end:()=>player.onended(),gain,document,get player(){return player},get creates(){return creates},
+    tap(){events.touchend({target:{closest:()=>null}})}};
 }
 const d=client(),p=client();
 d.radio.sync(true,true);
@@ -61,6 +70,67 @@ p.radio.sync(false,false);
 assert.equal(p.radio.debug().playing,false);
 assert.equal(p.radio.debug().remote,'');
 console.log('Cabin radio boarding, passenger privacy, mute, pause, next, loss of signal and exit OK');
+
+// Strict per-element playback permission as in a mobile WebView. The seat
+// confirmation and track can arrive well after the tap that requested it.
+{
+  const policy={block:true,gesture:true},passenger=client({},policy);
+  const feed=(q,fields={})=>q.radio.sync(true,true,'d',{pid:'d',car:7,at:clock,
+    fm:{id:'valley',ms:13400,on:true,at:clock,mode:'music',...fields}});
+  passenger.radio.board('d');
+  await Promise.resolve();
+  assert.match(passenger.player.src,/^data:audio\/wav/);
+  assert.equal(passenger.gain.value,0);
+  assert.equal(passenger.radio.snapshot(clock),undefined);
+  policy.gesture=false;clock+=530;
+  feed(passenger);
+  assert.equal(passenger.creates,1);
+  assert.ok(passenger.radio.audible);
+  assert.equal(passenger.gain.value,1);
+  assert.equal(passenger.radio.debug().mode,'music');
+  // A slow seek used to trigger another seek on every playing event.
+  const seeks=passenger.player.seeks;
+  for(let i=0;i<4;i++){clock+=100;passenger.player.onseeked();passenger.player.onplaying()}
+  assert.equal(passenger.player.seeks,seeks);
+  assert.ok(passenger.player.playbackRate>1);
+  clock+=700;feed(passenger,{ms:14500});
+  assert.equal(passenger.player.currentTime,14.5);
+  feed(passenger,{id:'fm20',ms:1310,mode:'news'});
+  assert.equal(passenger.radio.debug().mode,'news');
+  assert.ok(passenger.radio.bulletin);
+  feed(passenger,{id:'fm20',ms:1420,mode:'air'});
+  assert.equal(passenger.radio.debug().mode,'air');
+  passenger.player.pause();feed(passenger);
+  assert.ok(passenger.radio.audible);
+  // Fresh movement alone cannot keep an old radio snapshot alive.
+  feed(passenger,{at:clock-5000});
+  assert.ok(passenger.player.paused);
+  passenger.radio.sync(false,false);
+  assert.equal(passenger.radio.debug().mode,'air');
+
+  const restored=client({},policy);
+  feed(restored);
+  await Promise.resolve();await Promise.resolve();
+  assert.ok(restored.radio.debug().blocked);
+  assert.ok(!restored.radio.audible);
+  policy.gesture=true;restored.tap();policy.gesture=false;
+  assert.ok(restored.radio.audible);
+  restored.click('toggle');restored.tap();feed(restored);
+  assert.ok(!restored.radio.audible);
+  restored.click('toggle');
+  restored.player.error={code:2};restored.player.onerror();restored.player.error=null;
+  clock+=1000;feed(restored);
+  assert.ok(!restored.radio.audible);
+  clock+=1100;feed(restored);
+  assert.ok(restored.radio.audible);
+  restored.document.hidden=true;feed(restored);
+  assert.ok(!restored.radio.audible);
+  restored.document.hidden=false;feed(restored);
+  assert.ok(restored.radio.audible);
+  const muted=client({},{mute:true});muted.radio.board('d');feed(muted);muted.tap();
+  assert.equal(muted.creates,0);
+  console.log('WebView gesture, warm-up, delayed seek, shared station, stale FM, mute and recovery OK');
+}
 
 // The clock runs through three complete decks, including 60 cold starts.
 // Only explicit replay and following another driver's queue may repeat a story.

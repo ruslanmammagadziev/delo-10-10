@@ -1,16 +1,8 @@
 // The party and the village have separate seat IDs. Draw a party member
 // once, using the same pose and actions as the travelling party.
-window.KubachiVillageMap=function({p,live,party,cloud,trip,world,social,club,spots,names,cars,station,target,inVehicle,b,html,icon,go}){
-  const root=document.getElementById('village-map'),find=id=>root.querySelector('#'+id);
-  const canvas=find('map'),c=canvas.getContext('2d'),tabs=find('vm-tabs'),list=find('map-party');
-  const pages=find('vm-pages'),sizePerPage=16,recent=find('vm-recent'),places=find('vm-places'),legend=find('vm-legend'),info=find('vm-info');
-  const W=canvas.width,H=canvas.height,clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
+window.KubachiMapPeople=function({p,live,party,spots,inVehicle}){
   const self='#ffd075',friend='#87c7ff',neighbour='#76eabd';
-  const base=document.createElement('canvas');base.width=W;base.height=H;
-  let page=0,mode=live.active||trip.state?'now':'places',sector,projection,background='',hits=[],ticket=0,stamp='',historySeat='',busy=false;
-  const km=d=>d>=1000?(d/1000).toFixed(1).replace('.',',')+' км':Math.round(d)+' м';
-  const title=name=>Array.from(name).length>12?Array.from(name).slice(0,11).join('')+'…':name;
-  function rows(){
+  return function rows(){
     const items=[{u:p,name:'Я',color:self,key:'self'}];
     for(const u of party())items.push({u,key:'party'+u.pid,name:u.heroName||u.name||'Участник',color:friend,partner:true,
       action:inVehicle(u)?'friends':'meet'+u.pid});
@@ -26,7 +18,26 @@ window.KubachiVillageMap=function({p,live,party,cloud,trip,world,social,club,spo
       Object.assign(item,{x,z,d:Math.hypot(x-p.x,z-p.z)});
     }
     return items;
-  }
+  };
+};
+
+window.KubachiMapVisits=function(data,html,b,icon){
+  return '<strong>Другие игроки за 24 часа · '+data.total+'</strong><p>Скрытые визиты сюда не попадают.</p>'+
+    data.people.map(v=>'<div class="vm-past">'+icon('hero',18)+'<b>'+html(v.name)+'</b><span>'+(v.online?'онлайн':['до 15 мин назад','менее часа назад','больше часа назад'][v.age])+'</span></div>').join('')+
+    b('lv:options','Кто видит мои визиты','vm-link');
+};
+
+window.KubachiVillageMap=function({p,live,navigation,routeGoal,setPin,party,cloud,trip,world,social,club,spots,names,cars,station,target,inVehicle,b,html,icon,go}){
+  const root=document.getElementById('village-map'),find=id=>root.querySelector('#'+id);
+  const canvas=find('map'),c=canvas.getContext('2d'),tabs=find('vm-tabs'),list=find('map-party');
+  const pages=find('vm-pages'),sizePerPage=16,recent=find('vm-recent'),places=find('vm-places'),legend=find('vm-legend'),info=find('vm-info');
+  const W=canvas.width,H=canvas.height,clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
+  const self='#ffd075',neighbour='#76eabd';
+  const base=document.createElement('canvas');base.width=W;base.height=H;
+  let page=0,mode=live.active||trip.state?'now':'places',sector,projection,background='',hits=[],ticket=0,stamp='',historySeat='',busy=false;
+  const km=d=>d>=1000?(d/1000).toFixed(1).replace('.',',')+' км':Math.round(d)+' м';
+  const title=name=>Array.from(name).length>12?Array.from(name).slice(0,11).join('')+'…':name;
+  const rows=KubachiMapPeople({p,live,party,spots,inVehicle});
   function project(items){
     // Fit outlying visitors as well as the original atlas. Don't shift the
     // map every heartbeat as a car moves along the edge.
@@ -34,7 +45,7 @@ window.KubachiVillageMap=function({p,live,party,cloud,trip,world,social,club,spo
     const key=sector?'sector':extra?'wide':'main';
     if(key===background)return;
     const [cx,cz,sx,sz]=sector|| (extra?[-400,-500,.212,.14]:[-730,-68,.308,.25]);
-    projection={x:v=>(v-cx)*sx+W/2,z:v=>(v-cz)*sz+H/2};
+    projection={x:v=>(v-cx)*sx+W/2,z:v=>(v-cz)*sz+H/2,world:(X,Z)=>[(X-W/2)/sx+cx,(Z-H/2)/sz+cz]};
     const m=base.getContext('2d'),{x,z}=projection;
     const wash=m.createLinearGradient(0,0,W,H);
     wash.addColorStop(0,'#1c3235');wash.addColorStop(1,'#0e191d');
@@ -63,6 +74,7 @@ window.KubachiVillageMap=function({p,live,party,cloud,trip,world,social,club,spo
   function draw(groups,mark){
     const {x,z}=projection,occupied=groups.map(({X,Z})=>[X-20,Z-20,40,40]);
     c.drawImage(base,0,0);hits=[];
+    navigation?.overview(c,routeGoal,x,z);
     for(const [i,[a,d]] of spots.entries()){
       const X=x(a),Z=z(d);
       if(i===target||i===mark?.spot){
@@ -155,10 +167,7 @@ window.KubachiVillageMap=function({p,live,party,cloud,trip,world,social,club,spo
     try{
       const data=await live.visits();
       if(ticket!==seq||live.seat!==historySeat||mode!=='past')return;
-      const title=data.total>data.people.length?'Последние '+data.people.length+' из '+data.total:'Заходили и вышли · '+data.total;
-      const markup='<strong>'+title+'</strong><p>За последние 24 часа. Игроки онлайн показаны на карте отдельно.</p>'+
-        data.people.map(v=>'<div class="vm-past">'+icon('hero',18)+'<b>'+html(v.name)+'</b><span>'+['только что','менее часа назад','за сутки'][v.age]+'</span></div>').join('')+
-        b('lv:options','Кто видит мои визиты','vm-link');
+      const markup=KubachiMapVisits(data,html,b,icon);
       if(markup!==recent._body){recent.innerHTML=markup;recent._body=markup}
     }catch{
       if(ticket===seq){recent.innerHTML='<p>Не удалось загрузить визиты.</p><button data-vm="past">Повторить</button>';recent._body=''}
@@ -197,9 +206,10 @@ window.KubachiVillageMap=function({p,live,party,cloud,trip,world,social,club,spo
           }
         }
       }
-      let best=52,id=-1;
+      let best=mode==='places'&&setPin?27:52,id=-1;
       spots.forEach(([a,b],i)=>{const d=Math.hypot(projection.x(a)-X,projection.z(b)-Z);if(d<best){best=d;id=i}});
-      if(id>=0)station(id);
+      if(id>=0)return station(id);
+      if(mode==='places'&&setPin)setPin(...projection.world(X,Z));
     };
   }
   function switchTab(next){
@@ -208,6 +218,7 @@ window.KubachiVillageMap=function({p,live,party,cloud,trip,world,social,club,spo
     list.hidden=legend.hidden=mode!=='now';places.hidden=mode!=='places';recent.hidden=mode!=='past';
     find('vm-panel').hidden=mode==='past';
     root.dataset.tab=mode;
+    if(setPin&&mode==='places')canvas.setAttribute('aria-label','Коснись свободной точки карты, чтобы поставить метку');
     recent.replaceChildren();recent._body='';historySeat='';lastRead=-20000;
     paint();
   }

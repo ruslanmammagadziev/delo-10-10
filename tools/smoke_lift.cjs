@@ -1,0 +1,112 @@
+// Two isolated village visits. Use --friend to make the profiles friends first.
+const {chromium}=require('playwright');
+const {spawn}=require('node:child_process');
+
+const assert=require('node:assert/strict');
+const port=process.env.KUBACHI_PREVIEW_PORT||'8850',base='http://127.0.0.1:'+port;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+(async()=>{
+  const server=spawn(process.execPath,['tools/preview_highland.mjs'],{
+    windowsHide:true,stdio:'inherit',env:{...process.env,KUBACHI_PREVIEW_PORT:port}
+  });
+  let browser;
+  const pages=[],errors=[];
+  try{
+    let source;
+    for(let i=0;i<80&&!source;i++){
+      assert.equal(server.exitCode,null,'Local server exited');
+      try{source=await (await fetch(base)).text()}catch{await wait(300)}
+    }
+    const key='  let last=0,savedAt=0,loaded=false;';
+    assert(source?.includes(key)&&source.includes('function askLift('),'Rebuild Telegram page');
+    const body=source.replace(key,'window.qa={p,world,radio,travel,place,nearCar,act,close,nextAction,trip,cloud,get live(){return live},get ready(){return loaded},get opened(){return opened}};'+key);
+    browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio',
+      '--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+    async function client(user){
+      const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+      pages.push(page);
+      page.setDefaultTimeout(24000);
+      page.on('pageerror',e=>errors.push(user+' '+e.message));
+      await page.route('**/*',r=>{
+        const url=new URL(r.request().url());
+        if(url.origin!==base||url.pathname.endsWith('.mp4')||url.pathname==='/api/weather')return r.abort();
+        return url.pathname==='/'?r.fulfill({body,contentType:'text/html; charset=utf-8'}):r.continue();
+      });
+      await page.goto(base+'/?smoke=1#tgWebAppData=test-'+user,{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>window.qa?.ready&&qa.cloud.ready,null,{timeout:75000});
+      await page.locator('[data-go="heroGo"]').tap();
+      await page.waitForFunction(()=>qa.live.active);
+      return page;
+    }
+    const [driver,passenger]=await Promise.all([client('a'),client('b')]);
+    const paired=fn=>Promise.all([driver,passenger].map(fn));
+    const go=(page,id)=>page.locator('#play [data-go="'+id+'"]:visible').first().tap();
+    await paired((page,i)=>page.evaluate(i=>{qa.travel(3,!i);if(i)qa.place(-396.45,61.3,0)},i));
+    await paired(page=>page.waitForFunction(()=>qa.world.ready(qa.p.x,qa.p.z)));
+    await passenger.waitForFunction(()=>qa.live.people.some(u=>u.car>=0&&Math.hypot(u.x-qa.p.x,u.z-qa.p.z)<3.8));
+    const [a,b]=await paired(page=>page.evaluate(()=>qa.live.seat));
+    const info=()=>passenger.evaluate(()=>({menu:qa.opened,act:qa.nextAction(),near:!!qa.nearCar(),car:qa.p.car,trip:!!qa.trip.state,others:qa.live.people.map(u=>[u.car,u.relation,u.together,Math.hypot(u.x-qa.p.x,u.z-qa.p.z)]),buttons:[...document.querySelectorAll('#pad button')].map(n=>[n.dataset.go,n.innerText])}));
+    const click=(page,id)=>page.locator('[data-go="'+id+'"]:visible').first().tap();
+    async function card(page,pid){await page.evaluate(id=>qa.act('lv:person:'+id),pid);await click(page,'lv:extras:'+pid)}
+    async function befriend(){
+      await card(passenger,a);
+      await click(passenger,'lv:request:'+a);
+      await driver.waitForFunction(()=>qa.live.people[0]?.relation==='incoming');
+      await card(driver,b);
+      await click(driver,'lv:accept:'+b);
+      await passenger.waitForFunction(()=>qa.live.people[0]?.relation==='friend');
+      await paired(page=>page.evaluate(()=>qa.close()));
+    }
+    await passenger.locator('#pad [data-go="nb:lift:'+a+'"]').waitFor({state:'visible'});
+    console.log('PUBLIC',await info());
+    if(process.argv.includes('--friend'))await befriend();
+    await go(passenger,'auto');
+    await click(passenger,'nb:lift:'+a);
+    await driver.locator('#rp-street [data-go^="nb:no:"]').tap();
+    await passenger.locator('#rp-street [data-go^="nb:stop:"]').waitFor({state:'hidden'});
+    assert(!await passenger.evaluate(()=>qa.p.ride||qa.trip.state));
+    console.log('Refusal OK');
+    console.log('Relation',await info());
+    if(process.argv.includes('--friend')){await passenger.evaluate(id=>qa.act('lv:person:'+id),a);await click(passenger,'nb:lift:'+a)}
+    else await go(passenger,'nb:lift:'+a);
+    await driver.locator('#rp-street [data-go^="nb:yes:"]').waitFor({state:'visible'});
+    console.log('driver sees prompt',await driver.locator('#rp-street').innerText());
+    assert(!await passenger.evaluate(()=>qa.p.ride||qa.trip.state));
+    await driver.locator('#rp-street [data-go^="nb:yes:"]').tap();
+    await passenger.waitForFunction(()=>qa.p.rideConfirmed);
+    console.log('BOARDING confirmed',await info());
+    await driver.waitForFunction(()=>qa.p.passengers?.some(Boolean));
+    await go(passenger,'exit');
+    await passenger.waitForFunction(()=>!qa.p.ride);
+    console.log('EXIT ok');
+    await go(passenger,'passenger');
+    await passenger.waitForFunction(()=>qa.p.rideConfirmed);
+    console.log('SECOND boarding confirmed');
+    await go(passenger,'exit');
+    await passenger.waitForFunction(()=>!qa.p.ride);
+    await driver.waitForFunction(()=>!qa.p.passengers?.some(Boolean));
+    await driver.evaluate(()=>qa.act('duelRace'));
+    await passenger.waitForFunction(()=>qa.trip.state.duel?.phase==='invite');
+    await passenger.evaluate(()=>qa.act('duelLobby'));
+    await click(passenger,'duelJoin');
+    await click(passenger,'duelQuickCars');
+    await click(passenger,'duelQuickCar3');
+    await passenger.waitForFunction(()=>qa.trip.state.duel?.cars?.[qa.trip.state.me]===3);
+    await click(passenger,'duelQuickBuild');
+    await click(passenger,'dynStyle1');await click(passenger,'dynSave');
+    await passenger.waitForFunction(()=>qa.trip.state.duel?.builds?.[qa.trip.state.me]?.[0][0]===3);
+    await click(passenger,'duelQuickLook');
+    await click(passenger,'kitMix1');await click(passenger,'kitApply');
+    await driver.waitForFunction(()=>qa.trip.state.duel?.trim?.[qa.trip.state.peers[0].pid]?.[2]>0);
+    await click(driver,'duelGo');
+    await passenger.waitForFunction(()=>qa.p.duelling&&qa.p.car===3&&qa.p.raceSetup?.gear===2&&qa.p.kit>0);
+    console.log('Company race, model, trim and tuning OK');
+    assert.deepEqual(errors,[]);
+  }catch(e){
+    for(const page of pages)console.error(await page.evaluate(()=>({
+      car:window.qa?.p.car,near:!!window.qa?.nearCar(),ui:document.body.innerText.slice(0,480)})).catch(()=>null));
+    if(errors.length)console.error(errors);
+    throw e;
+  }finally{await browser?.close();server.kill()}
+})().catch(e=>{console.error(e.stack);process.exitCode=1});

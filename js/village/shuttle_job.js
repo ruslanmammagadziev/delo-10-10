@@ -9,41 +9,32 @@ window.KubachiShuttleJob=function(ui,desk){
   const waiting=v=>Math.max(0,Math.ceil(((v.queue?.[v.stop]||0)-now())/1000));
   const price=v=>stops[v.stop][5]*R.vanFare;
   const still=u=>Math.abs(u.speed||0)<.35;
-  const phrases=['Брат, возле того дерева остановишь?','За двоих передайте, пожалуйста.','Ты куда так летишь, мы же успеваем!','Я же сказал возле синего забора!'];
-  const talk=['С базара кто-нибудь мёд взял?','На повороте сумки придержите!','Подвинься чуть-чуть, тут ещё место есть.','Слышал, сегодня у комбината танцы?','Передайте, пожалуйста, сдачу назад.','Ой, красиво сегодня горы видно!'];
+  // Each row is one ride. The person who paid also asks for the stop.
+  const destinations=[['vanF',1],['vanM',0],['vanM',1],['vanF',2]];
+  const chat={vanF:[4,5,6,7,8,9,10,11],vanM:[6,7,8,9,10,12,13]};
   const clothes=[[{hero:3,look:1},{hero:4,look:4}],[{hero:2,look:2}],[{hero:4,look:4}],[{hero:1,look:0},{hero:3,look:1}]];
-  let heardPayment,heardDoor,audio,token=0,voiced=0,nextChat=0,phrase=-1,previous,missed=false,fast=false,boarding,nearby,vanishing,opening=false;
-  let quote='',until=0;
+  let heardPayment,heardDoor,voiced=0,nextChat=0,phrase=-1,previous,missed=false,fast=false,boarding,nearby,vanishing,opening=false;
+  let quote='',until=0,requestStop;
+  const fare=stop=>stops[stop][5]===2?['vanF',0]:['vanM',stop===1?2:5];
   function subtitle(text){
     if(!p.lineVan||ui.opened())return toast(text,3400);
     quote=text;until=now()+3600;
   }
-  function silence(){
-    token++;
-    if(audio){audio.pause();audio=null}
+  function silence(){requestStop=null;ui.voice?.stop('van')}
+  function say([set,i],background=false){
+    if(document.hidden||ui.muted()||!ui.voice?.cue)return;
+    if(ui.voice.cue(set,i,{group:'van',background}))voiced=now();
   }
-  function say(id,speaker='Из салона'){
-    const text=typeof id==='number'?phrases[id]:id;
-    if(document.hidden)return;
-    subtitle(speaker+' · «'+text.replace(/\.$/,'')+'»');
-    voiced=now();silence();
-    if(ui.muted())return;
-    const seq=token;
-    const fallback=()=>{
-      const synth=window.speechSynthesis;
-      if(seq!==token||ui.muted()||document.hidden||!synth||synth.speaking||!window.SpeechSynthesisUtterance)return;
-      const line=new SpeechSynthesisUtterance(text);
-      line.lang='ru-RU';line.rate=.99;line.volume=.9;
-      const voices=synth.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'));
-      if(voices.length)line.voice=voices[(own()?.stop||0)%voices.length];
-      line.onstart=()=>window.EngineSound?.duck?.(.31,Math.min(5,text.length/11));
-      synth.speak(line);
-    };
-    if(typeof id!=='number'||!window.KubachiRiderAudio)return fallback();
-    const clip=audio=new Audio('/audio/rider-'+id+'.mp3');
-    clip.volume=.88;
-    clip.onplaying=()=>window.EngineSound?.duck?.(.3,Math.min(6,clip.duration||4));
-    clip.play().catch(fallback);
+  // Don't clip the fare sentence if the player hands over change instantly.
+  function announce(stop){
+    if(ui.voice?.busy==='van')requestStop={stop,until:now()+5800};
+    else say(destinations[stop]);
+  }
+  function banter(stop){
+    const set=stop==null?(Math.random()<.5?'vanF':'vanM'):destinations[stop][0];
+    const choices=chat[set].filter(i=>phrase!==set+i);
+    const i=choices[Math.floor(Math.random()*choices.length)];
+    phrase=set+i;say([set,i],true);
   }
   function outfit(u,e){
     const v=e?.van;
@@ -74,8 +65,9 @@ window.KubachiShuttleJob=function(ui,desk){
     const detail=loading?'Пассажиры садятся':open?(v.paid?'В салоне '+s[5]+' · закрой дверь':delay?'Следующие через '+delay+' с':!here&&d<18?'До посадки ещё '+Math.ceil(d-6)+' м':'Посадка открыта'):
       here?(ok?v.paid?'Высади пассажиров · +'+price(v)+' ◈':delay?'Сосед успел раньше · '+delay+' с':s[4]+' машет у дороги':'Остановись у обочины'):
       (v.paid?'В салоне '+s[5]:'Ждут '+s[5])+' · '+price(v)+' ◈'+score;
-    return show(v.stop+(v.paid?'go':'wait'),t[3]+' · '+Math.ceil(d)+' м',detail,
-      (here||open||ok?door:'')+(!here?nav:'')+(ok&&!open&&!inPanel?press('vanInfo','Рейс'):''));
+    const marked=!inPanel&&ui.isMarked(t[0],t[1]);
+    return show(v.stop+(v.paid?'go':'wait'),marked?'Остановка '+(v.stop+1):t[3]+' · '+Math.ceil(d)+' м',detail,
+      (here||open||ok?door:'')+(!here&&!marked?nav:''));
   }
   const vanBadge=`<svg viewBox="0 0 310 106" aria-hidden="true">
     <path fill="#9ad4bc" opacity=".16" d="M0 77 66 14l20 20 27-27 44 45 30-24 13 11 36-21 74 49v26H0Z"/>
@@ -164,7 +156,7 @@ window.KubachiShuttleJob=function(ui,desk){
         if(Number(i)!==s[6]-price(v))return subtitle('Проверь сдачу. Из '+s[6]+' вычти '+price(v)+' ◈');
         if(await request('rp',{cmd,index:Number(i)})){
           guide(own());
-          say(v.stop===1?0:s[7],s[4]);
+          announce(v.stop);
           nextChat=now()+7000;
         }
         return;
@@ -176,10 +168,10 @@ window.KubachiShuttleJob=function(ui,desk){
       if(ui.opened()==='villageClub')ui.close();
       if(open&&v.paid&&!fresh.paid){
         vanishing={i:v.stop,start:now(),to:fresh.stop,x:p.x-1.16*Math.sin(p.a),z:p.z+1.16*Math.cos(p.a)};
-        silence();subtitle('Высадка · +'+money(price(v))+'　·　Доставлено '+fresh.score);
+        if(v.stop===1&&ui.voice?.busy!=='van')say(['vanM',11],true);else silence();subtitle('Высадка · +'+money(price(v))+'　·　Доставлено '+fresh.score);
         guide(fresh);
       }else if(open&&near(s)<6.45&&!v.paid&&!waiting(v)){
-        say(s[5]===2?1:'Один билет, пожалуйста.',s[4]);
+        say(fare(v.stop));
       }else if(!open&&fresh.paid)guide(fresh);
     }finally{opening=false}
   }
@@ -241,7 +233,7 @@ window.KubachiShuttleJob=function(ui,desk){
     });
     p.lineVanNearby=!!nearby;
     outfit(p,w);
-    if(audio&&(ui.muted()||audio.ended))silence();
+    if(ui.muted()||!p.ride&&!p.lineVan)silence();
     const v=w.van,host=p.ride&&w.peers.find(u=>u.partyId===p.ride);
     const riding=p.lineVan&&v||host?.van;
     const other=!v&&((host?.van&&host)||nearby||w.peers.find(u=>u.van&&u.car===8&&u.meters!=null&&u.meters<75));
@@ -254,14 +246,13 @@ window.KubachiShuttleJob=function(ui,desk){
       fence.visible=!!bus&&Math.hypot(p.x-x,p.z-z)<80;
       if(fence.visible)fence.position.y=world.ground(x,z)??0;
     }
-    if(host?.van?.door&&!host.van.paid&&!heardDoor&&stops[host.van.stop][5]===2&&near(stops[host.van.stop])<6.45)say(1);
+    if(host?.van?.door&&!host.van.paid&&!heardDoor&&near(stops[host.van.stop])<6.45)say(fare(host.van.stop));
     heardDoor=!!host?.van?.door;
     if(!riding?.paid){
       previous=null;fast=missed=false;
       if(p.ride==='@bus'&&!ui.opened()&&t>=nextChat&&t-voiced>4500){
         nextChat=t+18500+Math.random()*8000;
-        phrase=(phrase+1+Math.floor(Math.random()*(talk.length-1)))%talk.length;
-        say(talk[phrase]);
+        banter(null);
       }
       return;
     }
@@ -269,15 +260,18 @@ window.KubachiShuttleJob=function(ui,desk){
     if(!driver)return;
     if(host?.van&&heardPayment!==riding.paid&&now()-riding.paid<5200){
       heardPayment=riding.paid;nextChat=t+8000;
-      say(riding.stop===1?0:stops[riding.stop][7],stops[riding.stop][4]);
+      announce(riding.stop);
     }
     const d=near(target(riding)),speed=Math.abs(driver.speed||0);
-    if(t-voiced>3400){
-      if(!fast&&speed>15){fast=true;say(2)}
-      else if(!missed&&riding.stop===0&&previous!=null&&previous<7&&d>10){missed=true;say(3)}
+    if(requestStop&&!ui.voice?.busy){
+      if(requestStop.stop===riding.stop&&t<requestStop.until)say(destinations[riding.stop]);
+      requestStop=null;
+    }
+    if(t-voiced>3400&&!ui.voice?.busy){
+      if(!fast&&speed>15){fast=true;say([destinations[riding.stop][0],3])}
+      else if(!missed&&riding.stop===0&&previous!=null&&previous<7&&d>10){missed=true;say(['vanF',12])}
       else if(t>=nextChat&&speed>1.5){
-        phrase=(phrase+1+Math.floor(Math.random()*(talk.length-1)))%talk.length;
-        say(talk[phrase]);nextChat=t+9500+Math.random()*8000;
+        banter(riding.stop);nextChat=t+9500+Math.random()*8000;
       }
     }
     previous=previous==null?d:Math.min(previous,d);
@@ -285,7 +279,7 @@ window.KubachiShuttleJob=function(ui,desk){
   function hide(){
     p.lineVan=p.lineVanNearby=p.lineDoor=false;p.lineWalkers=null;until=0;
     if(fence)fence.visible=false;
-    if(audio)silence();
+    silence();
   }
   return {outfit,action,card,welcome,panel,tick,hide,reset(){hide();boarding=nearby=vanishing=previous=null;opening=missed=fast=false}};
 };

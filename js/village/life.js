@@ -232,5 +232,5 @@ window.KubachiLife=function(ui){
     return false;
   }
   return {sites,person,activity,clock,step,clear,mirror,blocked,...book,get art(){return art},get actors(){return locals},
-    hit(npc,force){book.offend(npc,force);h.rep-=force>=3.45?2:1;save();toast(npc.name+' · «Эй, куда же ты?»')}};
+    hit(npc,force){book.offend(npc,force);h.rep-=force>=3.45?2:1;save();ui.voice?.neighbour(npc,'Эй, куда же ты?',{pid:npc.pid,recording:['home',2]})}};
 };

@@ -47,7 +47,12 @@ export async function liveSchema(sql){
 }
 export async function exitLive(sql,id,room){
   // Only after admission. A failed or obsolete private join must be harmless.
-  await sql`WITH departed AS (UPDATE kb_live SET slot=NULL,seen=0,pose=NULL WHERE uid=${id} AND slot IS NOT NULL
+  // A private trip ends public presence, not the preceding public visit.
+  // Switching to a private profile still erases even a completed visit.
+  await sql`WITH departed AS (UPDATE kb_live SET
+    recent_slot=CASE WHEN ${!!room} AND list_visit THEN slot END,
+    seen=CASE WHEN ${!!room} AND list_visit THEN seen ELSE 0 END,
+    slot=NULL,pose=NULL,handle=NULL WHERE uid=${id} AND (slot IS NOT NULL OR (NOT ${!!room} AND recent_slot IS NOT NULL))
     AND CASE WHEN ${!!room}::boolean THEN EXISTS(SELECT 1 FROM kb_trips
       WHERE room=${room||''} AND expires>now() AND players ? ${id})
     ELSE EXISTS(SELECT 1 FROM kb_social WHERE uid=${id} AND policy IN ('solo','hidden')) END RETURNING seat)
@@ -57,19 +62,21 @@ function publicPose(p,now,check){
   // In a personal scene only the visit and its inbox remain public-facing.
   if(p?.away===true)return {away:true};
   check([p?.x,p?.z,p?.a].every(Number.isFinite)&&p.x>=-2200&&p.x<=1400&&p.z>=-2200&&p.z<=1200);
-  check(p.inside==null||p.inside===0||p.inside===10);
+  check(p.inside==null||p.inside===0||p.inside===10||p.inside===8);
   const bounded=(n,lo,hi)=>Number.isFinite(n)?Math.round(100*Math.min(hi,Math.max(lo,n)))/100:0;
   const index=(n,max,other=0)=>Number.isInteger(n)&&n>=0&&n<=max?n:other;
   const inside=p.inside||0,car=inside?-1:index(p.car,11,-1);
   const gesture=['wave','tea','ride','race','photo','tower','fire','show','horn'].includes(p.gesture)&&Number.isSafeInteger(p.gestureAt)&&
     p.gestureAt>now-8000&&p.gestureAt<=now+2000?p.gesture:'';
-  const sitting=inside===10&&p.sitting===true;
+  const sitting=(inside===10||inside===8)&&p.sitting===true;
   const busLag=Shuttle.delay(p.busLag,p,now);
   return {...localScene(p,now),...(Number.isSafeInteger(p.feastCamera)&&p.feastCamera>now&&p.feastCamera<now+7500?{feastCamera:p.feastCamera}:{}),...(p.fest===1||p.fest===2?{fest:p.fest}:{}),...(busLag?{busLag}:{}),...(token(p.band)?{band:p.band}:token(p.talk)?{talk:p.talk}:{}),...(p.riding===true?{riding:true}:{}),x:bounded(p.x,-2200,1400),z:bounded(p.z,-2200,1200),a:bounded(p.a%(Math.PI*2),-6.29,6.29),
-    ...(!inside&&car<0&&!p.riding&&index(p.horse,3)?{horse:p.horse}:{}),
+    ...(!inside&&car<0&&!p.riding&&index(p.horse,6)?{horse:p.horse}:{}),
     car,paint:index(p.paint,6),look:index(p.look,5),hero:index(p.hero,5),inside,
     kit:car>=0?index(p.kit,2**48-1):0,livery:car>=0?index(p.livery,3):0,
-    ix:inside?bounded(p.ix,-5,5):0,iz:inside?bounded(p.iz,-6,6):0,sitting,
+    ix:inside===8?bounded(p.ix,-19,19):inside?bounded(p.ix,-5,5):0,
+    iz:inside===8?bounded(p.iz,-9.65,9.65):inside?bounded(p.iz,-6,6):0,sitting,
+    ...(inside===8?{lower:p.lower===true,dish:sitting&&!p.lower?index(p.dish,5):0}:{}),
     run:!sitting&&!!p.run,speed:sitting?0:car>=0?bounded(p.speed,-22,48):bounded(p.speed,-14,14),
     lift:inside?0:bounded(p.lift,0,car>=0?150:6),action:car<0&&!sitting&&p.action==='dance'?'dance':'',
     gesture,gestureAt:gesture?p.gestureAt:0};
@@ -101,7 +108,7 @@ async function releaseOldTrips(sql,id,now,check,nonce){
     }
   }
 }
-async function admit(sql,{id,name},pose,seq,now,check,nonce,initialName,listVisit){
+async function admit(sql,{id,name},pose,seq,now,check,nonce,initialName,listVisit,enroll){
   // Create social profile if necessary, without announcing the user online
   // or changing their existing policy. Names come only from the signed session.
   const [profile]=await sql`INSERT INTO kb_social(uid,nick,code,pass)
@@ -112,10 +119,10 @@ async function admit(sql,{id,name},pose,seq,now,check,nonce,initialName,listVisi
   check(['open','ask'].includes(profile.policy),409,'private');
   if(profile.occupied&&!profile.replay)await releaseOldTrips(sql,id,now,check,nonce);
   await sql`WITH departed AS (UPDATE kb_live SET
-      recent_slot=CASE WHEN list_visit AND seen>${now-86400000} THEN slot END,
-      seen=CASE WHEN list_visit AND seen>${now-86400000} THEN seen ELSE 0 END,
+      recent_slot=CASE WHEN list_visit AND (resident IS NOT NULL OR seen>${now-86400000}) THEN slot END,
+      seen=CASE WHEN list_visit AND (resident IS NOT NULL OR seen>${now-86400000}) THEN seen ELSE 0 END,
       slot=NULL,pose=NULL,handle=NULL
-    WHERE (slot IS NOT NULL AND seen<=${now-reserve}) OR (recent_slot IS NOT NULL AND seen<=${now-86400000}) RETURNING seat)
+    WHERE (slot IS NOT NULL AND seen<=${now-reserve}) OR (recent_slot IS NOT NULL AND resident IS NULL AND seen<=${now-86400000}) RETURNING seat)
     DELETE FROM kb_live_notes n WHERE stamp<${Math.floor(now/1000)-600}
       OR EXISTS(SELECT 1 FROM departed d WHERE n.sender=d.seat OR n.recipient=d.seat)`;
   // Slots keep aliases stable and track laps. They no longer partition the village.
@@ -126,8 +133,9 @@ async function admit(sql,{id,name},pose,seq,now,check,nonce,initialName,listVisi
       const [r]=await sql`WITH free AS (
         SELECT i FROM generate_series(0,(SELECT count(*)::integer FROM kb_live WHERE slot IS NOT NULL)) i
         WHERE NOT EXISTS(SELECT 1 FROM kb_live l WHERE l.slot=i) ORDER BY i LIMIT 1
-      ) INSERT INTO kb_live(uid,seat,slot,seq,seen,pose,named,list_visit)
-        SELECT ${id},${seat},i,${seq},${now},${JSON.stringify(pose)}::jsonb,${initialName}::boolean,${listVisit}::boolean FROM free
+      ) INSERT INTO kb_live(uid,seat,slot,seq,seen,pose,named,list_visit,resident,debut,portrait,sampled)
+        SELECT ${id},${seat},i,${seq},${now},${JSON.stringify(pose)}::jsonb,${initialName}::boolean,${listVisit}::boolean,
+          ${enroll&&listVisit?nonce():null},${now},${pose.hero??null}::int,${now} FROM free
         WHERE EXISTS(SELECT 1 FROM kb_social WHERE uid=${id} AND policy IN ('open','ask'))
           AND NOT EXISTS(SELECT 1 FROM kb_trips WHERE expires>now() AND NOT village AND players ? ${id})
         ON CONFLICT(uid) DO UPDATE SET
@@ -135,6 +143,8 @@ async function admit(sql,{id,name},pose,seq,now,check,nonce,initialName,listVisi
           slot=coalesce(kb_live.slot,excluded.slot),seen=greatest(kb_live.seen,excluded.seen),
           seq=excluded.seq,pose=excluded.pose,recent_slot=NULL,
           list_visit=coalesce(kb_live.list_visit,excluded.list_visit),handle=NULL,
+          sampled=excluded.sampled,portrait=coalesce(excluded.portrait,kb_live.portrait),
+          resident=CASE WHEN kb_live.list_visit IS DISTINCT FROM false THEN coalesce(kb_live.resident,excluded.resident) END,
           named=CASE WHEN excluded.named IS FALSE THEN false ELSE coalesce(kb_live.named,excluded.named) END
         WHERE kb_live.seq<excluded.seq RETURNING seat`;
       // A concurrent trip/policy change can commit while the INSERT is
@@ -285,23 +295,24 @@ export async function live(sql,user,q,check,nonce){
     // One row per account, visible only to a current member. Do not retain
     // a trail of visits or return a seat, handle, coordinates or exact time.
     const [page]=await sql`SELECT (
-      SELECT jsonb_agg(q ORDER BY q.seen DESC) FROM (
+      SELECT jsonb_agg(q ORDER BY q.online DESC, q.seen DESC, q.seat) FROM (
         SELECT l.seat,coalesce(l.slot,l.recent_slot) AS slot,l.seen,
-          CASE WHEN l.named THEN s.nick END AS first,count(*) OVER() AS total
+          CASE WHEN l.named THEN s.nick END AS first,
+          (l.slot IS NOT NULL AND l.seen>${now-fresh}) AS online
         FROM kb_live l JOIN kb_social s USING(uid)
         WHERE l.uid<>${id} AND s.policy IN ('open','ask') AND l.list_visit
-          AND l.seen>${now-86400000} AND (l.slot IS NULL OR l.seen<=${now-fresh})
+          AND l.seen>${now-86400000}
           AND coalesce(l.slot,l.recent_slot) IS NOT NULL
           AND NOT EXISTS(SELECT 1 FROM kb_live_blocks b WHERE
             (b.actor=${id} AND b.subject=l.uid) OR (b.subject=${id} AND b.actor=l.uid))
-        ORDER BY l.seen DESC LIMIT 100
       ) q) AS people
       FROM kb_live a JOIN kb_social u USING(uid) WHERE a.uid=${id} AND a.seat=${seat}
         AND a.slot IS NOT NULL AND a.seen>${now-fresh} AND u.policy IN ('open','ask')`;
     check(page,409,'closed');
     const rows=page.people||[];
-    return {total:Number(rows[0]?.total||0),people:rows.map(v=>({
-      name:publicName(v.seat,v.slot,v.first),age:now-v.seen<900000?0:now-v.seen<3600000?1:2
+    return {total:rows.length,people:rows.map(v=>({
+      name:publicName(v.seat,v.slot,v.first),...(v.online?{online:true}:{}),
+      age:now-v.seen<900000?0:now-v.seen<3600000?1:2
     }))};
   }
   if(action==='leave'){
@@ -314,10 +325,11 @@ export async function live(sql,user,q,check,nonce){
   }
   if(enter){
     if(!automatic)check(q.consent===true,403,'consent');
-    seat=await admit(sql,user,publicPose(q.pose,now,check),seq,now,check,nonce,automatic?q.anonymous!==true:null,q.visits===true?true:null);
+    seat=await admit(sql,user,publicPose(q.pose,now,check),seq,now,check,nonce,automatic?q.anonymous!==true:null,q.visits===true?true:null,q.enroll===true);
   }else if(action==='listing'){
     check(typeof q.show==='boolean');
-    const [changed]=await sql`UPDATE kb_live SET list_visit=${q.show}
+    const [changed]=await sql`UPDATE kb_live SET list_visit=${q.show},sampled=${now},
+      resident=CASE WHEN ${q.show} THEN coalesce(resident,${q.enroll===true?nonce():null}::text) END
       WHERE uid=${id} AND seat=${seat} AND slot IS NOT NULL AND seen>${now-fresh} RETURNING seat`;
     check(changed,409,'closed');
   }else if(action==='profile'){
@@ -362,12 +374,13 @@ export async function live(sql,user,q,check,nonce){
     (SELECT max((pose->>'busLag')::int) FROM kb_live WHERE slot IS NOT NULL AND seen>${now-2200} AND pose ? 'busLag') AS lag,
     (SELECT jsonb_build_array(seat,expires) FROM kb_live_shuttle WHERE expires>${now}) AS shuttle,
     (SELECT race FROM kb_live_race WHERE pool=0) AS race,
+    (SELECT laps->'invites' FROM kb_live_race WHERE pool=0) AS invites,
     (SELECT jsonb_agg(n) FROM (
       SELECT sender,recipient,stamp,body FROM kb_live_notes
         WHERE (recipient=${seat} OR sender=${seat}) AND stamp>=${since}
         ORDER BY stamp DESC,sender LIMIT 48) n) AS notes,
-    (SELECT jsonb_agg(jsonb_build_object('pid',v.seat,'slot',v.slot,'at',v.seen,'p',v.pose-'band','together',s.hub IS NOT NULL AND s.hub=u.hub
-        AND EXISTS(SELECT 1 FROM kb_trips g WHERE g.room=s.hub AND g.village AND g.expires>now() AND g.players ? s.uid AND g.players ? v.uid),'handle',v.handle,'first',CASE WHEN v.named THEN u.nick END,
+    (SELECT jsonb_agg(jsonb_build_object('pid',v.seat,'slot',v.slot,'at',v.seen,'p',v.pose-'band','partyPid',(SELECT g.players->v.uid->>'pid' FROM kb_trips g WHERE g.room=s.hub AND s.hub=u.hub
+        AND g.village AND g.expires>now() AND g.players ? s.uid AND g.players ? v.uid),'handle',v.handle,'first',CASE WHEN v.named THEN u.nick END,
         'friendCode',CASE WHEN f.status='friend' THEN u.code END,
         'relation',CASE WHEN f.status='friend' THEN 'friend'
              WHEN e.status='request' AND e.stamp>${now-requestLife} THEN
@@ -384,9 +397,9 @@ export async function live(sql,user,q,check,nonce){
     FROM me JOIN kb_social s ON s.uid=${id}`;
   check(r,409,'closed');check(['open','ask'].includes(r.policy),409,'private');
   // Older clients assume every peer has a pose and can be drawn on the map.
-  const peers=(r.peers||[]).filter(v=>!v.p.away||q.directory===true).map(({pid,slot,p,at,relation,friendCode,first,handle,together,name})=>({
+  const peers=(r.peers||[]).filter(v=>!v.p.away||q.directory===true).map(({pid,slot,p,at,debut,relation,friendCode,first,handle,partyPid,name})=>({
     ...p,...(p.gestureAt<=now-8000?{gesture:'',gestureAt:0}:{}),
-    pid,at,...(handle&&first?{handle}:{}),...(together?{together:true}:{}),name:name||publicName(pid,slot,first),...(relation?{relation}:{}),...(friendCode?{friendCode}:{})
+    pid,at,...(debut?{debut:true}:{}),...(handle&&first?{handle}:{}),...(partyPid?{together:true,partyPid}:{}),name:name||publicName(pid,slot,first),...(relation?{relation}:{}),...(friendCode?{friendCode}:{})
   }));
   const blocked=(r.blocked||[]).map(u=>({pid:u.ref,name:u.alias}));
   const race=raceSummary(r.race,seat,peers,now);
@@ -394,8 +407,13 @@ export async function live(sql,user,q,check,nonce){
   const outlying=r.outlying||[];
   const visible=new Set(peers.map(u=>u.pid));
   for(const v of outlying)visible.add(v[0]);
+  // A pending one-to-one invitation never appears in the village directory.
+  const candidate=!race||race.phase==='done'?r.invites?.find(i=>i.until>now&&
+    (i.from===seat&&visible.has(i.to)||i.to===seat&&!i.declined&&visible.has(i.from))):null;
+  const invite=candidate&&{id:candidate.id,from:candidate.from,to:candidate.to,horse:candidate.horse,
+    route:candidate.route,night:candidate.night,until:candidate.until,declined:candidate.declined};
   const notes=(r.notes||[]).reverse().filter(n=>visible.has(n.sender===seat?n.recipient:n.sender));
   return {seat,...(enter||action==='listing'?{listing:!!r.listing}:{}),...(q.directory?{square:true,latest:Number(r.latest||0),unread:r.unread||[],profile:!!r.handle,canShare:!!user.username}:{}),slot:r.slot%12,...(enter?{spawn:r.slot}:{}),seq:Number(r.seq),now,named:!!r.named,name:publicName(seat,r.slot,r.named?user.name:''),peers,...(outlying.length?{outlying}:{}),count:1+peers.length+outlying.length,notes,
     busLag:r.lag||0,shuttle:r.shuttle?[visible.has(r.shuttle[0])||r.shuttle[0]===seat?r.shuttle[0]:'',Number(r.shuttle[1])]:null,
-    blocked,race,event,...(r.stale?{stale:true}:{})};
+    blocked,race,...(invite?{invite}:{}),event,...(r.stale?{stale:true}:{})};
 }

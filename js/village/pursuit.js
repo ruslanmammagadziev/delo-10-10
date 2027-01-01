@@ -185,11 +185,12 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     }
     post=null;
   }
+  function ram(){if(time-lastRam>3){lastRam=time;raise('Таран патруля')}}
   function patrol(x,z,a,index,speed,idle=false){
     const foot=index===0,type=foot?'officer':'uaz',id=++serial;
     const u=foot?{x,z,a,car:-1,inside:0,speed:0}:motion.spawn(5000+id,x,z,a,7,speed);
     Object.assign(u,{idle,police:type,pid:'patrol'+id,index,look:2,paint:0,age:0,stuck:0,reverse:0,nav:0,
-      onRam:()=>{if(time-lastRam>3){lastRam=time;raise('Таран патруля')}}});
+      onRam:ram});
     (idle?beat:units).push(u);
     return u;
   }
@@ -784,9 +785,45 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   }
   const driver=p;
   let target='',lock=0,changeAt=0,crew=[],lead='',call=0;
+  // Only the pursuit owner can interrupt an arrest. A visitor contributes
+  // a recent vehicle pose, never a claimed force, target or wanted level.
+  function canIntercept(q){
+    if(q===driver||q.stale||q.away||q.far||q.inside||q.ride||q.riding||q.hover||
+       !Number.isInteger(q.car)||q.car<0||!world.atlas.garage[q.car])return false;
+    const speed=q.speed??q.travelSpeed??0,age=q.sampleAge??0,sway=q.sway??0,lift=q.lift??0;
+    return Number.isFinite(q.x+q.z+q.a+speed+age+sway+lift)&&abs(speed)<=50&&abs(sway)<=24&&
+      age>=0&&age<1.55&&lift>=0&&lift<1.65;
+  }
+  function interrupt(u,force){
+    if(!level||force<(u.car>=0?2.25:3.45)||u.recoverAt>time||!units.includes(u)&&u!==post?.officer)return;
+    driver.patrolChanged=true;
+    u.recoverAt=time+clamp(.55+force*.055,.8,1.65);
+    u.nav=u.reverse=u.stuck=0;u.visible=false;
+    if(u.car>=0)u.order={speed:0,steer:0};
+    if(strip?.unit===u&&strip.age<1.04){u.throwing=0;strip=null}
+    if(post&&(u===post.van||u===post.officer))releasePost();
+    if(arrest>0&&distance(u)<7){arrest=0;notify('Задержание сорвано!')}
+  }
+  function contact(u,q){
+    // A delayed pose can cross the entire door between frames. Sweep to
+    // the first touch, but never sweep a reset or infer speed from jitter.
+    const from=q.sweepFrom||q,dx=q.x-from.x,dz=q.z-from.z,d=hypot(dx,dz);
+    const n=d>.42&&d<5.5&&Number.isFinite(from.a)?Math.ceil(d/.42):1;
+    for(let i=1;i<=n;i++){
+      const k=1-i/n,x=k?q.x-dx*k:q.x,z=k?q.z-dz*k:q.z;
+      const y=world.ground(x,z);
+      if(y==null)continue;
+      const body={x,z,a:k?q.a-wrap(q.a-from.a)*k:q.a,car:q.car,peer:true,spin:0,
+        speed:q.speed??q.travelSpeed??0,sway:q.sway||0,airY:y+(q.lift||0)};
+      if(k&&!world.pass(body,x,z))continue;
+      const hit=motion.impact(u,body);
+      if(hit>0){interrupt(u,hit);return hit}
+    }
+    return 0;
+  }
   function chaseTeam(peers,g,me){
     lead=me||'';
-    crew=g?.phase==='live'&&g.driver===lead?peers.filter(q=>g.escorts?.includes(q.pid)&&q.car>=0&&!q.ride&&!q.inside).map(q=>({...q,speed:q.speed??q.travelSpeed??0,airY:q.lift>0?(world.ground(q.x,q.z)||0)+q.lift:undefined})):[];
+    crew=g?.phase==='live'&&g.driver===lead?peers.filter(q=>g.escorts?.includes(q.pid)&&canIntercept(q)).map(q=>({...q,speed:q.speed??q.travelSpeed??0,airY:q.lift>0?(world.ground(q.x,q.z)||0)+q.lift:undefined})):[];
     if(!level)return;
     const focus=target||lead;
     const signal=g?.cover;
@@ -820,7 +857,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         if(q!==driver&&hypot(dx,dz)<5.8){
           // The host resolves the interceptor's impulse. The second driver
           // applies the reciprocal impulse against its local patrol replica.
-          hit=motion.impact(u,{...q,spin:0,sway:0,wait:0});
+          hit=contact(u,q);
         }
         if(idOf(q)===(target||lead)||time-changeAt<1.1&&!arrest)continue;
         if((crossing||hit>2.2)&&abs(q.speed)>2){
@@ -833,7 +870,13 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     if(target&&(!chosen||time>=lock&&!arrest&&units.some(u=>nearby(u,driver,24)&&clearPath({...u,car:-1},driver.x,driver.z,25))))engage(driver,3,false);
   }
   function step(dt,visitors=[]){
-    visitorCars=visitors;
+    visitorCars=visitors.filter(canIntercept);
+    // Escorts have already been resolved by chaseTeam. Everyone else on
+    // the same street can physically block or deflect the pursuing UAZ.
+    if(dt>0)for(const q of visitorCars){
+      if(!q.remote||!q.peer||crew.some(v=>v.pid===q.pid))continue;
+      for(const u of units)if(u.car===7&&hypot(u.x-q.x,u.z-q.z)<6)contact(u,q);
+    }
     const quarry=crew.find(q=>q.pid===target);
     if(quarry){quarry.chopper=driver.chopper;p=quarry}
     try{advance(dt)}finally{if(quarry)driver.chopper=quarry.chopper;p=driver}
@@ -866,6 +909,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
         else if(!world.atlas.roads?.length)next=max(next,3.1);
         continue;
       }
+      if(c.recoverAt>time)continue;
       if(!world.ready(c.x,c.z)||p.inside||c.hit){c.speed=0;continue}
       if(post?.van===c){
         c.nav-=dt;
@@ -916,11 +960,11 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
   function snapshot(){
     if(!level)return;
     const trap=roadStrip();
-    const encode=c=>[c.index,c.x,c.z,c.a,c.speed,c.hit?.age??-1];
+    const encode=c=>[c.index,c.x,c.z,c.a,c.speed,c.hit?.fall?c.hit.age:-1];
     const o=post?.officer;
     return {level,hidden,arrest,diversion,cordon:secondsLeft(),gate:gateInfo(),door:post?.van.door,
       officer:o?[o.x,o.z,o.a,o.speed,o.exit,o.throwing||0,o.signal||0,o.hit?.age??-1]:undefined,...(time-spoke<2.7&&cue?{cue}:{}),target:target||lead,units:units.map(encode),
       trap,heli:null};
   }
-  return {step,cross,roadStrip,listen,chaseTeam,distract,snapshot,nearby,canTake,take,protest,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};
+  return {step,cross,roadStrip,listen,chaseTeam,canIntercept,interrupt,ram,distract,snapshot,nearby,canTake,take,protest,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};
 };

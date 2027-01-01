@@ -8,11 +8,8 @@ window.KubachiPace={
     const v=String(Math.round(Math.abs(p.speed||0)*3.6)),unit='км/ч'+(p.hover?' · ↑ '+Math.round(p.lift)+' м':'');
     const brake=document.querySelector?.('#ride [data-hold=s]');
     if(brake){
-      const text=(p.speed||0)>.25?'Стоп':'Назад';
-      if(brake.textContent!==text){
-        brake.textContent=text;
-        brake.setAttribute('aria-label',text==='Стоп'?'Тормоз':'Задний ход');
-      }
+      const label=(p.speed||0)>.25?'Тормоз':'Задний ход';
+      if(brake.getAttribute('aria-label')!==label)brake.setAttribute('aria-label',label);
     }
     if(el.firstChild.textContent!==v)el.firstChild.textContent=v;
     if(el.lastChild.textContent!==unit)el.lastChild.textContent=unit;
@@ -108,12 +105,12 @@ window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo})=>{
       entry('duelSlide','Дрифт у школы','Минута на ВАЗ-2107',photo(0));
     const cargo=entry('jobs','Заезды с грузом','Без соперников'+(wins?' · пройдено '+wins:''),photo(1));
     sheet('','<div id="rc-root"><div class="rc-hero"><small>Гонки Кубачи</small><h2>Отель → Маяк</h2><p>3,1 км через базар и родник</p></div>'+
+      (cloud.ready&&!busy&&(!trip.state||trip.state.village)?b('lf:race','Быстрая гонка · Игроки онлайн　›','rc-quick')+b('lf:horses','Скачки · Друзья и боты　›','rc-quick'):'')+
       '<div class="rc-start'+(!cloud.ready?' rc-guest':'')+'">'+start+(!cloud.ready?cargo:'')+'</div>'+
-      '<div class="rc-main">'+main+'</div>'+
-      '<details><summary>Все режимы</summary><h3>С соперниками</h3>'+more+
-      '<h3>Можно одному</h3>'+solo+(cloud.ready?cargo:'')+'</details>'+
-      '<div class="rc-more">'+b('rtList','Мои трассы')+b('garage','Гараж')+(cloud.ready?b('phCup','Кубок недели')+b('company1','Игры с друзьями')+
-      (!trip.state?b('lf:race','Заезд с игроками села','rc-village'):''):'')+'</div></div>','races','Гонки Кубачи  /  '+Number(data.silver).toLocaleString('ru-RU')+' ✦');
+      '<details><summary>Все режимы</summary><div class="rc-main">'+main+'</div>'+
+      '<h3>С соперниками</h3>'+more+
+      '<h3>Можно одному</h3>'+solo+(cloud.ready?cargo:'')+
+      '<div class="rc-more">'+b('rtList','Мои трассы')+b('garage','Гараж')+(cloud.ready?b('phCup','Кубок недели')+b('company1','Игры с друзьями'):'')+'</div></details></div>','races','Гонки Кубачи  /  '+Number(data.silver).toLocaleString('ru-RU')+' ✦');
     const details=document.querySelector('#rc-root details');
     details?.addEventListener('toggle',()=>{
       if(details.open)details.querySelector('summary').scrollIntoView({block:'start'});

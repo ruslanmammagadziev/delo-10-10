@@ -24,11 +24,11 @@ window.KubachiFamily=function({data,voice,town,btn,row,panel,wallet,save,ping,cr
       btn('family-archive','<span>Фотография из сундука</span><b>'+(f.mark?'✓':'Открыть')+'</b>','item')+
       btn('family-shop','<span>Семейная мастерская</span><b>'+f.orders+' изд.</b>','item')+
       btn('family-love','<span>'+(f.married?'Наша свадьба':'Знакомство и сватовство')+'</span><b>'+(r?r.name:'Начать')+'</b>','item')+
-      '<div class="town-line">О чём говорят соседи</div><p>'+rumor()+'</p>'+
+
       (f.history.length?f.history.map(s=>'<p class="recall">'+s+'</p>').join(''):'<p>Слухи доходят и до мастерской. Иногда стоит узнать, как всё было.</p>')+
       (f.mark&&f.orders>=3&&f.married?row(ticket('legacy','Передать клеймо следующему поколению')):'<p>Для передачи семейного дела нужны клеймо, три заказа и свадьба.</p>'));
-    const quote=rumor().match(/«([^»]+)»/)?.[1]||'На площади спорят, кто видел всё первым.';
-    voice?.speak(7,/[.!?]$/.test(quote)?quote:quote+'.',{group:'family'});
+    const clip=f.event!=null?0:f.scandal!=null?1:f.married?2:f.love?3:4;
+    voice?.cue?.('family',clip,{pid:'v7'});
   }
   function rumor(){
     if(f.event!=null)return 'На площади спорят, кто видел всё первым. '+events[f.event][0]+'.';

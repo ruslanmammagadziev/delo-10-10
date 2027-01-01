@@ -78,7 +78,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     c.chassis=null;c.wheelAngle=undefined;c.lastDriveSpeed=undefined;c.guide=0;
     c.sway=c.spin=c.vy=c.shock=c.dip=c.bank=c.pitchKick=c.pitchRate=0;c.airY=undefined;
     c.roadY=c.roadPitch=c.roadRoll=c.bedY=undefined;
-    c.onStone=false;
+    c.onStone=false;c.approachV=undefined;c.probeIn=0;
     c.flightPitch=c.flightRoll=c.rollRate=c.lift=c.airTime=c.hitDelay=0;
     c.turn=c.lockTime=0;c.handbrake=c.drifting=false;c.supported=false;c.hover=false;c.descend=false;
   }
@@ -137,6 +137,65 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const load=1-exp(-h*w*.72);
     b.nod+=((air?0:accel*m.lean*.046)-b.nod)*load;
     b.lean+=((air?0:clamp((c.yawRate||0)*c.speed/G,-1.18,1.18)*m.lean)-b.lean)*load;
+  }
+  // A passenger can see a later point on the road than the last cabin
+  // packet (or an earlier one in replay). Sample springs and tyres at the
+  // same displayed pose, including before the first cabin packet arrives.
+  // Keep the spring history with this seat, never on a network snapshot.
+  function rideSuspension(u,dt,seat){
+    const {car,x,z,a}=u;
+    let c=seat.suspension;
+    if(!c||c.car!==car||hypot(x-c.x,z-c.z)>max(3,60*dt))
+      c=seat.suspension={car,x,z,a};
+    const dx=x-c.x,dz=z-c.z,da=angle(a-c.a);
+    const speed=u.speed||0,sway=u.sway||0,lift=u.lift||0;
+    // Use the same time and distance bounds as step(), without driving a
+    // second car, applying impulses or deciding when to take off.
+    const count=max(1,Math.ceil(max(dt*90,(hypot(dx,dz)+dt)/.145)));
+    const h=dt/count;
+    for(let j=1;j<=count;j++){
+      const k=1-j/count;
+      c.x=x-dx*k;c.z=z-dz*k;c.a=a-da*k;
+      c.speed=speed;c.sway=sway;c.yawRate=u.turnRate||0;
+      const r=surface(c);
+      if(!r){seat.suspension=null;return u}
+      setRoad(c,r);
+      c.vy=speed*Math.tan(r.pitch)-sway*Math.tan(r.roll);
+      c.airY=lift>0?r.height+lift:undefined;
+      if(lift>0){
+        // The driver owns flight. Near touchdown keep the low corner
+        // above the local surface even when a landing packet is late.
+        const m=models[car];
+        const dp=((u.viewDelay==null?u.flightPitch:null)??u.roadPitch??r.pitch)-r.pitch;
+        const dr=((u.viewDelay==null?u.flightRoll:null)??u.roadRoll??r.roll)-r.roll;
+        const drop=max(-m.front*dp,-m.rear*dp)+max(m.trackF,m.trackR)*abs(dr);
+        const blend=min(1,(lift+.014)/max(.001,drop));
+        c.flightPitch=r.pitch+dp*blend;c.flightRoll=r.roll+dr*blend;
+      }
+      if(h||!c.chassis)bodyStep(c,h||1/90);
+    }
+    const b=c.chassis;
+    return {...u,onStone:c.onStone,chassis:{car,y:b.y,pitch:b.pitch,roll:b.roll,travel:b.travel,
+      nod:u.nod??b.nod,lean:u.lean??b.lean}};
+  }
+  // A nearby observer sees the same model. Replace only render-list
+  // entries, so exiting a seat leaves no stale chassis on the peer.
+  const observed=new Map();
+  function presentCars(actors,dt){
+    for(const s of observed.values())s.visible=false;
+    for(let i=0;i<actors.length;i++){
+      const u=actors[i];
+      if(!u.peer||u.ride||u.inside||!models[u.car]||u.parked||u.chassis)continue;
+      let s=u.cabinMotion;
+      if(!s){
+        if(!u.pid||hypot(u.x-p.x,u.z-p.z)>30)continue;
+        s=observed.get(u.pid);
+        if(!s||s.vehicle!==u.vehicle)observed.set(u.pid,s={vehicle:u.vehicle});
+        s.visible=true;
+      }
+      actors[i]=rideSuspension(u,dt,s);
+    }
+    for(const [id,s] of observed)if(!s.visible)observed.delete(id);
   }
   function strike(c,amount,kind,nx=0,nz=0,px,pz){
     if(c.hitDelay>0||amount<2.3)return;
@@ -235,6 +294,26 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(!end||(r.pitch-end.pitch)*Math.sign(forward)<.19||abs(end.roll-r.roll)>.085)return false;
     return gap(far)>.135+m.travel*.45;
   }
+  // On a rounded brow each axle can lose a few centimetres per step.
+  // Retain the approach tangent over the wheelbase, and ask whether BOTH
+  // tyre lines fall away for several metres. No impulse is applied.
+  function roundedBrow(c,r,h,support){
+    const speed=abs(c.speed),m=models[c.car];
+    if(speed<10||!c.chassis||abs(c.turn)>.49||abs(c.sway)>2.7)return;
+    const grade=c.speed*Math.tan(c.chassis.pitch)-c.sway*Math.tan(c.chassis.roll);
+    const v=clamp(c.approachV??grade,grade-.4,grade+.85);
+    if(v-support<G*h+.055||v>3.8||abs(r.roll-c.chassis.roll)>.07||c.probeIn>0)return;
+    c.probeIn=.038;
+    const X=c.speed*cos(c.a)-c.sway*sin(c.a),Z=c.speed*sin(c.a)+c.sway*cos(c.a);
+    const gap=t=>{
+      const q=surface({car:c.car,a:c.a,x:c.x+t*X,z:c.z+t*Z});
+      if(!q||q.stone||abs(q.roll-r.roll)>.105)return -1;
+      return c.roadY+v*(t+h)-.5*G*(t+h)**2-q.height-m.trackF*abs(Math.tan(q.roll)-Math.tan(r.roll));
+    };
+    const t=clamp(4.1/speed,.165,.31);
+    if(gap(t)<.038+m.travel*.1||gap(t*1.58)<.095+m.travel*.18)return;
+    return v;
+  }
   function integrateHeight(c,h){
     const r=surface(c);if(!r)return;
     if(c.hover){hover(c,h,r);return}
@@ -245,13 +324,23 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     // off a boulder cannot trigger a second landing or false engine damage.
     const stone=r.stone||c.onStone;
     const supportVelocity=stone?(r.road-(c.bedY??r.road))/h:(r.height-c.roadY)/h;
-    const nextY=y+c.vy*h-.5*G*h*h, nextV=c.vy-G*h;
+    let nextY=y+c.vy*h-.5*G*h*h, nextV=c.vy-G*h;
     // Release when the surface recedes faster than free fall. Tiny changes in
     // slope and paving seams are taken up by suspension travel.
     const airborne=c.airY!=null;
     // The local contact patch is suspension travel, not a launch ramp.
-    const release=!airborne&&!stone&&abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height&&
+    let release=!airborne&&!stone&&abs(c.speed)>2.25&&nextV-supportVelocity>.26&&nextY>r.height&&
       (c!==p||leavingRoad(c,r,h));
+    if(c===p){
+      c.probeIn=(c.probeIn||0)-h;
+      if(!airborne&&!stone&&!release){
+        const v=roundedBrow(c,r,h,supportVelocity);
+        if(v!=null){nextY=y+v*h-.5*G*h*h;nextV=v-G*h;release=true}
+      }
+      const grade=c.speed*Math.tan(r.pitch)-c.sway*Math.tan(r.roll);
+      const alpha=1-exp(-h*max(6,abs(c.speed)/models[c.car].wheelbase));
+      c.approachV=airborne||stone?undefined:c.approachV==null?grade:c.approachV+(grade-c.approachV)*alpha;
+    }
     const fall=(airborne||release)&&nextY>r.height;
     // Horizontal motion is tested at the previous altitude. Test the vertical
     // sweep too, before committing an altitude that would bury the chassis.
@@ -1086,7 +1175,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     const {u,body}=c,old=rebounds.get(u.pid);
     if(!old||!u.sweepFrom||old.car!==u.car||old.mine!==p.car||
        old.reset!==u.reset||hypot(old.x-start.x,old.z-start.z)>.35)return;
-    if(cos(p.a-start.a)<.55)return;
+    if(!u.patrolBody&&cos(p.a-start.a)<.55)return;
     const age=clock-old.at;
     if(u.remote&&u.sampleAge<age)old.hold=min(old.hold,age);
     if(age>old.hold+.52)return;
@@ -1298,7 +1387,11 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
             b.x=x;b.z=z;b.a+=c.da/n;
           }
           const before=p.speed;
-          if(impact(p,b)>.45){
+          const hit=impact(p,b);
+          if(hit>.45){
+            if(c.u.patrolBody&&hit>6&&!c.hit&&!p.ramDelay&&gas*before>0&&abs(before)>4){
+              c.u.onRam?.(hit);p.ramDelay=.75;
+            }
             c.hit=true;
             // A patrol or oncoming lane follows the shared race clock.
             // Never export a predicted rebound back into that clock.
@@ -1311,7 +1404,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
               continue;
             }
             // Front and crossing impacts already have a shared stop plane.
-            if(cos(p.a-b.a)>.55&&c.u.pid&&c.u.sweepFrom){
+            if((c.u.patrolBody||cos(p.a-b.a)>.55)&&c.u.pid&&c.u.sweepFrom){
               const [vx,vz]=velocity(b);
               c.dx=vx*dt;c.dz=vz*dt;c.da=b.spin*dt;
               if(!c.rebound){
@@ -1321,7 +1414,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
                 c.rebound={at:clock,hold,shunt,car:b.car,mine:p.car,reset:c.u.reset};
               }
             }else c.dx=c.dz=0;
-            if(before-p.speed>2&&c.u.remote)p.peerTouch={pid:c.u.pid,ttl:.19};
+            if(before-p.speed>2&&c.u.remote&&!c.u.patrolBody)p.peerTouch={pid:c.u.pid,ttl:.19};
           }
         }
         if(contact&&(p.airY==null||p.supported)&&!p.hover){
@@ -1384,5 +1477,5 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
     if(c.lane)lastSeen.set(c.id,clock+45);
     return true;
   }
-  return {step,reset,remove,honk,toggleFlight,levelSpeed,traffic:()=>active,spawn,impact,surface};
+  return {step,reset,remove,honk,toggleFlight,levelSpeed,traffic:()=>active,spawn,impact,surface,presentCars};
 };

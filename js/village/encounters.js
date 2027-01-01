@@ -62,7 +62,7 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     el.innerHTML='<div class="take"><div class="slate"><div><small>'+html(ending?'Задание выполнено':s.tag||'Встреча')+'</small>'+
       '<h2>'+html(s.title)+'</h2></div>'+(!last||challenge?btn('skip','Пропустить'):s.options?btn('skip','Позже'):'')+'</div>'+
       '<div class="cue"><div class="speaker">'+html(who?name(s.id):p.heroName||window.KubachiHeroes[p.hero]?.name||'Ты')+
-      '<em>'+(s.i+1)+' / '+s.lines.length+'</em></div><p aria-live="polite">'+html(text)+'</p>'+
+      '<em>'+(s.i+1)+' / '+s.lines.length+'</em></div><p hidden></p>'+
       (challenge?'<div class="reach"><i></i></div>':'')+
       (last&&s.detail?'<div class="pay">'+html(s.detail)+'</div>':'')+
       '<div class="responses">'+actions+'</div></div></div>';
@@ -77,11 +77,10 @@ window.KubachiEncounters=function({p,cam,world,h,q,tg,close,open,el,ping,residen
     const i=s.i,[who,text]=s.lines[i],node=el.querySelector('.cue p');
     const role=who?s.id:voice.hero();
     const same=()=>current===s&&s.i===i;
-    const show=()=>{if(same()){node.hidden=false;s.hold=false;s.start=performance.now()}};
+    const show=()=>{if(same()){s.hold=false;s.start=performance.now()}};
     s.read=i;s.hold=true;
-    node.hidden=!voice.captions()&&!document.hidden;
+    node.hidden=true;
     voice.speak(role,text,{group:'scene',pid:who?'speaker':'me',
-      start:()=>{if(same())node.hidden= !voice.captions()},
       cancel:show,fallback:show,
       end:()=>{if(same()){s.hold=false;if(!s.challenge)s.duration=performance.now()-s.start+240}}
     });

@@ -3,18 +3,25 @@
 window.KubachiPedestrians=function(world,onHit,onFall){
   const {cos,sin,min,max,hypot,abs,atan2,exp,ceil,PI}=Math;
   const memory=new Map(),clamp=(x,a,b)=>min(b,max(a,x));
-  function contact(c,u,dt,ox=u.x,oz=u.z){
-    const [,L,W,H]=world.atlas.garage[c.car],l=L/2000,w=W/2000;
+  // Use the same sweeps and recovery on the rider, the pedestrian and
+  // observing clients. A rider has no car index and no bumper or chassis.
+  const horseBody=[null,2100,630,1670];
+  const mounted=c=>c.car<0&&c.horse&&!c.hit&&!c.ride&&!c.riding&&!c.inside&&!c.stale&&!c.away&&!c.duelling;
+  function contact(c,u,dt,ox=u.x,oz=u.z,radius=.215){
+    const horse=mounted(c);
+    if(c.car<0&&!horse)return;
+    const [,L,W,H]=horse?horseBody:world.atlas.garage[c.car],l=L/2000,w=W/2000;
     const dx=u.x-c.x,dz=u.z-c.z;
     const start=dt>0?c.sweepFrom:null;
-    const speed=c.speed||0,side=c.sway||0;
+    const speed=c.speed||0,side=horse?0:c.sway||0;
     const endA=cos(c.a),endB=sin(c.a);
     const sx=start?c.x-start.x:dt*(speed*endA-side*endB);
     const sz=start?c.z-start.z:dt*(speed*endB+side*endA);
+    if(horse&&start&&hypot(sx,sz)>2+dt*16)return;
     const range=6+hypot(sx,sz);
     if(dx*dx+dz*dz>range*range)return;
     const y=u.footY??world.ground(u.x,u.z);
-    let bottom=c.airY??c.roadY??world.ground(c.x,c.z);
+    let bottom=horse?c.supportY??world.ground(c.x,c.z):c.airY??c.roadY??world.ground(c.x,c.z);
     if(bottom!=null&&c.airY==null)bottom+=c.lift||0;
     if(y==null||bottom==null)return;
     // Sweep both moving bodies in world coordinates. The end-of-frame
@@ -24,25 +31,62 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     const n=max(1,min(80,ceil((hypot(travelX,travelZ)+abs(yaw)*l)/.09)));
     // Network interpolation eases towards a target, so its instantaneous
     // velocity can spike just after a packet. Bound the impulse separately.
-    const limit=c.remote?min(1,dt*(c.travelSpeed||0)/max(.0001,hypot(sx,sz))):1;
+    const limit=horse&&start?min(dt/(start.dt||dt),dt*min(13,abs(speed))/max(.0001,hypot(sx,sz))):
+      c.remote?min(1,dt*(c.travelSpeed||abs(speed))/max(.0001,hypot(sx,sz))):1;
     const vx=start?sx/dt*limit:speed*endA-side*endB,vz=start?sz/dt*limit:speed*endB+side*endA;
-    const spin=start?clamp(yaw/dt,-3,3):c.spin||0;
+    const spin=horse?0:start?clamp(yaw/dt,-3,3):c.spin||0;
     for(let j=n;j>=0;j--){
       const t=j/n,a=cos(c.a-t*yaw),b=sin(c.a-t*yaw);
       const ux=dx+t*travelX,uz=dz+t*travelZ;
       const x=ux*a+uz*b,z=uz*a-ux*b;
       const rx=x-clamp(x,-l,l),rz=z-clamp(z,-w,w),d=hypot(rx,rz);
-      if(d>.215)continue;
-      const pitch=c.flightPitch??c.roadPitch??0,roll=c.flightRoll??c.roadRoll??0;
+      if(d>radius)continue;
+      const pitch=horse?0:c.flightPitch??c.roadPitch??0,roll=horse?0:c.flightRoll??c.roadRoll??0;
       const floor=bottom+((start?.y??bottom)-bottom)*t+clamp(x,-l,l)*sin(pitch)-clamp(z,-w,w)*sin(roll);
       if(floor>y+1.65||floor+H*.001<y+.18)continue;
       const front=l-abs(x)<w-abs(z);
       const nx=d?rx/d:front?Math.sign(x)||1:0,nz=d?rz/d:front?0:Math.sign(z)||1;
       const wx=nx*a-nz*b,wz=nx*b+nz*a;
       const power=vx*wx+vz*wz+spin*(x*nz-z*nx);
-      return {power,t,depth:.215-d+(d?0:min(l-abs(x),w-abs(z))),side:z>=0?1:-1,
+      return {power,t,depth:radius-d+(d?0:min(l-abs(x),w-abs(z))),side:z>=0?1:-1,
         nx:wx,nz:wz,vx,vz,lateral:w-abs(z),a,b};
     }
+  }
+  // Three overlapping sections cover the chest, barrel and hindquarters.
+  // Sweep against the car's oriented body, including both moving endpoints.
+  function horseCar(h,c,dt,predict=false){
+    if(!mounted(h)||!(dt>0)||!(c?.car>=0)||c.ride||c.inside||c.stale||c.away||
+       abs(h.x-c.x)>10||abs(h.z-c.z)>10||!world.atlas.garage[c.car])return;
+    const a=cos(h.a),b=sin(h.a),old=h.sweepFrom||h;
+    const advance=predict?(h.speed||0)*dt:0;
+    let hit;
+    for(const offset of [.88,0,-.8]){
+      const x=h.x+a*(offset+advance),z=h.z+b*(offset+advance);
+      const ox=old.x+cos(old.a)*offset,oz=old.z+sin(old.a)*offset;
+      if(hypot(ox-x,oz-z)>dt*18+1.5)continue;
+      const k=contact(c,{x,z,footY:h.footY??world.ground(h.x,h.z)},dt,ox,oz,.445);
+      if(!k)continue;
+      const into=-(a*k.nx+b*k.nz);
+      const approach=((ox-x)*k.nx+(oz-z)*k.nz)/dt;
+      // Standing against a panel never traps a horse turning away from it.
+      if(approach<=0&&k.power<=.05||into<=0&&k.power<=.05)continue;
+      const force=clamp(k.power+clamp(approach,0,min(13,abs(h.speed||0))),0,18);
+      if(!hit||force>hit.force)hit={...k,into,force,offset};
+    }
+    return hit;
+  }
+  function rockCar(c,hit,now){
+    if(hit.force<.85||c.hoofRock?.until>now)return false;
+    const {nx,nz,force}=hit,a=cos(c.a),b=sin(c.a),front=nx*a+nz*b,side=nz*a-nx*b;
+    const kick=min(1,force/9);
+    c.hoofRock={until:now+560,roll:side*.085*kick,pitch:-front*.056*kick};
+    if(c.remote||c.parked)return true;
+    if(c.kind==='bus'){c.contact?.(force,false);return true}
+    c.speed=(c.speed||0)*(1-min(.42,.045*force*abs(front)))-front*kick*.47;
+    c.sway=(c.sway||0)-side*kick*1.35;
+    c.spin=(c.spin||0)-side*kick*.19;
+    if(c.lane)c.wait=max(c.wait||0,.48+kick*.67);
+    return true;
   }
   function move(u,dx,dz){
     const steps=max(1,ceil(hypot(dx,dz)/.16));
@@ -62,7 +106,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     const vx=k.nx*f*.47+k.vx*.34-k.b*roll,vz=k.nz*f*.47+k.vz*.34+k.a*roll;
     // Don't pivot a walker through 180 degrees to face an unseen bumper.
     const forward=back&&fall;
-    if(fall&&!preview&&!c.remote)c.speed*=.94;
+    if(fall&&!preview&&!c.remote&&!c.horse)c.speed*=.94;
     const to=forward?atan2(vz,vx)+k.side*.31:back?u.a:atan2(-vz,-vx);
     u.hit={age:0,fall,forward,side:k.side,vx,vz,up:fall?min(4,f*(forward?.181:.32)):0,from:u.a,to};
     u.speed=0;
@@ -175,7 +219,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       cars[i]=shown;
     }
     for(const c of cars){
-      if(c.car<0||p.hit?.fall)continue;
+      if((c.car<0&&!mounted(c))||p.hit?.fall)continue;
       const k=contact(c,p,dt,ox,oz);if(!k)continue;
       if(p.hit&&k.power<3.45)continue;
       if(k.power<.68){
@@ -189,7 +233,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       }
       strike(p,c,k);
       p.jumpPose=null;p.action='';
-      if(!c.remote&&c.kind!=='bus'){
+      if(!c.horse&&!c.remote&&c.kind!=='bus'){
         c.wait=max(c.wait||0,p.hit.fall?3.75:1.45);
         if(!p.hit.fall)c.speed*=.92;
       }
@@ -206,7 +250,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     // Momentum is transferred only on contact. Keep the person in front
     // of a bumper until the driver has stopped, even for a very late hit.
     for(const car of cars){
-      if(car.car<0)continue;
+      if(car.car<0&&!mounted(car))continue;
       deflect(p,car,h,dt,carry);
     }
     const ceiling=world.walkCeiling(p.x,p.z,p.footY)-1.7;
@@ -225,8 +269,8 @@ window.KubachiPedestrians=function(world,onHit,onFall){
   // may get a second impulse, damage, offence or change of ownership.
   const previews=new Map();
   let lastCar=-1,lastSpeed=0;
-  function friends(driver,peers,dt){
-    if(driver.car<0||driver.inside||driver.ride||driver.duelling||!peers.length){
+  function friends(driver,peers,dt,patrol=false){
+    if((driver.car<0&&!mounted(driver))||driver.inside||driver.ride||driver.duelling||!peers.length){
       previews.clear();lastCar=-1;
       if(driver.inside||driver.ride||driver.duelling||!peers.length)approaches.clear();
       if(!approaches.size)return peers;
@@ -243,8 +287,15 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     for(const id of previews.keys())if(!peers.some(u=>u.pid===id))previews.delete(id);
     let result=peers;
     for(let i=0;i<peers.length;i++){
-      const u=peers[i],id=u.pid;
-      if(!id||!u.peer||!u.remote||u.stale||u.car>=0||u.ride||u.inside||u.climb||
+      let u=peers[i];
+      const id=u.pid;
+      if(patrol){
+        if(!u.patrolBody||u.police!=='officer'||u.exit<=.6){previews.delete(id);continue}
+        const floor=world.ground(u.x,u.z);
+        if(floor==null)continue;
+        u={...u,footY:floor+(u.lift||0),supportY:floor};
+      }
+      if(!id||!patrol&&!u.peer||!u.remote||u.stale||u.car>=0||u.horse||u.ride||u.riding||u.inside||u.climb||
         u.orchardSeat||u.sitting||u.footY==null){
         previews.delete(id);continue;
       }
@@ -265,14 +316,16 @@ window.KubachiPedestrians=function(world,onHit,onFall){
         // While the driver brakes hard, the last reported runner can be
         // several metres behind their real position. Keep the silhouette
         // outside the bumper, but let their own client confirm the fall.
-        v.wait=braking&&!u.quick&&!!u.to;
-        if(!v.wait&&!u.hit&&k.power>=.68)strike(v,driver,k,true);
+        v.wait=!driver.horse&&braking&&!u.quick&&!!u.to;
+        // A patrol belongs to the other pursuit, but this driver owns the
+        // reaction of their own chassis and the consequences of hitting it.
+        if(!v.wait&&!u.hit&&k.power>=.68)strike(v,driver,k,!patrol);
         previews.set(id,v);
       }else if(!v.hit&&!u.hit&&dt&&driver.sweepFrom){
         if(pulling)v.wait=false;
         const k=contact(driver,v,dt);
         if(!v.wait&&k?.power>=.68){
-          strike(v,driver,k,true);v.elapsed=0;v.follow=false;fraction=k.t;
+          strike(v,driver,k,!patrol);v.elapsed=0;v.follow=false;fraction=k.t;
         }
       }
       v.lastX=u.x;v.lastZ=u.z;v.lastY=u.footY;
@@ -462,7 +515,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     }
     let occupied=false;
     for(const c of cars){
-      if(c.car<0)continue;
+      if(c.car<0&&!mounted(c))continue;
       const k=contact(c,u,dt,ox,oz);if(!k)continue;
       occupied||=k.depth>.024||k.power>.15;
       // A light first touch must not shield the walker from a harder
@@ -484,7 +537,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       const t=h.age,drag=h.fall?(t<.28?1.35:4.8):5.7;
       const scale=(1-exp(-drag*dt))/drag;
       move(u,h.vx*scale,h.vz*scale);
-      for(const car of cars)if(car.car>=0)deflect(u,car,h,dt,move);
+      for(const car of cars)if(car.car>=0||mounted(car))deflect(u,car,h,dt,move);
       h.vx*=exp(-drag*dt);h.vz*=exp(-drag*dt);
       u.lift=max(0,t*(h.up-4.905*t));
       u.a=h.from+atan2(sin(h.to-h.from),cos(h.to-h.from))*min(1,t*6);
@@ -495,7 +548,7 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     }
     return u;
   }
-  return {resident,player,herdHit,friends,contact,notice,yieldToBus,forget:id=>memory.delete(id)};
+  return {resident,player,herdHit,friends,contact,horseCar,rockCar,notice,yieldToBus,forget:id=>memory.delete(id)};
 };
 window.KubachiImpactPose=function({body,head,limbs,gown},hit){
   if(!body||!hit)return;
@@ -615,6 +668,9 @@ window.KubachiPersonalSpace=function(world,p,pulse){
     if(p.action==='dance'||p.ride||p.climb||p.hit||p.car>=0){held.clear();return}
     for(const q of people){
       if(q===p||q.car>=0||q.ride||(q.inside||0)!==(p.inside||0)||p.inside===22&&q.visit!==p.visit)continue;
+      // A shoulder constraint here would steer the horse around a person
+      // before the pedestrian solver gets to see the actual contact.
+      if(!p.inside&&(q.horse||p.horse&&p.speed>.6&&!q.sitting&&!q.storyOnly))continue;
       let X=p.inside?q.ix:q.x,Z=p.inside?q.iz:q.z;
       const reach=q.peer?(q.here||q.closePair?14:6):2;
       if(!Number.isFinite(X+Z)||abs(X-x)>reach||abs(Z-z)>reach||q.stale)continue;

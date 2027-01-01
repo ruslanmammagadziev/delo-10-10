@@ -7,6 +7,7 @@ export function payShift(user,role,amount,now=Date.now()){
   const w=user.work;
   if(!w||w.role!==role)return;
   const job=w.record[role]??={count:0,total:0};
+  const previousTotal=job.total;
   const before=R.career(role,job);
   job.rep=Math.min(100,before.rep+4);
   if(before.next&&job.rep>=before.next)job.promoted=now;
@@ -15,6 +16,13 @@ export function payShift(user,role,amount,now=Date.now()){
   if(job.count%4===0){
     const {salary}=R.career(role,job);
     job.pay={amount:salary,at:now};job.total+=salary;user.balance+=salary;
+  }
+  // The fare, fourth-job bonus and receipt commit in the same wallet revision.
+  if(role==='taxi'&&w.cab){
+    const cab=w.cab;
+    cab.paid=job.total-previousTotal;cab.fare=amount;
+    cab.total+=cab.paid;cab.rides++;cab.at=now;
+    if(cab.last){cab.closed=true;w.role=''}
   }
 }
 const worker=u=>u?.work;
@@ -40,7 +48,7 @@ export function professions({doc,cabs,players,user,id,pose,q,now,check,nonce,nam
   const vanOpen=(v,p)=>!!v?.door&&parked(p)&&Math.abs(p.speed||0)<.35&&p.car===8;
   const own=r=>check(role===r,409,'shift');
   const at=(spot,radius=34)=>check(distance(pose,R.places[spot])<radius&&!pose.riding&&Math.abs(pose.speed||0)<2,409,'far');
-  const credit=(n,r=role)=>{reward(id,n);payShift(user,r,n)};
+  const credit=(n,r=role)=>{reward(id,n);payShift(user,r,n,now)};
   const room=()=>check(w.bag.length<12,409,'full');
   const give=(kind,design)=>{
     room();
@@ -51,6 +59,8 @@ export function professions({doc,cabs,players,user,id,pose,q,now,check,nonce,nam
   const person=uid=>({pid:who(uid),name:name(uid)});
   const pair=o=>visible(o.a)&&visible(o.b);
   let dirty=false;
+  // Cancellation or timeout of a live booking must not end the next ride.
+  if(w.cab?.last&&!w.cab.closed&&!(w.trip%2)&&!cabs.has(id)){w.cab.last=false;dirty=true}
   const jobs=doc.jobs??=[];
   const running=uid=>{
     const v=players.get(uid),job=users[uid]?.work;
@@ -135,6 +145,10 @@ export function professions({doc,cabs,players,user,id,pose,q,now,check,nonce,nam
       check(q.role===''||typeof q.role==='string'&&Object.hasOwn(R.roles,q.role));
       check(!busy(id)&&!w.run,409,'pending');
       if(role==='taxi'&&q.role!==role)check(!cabs.has(id)&&!(w.trip%2),409,'cabBusy');
+      if(q.role!=='taxi')delete w.cab;
+      else if(q.cashier===true&&(w.role!=='taxi'||!w.cab)){
+        w.cab={total:0,rides:0};
+      }
       if(q.role!=='van'||role!=='van')delete w.van;
       w.role=q.role;w.seat=q.seat;delete w.badge;delete w.radio;
     }else if(cmd==='vanRide'){
@@ -222,25 +236,36 @@ export function professions({doc,cabs,players,user,id,pose,q,now,check,nonce,nam
         check(underHood(pose,players.get(o.b).pose)&&now-players.get(o.b).seen<3000,409,'hood');
         o.phase='working';o.hold=o.sample=now;
       }
+    }else if(cmd==='nextFare'||cmd==='lastFare'){
+      own('taxi');
+      check(w.cab&&!w.cab.closed,409,'shift');
+      if(cmd==='nextFare'){
+        check(w.cab.paid&&q.at===w.cab.at,409,'expired');
+        delete w.cab.paid;delete w.cab.fare;delete w.cab.at;
+      }else{
+        check(!w.cab.paid&&(w.trip%2||cabs.has(id))&&!busy(id),409,'expired');
+        w.cab.last=q.last===true;
+      }
     }else if(cmd==='post'||cmd==='fare'){
       const patrol=cmd==='post';
       own(patrol?'patrol':'taxi');
-      if(!patrol)check(!cabs.has(id),409,'cabBusy');
-      check(parked(pose)&&(!patrol||pose.car===7)&&!busy(id),409,'car');
+      if(!patrol)check(!cabs.has(id)&&!w.cab?.paid,409,'cabBusy');
+      check(parked(pose)&&(!patrol||pose.car===7)&&!busy(id),409,patrol?'car':'cabStop');
       const n=patrol?w.post||0:w.trip||0;
       const place=patrol?R.patrol[n]:R.fares[Math.floor(n/2)][n%2];
       at(place);
       check(!w.next||now>=w.next,409,'early');
       if(patrol){w.post=(n+1)%R.patrol.length;credit(145)}
       else{
-        if(n%2){check(pose.car===w.driver,409,'car');credit(260)}
+        check(q.trip==null||q.trip===n,409,'expired');
+        if(n%2){check(pose.car===w.driver,409,'cabModel');credit(260);delete w.driver}
         else w.driver=pose.car;
         w.trip=(n+1)%(2*R.fares.length);
       }
-      w.next=now+9000;
+      w.next=!patrol&&n%2&&w.cab?now:now+9000;
     }else if(cmd==='drop'){
       own('taxi');check(w.trip%2,409,'expired');
-      w.trip--;delete w.driver;
+      w.trip--;delete w.driver;if(w.cab)w.cab.last=false;
     }else if(cmd==='offer'){
       check(typeof q.kind==='string'&&Object.hasOwn(R.jobs,q.kind));
       const stop=q.kind==='stop';
@@ -374,7 +399,7 @@ export function professions({doc,cabs,players,user,id,pose,q,now,check,nonce,nam
     const line=r==='van'?u.work.van:null;
     peers.push({...pub,...effects.get(uid),van:r==='van'?{score:score(line),door:vanOpen(line,v.pose),
       stop:line?.stop||0,paid:line?.paid,last:line?.last,public:!!line?.public&&line.public===v.hubKey}:undefined,partyId:v.hub&&v.hub===players.get(id).hub&&players.get(id).partyId?v.partyId:undefined,role:r,badge:r==='patrol'&&m<=12?badge(uid,u.work):undefined,
-      occupied:r==='taxi'?cabs.has(uid)||!!(u.work.trip%2):r==='mechanic'?busy(uid):undefined,
+      occupied:r==='taxi'?cabs.has(uid)||!!(u.work.trip%2)||!!u.work.cab?.paid:r==='mechanic'?busy(uid):undefined,
       rider:r==='taxi'?rider(u.work,v.pose):0,meters:Number.isFinite(m)?m:null,car:driver(v.pose)?v.pose.car:-1,parked:parked(v.pose)});
     for(const g of goods)listings.push({...pub,no:g.no,kind:g.kind,design:g.design,price:g.price,listing:g.listing,near:m<12});
   }
@@ -388,6 +413,7 @@ export function professions({doc,cabs,players,user,id,pose,q,now,check,nonce,nam
     radio:radio.sort((a,b)=>b.at-a.at).slice(0,4),alerts:alerts.sort((a,b)=>a.meters-b.meters).slice(0,8),
     run:w.run,route:R.runs[me]?.[w[me]||0],retry:w.retry,outcome:now-w.outcome?.at<12000?w.outcome:undefined,
     occupied:me==='taxi'&&(cabs.has(id)||!!(w.trip%2)),rider:rider(w,pose),driver:w.driver,next:w.next,crop,herd,record,bag,stalls,tree,cow,post,trip,forge,contacts,
+    cab:me==='taxi'||w.cab?.closed&&w.seat===q.seat&&now-w.cab.at<20000?w.cab:undefined,
     receipt:receipt?.seat===q.seat&&now-receipt.at<120000?receipt:undefined,
     peers:peers.sort((a,b)=>Number(!!b.partyId)-Number(!!a.partyId)||(a.meters??Infinity)-(b.meters??Infinity)).slice(0,64),listings:listings.slice(0,60)};
   return {rp,dirty};

@@ -47,7 +47,7 @@ window.KubachiDeals=function(ui){
       if(season)i=5;else if(outing)i+=2;
       const x=m.items[0];
       return '<section>'+b('deal:pick:'+x.key,front(x.key,category(i))+'<span class="ed-hook">'+pitch[x.key]+'</span>','ed-feature')+
-        '<div class="ed-rest">'+m.items.slice(1).map(z=>b('deal:pick:'+z.key,'<span>'+cover(z.key)+'</span><strong>'+z.title+'</strong>'+label(z.minutes+' мин · до '+(z.reward+(h.garageShop&&['rescue','service'].includes(z.key)?70:0))+' ✦'))).join('')+'</div></section>';
+        (m.items.length>1?'<details class="air-fold" name="adventures"><summary>Другие задания · '+(m.items.length-1)+'</summary><div class="ed-rest">'+m.items.slice(1).map(z=>b('deal:pick:'+z.key,'<span>'+cover(z.key)+'</span><strong>'+z.title+'</strong>'+label(z.minutes+' мин · до '+(z.reward+(h.garageShop&&['rescue','service'].includes(z.key)?70:0))+' ✦'))).join('')+'</div></details>':'')+'</section>';
     });
     page('home','Есть дело','<div class="ed-tabs">'+b('deal:stories','Приключения',outing||season?'':'ed-selected')+b('deal:outing','Жизнь села',outing?'ed-selected':'')+b('deal:season','Дворы',season?'ed-selected':'')+'</div>'+groups.join('')+
       two(inset('deal:log','Мои истории'+(archive.length?' · '+archive.length:'')),season?inset('cl:home','Мой двор'):outing?inset('phCup','Кубок недели'):inset('phJobs','Работа и бизнес')),'phone');

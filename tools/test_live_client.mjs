@@ -33,7 +33,7 @@ function instance(){
   async function start(peers=[guest()]){
     live.list();const on=live.act('lv:enter');wait.shift()(peers);await on;assert.equal(live.active,true);
   }
-  return {p,trip,social,apiCalls,wait,box,document,listeners,live,start,guest,tick,toasts,close,now};
+  return {p,cloud,trip,social,apiCalls,wait,box,document,listeners,live,start,guest,tick,toasts,close,now};
 }
 const flushed=()=>new Promise(r=>setImmediate(r));
 test('A link is not consent. Close, reopen and a late response cannot opt a player in',async()=>{
@@ -177,6 +177,15 @@ test('Auto arrival respects a private policy, active company and a late private 
   }
 });
 
+test('Public notices honour first visits, friends-only and off',async()=>{
+  for(const [mode,friend,visible] of [['all',false,true],['friends',false,false],['friends',true,true],['off',true,false]]){
+    const {cloud,start,guest,tick,wait,toasts}=instance();
+    cloud.notifyVillage=u=>mode==='all'||mode==='friends'&&u.relation==='friend';
+    await start([]);
+    tick(1500);wait.shift()([guest({debut:true,relation:friend?'friend':''})]);await flushed();
+    assert.equal(toasts.some(t=>t.includes('впервые в селе')),visible);
+  }
+});
 test('The village announces a distant stranger once and does not invent a location for a private scene',async()=>{
   const {live,start,guest,tick,wait,toasts}=instance();
   await start([]);

@@ -1,4 +1,4 @@
-import {exitLive} from './live.mjs';
+import {exitLive,publicName} from './live.mjs';
 // Friend codes identify players, never grant entry. Only signed clients can
 // change either half of a relationship. A company is independent of a game.
 const valid=x=>typeof x==='string'&&/^[\w-]{24}$/.test(x);
@@ -183,15 +183,17 @@ export async function social(sql,{id,name},q,check,nonce){
     sql`WITH network AS (
       SELECT CASE WHEN a=${id} THEN b ELSE a END peer FROM kb_bonds WHERE a=${id} OR b=${id}
       UNION SELECT CASE WHEN a=${id} THEN b ELSE a END FROM kb_pals WHERE status<>'closed' AND (a=${id} OR b=${id})
-    ) SELECT u.code,u.nick AS name,u.policy,u.scene,u.seen,e.status,e.sender,e.meeting,
+    ) SELECT u.code,u.nick AS name,l.named,l.seat,coalesce(l.slot,l.recent_slot,0) AS last_slot,u.policy,u.scene,u.seen,e.status,e.sender,e.meeting,
       t.room, t.players->u.uid->>'pid' AS pid, t.players->t.owner->'duel'->>'phase' AS phase,
       t.players->t.owner->'deal'->>'status' AS deal, t.players->t.owner->'chase'->>'phase' AS chase,
       (SELECT count(*) FROM jsonb_each(t.players) f WHERE greatest((f.value->>'at')::bigint,
         (f.value->'pulse'->>'at')::bigint,(f.value->'ping'->>'at')::bigint)>${now-grace})::int AS count
       FROM network n JOIN kb_social u ON u.uid=n.peer
+      LEFT JOIN kb_live l ON l.uid=u.uid
       LEFT JOIN kb_pals e ON e.a=least(n.peer,${id}) AND e.b=greatest(n.peer,${id})
       LEFT JOIN kb_trips t ON e.status='friend' AND u.hub=t.room AND t.expires>now() AND t.players ? u.uid
-      WHERE e.status IS DISTINCT FROM 'closed'
+      WHERE e.status IS DISTINCT FROM 'closed' AND NOT EXISTS(SELECT 1 FROM kb_live_blocks b WHERE
+        (b.actor=${id} AND b.subject=u.uid) OR (b.actor=u.uid AND b.subject=${id}))
       ORDER BY (e.status='request' AND e.sender<>${id}) DESC NULLS LAST,(e.status='friend') DESC NULLS LAST,
         CASE WHEN e.status='friend' AND u.policy IN ('open','ask') THEN u.seen>${now-recent} ELSE false END DESC,u.nick,u.code LIMIT 150`,
     sql`SELECT c.ref,c.kind,c.sender=${id} AS out,u.code,u.nick AS name
@@ -209,7 +211,7 @@ export async function social(sql,{id,name},q,check,nonce){
   if(t&&q.record&&last(t.players[id])>now-recent)await record(sql,t,id,now);
   return {code,pass:self.pass,policy:self.policy,calls,people:people.map(u=>{
     const f=u.status==='friend',live=f&&u.seen>now-recent&&!['hidden','solo'].includes(u.policy);
-    return {name:u.name,code:u.code,relation:f?'friend':u.status==='request'?u.sender===id?'sent':'incoming':'known',
+    return {name:u.named===false?publicName(u.seat,u.last_slot):u.name,code:u.code,relation:f?'friend':u.status==='request'?u.sender===id?'sent':'incoming':'known',
       meeting:f&&u.meeting?.at>=now-1800000?u.meeting:undefined,
       online:live,access:live?u.policy:'private',...(live?{scene:sceneOf({duel:{phase:u.phase},deal:{status:u.deal},chase:{phase:u.chase}})||u.scene,
         count:u.count||1,together:!!t&&t.room===u.room,hasRoom:!!u.room}:{}),...(t&&t.room===u.room?{pid:u.pid}:{})};

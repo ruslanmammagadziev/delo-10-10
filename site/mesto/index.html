@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07141e">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Предложить место · Кубачи RP</title>
+<meta name="description" content="Отметьте точку в Кубачи и приложите фотографии, чтобы точнее воссоздать это место в игре.">
+<meta property="og:title" content="Предложить место · Кубачи RP">
+<meta property="og:description" content="Отметьте точку в Кубачи и приложите фотографии, чтобы точнее воссоздать это место в игре.">
+<meta property="og:image" content="https://delo-10-10-seven.vercel.app/kubachi/cover-night.jpg">
+<link rel="icon" href="/kubachi/tamga.svg">
+<link rel="stylesheet" href="/kubachi/style.css">
+<script type="module" src="/kubachi/form.js"></script>
+</head>
+<body class="mesto"><main>
+<nav><a href="/kubachi/">Кубачи RP</a><img src="/kubachi/tamga.svg" width="39" height="39" alt=""></nav>
+
+<article id="entry"><p class="eyebrow">Карта села</p>
+<h1>Какого места не хватает?</h1>
+<p>Подойдёт и знакомый уголок, который в игре выглядит иначе. На каждое место заполните отдельную анкету.</p>
+<form>
+<label>1. Как называется это место?
+<input name="name" required minlength="2" maxlength="130" placeholder="Например, родник у поворота"></label>
+<section><h2>2. Где оно находится?</h2>
+<p class="hint">Коснитесь нужной точки на схеме или вставьте координаты из другой карты. Схему можно двигать пальцем.</p>
+<div id="plan" hidden>
+<div class="map"><canvas tabindex="0" aria-label="Схема Кубачи. Стрелки сдвигают карту, Enter отмечает центр."></canvas>
+<div class="zoom"><button type="button" aria-label="Приблизить">+</button><button type="button" aria-label="Отдалить">−</button></div>
+<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
+<div class="jumps"><button type="button" data-focus="0,0">Базар</button><button type="button" data-focus="-190,36">Школа</button><button type="button" data-focus="-456,-955">Комбинат</button><button type="button" data-focus="-1571,175">Отель</button></div>
+</div>
+<p id="mapstate" role="status">Загружаем схему…</p>
+<label>Широта и долгота<input name="point" required autocomplete="off" placeholder="42.086814, 47.601898" maxlength="160"></label>
+<a id="verify" hidden target="_blank" rel="noopener noreferrer">Проверить точку на Яндекс Картах ↗</a></section>
+<section>
+<h2>3. Покажите место</h2>
+<p class="hint">Снимите общий вид, подход с улицы и детали с разных сторон. Выберите от 1 до 16 фотографий или добавьте ссылку на альбом.</p>
+<p class="hint">Пожалуйста, без лиц, номеров машин и частных интерьеров. Снимки будут уменьшены для отправки.</p>
+<label class="upload"><input type="file" id="files" accept="image/*" multiple><span>＋ &nbsp;Добавить фотографии</span></label>
+<div id="previews"></div><p role="status" id="fileStatus"></p>
+<label>Ссылка на альбом <small>по желанию</small><input type="url" name="album" maxlength="1100" placeholder="https://…" aria-describedby="hint"></label>
+<small id="hint">Проверьте, что по ссылке можно посмотреть только нужные снимки и доступ открыт для просмотра.</small></section>
+<label>4. Что здесь важно сохранить? <small>по желанию</small>
+<textarea name="note" maxlength="1800" rows="3" placeholder="Как подойти, что видно рядом, какие детали важны"></textarea></label>
+<label>Как с вами связаться? <small>по желанию</small>
+<input name="contact" maxlength="100" autocomplete="off" placeholder="@имя в Telegram для уточнений"></label>
+<label class="check"><input type="checkbox" name="consent" required>У меня есть право передать эти фотографии. Разрешаю Руслану использовать их как образец при создании места в игре.</label>
+<p class="minor">Ответ и фотографии получит только Руслан, автор игры. Сами фото останутся у автора без публикации. Заявки рассматриваются по очереди.</p>
+<p id="result" role="alert"></p>
+<button type="submit" class="primary">Отправить место →</button>
+</form>
+</article>
+<article id="thanks" hidden>
+<p class="eyebrow" id="receipt"></p><h1>Спасибо за помощь!</h1>
+<p>Место в очереди на рассмотрение. Сохраните номер заявки. Срок добавления зависит от объёма работы.</p>
+<a class="primary" href="/mesto/">Предложить ещё одно место</a>
+<p><a href="/kubachi/">Вернуться к игре →</a></p>
+</article>
+</main></body></html>

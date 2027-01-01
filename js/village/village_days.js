@@ -2,8 +2,16 @@
 window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,b,row,list,para,html,sheet,close,opened,travel,act:go,spots,cars,price,cam,icon,allowed,mark,choose,resetDance,beat,dismissToast,place,carsNear}){
   const clock=()=>Math.floor(live.clock()),cycle=()=>Math.floor(clock()/3600000);
   const phase=()=>clock()%3600000;
-  const events=[[0,15,'Ярмарка','Редкий кузов и серебро на базаре'],[25,29,'Без света','Село освещают только фары и фонари'],[45,51,'Ночной туман','Осторожно на серпантине']];
-  const event=()=>events.find(([a,z])=>phase()>=a*60000&&phase()<z*60000);
+  const events=[[0,15,'Ярмарка','Редкий кузов и серебро на базаре'],[25,29,'Отключение света','Вечером отключают фонари и свет в домах',24,18],[45,51,'Дымка в горах','В низинах видимость постепенно снижается',3,1]];
+  // The fair keeps its hourly economy. A power cut happens just once at
+  // 21:25 Moscow time, and the valley mist has its own three-hour cycle.
+  const scheduled=([,,name,sub,period=1,offset=0],n)=>n%period===offset;
+  const event=()=>events.find(e=>scheduled(e,cycle())&&phase()>=e[0]*60000&&phase()<e[1]*60000);
+  const nextHour=e=>{
+    let n=cycle()+(phase()>=e[1]*60000?1:0);
+    while(!scheduled(e,n))n++;
+    return n;
+  };
   const at=i=>Math.hypot(p.x-spots[i][0],p.z-spots[i][1]);
   const active=()=>opened()==='villageDays',cmd=(k,s,cls='',off=false)=>b('vd:'+k,s,cls,off);
   let page='',busy=false,epoch=0,book,bench,stash,banquet,photo,photoAt=0,lastShot=0,member=false,ride,task,round,stall;
@@ -12,23 +20,25 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     page=key;dismissToast();sheet(name,'<div class="vd vd-'+key+'">'+view+'</div>','villageDays',over);
   };
   const nav=(id,title,sub,ico)=>cmd(id,icon(ico,23)+'<span><b>'+title+'</b><small>'+sub+'</small></span><i>›</i>','vd-link');
-  const moon=()=>event()||events.find(([a])=>phase()<a*60000)||events[0];
+  const startAt=e=>nextHour(e)*3600000+e[0]*60000;
+  const moon=()=>event()||events.slice().sort((a,b)=>startAt(a)-startAt(b))[0];
   const clockText=n=>new Date(n+10800000).toISOString().slice(11,16);
   function home(){
-    const e=moon(),start=cycle()*3600000+e[0]*60000;
+    const e=moon(),start=startAt(e);
     const label=event()?'Сейчас · до '+clockText(cycle()*3600000+e[1]*60000):'Дальше · '+clockText(start);
     show('home','Жизнь села',
       cmd('calendar','<small>'+label+'　/　МСК</small><strong>'+e[2]+'</strong>'+e[3],'vd-banner')+
       '<div class="vd-links">'+nav('wedding','Общая свадьба','Кортеж, лезгинка и снимок','people')+
       nav('shop','Моя мастерская','Гравировка и торги','jobs')+
-      nav('horse',p.horse?'Спешиться':'Позвать коня','Верхом по склонам','hero')+
+      nav('horse',p.horse?'Спешиться':'Лошадь',p.horse?'Продолжить пешком':'Выбрать масть','horse')+
+      nav('horses','Скачки','С друзьями и ботами','flag')+
       nav('rp','Маршрутка','Рейс на ГАЗели','auto')+
       nav('race','Бездорожье','Гонки · Нива и УАЗ','flag')+
       nav('calendar','Афиша','Ярмарка, туман и свет','map')+'</div>');
   }
   function calendar(){
     show('calendar','События села',events.map(e=>{
-      const [a,z,name,sub]=e,base=(cycle()+(phase()>=z*60000?1:0))*3600000;
+      const [a,z,name,sub]=e,base=nextHour(e)*3600000;
       return '<div class="vd-call"><small>'+clockText(base+a*60000)+' – '+clockText(base+z*60000)+' МСК'+(event()===e?'　● Сейчас':'')+'</small><b>'+name+'</b>'+sub+'</div>';
     }).join('')+row(cmd('fair','Лавки на площади','main'),cmd('home','К занятиям')));
   }
@@ -348,7 +358,13 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
       case 'give':return giftList();
       case 'peer':return show('confirm','Передать украшение?',para(nameOf(stash)+' → '+guestName(x))+row(cmd('give','Назад'),cmd('send:'+x,'Подарить','main')));
       case 'send':if(await load('give',{code:stash.code,peer:x})){shelf(false);toast('Подарок доставлен в шкатулку')}return;
-      case 'horse':close();return go('horse');
+      case 'horses':close();return go('lf:horses');
+      case 'horse':
+        if(p.horse)return go('horse');
+        return show('stable','Выбери лошадь','<div class="vd-coats">'+window.KubachiHorses.coats.slice(1).map(([name],i)=>
+          cmd('mount:'+(i+1),'<img alt="" src="/highland/horse-'+(i+1)+'.webp?v=1"><span>'+name+'</span>','vd-coat')).join('')+
+          '</div>','Конюшня　/　Шаг · Рысь · Галоп');
+      case 'mount':if(!p.horse&&page==='stable'&&active())go('mount:'+x);return;
       case 'race':close();return go('duelTrophy');
       case 'rp':close();return go('nb:rp:van');
       case 'fair':if(cloud.ready){if(await load())fair()}else fair();return;
@@ -390,9 +406,14 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     toast('Сначала закончи текущее дело и выйди на улицу');
   }
   function tick(){
-    const t=clock(),e=event();
+    // A public sprint has its own agreed time of day. The village clock
+    // keeps advancing and its current event resumes on return.
+    const t=clock(),e=live.festival?.driving?null:event();
     p.blackout=e===events[1];p.nightFog=e===events[2];
-    if(p.blackout||p.nightFog)p.hour=22;
+    const u=phase()/60000;
+    const ramp=x=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a)};
+    p.valleyMist=p.nightFog?ramp(Math.min(u-45,51-u)/2.5):0;
+    p.powerLoss=p.blackout?ramp(Math.min(u-25,29-u)*6):0;
     if(announced!==(e||null)){
       if(announced!==undefined&&!opened()&&e)toast(e[2]+' · '+e[3]);
       announced=e||null;

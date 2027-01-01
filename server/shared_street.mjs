@@ -20,6 +20,18 @@ export function readDistrict(packet, state, now){
     ids.add(id);
   }
   const sample={at:now,rows};
+  // Pose details only for an already accepted, falling officer in this frame.
+  if(Array.isArray(area.falls)){
+    const seen=new Set();
+    const falls=area.falls.slice(0,6).filter(r=>{
+      if(!Array.isArray(r)||r.length!==4||!r.every(Number.isFinite))return false;
+      const [id,side,forward,lift]=r;
+      if(seen.has(id)||Math.abs(side)!==1||forward!==0&&forward!==1||lift<0||lift>1||
+         !rows.some(u=>u[0]===id&&u[11]===2&&u[17]>0))return false;
+      seen.add(id);return true;
+    });
+    if(falls.length)sample.falls=falls;
+  }
   const delay=Shuttle.delay(area.busLag,state,now);
   if(delay)sample.busLag=delay;
   if(Array.isArray(area.herd)&&(packet.car>=0||packet.car===-1&&packet.onFootHerd===true)){

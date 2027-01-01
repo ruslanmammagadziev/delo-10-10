@@ -2,35 +2,69 @@
 // +z is south. Walking from the bazaar, the school is on the right (west).
 window.KubachiBurialPath=(()=>{
   const {sin,cos,hypot,abs,max,min,PI}=Math;
-  const path=[[-5.41,27.245],[-20.63,19.82],[-21.81,21.48],[-24.32,26.26],[-26.44,30.34],[-27.67,32.04],[-30.8,34.78],[-37,35.65],[-49,38.7],[-58.5,42.4],[-67,47.9],[-70,54.2],[-73.6,58.8],[-76.9,62.5],[-80.3,70],[-84,83],[-87,91],[-93,101],[-99,111],[-104,119],[-111.4,125.3],[-118.7,129.5]];
+  const path=[[-5.41,27.245],[-20.63,19.82],[-21.81,21.48],[-24.32,26.26],[-26.44,30.34],[-27.67,32.04],[-30.8,34.78],[-37,35.65],[-49,38.7],[-58.5,42.4],[-67,47.9],[-70,54.2],[-73.6,58.8],
+    [-76.9,62.5],[-80.3,70],[-84,83],[-86.55,91],[-89.45,101],[-91.68,111],[-93,117],
+    [-95.1,122.5],[-98.4,128],[-105,134],[-114,138],[-123,138],[-130,135.5],[-135,132.5],[-138.7,128.8],[-141.5,125.9],[-141.5,123]];
   const direction=(a,b)=>{
     const x=b[0]-a[0],z=b[1]-a[1],d=hypot(x,z);
     return [x/d,z/d,d];
   };
-  const sides=path.map(([x,z],i)=>{
-    const [u,v]=direction(path[max(0,i-1)],path[min(path.length-1,i+1)]);
-    return d=>[x+d*v,z-d*u];
-  });
-  // The narrow verge beside the school road is open pasture. Only the
-  // eastern burial ground is enclosed, several metres back from the walk.
-  const east=[...[4.35,4.72,4.12,4.46,4.09,4.2].map((d,i)=>sides[i+13](d)),
-    [-93,113.8],[-82,112.2],[-72,107],[-67,97],[-61.4,84],[-61.8,77],[-66,69],[-72,65.3]];
+  // Keep the fence on its surveyed line independently of the footpath.
+  const east=[[-73.167,64.733],[-75.84,71.545],[-80.075,84.252],[-82.769,92.41],[-86.061,102.103],[-88.586,112.235],
+    [-87,113.8],[-82,112.2],[-72,107],[-67,97],[-61.4,84],[-61.8,77],[-66,69],[-72,65.3]];
   const plots=[east];
-  const meadow=[[-96.9,99],[-98.1,83],[-96,72],[-92,65],[-86,62.1],...sides.slice(13,18).map(p=>p(0))];
+  const meadow=[[-96.9,99],[-98.1,83],[-96,72],[-92,65],[-86,62.1],...path.slice(13,18)];
   // A distance mask on the actual hillside. The tread fades into the grass
   // on both sides, with no curb or raised walking surface.
   function paint(bytes,w,h){
     for(let i=5;i<path.length-1;i++){
       const [a,b]=path[i],[x,z]=path[i+1],[u,v,len]=direction(path[i],path[i+1]);
-      const px=w/100,pz=h/104;
+      const px=w/124,pz=h/116;
       for(let j=max(0,Math.floor((min(b,z)-32)*pz));j<min(h,(max(b,z)-28)*pz);j++)
-      for(let k=max(0,Math.floor((min(a,x)+122)*px));k<min(w,(max(a,x)+126)*px);k++){
-        const X=(k+.5)/px-124-a,Z=(j+.5)/pz+30-b,t=min(len,max(0,X*u+Z*v));
+      for(let k=max(0,Math.floor((min(a,x)+146)*px));k<min(w,(max(a,x)+150)*px);k++){
+        const X=(k+.5)/px-148-a,Z=(j+.5)/pz+30-b,t=min(len,max(0,X*u+Z*v));
         const q=hypot(X-t*u,Z-t*v),radius=.64+.076*sin((b+v*t)*.79)+.057*sin((a+u*t)*1.52);
         const at=(j*w+k)*2+1;
         bytes[at]=max(bytes[at],min(255,128+202*(radius-q)));
       }
     }
+  }
+  // Follow the contour past the end of the school until the lower road
+  // reaches the same elevation. The painted trail, grass and walk solver
+  // share this centreline, including where it crosses the tile boundary.
+  const steps=path.slice(9,-1).map(([x,z],i)=>[x,z,...direction([x,z],path[i+10])]);
+  // A long, nearly uniform grade with a rounded foot and crown. Blending
+  // two independent terraces used to concentrate the rise in the middle.
+  function hillside(t){
+    const foot=.41,crest=.055,run=1-(foot+crest)/2;
+    if(t<foot)return t*t/(2*foot*run);
+    if(t>1-crest)return 1-(1-t)**2/(2*crest*run);
+    return (t-foot/2)/run;
+  }
+  function terrace(x,z,y,roadGap,roadY){
+    if(x< -146||x> -48||z<33||z>155)return y;
+    let d2=900,schoolSide=false;
+    for(const [a,b,u,v,len] of steps){
+      const X=x-a,Z=z-b;
+      if(abs(X)>42||abs(Z)>42)continue;
+      const t=max(0,min(len,X*u+Z*v));
+      const q=(X-t*u)**2+(Z-t*v)**2;
+      if(q<d2){d2=q;schoolSide=X*v-Z*u<0}
+    }
+    if(d2>=900)return y;
+    const smooth=t=>(t=max(0,min(1,t)),t*t*(3-2*t));
+    const d=Math.sqrt(d2),bank=max(0,roadGap-3.85);
+    const weight=smooth((15-d)/12.6)*smooth((-x-48)/9)*smooth((146+x)/5)*
+      smooth((z-33)/8)*smooth((155-z)/9);
+    const edge=max(0,d-2.4);
+    const blend=smooth(bank/(bank+edge||1));
+    const junction=smooth((-x-126)/8)*smooth((z-124)/4)*smooth((5.5-d)/3);
+    const base=y+(5.3-y)*weight*max(blend,junction);
+    if(!schoolSide||roadY==null||roadGap<=3)return base;
+    const ramp=smooth((z-48)/14)*smooth((136-z)/11)*smooth((x+122)/11)*smooth((30-d)/5);
+    const verge=max(0,d-1.35);
+    const h=5.3+(roadY-5.3)*hillside(verge/(verge+roadGap-3));
+    return base+(h-base)*ramp;
   }
   function inPlot(points,x,z,r=0){
     let hit=false;
@@ -53,12 +87,14 @@ window.KubachiBurialPath=(()=>{
     return false;
   }
   function clear(x,z){
-    if(x< -122||x> -24||z<29||z>133)return false;
-    return along(x,z,1.06,5,21)||inPlot(east,x,z,.42)||inPlot(meadow,x,z);
+    if(x< -145||x> -24||z<29||z>142)return false;
+    return along(x,z,1.65,5,path.length-1)||inPlot(east,x,z,.42)||inPlot(meadow,x,z);
   }
-  function blocked(x,z,r,vehicle){
-    if(x< -103||x> -58||z<56||z>117)return false;
-    return inPlot(east,x,z,r+.13)||vehicle&&along(x,z,r+1.28,13,18);
+  // The fence is solid for everyone. Only automatic traffic avoids the
+  // dirt trail. A player can drive across it from the grassy school bank.
+  function blocked(x,z,r,traffic){
+    if(x< -139||x> -58||z<56||z>142)return false;
+    return inPlot(east,x,z,r+.13)||traffic&&along(x,z,r+1.28,13,path.length-3);
   }
   function build(key,g,soil,{face,stick,polygon,shade},plant){
     if(key!=='7_7')return;
@@ -197,5 +233,5 @@ window.KubachiBurialPath=(()=>{
     f.ledge(0,base+.56,.79,.095,.24,0xe1e3dc,13);
     plant?.(g,2,grass);
   }
-  return {path,plots,build,blocked,clear,paint};
+  return {path,plots,build,blocked,clear,paint,terrace};
 })();

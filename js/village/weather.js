@@ -65,6 +65,16 @@ window.KubachiWeather=(()=>{
     out.source=line.source;out.at=line.at;
     return out;
   }
+  // Keep the observed precipitation and temperature. Let cloud banks and
+  // wind move gently within that weather on the same UTC clock for everyone.
+  function atmosphere(w,now,mist){
+    const k=now/660000,n=Math.floor(k);
+    const swell=hash(n)+(hash(n+1)-hash(n))*ease(k-n);
+    const cloud=clamp(w.cloud+(swell-.45)*(.09+.38*w.cloud*(1-w.cloud)));
+    const veil=mist*(.22+.42*cloud+.13*w.rain+.08*w.flakes);
+    const gust=.90+.2*swell;
+    return {...w,cloud,dx:w.dx*gust,dz:w.dz*gust,fog:clamp(w.fog+(1-w.fog)*veil),veil};
+  }
   function network(){
     let data,offset=0,active=false,timer,failed=0,line,recheck=0;
     const now=()=>Date.now()+offset;
@@ -108,5 +118,5 @@ window.KubachiWeather=(()=>{
       return sample(line,n);
     }};
   }
-  return {profile,timeline,sample,network};
+  return {profile,timeline,sample,network,atmosphere};
 })();

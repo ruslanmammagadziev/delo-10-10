@@ -302,7 +302,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
         (foot||nav?'':KubachiPace.html)+'<div id="match-note"></div><div id="wheel"></div><div id="hudbot">'+
         (foot?'<div id="stick"><i></i></div><div id="pad">'+round('duelJump','Прыжок','jump')+'</div>':nav?
           '<div class="nav-signs">'+b('duelLeft','←')+b('duelForward','Прямо','main')+b('duelRight','→')+b('duelBrake','Стоп')+'</div>':
-          '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','down')+hold('w','Газ','up')+'</div></div>')+
+          '<div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+round('horn','Сигнал · H','horn')+'<div class="rack">'+hold('s','Тормоз','brake')+hold('w','Газ','throttle')+'</div></div>')+
         '</div><div id="vs-blind" hidden></div>';
     }
     const hint=$('match-note'),bar=$('wheel'),way=$('vs-way');
@@ -314,7 +314,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
     if(k==='Night'){
       pin=t;ratio=score/d.course.length;
       goal='Спуск · '+score+'/12 ворот';
-      tools=btn('Reset','На трассу',now-(d.recovery[me]||0)>6000)+'<button data-hold="h">Дрифт</button>';
+      tools=btn('Reset','На трассу',now-(d.recovery[me]||0)>6000)+hold('h','Дрифт','drift');
       if(!d.practice){
         const best=Math.max(0,...d.members.filter(id=>id!==me).map(id=>d.score[id]));
         goal=score+'/12 · соперник '+best+'/12';
@@ -329,9 +329,9 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
       goal=score+' очк. · '+(d.practice?'цель 150':'соперник '+best);
       ratio=active?Math.min(1,arc.chain/next):0;
       notice=active?(hot?'В заносе':'Свяжи дуги')+' · '+arc.combo+' ×'+arc.multi:
-        outside?'Поверни к центру':Math.abs(p.speed)<3.2?'Разгоняйся по кругу':'Поверни и зажми «Дрифт»';
+        outside?'Поверни к центру':Math.abs(p.speed)<3.2?'Разгоняйся по кругу':'Поверни и зажми значок заноса';
       if(outside)pin=d.center;
-      tools='<button data-hold="h">Дрифт</button>';
+      tools=hold('h','Дрифт','drift');
       play.classList.toggle('skid',!!p.drifting);
     }
     if(arena(d)&&k!=='Slide'){
@@ -342,7 +342,7 @@ window.KubachiRounds=function(T,world,p,cam,trip,motion,ui){
       ratio=k==='Tag'?ms/60000:(3-score)/3;
       if(k==='Derby'&&score>=3)msg='Сход · смотри финал';
       if(Math.hypot(p.x-d.center[0],p.z-d.center[1])>17){pin=d.center;notice='К центру! Не выезжай за круг'}
-      tools='<button data-hold="h">Дрифт</button>';
+      tools=hold('h','Дрифт','drift');
     }
     if(k==='Nav'){
       const sent=d.signal?.gate===n;

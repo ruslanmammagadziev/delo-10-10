@@ -88,7 +88,20 @@ window.KubachiLantern=(()=>{
         nearby?.grade(mesh.geometry,g.position.x,g.position.z,key);
         window.KubachiMarsh?.grade(mesh.geometry,g.position.x,g.position.z,key);
         old?.grade(mesh.geometry,g.position.x,g.position.z,key);
+        if(resort?.keys.includes(key)||school&&(key==='6_7'||key==='7_7')){
+          // Rebuild slope lighting after grading. Accumulate in float space
+          // before repacking into the exporter's signed, normalised bytes.
+          const geo=mesh.geometry,packed=geo.attributes.normal;
+          geo.deleteAttribute('normal');geo.computeVertexNormals();
+          const normals=geo.attributes.normal.array;
+          for(let i=0;i<normals.length;i++)packed.array[i]=Math.round(127*normals[i]);
+          geo.setAttribute('normal',packed);
+        }
         continue;
+      }
+      if(school?.lift&&(key==='6_7'||key==='7_7')){
+        school.lift(mesh.geometry.attributes.position.array,g.position.x,g.position.z,key);
+        mesh.geometry.computeBoundingSphere();
       }
       if(!rows.length)continue;
       const geo=mesh.geometry,I=geo.index.array,p=geo.attributes.position.array,keep=[];
@@ -103,6 +116,7 @@ window.KubachiLantern=(()=>{
   // Distant packets are unindexed, one colour and three unique vertices per face.
   function distant(key,pos,col,x,z){
     const rows=lots[key];if(!rows?.length)return [pos,col];
+    school?.lift?.(pos,x,z,key);
     let n=0;
     for(let j=0;j<pos.length;j+=9){
       const X=x+(pos[j]+pos[j+3]+pos[j+6])/3,Z=z+(pos[j+2]+pos[j+5]+pos[j+8])/3;
@@ -117,7 +131,7 @@ window.KubachiLantern=(()=>{
   // maps. The joints stay aligned with the corners and the window lintels.
   function limestone(wall){
     const m=wall.clone();
-    m.customProgramCacheKey=()=>'lantern-ashlar-1';
+    m.customProgramCacheKey=()=>'lantern-ashlar-2';
     m.onBeforeCompile=s=>{
       wall.onBeforeCompile(s);
       s.fragmentShader=s.fragmentShader.replace('diffuseColor.rgb=clamp(tone',`
@@ -140,8 +154,17 @@ window.KubachiLantern=(()=>{
         tone*=1.-mix(.365,.162,smoothCut)*line+.06*bevel*sign(.5-part.y);
         tone=mix(tone,srcTone*(.8+.29*lime.r+.093*grain-.13*line)*shade,timber);
         tone*=1.-.18*(1.-smoothstep(.08,.47,baySpan.w));
+        // Pure white brick on the culture centre, with pale grey mortar.
+        // Keep the frame shadows and the scene's day/night lighting.
+        bool whiteBrick=min(min(srcTone.r,srcTone.g),srcTone.b)>.995 && abs(P.x+142.)<24. && abs(P.z+18.)<23.;
+        if(whiteBrick){
+          float white=.976+.041*(chip-.5)+.055*(grain-.5)+.046*(lime.r-.5);
+          tone=vec3(white)*(1.-.22*line+.026*bevel)*(.74+.26*shade);
+        }
         bumpXY=(limeN.xy-.5)*1.01+vec2(step(joint.x,joint.y),step(joint.y,joint.x))*sign(.5-part)*bevel*.269;
-        diffuseColor.rgb=clamp(tone`);
+        diffuseColor.rgb=clamp(tone`).replace('totalEmissiveRadiance+=lamp;',`
+          if(whiteBrick)diffuseColor.rgb*=1.27;
+          totalEmissiveRadiance+=lamp;`);
     };
     return m;
   }
@@ -582,7 +605,7 @@ window.KubachiLantern=(()=>{
         for(let i=0;i<uv.length;i+=8)uv.set([0,1,1,1,1,0,0,0],i);
         geo.setAttribute('uv',new T.BufferAttribute(uv,2));
       }
-      const obj=new T.Mesh(geo,far?mats:id===1?cache.get(mats).stone:id%10===0?cache.get(mats).metal:mats[id%10]);
+      const obj=new T.Mesh(geo,far?mats:id===27?mats[27]:id===1?cache.get(mats).stone:id%10===0?cache.get(mats).metal:mats[id%10]);
       if(id===1&&old?.packets[key])obj.material=cache.get(mats).old;
       obj.name=(resort?.keys.includes(key)?'Kubachi Hotel':slope?.packets[key]?'Шамова':'Фонарь')+' · '+key+' / '+id;
       obj.userData.lanternTrim=id>=10;obj.receiveShadow=!far;obj.castShadow=!far&&id<10;

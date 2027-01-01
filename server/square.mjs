@@ -75,18 +75,22 @@ export async function square(sql,{id},q,check,nonce,publicName){
     return {rooms:rows.map(({ref,body,stamp,mine,seat,slot,first,nick,unread})=>({ref,body,stamp,mine,peer:seat,
       name:seat?publicName(seat,slot,first):nick||'Собеседник',unread}))};
   }
-  let ref=q.ref,to='',online=false,activePeer,title='Чат села';
+  let ref=q.ref,to='',online=false,offline=false,activePeer,title='Чат села';
   if(ref!=='square'){
     check(valid(ref)||valid(peer)&&peer!==seat);
     const [person]=await sql`SELECT s.uid,l.slot,l.seat,CASE WHEN l.named THEN s.nick END AS first,d.ref,
+        y.list_visit AND y.resident IS NOT NULL AND (y.recent_slot IS NOT NULL OR y.slot IS NOT NULL) AND s.policy IN ('ask','open') AS visible,
+        y.seat AS last_seat,coalesce(y.slot,y.recent_slot) AS recent_slot,CASE WHEN y.named THEN s.nick END AS label,
         (SELECT nick FROM kb_posts WHERE thread=d.ref AND sender=s.uid ORDER BY id DESC LIMIT 1) AS previous
       FROM kb_social s LEFT JOIN kb_live l ON l.uid=s.uid AND l.slot IS NOT NULL AND l.seen>${now-12000} AND s.policy IN ('ask','open')
+      LEFT JOIN kb_live y ON y.uid=s.uid
       LEFT JOIN kb_dialog d ON d.a=least(${id}::text,s.uid) AND d.b=greatest(${id}::text,s.uid)
       WHERE s.uid<>${id} AND CASE WHEN ${valid(ref)} THEN d.ref=${ref||''} ELSE l.seat=${peer||''} END
         AND NOT EXISTS(SELECT 1 FROM kb_live_blocks WHERE (actor=${id} AND subject=s.uid) OR (subject=${id} AND actor=s.uid))`;
     check(person,409,'expired');
     to=person.uid;activePeer=person.seat;online=!!activePeer;ref=person.ref;
-    title=online?publicName(person.seat,person.slot,person.first):person.previous||'Собеседник';
+    offline=!online&&!!person.visible;
+    title=online?publicName(person.seat,person.slot,person.first):offline?publicName(person.last_seat,person.recent_slot,person.label):person.previous||'Собеседник';
     if(action==='post'&&!ref){
       const [row]=await sql`INSERT INTO kb_dialog AS d(ref,a,b) VALUES(${nonce()},least(${id}::text,${to}::text),greatest(${id}::text,${to}::text))
         ON CONFLICT(a,b) DO UPDATE SET ref=d.ref RETURNING ref`;
@@ -96,7 +100,7 @@ export async function square(sql,{id},q,check,nonce,publicName){
   }
   const pub=ref==='square';
   if(action==='post'){
-    check(pub||online,409,'expired');
+    check(pub||online||offline,409,'expired');
     const text=typeof q.text==='string'&&q.text.replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/\s+/gu,' ').trim();
     check(text&&text.length<=240,400,'message');
     const stamp=Math.floor(now/1000);
@@ -105,7 +109,9 @@ export async function square(sql,{id},q,check,nonce,publicName){
       SELECT ${ref},${id},${to},${publicName(seat,me.slot,me.named?me.nick:'')},${stamp},${text}
       WHERE (SELECT count(*) FROM kb_posts WHERE sender=${id} AND stamp>${stamp-15})<8
         AND EXISTS(SELECT 1 FROM kb_live WHERE uid=${id} AND seat=${seat} AND slot IS NOT NULL)
-        AND (${pub} OR EXISTS(SELECT 1 FROM kb_live WHERE uid=${to} AND slot IS NOT NULL AND seen>${now-12000}))
+        AND (${pub} OR EXISTS(SELECT 1 FROM kb_live l JOIN kb_social s USING(uid) WHERE uid=${to}
+          AND s.policy IN ('ask','open') AND ((slot IS NOT NULL AND l.seen>${now-12000})
+            OR (l.list_visit AND l.resident IS NOT NULL AND coalesce(l.slot,l.recent_slot) IS NOT NULL))))
         AND NOT EXISTS(SELECT 1 FROM kb_live_blocks WHERE (actor=${id} AND subject=${to}) OR (subject=${id} AND actor=${to}))
       ON CONFLICT DO NOTHING RETURNING id`;
     check(sent,429,'later');
@@ -121,5 +127,5 @@ export async function square(sql,{id},q,check,nonce,publicName){
     ON CONFLICT(uid,thread) DO UPDATE SET upto=greatest(kb_read.upto,excluded.upto)`;
   const messages=rows.slice(0,50).reverse().map(({id,body,stamp,mine,nick,seat,slot,first})=>({
     id:Number(id),body,stamp,mine,...(pub?{peer:seat,name:seat?publicName(seat,slot,first):'Житель'}:{})}));
-  return {messages,more:rows.length>50,ref,title,peer:activePeer,online:pub||online};
+  return {messages,more:rows.length>50,ref,title,peer:activePeer,online:pub||online,...(offline?{offline:true}:{})};
 }
