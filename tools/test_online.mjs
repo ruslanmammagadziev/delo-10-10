@@ -6,9 +6,9 @@ const live=process.argv.includes('live');
 const db=live?null:new PGlite();
 const sql=live?(await import('@neondatabase/serverless')).neon(process.env.DATABASE_URL):async(parts,...values)=>(await db.query(parts.reduce((s,p,i)=>s+(i?'$'+i:'')+p,''),values)).rows;
 const {publicKey,privateKey}=generateKeyPairSync('ed25519');
-function signed(id,name,age=0){
+function signed(id,name,age=0,bot='8869150423'){
   const fields={auth_date:Math.floor(Date.now()/1000)-age,user:JSON.stringify({id,first_name:name})};
-  const msg='8869150423:WebAppData\nauth_date='+fields.auth_date+'\nuser='+fields.user;
+  const msg=bot+':WebAppData\nauth_date='+fields.auth_date+'\nuser='+fields.user;
   return new URLSearchParams({...fields,signature:sign(null,Buffer.from(msg),privateKey).toString('base64url')}).toString();
 }
 const test=signed(123,'Тимур');
@@ -17,6 +17,9 @@ assert.throws(()=>identity(test.replace('123','456'),publicKey));
 assert.throws(()=>identity(signed(123,'Тимур',90000),publicKey));
 assert.throws(()=>identity(test+'&user=123',publicKey));
 const a=identity(test,publicKey),b=identity(signed(432,'Лейла'),publicKey),c=identity(signed(789,'Давуд'),publicKey);
+const migrated=identity(signed(123,'Тимур',0,'9177710562'),publicKey);
+assert.throws(()=>identity(signed(123,'Тимур',0,'123456789'),publicKey));
+assert.equal(migrated.id,a.id);assert.notEqual(migrated.botId,a.botId);
 const pose={x:98,z:1,a:0,model:1};
 const call=(player,op,opts={})=>play(sql,player,{op,pose,...opts});
 await schema(sql);
@@ -26,6 +29,7 @@ for(const p of [a,b,c])await call(p,'load');
 const state={silver:900,bought:[0,1,5],circle:{order:true,bag:[1,0,0]},farm:{hidden:[1],paint:2,cash:34,paltar:true},wins:[]};
 await call(a,'save',{rev:0,state});
 assert.deepEqual((await call(a,'load')).state,state);
+if(!live)assert.deepEqual((await call(migrated,'load')).state,state);
 assert.equal((await call(b,'load')).state,null);
 await assert.rejects(call(a,'save',{rev:0,state}),/conflict/);
 const {room,invite}=await call(a,'open');

@@ -3587,6 +3587,12 @@ window.KubachiIntro=(()=>{
   const audio=boot.querySelector('#introAudio'),status=boot.querySelector('[role=status]');
   const replay=boot.querySelector('#introPlay'),retry=boot.querySelector('#introRetry');
   const landscape=matchMedia('(orientation: landscape)');
+  // Telegram Desktop can open in a narrow window before going full screen.
+  // Choose once so a resize or a fluctuating connection won't restart a cut.
+  const net=navigator.connection;
+  const compact=net?.saveData||['slow-2g','2g','3g'].includes(net?.effectiveType);
+  let fullHD=!compact&&(matchMedia('(any-pointer: fine)').matches||
+    Math.max(innerWidth,innerHeight)*(window.devicePixelRatio||1)>1280);
   const seen='kubachi.intro.tour-v2';
   let cut='journey';
   try{if(localStorage.getItem(seen)==='1')cut='teaser'}catch{}
@@ -3617,12 +3623,18 @@ window.KubachiIntro=(()=>{
     boot.remove();game.removeAttribute('inert');
     resume();
   }
+  function fallback(){
+    if(done||disposed)return;
+    if(!fullHD)return finish();
+    fullHD=false;
+    selectFilm();
+  }
   function checkProgress(){
     clearTimeout(stall);
-    if(!resume||disposed||done||document.hidden)return;
-    // A stalled media request must never hold up a playable game.
+    if((!resume&&!fullHD)||disposed||done||document.hidden)return;
+    // Retry once at the same timecode. Skip is available as soon as the game loads.
     const at=video.currentTime;
-    stall=setTimeout(()=>{if(video.currentTime===at)finish();else checkProgress()},4500);
+    stall=setTimeout(()=>{if(video.currentTime===at)fallback();else checkProgress()},4500);
   }
   function sound(on,blocked=false){
     video.muted=!on;
@@ -3645,12 +3657,15 @@ window.KubachiIntro=(()=>{
   }
   function selectFilm(){
     if(done||disposed)return;
-    const film='highland/tour-v2-'+cut+'-'+(landscape.matches?'16x9':'9x16');
+    const film='highland/tour-v2-'+cut+'-'+(landscape.matches?'16x9':'9x16')+(fullHD?'-1080':'');
     // Keep the last known position even across rapid rotations before metadata arrives.
     if(video.readyState>=1)pendingTime=video.currentTime;
     video.poster=film+'.webp';
     boot.style.setProperty('--intro-art','url("'+video.poster+'")');
-    video.src=film+'.mp4';
+    // Keep the first HD request out of the queue for the game bundle and terrain.
+    // Both hosts serve this deployment. Rotations and fallback use the app origin.
+    const separate=fullHD&&!video.hasAttribute('src')&&location.hostname==='delo-10-10-seven.vercel.app';
+    video.src=(separate?'https://kubachi-rp.vercel.app/':'')+film+'.mp4';
     play();
     checkProgress();
   }
@@ -3665,7 +3680,8 @@ window.KubachiIntro=(()=>{
     pendingTime=0;
   };
   video.onplaying=()=>{played=true;replay.hidden=true};
-  video.onended=video.onerror=finish;
+  video.onended=finish;
+  video.onerror=fallback;
   skip.onclick=()=>{if(resume)finish()};
   audio.onclick=()=>{sound(video.muted);play()};
   replay.onclick=()=>{
@@ -3682,8 +3698,9 @@ window.KubachiIntro=(()=>{
     ready(next){
       resume=next;
       retry.hidden=true;
-      if(done||video.ended||video.error)return finish();
+      if(done||video.ended)return finish();
       skip.hidden=false;
+      if(video.error)return fallback();
       checkProgress();
     },
     fail(){
@@ -6587,7 +6604,11 @@ window.KubachiTG = (() => {
   const param=query.get('tgWebAppStartParam')||window.Telegram?.WebApp?.initDataUnsafe?.start_param||
     hash.get('tgWebAppStartParam')||new URLSearchParams(hash.get('tgWebAppData')||'').get('start_param')||'';
   const goal=/^dance_([1-9]|[12]\d|30)$/.test(param)?Number(param.slice(6)):0;
-  const url='https://t.me/delo1010_bot/delo';
+  // The branded host forwards the unchanged start parameter to the existing Mini App.
+  function inviteLink(start){
+    if(typeof start!=='string'||!/^[A-Za-z0-9_-]{1,512}$/.test(start))throw Error('Invalid invitation code');
+    return 'https://kubachi-rp.vercel.app/i/'+start;
+  }
   const support=v=>native&&app.isVersionAtLeast(v);
   let onBack;
   function insets(){
@@ -6661,7 +6682,7 @@ window.KubachiTG = (() => {
   }
   function share(hits){
     if(!Number.isInteger(hits)||hits<1||hits>30)return;
-    const params=new URLSearchParams({url:url+'?startapp=dance_'+hits,
+    const params=new URLSearchParams({url:inviteLink('dance_'+hits),
       text:'Лезгинка на свадьбе в Кубачи! Мой результат — '+hits+'. Сможешь побить?'});
     const link='https://t.me/share/url?'+params;
     if(support('6.1'))app.openTelegramLink(link);
@@ -6669,7 +6690,7 @@ window.KubachiTG = (() => {
   }
   function pulse(){if(support('6.1'))app.HapticFeedback.impactOccurred('light');}
   attach();
-  return {param,goal,testDrive:param==='tesla'||param==='drive'||param==='gate'||param==='chase',chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach,canFull,syncFull,toggleFull,fullscreen};
+  return {param,goal,inviteLink,testDrive:param==='tesla'||param==='drive'||param==='gate'||param==='chase',chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach,canFull,syncFull,toggleFull,fullscreen};
 })();
 
 </script>
@@ -6786,7 +6807,7 @@ window.KubachiCloud=(()=>{
     put(key,'');location.reload();
   }
   function invite(code){
-    const params=new URLSearchParams({url:'https://t.me/delo1010_bot/delo?startapp=home_'+code,
+    const params=new URLSearchParams({url:window.KubachiTG.inviteLink('home_'+code),
       text:'Заходи ко мне в гости в Кубачи! Ссылка для одного друга, пока я дома.'});
     window.Telegram.WebApp.openTelegramLink('https://t.me/share/url?'+params);
   }
@@ -40415,7 +40436,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     }
     return list;
   }
-  function link(yard=false){return state?.invite?'https://t.me/delo1010_bot/delo?startapp='+(yard?'yard_':'trip_')+state.invite:''}
+  function link(yard=false){return state?.invite?window.KubachiTG.inviteLink((yard?'yard_':'trip_')+state.invite):''}
   function share(yard=false){
     if(!link())return;
     const url='https://t.me/share/url?'+new URLSearchParams({url:link(yard),text:state.deal?.status==='invite'?'Есть дело! «'+globalThis.KubachiDealRules.item(state.deal.key).title+'» · присоединяйся в Кубачи.':player.inside===22?'Мы у соседей за чаем в Кубачи. Заходи к нам!':player.inside===21?'Заходи в дом в Кубачи! Давай обустроим его вместе.':yard?'Жду в общем дворе в Кубачи! Будем строить дом, накроем стол и сыграем в домино.':state.duel?.phase==='invite'?(state.duel.mode==='Custom'?(state.duel.series?'Кубок «'+state.duel.cupName+'» · этапов '+state.duel.series.length:'Гонка по моей трассе «'+state.duel.custom.name+'»')+(state.duel.stake?' · взнос '+state.duel.stake+' ✦':'')+'. Встречаемся в Кубачи!':state.duel.mode==='Grand'?'Кубок Кубачи! Четыре трассы, на старт можно выйти на разных машинах. Жду на старте.':!state.duel.cop&&state.duel.mode&&state.duel.mode!=='race'?'Сыграем вместе в Кубачи? Жду тебя в игре!':state.duel.cop?'Погоня один на один в Кубачи. Кто кого?':'Гонка по Кубачи на Приорах. Встречаемся на старте!'):state.chase?.phase==='invite'?'«Чужие ключи» в Кубачи. Садись в красную семёрку, уходим от патруля вместе!':player.inside===10?'Заходи в Мархарай! Выпьем кофе вместе в Кубачи.':'Поехали в Кубачи! Встретимся на площади, найдём застёжку и станцуем лезгинку.'});
@@ -61672,7 +61693,7 @@ window.KubachiClans=function(ui){
     if(op==='rotate')return request('rotate',{},invite);
     if(op==='share'||op==='copy'){
       if(!c.code)return;
-      const link='https://t.me/delo1010_bot/delo?startapp=clan_'+c.code;
+      const link=window.KubachiTG.inviteLink('clan_'+c.code);
       if(op==='copy'){
         if(!navigator.clipboard?.writeText)return toast('Нажми «Отправить в Telegram»');
         return navigator.clipboard.writeText(link).then(()=>toast('Ссылка скопирована'),()=>toast('Нажми «Отправить в Telegram»'));
@@ -64671,7 +64692,7 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
         if(card.id){app.shareMessage(card.id);return}
       }catch{}
     }
-    const url='https://t.me/delo1010_bot/delo?startapp=pal_'+book.pass;
+    const url=window.KubachiTG.inviteLink('pal_'+book.pass);
     const path='https://t.me/share/url?'+new URLSearchParams({url,text:'Давай вместе в Кубачи! Добавь меня в друзья или загляни на одну встречу.'});
     if(app?.openTelegramLink)app.openTelegramLink(path);
     else window.open(path,'_blank','noopener,noreferrer');
@@ -72390,7 +72411,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
         if(trip.state?.duel?.stake&&['grid','pause','live'].includes(trip.state.duel.phase))return toast('Сначала заверши заезд со ставкой');
         return sheet('Выйти из компании?',para('Друзья останутся вместе. Вернуться можно через «Вместе».')+list(b('friends','Остаться','main'),b('leave','Выйти')),'leave');
       case 'address':return social.open();
-      case 'telegram':return window.open('https://t.me/delo1010_bot/delo','_blank','noopener');
+      case 'telegram':return window.open('https://t.me/kubachi_rp_bot?startapp','_blank','noopener');
       case 'resume':return social.act('so:resume');
       case 'host':return enter();
       case 'hostKeys':return enter(null,true);

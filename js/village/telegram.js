@@ -8,7 +8,11 @@ window.KubachiTG = (() => {
   const param=query.get('tgWebAppStartParam')||window.Telegram?.WebApp?.initDataUnsafe?.start_param||
     hash.get('tgWebAppStartParam')||new URLSearchParams(hash.get('tgWebAppData')||'').get('start_param')||'';
   const goal=/^dance_([1-9]|[12]\d|30)$/.test(param)?Number(param.slice(6)):0;
-  const url='https://t.me/delo1010_bot/delo';
+  // The branded host forwards the unchanged start parameter to the existing Mini App.
+  function inviteLink(start){
+    if(typeof start!=='string'||!/^[A-Za-z0-9_-]{1,512}$/.test(start))throw Error('Invalid invitation code');
+    return 'https://kubachi-rp.vercel.app/i/'+start;
+  }
   const support=v=>native&&app.isVersionAtLeast(v);
   let onBack;
   function insets(){
@@ -82,7 +86,7 @@ window.KubachiTG = (() => {
   }
   function share(hits){
     if(!Number.isInteger(hits)||hits<1||hits>30)return;
-    const params=new URLSearchParams({url:url+'?startapp=dance_'+hits,
+    const params=new URLSearchParams({url:inviteLink('dance_'+hits),
       text:'Лезгинка на свадьбе в Кубачи! Мой результат — '+hits+'. Сможешь побить?'});
     const link='https://t.me/share/url?'+params;
     if(support('6.1'))app.openTelegramLink(link);
@@ -90,5 +94,5 @@ window.KubachiTG = (() => {
   }
   function pulse(){if(support('6.1'))app.HapticFeedback.impactOccurred('light');}
   attach();
-  return {param,goal,testDrive:param==='tesla'||param==='drive'||param==='gate'||param==='chase',chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach,canFull,syncFull,toggleFull,fullscreen};
+  return {param,goal,inviteLink,testDrive:param==='tesla'||param==='drive'||param==='gate'||param==='chase',chapter:({story:'next',square:'square',wedding:'yard',tower:'tower',__proto__:null})[param]||null,openMap:param==='map',back,share,pulse,attach,canFull,syncFull,toggleFull,fullscreen};
 })();

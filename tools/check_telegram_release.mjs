@@ -7,21 +7,38 @@ import {resolve} from 'node:path';
 
 const live=process.argv.includes('--live');
 const url=file=>pathToFileURL(resolve(file)).href;
-const {root,cover,brand}=await import(url('server/telegram_bot.mjs'));
+const {root,cover,brand,inviteRoot}=await import(url('server/telegram_bot.mjs'));
 const html=await readFile('site/index.html','utf8');
 assert(html.includes(brand)&&html.includes('content="'+cover+'"'));
+assert.equal(inviteRoot,'https://kubachi-rp.vercel.app/');
+assert(html.includes(inviteRoot+'i/')&&html.includes('https://t.me/kubachi_rp_bot?startapp')&&!html.includes('t.me/delo1010_bot'));
+assert((await readFile('site/kubachi/index.html','utf8')).includes(encodeURIComponent(inviteRoot+'kubachi/')));
+if(live){
+  // Only test routing with synthetic codes. Never open a private invitation.
+  const checkLink=async(path,destination)=>{
+    const r=await fetch(inviteRoot+path,{redirect:'manual',signal:AbortSignal.timeout(12000)});
+    await r.body?.cancel();
+    assert.equal(r.status,307,path);
+    assert.equal(r.headers.get('location'),destination);
+  };
+  await checkLink('','https://t.me/kubachi_rp_bot?startapp');
+  for(const code of ['dance_15',...['pal','trip','yard','home','clan'].map(k=>k+'_'+'Ab0_-z'.repeat(4))])
+    await checkLink('i/'+code,'https://t.me/kubachi_rp_bot?startapp='+code);
+}
 assert(html.includes('highland/tour-v2-')&&!html.includes('kubachi-start-v2.mp4'),'Stale intro film');
-for(const cut of ['journey','teaser'])for(const ratio of ['9x16','16x9']){
-  const path='highland/tour-v2-'+cut+'-'+ratio;
+for(const cut of ['journey','teaser'])for(const ratio of ['9x16','16x9'])for(const size of ['','-1080']){
+  const path='highland/tour-v2-'+cut+'-'+ratio+size;
   const film=await readFile('site/'+path+'.mp4'),poster=await readFile('site/'+path+'.webp');
   assert(poster.toString('ascii',8,12)==='WEBP'&&poster.length>1000,path+' poster');
   assert(film.toString('ascii',4,8)==='ftyp'&&film.indexOf('moov')>0&&film.indexOf('moov')<film.indexOf('mdat'),path+' streaming');
   if(live){
-    const r=await fetch(root+path+'.mp4',{headers:{Range:'bytes=0-1023'},signal:AbortSignal.timeout(18000)});
-    assert.equal(r.status,206,path+' range');
-    assert.equal(r.headers.get('content-range'),'bytes 0-1023/'+film.length,path+' length');
-    assert.equal(r.headers.get('content-type')?.split(';')[0],'video/mp4');
-    assert(film.subarray(0,1024).equals(Buffer.from(await r.arrayBuffer())),path+' wrong video');
+    for(const host of size?[root,inviteRoot]:[root]){
+      const r=await fetch(host+path+'.mp4',{headers:{Range:'bytes=0-1023'},signal:AbortSignal.timeout(18000)});
+      assert.equal(r.status,206,path+' range');
+      assert.equal(r.headers.get('content-range'),'bytes 0-1023/'+film.length,path+' length');
+      assert.equal(r.headers.get('content-type')?.split(';')[0],'video/mp4');
+      assert(film.subarray(0,1024).equals(Buffer.from(await r.arrayBuffer())),path+' wrong video');
+    }
     const still=await fetch(root+path+'.webp',{signal:AbortSignal.timeout(12000)});
     assert(still.ok&&poster.equals(Buffer.from(await still.arrayBuffer())),path+' wrong poster');
   }

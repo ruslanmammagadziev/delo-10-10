@@ -1,4 +1,5 @@
 import {exitLive,publicName} from './live.mjs';
+import {bots,inviteRoot} from './telegram_bot.mjs';
 // Friend codes identify players, never grant entry. Only signed clients can
 // change either half of a relationship. A company is independent of a game.
 const valid=x=>typeof x==='string'&&/^[\w-]{24}$/.test(x);
@@ -41,7 +42,7 @@ const inviteLife=180000;
 const sceneOf=t=>['grid','pause','live'].includes(t?.duel?.phase)?'race':
   t?.deal?.status==='live'||t?.team?.status==='live'?'deal':t?.chase?.phase==='live'?'chase':null;
 
-export async function social(sql,{id,name},q,check,nonce){
+export async function social(sql,{id,name,botId},q,check,nonce){
   const now=Date.now(), action=q.action||'list', scene=['ride','cafe','race','deal','yard','wedding','chase','tower','bazaar','home'].includes(q.scene)?q.scene:'village';
   const [self]=await sql`INSERT INTO kb_social(uid,nick,code,pass,seen,scene)
     VALUES(${id},${name},${nonce()},${nonce()},${now},${scene})
@@ -51,7 +52,7 @@ export async function social(sql,{id,name},q,check,nonce){
   const expired=()=>check(false,409,'expired');
   if(action==='card'){
     // Prepare only. A chat and a recipient are chosen in the Telegram client.
-    const token=process.env.TELEGRAM_BOT_TOKEN;
+    const token=bots.find(b=>b.id===botId)?.token();
     if(!token)return {};
     try{
       const answer=await fetch('https://api.telegram.org/bot'+token+'/savePreparedInlineMessage',{
@@ -59,7 +60,7 @@ export async function social(sql,{id,name},q,check,nonce){
         body:JSON.stringify({user_id:Number(id),allow_user_chats:true,allow_group_chats:true,
           result:{type:'article',id:nonce(),title:'Вместе в Кубачи',input_message_content:{
             message_text:name+' зовёт тебя в Кубачи!\nВстретьтесь в селе, устройте гонку или отправляйтесь за приключениями.'},
-            reply_markup:{inline_keyboard:[[{text:'Встретиться в Кубачи',url:'https://t.me/delo1010_bot/delo?startapp=pal_'+self.pass}]]}}})
+            reply_markup:{inline_keyboard:[[{text:'Встретиться в Кубачи',url:inviteRoot+'i/pal_'+self.pass}]]}}})
       });
       const {result}=await answer.json();
       return result?.id?{id:result.id}:{};

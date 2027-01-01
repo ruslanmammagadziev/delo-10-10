@@ -10,11 +10,14 @@ function update(text='/start'){
 }
 test('Start always presents one primary launch button and genuine game destinations',()=>{
   const card=reply(update());
-  for(const t of ['/start@delo1010_bot','/start abc','/play','Играть','старт'])assert.deepEqual(reply(update(t)),card);
+  for(const t of ['/start@kubachi_rp_bot','/start abc','/play','Играть','старт'])assert.deepEqual(reply(update(t)),card);
+  assert.deepEqual(reply(update('/start@delo1010_bot'),Date.now(),'delo1010_bot'),card);
+  assert.equal(reply(update('/start@delo1010_bot')),null);
   const [[go],buttons,[share]]=card.reply_markup.inline_keyboard;
   assert.equal(go.web_app.url,menu.web_app.url);
   assert.equal(go.web_app.url,root);
-  assert.equal(new URL(share.url).searchParams.get('url'),'https://t.me/delo1010_bot?startapp');
+  assert.equal(new URL(share.url).searchParams.get('url'),'https://kubachi-rp.vercel.app/');
+  assert.equal(go.web_app.url,'https://delo-10-10-seven.vercel.app/');
   const game=read('site/index.html','utf8');
   assert(game.includes('property="og:image" content="'+cover+'"'));
   assert(game.includes(intro));assert(intro.length<=120&&description.length<=512);
@@ -79,4 +82,22 @@ test('POST only, header check, duplicate Telegram deliveries, temporary throttli
   stub.mock.mockImplementationOnce(async()=>({json:async()=>({ok:false,error_code:429})}));
   assert.equal(await call(secret,'POST',28),503);assert.equal(await call(secret,'POST',28),200);
   assert.equal(stub.mock.callCount(),3);
+});
+test('Both bots can deliver the same update number with independent webhook keys',async t=>{
+  const {env}=process;
+  for(const [k,v] of [['TELEGRAM_BOT_TOKEN','legacy-test'],['KUBACHI_RP_BOT_TOKEN','rp-test']]){
+    const saved=env[k]; env[k]=v;
+    t.after(()=>{if(saved==null)delete env[k];else env[k]=saved});
+  }
+  const sent=[];
+  t.mock.method(globalThis,'fetch',async u=>{sent.push(u);return {json:async()=>({ok:true})}});
+  const receive=(secret,name)=>handler({method:'POST',body:{...update('/start@'+name),update_id:510},
+    headers:{'content-type':'application/json','x-telegram-bot-api-secret-token':hookSecret(secret)}},
+    {setHeader(){},status(n){return {end:()=>n}}});
+  assert.equal(await receive('rp-test','delo1010_bot'),200);
+  assert.equal(sent.length,0);
+  for(const [key,name] of [['legacy-test','delo1010_bot'],['rp-test','kubachi_rp_bot']]){
+    assert.equal(await receive(key,name),200);assert.equal(await receive(key,name),200);
+  }
+  assert.deepEqual(sent,['legacy-test','rp-test'].map(t=>'https://api.telegram.org/bot'+t+'/sendPhoto'));
 });

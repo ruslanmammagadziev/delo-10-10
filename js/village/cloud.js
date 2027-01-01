@@ -110,7 +110,7 @@ window.KubachiCloud=(()=>{
     put(key,'');location.reload();
   }
   function invite(code){
-    const params=new URLSearchParams({url:'https://t.me/delo1010_bot/delo?startapp=home_'+code,
+    const params=new URLSearchParams({url:window.KubachiTG.inviteLink('home_'+code),
       text:'Заходи ко мне в гости в Кубачи! Ссылка для одного друга, пока я дома.'});
     window.Telegram.WebApp.openTelegramLink('https://t.me/share/url?'+params);
   }

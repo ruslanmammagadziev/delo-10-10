@@ -196,7 +196,7 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
         if(card.id){app.shareMessage(card.id);return}
       }catch{}
     }
-    const url='https://t.me/delo1010_bot/delo?startapp=pal_'+book.pass;
+    const url=window.KubachiTG.inviteLink('pal_'+book.pass);
     const path='https://t.me/share/url?'+new URLSearchParams({url,text:'Давай вместе в Кубачи! Добавь меня в друзья или загляни на одну встречу.'});
     if(app?.openTelegramLink)app.openTelegramLink(path);
     else window.open(path,'_blank','noopener,noreferrer');

@@ -290,7 +290,7 @@ window.KubachiClans=function(ui){
     if(op==='rotate')return request('rotate',{},invite);
     if(op==='share'||op==='copy'){
       if(!c.code)return;
-      const link='https://t.me/delo1010_bot/delo?startapp=clan_'+c.code;
+      const link=window.KubachiTG.inviteLink('clan_'+c.code);
       if(op==='copy'){
         if(!navigator.clipboard?.writeText)return toast('Нажми «Отправить в Telegram»');
         return navigator.clipboard.writeText(link).then(()=>toast('Ссылка скопирована'),()=>toast('Нажми «Отправить в Telegram»'));

@@ -1,7 +1,13 @@
 import {createHmac, timingSafeEqual} from 'node:crypto';
 
 export const root='https://delo-10-10-seven.vercel.app/';
-export const username='delo1010_bot';
+export const username='kubachi_rp_bot';
+// These are public Telegram bot IDs. Never take the signing bot from the request.
+export const bots=[
+  {id:'9177710562',username,token:()=>process.env.KUBACHI_RP_BOT_TOKEN},
+  {id:'8869150423',username:'delo1010_bot',token:()=>process.env.TELEGRAM_BOT_TOKEN}
+];
+export const inviteRoot='https://kubachi-rp.vercel.app/';
 export const brand='Кубачи RP';
 export const intro='Гонки, погони и жизнь в горах Дагестана. Играй с друзьями в одном селе.';
 export const description='Салам! Добро пожаловать в Кубачи.\n\nЭто онлайн-игра прямо в Telegram. Выбирай машину, встречайся с друзьями у базара и гоняй по горным дорогам.\n\nНажми «Старт», а затем «Играть». Если видишь кнопку «Открыть», можешь сразу зайти в игру.';
@@ -17,7 +23,7 @@ const play={text:'▶️ Играть',web_app:{url:root}};
 const people={text:'👋 Кто в селе',web_app:{url:root+'?tgWebAppStartParam=live'}};
 const races={text:'🏁 Гонки',web_app:{url:root+'?tgWebAppStartParam=races'}};
 const share={text:'Позвать друга',url:'https://t.me/share/url?'+new URLSearchParams({
-  url:'https://t.me/'+username+'?startapp',text:'Заходи в Кубачи! Встретимся у базара и прокатимся по горам.'
+  url:inviteRoot,text:'Заходи в Кубачи! Встретимся у базара и прокатимся по горам.'
 })};
 const welcome='<b>Кубачи RP</b>\n\nВстреть друзей у базара, устрой гонку по серпантину или загляни на свадьбу.\n\nНажми «Играть», выбери героя и нажми «Войти в село».\n\nУже играли вместе? Нажми «Кто в селе» и выбери друга.';
 // Derive a separate header value. The bot token is never in our URL or client files.
@@ -28,7 +34,7 @@ export function authentic(token,value){
   if(!token||typeof value!=='string'||!/^[0-9a-f]{64}$/.test(value))return false;
   return timingSafeEqual(Buffer.from(value),Buffer.from(hookSecret(token)));
 }
-export function reply(update,now=Date.now()){
+export function reply(update,now=Date.now(),recipient=username){
   const m=update?.message;
   if(!Number.isSafeInteger(update?.update_id)||m?.chat?.type!=='private'||m.from?.is_bot||
      !Number.isSafeInteger(m.chat.id)||m.chat.id<=0||m.from?.id!==m.chat.id||
@@ -36,7 +42,7 @@ export function reply(update,now=Date.now()){
   if(!m.text&&!m.sticker&&!m.voice&&!m.photo)return null;
   const [raw,arg]=String(m.text||'').trim().split(/\s+/,2);
   const [cmd,target]=raw.toLowerCase().split('@');
-  if(target&&target!==username&&cmd.startsWith('/'))return null;
+  if(target&&target!==recipient&&cmd.startsWith('/'))return null;
   const content=(text,rows,photo=false)=>({chat_id:m.chat.id,parse_mode:'HTML',reply_markup:{inline_keyboard:rows},
     ...photo?{photo:cover,caption:text}:{text,link_preview_options:{is_disabled:true}}});
   if(cmd==='/ankety'||cmd==='/start'&&arg==='ankety')
