@@ -37,7 +37,7 @@ const stage=li=>{
   const draw=()=>{if(chosen!==li){on=false;v.pause();return}
     if(v.readyState>1&&!v.paused){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,v);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);li.classList.add('live')}
     requestAnimationFrame(draw)};
-  v.src='/kubachi/land/v/alive'+li.dataset.hero+'.mp4';li.append(c);
+  v.src='/kubachi/land/v/alive'+li.dataset.hero+'.mp4?v=2';li.append(c);
   return()=>{v.currentTime=0;v.play().then(()=>{if(!on){on=true;draw()}}).catch(()=>{})};
 };
 let chosen=null;
