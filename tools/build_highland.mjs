@@ -2,8 +2,33 @@
 import {readFileSync as file,writeFileSync as write} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {bulletins} from '../server/fm.mjs';
+import {compileFunction} from 'node:vm';
+import {gunzipSync} from 'node:zlib';
+import Three from '../js/vendor/three.min.js';
 import {districts} from './pack_circle.mjs';
 const read=f=>file(f,'utf8').replaceAll('\r\n','\n');
+const terrainModules=['circle_scene','old_survey','old_quarter','resort','shamova','neighbours','marsh','school','burial_path','lantern_lane'];
+function bakeDistricts(meta){
+  const env={},out={};
+  for(const id of terrainModules){
+    compileFunction(read('js/village/'+id+'.js'),['window','KUBACHI_SQUARE_META','KUBACHI_SQUARE_INLINE'],{filename:id+'.js'})(env,meta,null);
+  }
+  const L=env.KubachiLantern,C=env.KubachiCircleScene;
+  for(const [key,rows] of Object.entries(L.lots)){
+    if(!rows.length)continue;
+    const [x,z]=key.split('_').map(i=>i*300-2050);
+    const b=gunzipSync(file('site/highland/d'+key+'.kz'));
+    const shapes=C.parse(Three,C.unpack(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))).geometries;
+    const pack=out[key]={};
+    for(const [i,g] of shapes){
+      if(i===4)continue;
+      const p=g.attributes.position.array,I=g.index.array;
+      if(key==='6_7'||key==='7_7')env.KubachiSchool.lift(p,x,z,key);
+      pack[i]=[I.length,L.spans(p,I,x,z,rows)];
+    }
+  }
+  return JSON.stringify(out);
+}
 export function buildHighland(out,fonts){
   const meta=JSON.parse(read('art/kubachi/square.json'));
   meta.packed=Object.fromEntries(districts.map(k=>[k,file('site/circle/'+k+'.kz').length]));
@@ -11,14 +36,15 @@ export function buildHighland(out,fonts){
   // Garage, phone and test drive must invalidate each preview independently.
   const fleetVersions=Array.from({length:12},(_,i)=>
     createHash('sha256').update(file('site/highland/fleet/show'+i+'.webp')).digest('hex').slice(0,12));
-  const js=f=>'<script>\n'+safe(read('js/'+f+'.js')
+  const js=f=>'<script>\n'+(f==='vendor/three.min'||terrainModules.includes(f.slice(8))?'/* district-source */\n':'')+safe(read('js/'+f+'.js')
+    .replace('/* DISTRICT_SPANS */null',()=>bakeDistricts(meta))
     .replace('HORSE_SURFACE',()=>file('art/kubachi/horse.gz').toString('base64'))
     .replace('/* FLEET_VERSIONS */[]',JSON.stringify(fleetVersions))
     .replace('KUBACHI_SQUARE_META',()=>JSON.stringify(meta)).replace('KUBACHI_SQUARE_INLINE','null').replace(/\.(kz|webp)\?v=1[234]\b/g,'.$1?v=15'))+'\n</script>';
   const css=[...new Set(fonts.split('\n').filter(l=>l.includes('Nunito')&&l.includes('weight: 800')))].join('\n')+
-    [read('css/circle.css'),read('css/highland.css'),read('css/arrest.css'),read('css/fleet.css'),read('css/bonnet.css'),read('css/phone.css'),read('css/hud.css'),read('css/ring.css').replace('TAMGA_SVG',()=>'data:image/svg+xml;base64,'+file('art/kubachi/tamga.svg').toString('base64')),read('css/yard.css'),read('css/radio.css'),read('css/mayak.css'),read('css/cup.css'),read('css/my_tracks.css'),read('css/customize.css'),read('css/race_desk.css'),read('css/night_run.css'),read('css/deals.css'),read('css/clans.css'),read('css/together.css'),read('css/niello.css').replace(/FONT_(\w+)/g,(_,k)=>'data:font/woff2;base64,'+file('fonts/sofia-xc-'+k.toLowerCase()+'.woff2').toString('base64')),read('css/races.css'),read('css/live_world.css'),read('css/village_club.css'),read('css/festival.css'),read('css/comfort.css'),read('css/village_days.css'),read('css/air.css'),read('css/air_world.css'),read('css/residents.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
+    [read('css/circle.css'),read('css/highland.css'),read('css/arrest.css'),read('css/fleet.css'),read('css/bonnet.css'),read('css/phone.css'),read('css/hud.css'),read('css/ring.css').replace('TAMGA_SVG',()=>'data:image/svg+xml;base64,'+file('art/kubachi/tamga.svg').toString('base64')),read('css/yard.css'),read('css/radio.css'),read('css/mayak.css'),read('css/cup.css'),read('css/my_tracks.css'),read('css/customize.css'),read('css/race_desk.css'),read('css/night_run.css'),read('css/deals.css'),read('css/clans.css'),read('css/together.css'),read('css/niello.css').replace(/FONT_(\w+)/g,(_,k)=>'data:font/woff2;base64,'+file('fonts/sofia-xc-'+k.toLowerCase()+'.woff2').toString('base64')),read('css/races.css'),read('css/live_world.css'),read('css/village_club.css'),read('css/festival.css'),read('css/comfort.css'),read('css/village_days.css'),read('css/air.css'),read('css/air_world.css'),read('css/residents.css'),read('css/keyboard.css')].join('\n').replace(/env\(safe-area-inset-(top|bottom|right|left)\)/g,
       (match,side)=>'max('+match+',var(--kubachi-'+side+',0px))');
-  const modules=['telegram','cloud','ring','races','circle_scene','circle','memory','family','mystery','engraving','courier','panel_damage','crash','hood','bumpers','parking','fleet','bonnet','atelier','race_desk','customize','work_car','road_art','herd_chase','cattle','coachwork','vehicle_extras','special_cars','gait','hands','feast','portrait','markharai_sign','markharai','coffee','market_row','landscape','combine','festival_yard','old_survey','old_quarter','resort','hotel_rooms','hotel_art','shamova','neighbours','marsh','school','burial_path','lantern_lane','weather','weather_view','sky','light','mobile','solids','fruit','family_estate','estate_site','yard_art','house_windows','house_rooms','house_facade','footing','yard_music','paltars','wedding_floor','pavilion','skyline','tower','stage','patrol_art','horses','highland','direct','trip','ride_view','drive_view','drive_motion','voice_index','street_voices','sessions','acting','knitting','voices','road_lines','roadside','inspector','town','patrol_lines','patrol_draw','pursuit','convoy','arrest','pedestrian_impact','wedding_incident','missions','turns','crew','encounters','news','phone','rounds','race_motion','race_pack','night_stage','night_run','mayak','cup','track_map','my_tracks','duel','yard','orchard','life_lanes','life_art','life_cases','life_stories','life','guest_room','kin_roads','kin_walks','kin_travel','kin','big_cases','errands','rescue_deal','feast_deal','service_deal','clan_stories','trail_deal','deal_rules','deal_art','deals','clan_ground','clans','courtyard_games','used_market','ptt','rp_street','shuttle_job','professions','village_club','square_chat','together','riding_race','live_run','festival','live_world','navigator','pause_map','residents','pause_views','village_map','shared_street','shuttle','village_days','journey'];
+  const modules=['telegram','cloud','ring','races','circle_scene','circle','memory','family','mystery','engraving','courier','panel_damage','crash','hood','bumpers','parking','fleet','bonnet','atelier','race_desk','customize','work_car','road_art','herd_chase','cattle','coachwork','vehicle_extras','special_cars','gait','hands','feast','portrait','markharai_sign','markharai','coffee','market_row','landscape','combine','festival_yard','old_survey','old_quarter','resort','hotel_rooms','hotel_art','shamova','neighbours','marsh','school','burial_path','lantern_lane','weather','weather_view','sky','light','mobile','keycaps','streaming','solids','fruit','family_estate','estate_site','yard_art','house_windows','house_rooms','house_facade','footing','yard_music','paltars','wedding_floor','pavilion','skyline','tower','stage','patrol_art','horses','highland','direct','trip','ride_view','drive_view','drive_motion','voice_index','street_voices','sessions','acting','knitting','voices','road_lines','roadside','inspector','town','patrol_lines','patrol_draw','pursuit','convoy','arrest','pedestrian_impact','wedding_incident','missions','turns','crew','encounters','news','phone','rounds','race_motion','race_pack','night_stage','night_run','mayak','cup','track_map','my_tracks','duel','yard','orchard','life_lanes','life_art','life_cases','life_stories','life','guest_room','kin_roads','kin_walks','kin_travel','kin','big_cases','errands','rescue_deal','feast_deal','service_deal','clan_stories','trail_deal','deal_rules','deal_art','deals','clan_ground','clans','courtyard_games','used_market','ptt','rp_street','shuttle_job','professions','village_club','square_chat','together','riding_race','live_run','festival','live_world','navigator','pause_map','residents','pause_views','village_map','shared_street','shuttle','village_days','journey'];
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="/kubachi/tamga.svg"><meta name="theme-color" content="#07141e"><title>Кубачи RP · Жизнь в горах</title>

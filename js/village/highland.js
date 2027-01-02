@@ -3,6 +3,7 @@ window.KubachiHighland=async function(canvas){
   const T=THREE,C=KubachiCircleScene, {sin,cos,abs,hypot,floor,PI}=Math;
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),v=(...a)=>new T.Vector3(...a);
   const device=KubachiMobile();
+  const meter=device.meter=KubachiPerformance(device);
   const scene=new T.Scene(),renderer=new T.WebGLRenderer({canvas,antialias:!device.phone,alpha:false,powerPreference:device.phone?'default':'high-performance'});
   const camera=new T.PerspectiveCamera(61,1,.055,25000);
   let pixel=0;
@@ -180,6 +181,7 @@ window.KubachiHighland=async function(canvas){
   }
   const focus=[],decor=new Map();
   const mountCafe=KubachiCafe.create(T,mats);
+  const pipeline=KubachiStreaming.create(T,C,device,joinBazaarEdges,index,regularSurface);
   // The bazaar uses a one-metre terrain grid. Adjacent tiles share its
   // even edge vertices but omit the midpoints. Match their linear edges
   // before both rendering and road-height lookup so no sky leaks through.
@@ -202,22 +204,31 @@ window.KubachiHighland=async function(canvas){
     if(tiles.has(key)||waiting.has(key)||errors.get(key)>Date.now())return;
     waiting.add(key);
     try{
-      const [x,z]=key.split('_').map(Number),g=group();
-      const shapes=await fetchData('d'+key);
+      const [x,z]=key.split('_').map(Number),g=new T.Group();
+      const packet=await pipeline.district(key,()=>fetchData('d'+key,'bytes'));
+      const {shapes,bake,plants}=packet;
+      const stage=atlas?pipeline.stage:fn=>fn();
       g.position.set(x*300-2050,0,z*300-2050);
       for(const [i,geo] of shapes)mesh(geo,mats[i],g);
-      KubachiLantern.strip(g,key,mats[4]);
-      // Grading the school bank also moves vertices on the western seam.
-      if(key==='7_7')joinBazaarEdges(shapes.get(4));
-      window.KubachiCombine?.(T,g,mats,key,scenery.localGrove);
-      window.KubachiFestivalYard?.mount(T,g,mats,key);
-      plot.prepare(T,g,mats);
-      scenery.prepareTile?.(g,g.position.x,g.position.z);
-      scenery.decorate(g,g.position.x,g.position.z);
-      KubachiLantern.mount(T,g,key,mats,false,scenery.localGrove);
-      mountCafe(g);
-      const entry={g,grid:index(g,true,true)};
-      tiles.set(key,entry);lastDecorX=1e5;
+      if(!packet.prepared){
+        await stage(()=>KubachiLantern.strip(g,key,mats[4]));
+        if(key==='7_7')joinBazaarEdges(shapes.get(4));
+      }
+      await stage(()=>{
+        window.KubachiCombine?.(T,g,mats,key,scenery.localGrove);
+        window.KubachiFestivalYard?.mount(T,g,mats,key);
+        plot.prepare(T,g,mats);
+      });
+      await stage(()=>scenery.prepareTile?.(g,g.position.x,g.position.z));
+      await stage(()=>scenery.decorate(g,g.position.x,g.position.z));
+      await stage(()=>{
+        if(bake)KubachiLantern.restore(T,g,key,mats,scenery.localGrove,bake,plants);
+        else KubachiLantern.mount(T,g,key,mats,false,scenery.localGrove);
+      });
+      await stage(()=>mountCafe(g));
+      const grid=await pipeline.collisions(g,mats[4]);
+      const entry={g,grid,trim:g.children.filter(o=>o.userData.lanternTrim)};
+      scene.add(g);tiles.set(key,entry);lastDecorX=1e5;
       if(atlas?.props.some(([a,b])=>a===x&&b===z))loadDecor(key,entry);
     }catch(e){errors.set(key,Date.now()+3000);console.warn(e.message)}
     finally{waiting.delete(key)}
@@ -228,12 +239,14 @@ window.KubachiHighland=async function(canvas){
     entry.loadingDecor=true;
     try{
       const rows=await fetchData('p'+key,true);
-      if(tiles.get(key)===entry){decor.set(key,rows);entry.retryDecor=0;lastDecorX=1e5;}
+      if(tiles.get(key)===entry){
+        decor.set(key,rows);entry.retryDecor=0;lastDecorX=1e5;
+      }
     }catch{entry.retryDecor=Date.now()+3200}
     finally{entry.loadingDecor=false}
   }
   let lastDecorX=1e5,lastDecorZ=1e5;
-  const batches=new Map();
+  const batches=new Map(),plantBins=new WeakMap();
   function skipPlant(X,Z,extra){
     return plot.clear(X,Z)||KubachiMarketRow.clear(X,Z)||KubachiLantern.clear(X,Z)||extra&&scenery.paved(X,Z)||
       Math.abs(.898794*(X+6)+.438371*(Z+1))<9.5&&Math.abs(.438371*(X+6)-.898794*(Z+1))<9;
@@ -258,7 +271,21 @@ window.KubachiHighland=async function(canvas){
       if(!lists.has(i))lists.set(i,[]);
       lists.get(i).push({row,d});
     }
-    for(const entries of decor.values())for(const row of entries)consider(row);
+    const X=Math.floor(x/80),Z=Math.floor(z/80);
+    for(const rows of decor.values()){
+      let cells=plantBins.get(rows);
+      if(!cells){
+        cells=new Map();plantBins.set(rows,cells);
+        for(const row of rows){
+          const cell=Math.floor(row[1]/80)*256+Math.floor(row[3]/80);
+          if(!cells.has(cell))cells.set(cell,[]);
+          cells.get(cell).push(row);
+        }
+      }
+      for(let i=X-2;i<=X+2;i++)for(let j=Z-2;j<=Z+2;j++){
+        const entries=cells.get(i*256+j);if(entries)for(const row of entries)consider(row);
+      }
+    }
     skyline.nearby(x,z,ground,consider,(u,v)=>scenery.underRoof(u,v,2.49));
     for(const [i,rows] of lists){
       const m=batches.get(i);
@@ -634,6 +661,19 @@ window.KubachiHighland=async function(canvas){
     o.visible=true;
     const {x,z,a}=p,y=inside?-500:car?floorY(x,z):p.supportY??scenery.rockSurface(x,z,floorY(x,z));
     o.position.set(inside?p.ix||0:x,y,inside?p.iz||0:z);o.rotation.set(0,-a,0,'YXZ');
+    // Always track world position. Only the expensive articulation of
+    // distant rigs is sampled more sparsely. Local physics still runs every tick.
+    const range=!inside&&listener!==p&&!listener.inside&&!listener.ride&&!p.hit&&!p.action&&!p.drawing&&!p.police&&!p.emote?
+      (listener.x-x)**2+(listener.z-z)**2:0;
+    if(!car&&range>625){
+      const interval=range>22500?.125:range>4900?.083:.041;
+      item.poseDt=(item.poseDt||0)+dt;
+      if(item.rig&&item.poseDt<interval){
+        o.rotation.x=item.rig.roll;o.rotation.z=item.rig.pitch;o.position.y+=item.rig.rise;
+        return;
+      }
+      dt=Math.min(item.poseDt,.15);item.poseDt=0;
+    }else item.poseDt=0;
     if(ready){
       const U=cos(a),V=sin(a),h=(u,w)=>tyreGround(x+u*U-w*V,z+u*V+w*U)??y;
       const flying=p.lift>0;
@@ -828,6 +868,9 @@ window.KubachiHighland=async function(canvas){
     if(arrest?.active)arrest.pose(p,model,o,dt);
     p.stopPose?.(model,o);
     item.horse?.step(dt,t,p,ground,reachTo,listener,yaw);
+    if(!car){
+      const rig=item.rig??={};rig.roll=o.rotation.x;rig.pitch=o.rotation.z;rig.rise=o.position.y-y;
+    }
   }
   // Reach the actual moving shoulder of a particular partner. Solve in
   // upper-body space so different avatar scales, headings and breathing
@@ -1074,15 +1117,25 @@ window.KubachiHighland=async function(canvas){
     return request(meetingTile);
   }
   let lastCheck=0;
-  function stream(x,z){
-    const cx=cell(x),cz=cell(z);
-    for(let i=Math.max(0,cx-1);i<=Math.min(11,cx+1);i++)
-    for(let j=Math.max(0,cz-1);j<=Math.min(11,cz+1);j++){
-      if(hypot(Math.max(0,abs(x-i*300+2050)-150),Math.max(0,abs(z-j*300+2050)-150))<248)request(i+'_'+j);
+  function stream(x,z,subject){
+    const cx=cell(x),cz=cell(z),ahead=clamp((subject.speed||0)*4,-150,150);
+    const u=x+ahead*cos(subject.a),v=z+ahead*sin(subject.a);
+    const distance=(a,b,i,j)=>hypot(Math.max(0,abs(a-i*300+2050)-150),Math.max(0,abs(b-j*300+2050)-150));
+    const wanted=new Set(),near=[];
+    for(let i=Math.max(0,cx-2);i<=Math.min(11,cx+2);i++)
+    for(let j=Math.max(0,cz-2);j<=Math.min(11,cz+2);j++){
+      const here=distance(x,z,i,j),forward=distance(u,v,i,j),key=i+'_'+j;
+      if(here>=248&&forward>=216)continue;
+      wanted.add(key);
+      if(!tiles.has(key)&&!waiting.has(key))near.push([key,Math.min(here,forward+32)]);
     }
+    near.sort((a,b)=>a[1]-b[1]);
+    for(const [key,d] of near)if(d<75||waiting.size<(device.phone?2:3))request(key);
     for(const [key,entry] of tiles){
       const {g}=entry;
-      if(hypot(x-g.position.x,z-g.position.z)>577&&!(key===meetingTile&&performance.now()<keepUntil)){
+      const edge=hypot(Math.max(0,abs(x-g.position.x)-150),Math.max(0,abs(z-g.position.z)-150));
+      for(const piece of entry.trim)piece.visible=edge<(piece.visible?194:170);
+      if(!wanted.has(key)&&hypot(x-g.position.x,z-g.position.z)>577&&!(key===meetingTile&&performance.now()<keepUntil)){
         g.removeFromParent();for(const o of g.children){if(o.isInstancedMesh)o.dispose?.();o.geometry?.dispose()}tiles.delete(key);decor.delete(key);
         lastDecorX=1e5;
       }else if(entry.retryDecor&&Date.now()>=entry.retryDecor){
@@ -1154,7 +1207,7 @@ window.KubachiHighland=async function(canvas){
     }
   }
   function draw(p,peers,dt,clock,cam,danceClock=clock,beat=danceClock*64/30){
-    if(device.phone&&pixel!==device.scale(innerWidth,innerHeight,devicePixelRatio))resize();
+    if(pixel!==device.scale(innerWidth,innerHeight,devicePixelRatio))resize();
     parkedCars=[];
     if((!p.inside||p.inside===21)&&!p.detained){
       if(p.park&&p.car<0&&hypot(p.park.x-p.x,p.park.z-p.z)<150){p.park.rpService=p.rpService;parkedCars.push(p.park)}
@@ -1179,7 +1232,7 @@ window.KubachiHighland=async function(canvas){
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
     if((!interior||interior===21||interior===8)&&(performance.now()-lastCheck>320||!tiles.has(keyAt(p.x,p.z)))){
-      lastCheck=performance.now();stream(p.x,p.z);
+      lastCheck=performance.now();stream(p.x,p.z,subject);
     }
     if(interior===22)peers=peers.filter(q=>q.inside===22&&q.visit===p.visit);
     const loss=p.powerLoss||0,mistLevel=p.valleyMist||0;
@@ -1893,5 +1946,5 @@ window.KubachiHighland=async function(canvas){
     return facade.tap(camera,2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height);
   }
   return {device,focusWindow,previewTrim,weather,set clanGround(v){clanGround=v},set laneLife(value){prepareStreet(value)},set benches(value){benches=value},set acting(value){acting=value},set arrest(value){arrest=value},scene,renderer,draw,atlas,set pastureBlocked(fn){pastureBlocked=fn},get pastureCow(){return rooms?.get(12)},get estate(){return estate},scenery,studio,pass,unpark,footPass,walkFloor,walkCeiling,ground,person,orderCar,loadWedding,label,
-    loadTower,crowdContacts,preloadMeeting,get floorFrame(){return performanceFrame},get party(){return !!wedding},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
+    loadTower,crowdContacts,preloadMeeting,get floorFrame(){return performanceFrame},get party(){return !!wedding},get backgroundMap(){return pipeline.background},get tileCount(){return tiles.size},get pendingTiles(){return waiting.size},get progress(){return progress},ready:(x,z)=>tiles.has(keyAt(x,z)),request:(x,z)=>request(keyAt(x,z))};
 };

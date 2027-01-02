@@ -1,5 +1,6 @@
 // Public village presence is independent of private trips. A slot belongs to
 // exactly one account. Everyone visible shares the same map.
+import {createHash} from 'node:crypto';
 import {Shuttle} from './shuttle.mjs';
 import {localScene} from './district.mjs';
 import {frame} from './presence.mjs';
@@ -407,6 +408,15 @@ export async function live(sql,user,q,check,nonce){
   const race=raceSummary(r.race,seat,peers,now);
   const event=q.festival&&!r.stale?await festival(sql,id,seat,now,q.festival,check):null;
   const outlying=r.outlying||[];
+  // Fingerprint the already permission-filtered directory, not coordinates
+  // or timestamps. A departure, block, rename, or range crossing invalidates it
+  // immediately. Older clients always receive a full snapshot.
+  let distant=outlying.length?{outlying}:{};
+  if(q.directory&&q.pack===1&&typeof q.farTag==='string'&&outlying.length){
+    const tag=createHash('sha256').update(JSON.stringify(outlying.map(
+      ([pid,name,,,,car,,,rider,handle,fest,debut])=>[pid,name,car,rider,handle,fest,debut]))).digest('base64url').slice(0,22);
+    distant=tag===q.farTag?{farSame:tag}:{farTag:tag,outlying};
+  }
   const visible=new Set(peers.map(u=>u.pid));
   for(const v of outlying)visible.add(v[0]);
   // A pending one-to-one invitation never appears in the village directory.
@@ -415,7 +425,7 @@ export async function live(sql,user,q,check,nonce){
   const invite=candidate&&{id:candidate.id,from:candidate.from,to:candidate.to,horse:candidate.horse,
     route:candidate.route,night:candidate.night,until:candidate.until,declined:candidate.declined};
   const notes=(r.notes||[]).reverse().filter(n=>visible.has(n.sender===seat?n.recipient:n.sender));
-  return {seat,...(enter||action==='listing'?{listing:!!r.listing}:{}),...(q.directory?{square:true,latest:Number(r.latest||0),unread:r.unread||[],profile:!!r.handle,canShare:!!user.username}:{}),slot:r.slot%12,...(enter?{spawn:r.slot}:{}),seq:Number(r.seq),now,named:!!r.named,name:publicName(seat,r.slot,r.named?user.name:''),peers,...(outlying.length?{outlying}:{}),count:1+peers.length+outlying.length,notes,
+  return {seat,...(enter||action==='listing'?{listing:!!r.listing}:{}),...(q.directory?{square:true,latest:Number(r.latest||0),unread:r.unread||[],profile:!!r.handle,canShare:!!user.username}:{}),slot:r.slot%12,...(enter?{spawn:r.slot}:{}),seq:Number(r.seq),now,named:!!r.named,name:publicName(seat,r.slot,r.named?user.name:''),peers,...distant,count:1+peers.length+outlying.length,notes,
     busLag:r.lag||0,shuttle:r.shuttle?[visible.has(r.shuttle[0])||r.shuttle[0]===seat?r.shuttle[0]:'',Number(r.shuttle[1])]:null,
     ...(r.taken?.at>now-10000?{taken:r.taken}:{}),blocked,race,...(invite?{invite}:{}),event,...(r.stale?{stale:true}:{})};
 }

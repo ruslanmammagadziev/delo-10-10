@@ -9,7 +9,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   let moving=false,misses=0,held=false,operation=0,arrival='';
   let started=false,anonymous=false,paused=false,away=false,joining=false,welcomed=false,named=false,retryAt=0,tries=0;
   let listing=false,after=0,inbox=[],sending=false,offMap=false,profile=false,canShare=false;
-  let shuttle=null,busLag=0,busStamp=0;
+  let shuttle=null,busLag=0,busStamp=0,farCache=null;
   const unread=new Set(),guests=new Map();
   const active=()=>!!seat,now=()=>Date.now()+clock,muted=()=>['hidden','solo'].includes(social.policy);
   const radio=social.radio;
@@ -61,7 +61,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   function reset(){
     if(radio?.street())radio.stop();
     festival?.clear();gen++;seat=self=gesture='';gestureAt=seen=rev=lastSync=misses=0;busy=inflight=moving=false;
-    roster=[];guests.clear();blockedList=[];painted='';p.liveWave=false;
+    farCache=null;roster=[];guests.clear();blockedList=[];painted='';p.liveWave=false;
     joining=sending=false;inbox=[];unread.clear();after=0;hideAlert();mail?.reset();
   }
   function leave(silent=false,server=true){
@@ -71,7 +71,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     if(was&&server)visit({action:'leave',seat:was,seq:next(true)},true).catch(()=>{});
     if(!silent&&(was||wasEntering)){if(opened()===liveId)close();toast('Ты вышел из общего села')}
   }
-  function receive(v,sent,initial=false){
+  function receive(v,sent,initial=false,base=null){
     if(!v?.seat||!Array.isArray(v.peers)||!initial&&seat!==v.seat)return;
     const t=performance.now(),dt=t-sent,continuous=seen&&t-seen<4500;
     if(v.seq<rev)return;
@@ -83,11 +83,16 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     if(typeof v.listing==='boolean')listing=v.listing;
     named=!!v.named;profile=!!v.profile;canShare=!!v.canShare;
     const changed=[],arrivals=[];
+    // Match only the cache snapshot sent with this particular request.
+    // Never borrow the directory from an earlier session.
+    if(v.farSame&&base?.tag===v.farSame)v.outlying=base.rows;
+    else farCache=v.farTag&&v.outlying?.length?{tag:v.farTag,rows:v.outlying,at:t}:null;
     if(v.outlying?.length)for(const [pid,name,at,x,z,car,a,speed,riding,handle,fest,debut] of v.outlying){
       v.peers.push({pid,name,at,far:true,fest,debut,x:x/10,z:z/10,car,a:a/100,speed:speed/10,riding:!!riding,handle:handle||undefined,lift:0});
     }
     roster=v.peers.map(q=>{
       const prev=byId(q.pid),old=prev?.net;
+      if(v.farSame&&q.far&&old?.far)return prev;
       const u=prev&&!q.away&&!old?.away&&!q.far&&!old?.far?prev:{...q,publicGuest:true,peer:true};
       if(!initial&&!prev&&!q.together&&continuous)arrivals.push(q);
       if(q.relation==='incoming'&&prev?.relation!=='incoming')changed.push(q.name+' предлагает дружбу');
@@ -189,8 +194,9 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
   async function updatePresence(t){
     const run=gen,order=operation;inflight=true;lastSync=t;
     try{
-      const data=await visit({action:'sync',seq:next(),seat,after,pose:pose(),festival:festival?.poll()});
-      if(run===gen&&order===operation)receive(data,t);
+      const base=farCache&&t-farCache.at<950&&!misses?farCache:null;
+      const data=await visit({action:'sync',seq:next(),seat,after,pose:pose(),festival:festival?.poll(),farTag:base?.tag||''});
+      if(run===gen&&order===operation)receive(data,t,false,base);
     }catch(e){
       if(run!==gen||order!==operation)return;
       if(['private','closed','already','telegram'].includes(e.message)){
@@ -218,7 +224,10 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     u.voiceLevel=radio?.level?.(u.pid)||0;
     u.time=q.at;u.sampleAge=u.captureAge=age;u.to=q;u.v=q.speed;
     const car=q.car>=0,coast=Math.abs(q.speed)>.15?Math.min(car?.34:.24,age):0;
-    const s=1-Math.exp(-dt*(car?13:16));
+    // A missed poll should not cause a long extrapolation followed by a snap.
+    const near=(p.x-q.x)**2+(p.z-q.z)**2<25*25;
+    const speed=near||festival?.driving?(car?13:16):age>.48?7:10;
+    const s=1-Math.exp(-dt*speed);
     u.x+=(q.x+u.vx*coast-u.x)*s;u.z+=(q.z+u.vz*coast-u.z)*s;
     u.ix+=((q.ix||0)-u.ix)*s;u.iz+=((q.iz||0)-u.iz)*s;
     u.a+=wrap(q.a-u.a)*s;u.speed+=((age>1.3?0:q.speed)-u.speed)*s;u.run=age<1.3&&!!q.run;
@@ -248,7 +257,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     if(gesture&&(selfOutside()||at-gestureAt>6500)){gesture='';gestureAt=0;due=0}
     p.liveWave=gesture==='wave'&&at-gestureAt<2700&&p.car<0&&!p.action&&!p.hit;
     if(t-seen>12000){
-      roster=[];guests.clear();unread.clear();hideAlert();
+      farCache=null;roster=[];guests.clear();unread.clear();hideAlert();
       if(t-seen>60000){leave(true);retry();return}
     }
     const walking=Math.abs(p.speed)>.2;

@@ -291,6 +291,17 @@ function update(ctx,q,now,check,nonce){
       }
       save(u);return;
     }
+    if(q.bends!=null)check(Array.isArray(q.bends)&&q.bends.length<=25);
+    if(action==='sync'&&q.pose&&q.bends&&now-(u.sample?.[2]??r.startAt)>700){
+      for(const row of q.bends){
+        check(Array.isArray(row)&&row.length===3&&row.every(Number.isFinite));
+        const [age,x,z]=row,stamp=now-age;
+        if(age<100||age>6200||stamp<=(u.sample?.[2]??r.startAt))continue;
+        progress(r,member,u,{...q.pose,x,z},false,stamp,check);
+        if(u.finish){u.finish=now;break}
+        if(u.off||u.freeze>stamp)break;
+      }
+    }
     progress(r,member,u,q.pose,action==='reset',now,check);
     if(action==='nitro'&&!u.off&&!u.finish&&now>=(u.freeze||0)&&q.pose?.speed>2&&q.pose.car===member.car){
       const fired=RaceGarage.fire(u.fuel,member.build?.[3]??1,now,q.shot);

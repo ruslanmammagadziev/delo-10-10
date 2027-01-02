@@ -17,6 +17,10 @@ window.KubachiLiveRun=function(ui){
   let race=null,summary=null,following=null,lastInvite='',finishedId='',route=1,selected=0,busy=false,pending=false,next=0,sequence=0,request=0,session=0,lastReply=0;
   const protectedUntil=new Map();
   let sentAt=0;
+  // Keep just the unacknowledged bends. The server checks every segment
+  // with the same track and speed constraints used during ordinary play.
+  const pathSamples=[];
+  const graceMs=6200;
   let original=null,track,progress=0,warning=false,wake=0,recovery=0,back=0,confirm=0,previous=0,ended=false,failed=0;
   const member=()=>race?.members.find(u=>u.pid===seat()&&!u.left),watch=()=>current()==='race';
   const rank=r=>r.members.slice().sort((a,b)=>(a.finish||Infinity)-(b.finish||Infinity)||b.m-a.m||a.slot-b.slot);
@@ -240,7 +244,7 @@ window.KubachiLiveRun=function(ui){
     original=Object.fromEntries('nightRound horse supportY run x z a car paint kit livery park stolen patrolRide damage scars disabled engineDead flatMask loanDamage footY marketDemo raceSetup nitro'.split(' ').map(k=>[k,p[k]]));
     close();clearTraffic();clearHUD();track=pathFor(race);
     protectedUntil.clear();
-    back=0;warning=false;confirm=previous=recovery=0;ended=false;
+    pathSamples.length=0;back=0;warning=false;confirm=previous=recovery=0;ended=false;
     if(track.horse){
       EngineSound.stop();
       Object.assign(p,{duelling:true,car:-1,nightRound:false,patrolRide:false,raceSetup:null,marketDemo:false,nitro:false});
@@ -270,7 +274,7 @@ window.KubachiLiveRun=function(ui){
       if(!playing)begin();
       if(original&&track.horse)ride.read(me);
       else if(original&&me.back>back){
-        back=me.back;recovery=now()+1000;move(me.m,0);
+        pathSamples.length=0;back=me.back;recovery=now()+1000;move(me.m,0);
       }
     }else if(playing){
       restore();
@@ -297,9 +301,14 @@ window.KubachiLiveRun=function(ui){
       if(action==='sync'&&id===editing&&['engineering','styling'].includes(ui.opened()))options.tuning=true;
       const horse=action==='create'?mounted:!!(race||summary)?.horse;
       if(horse)Object.assign(options,{horse,coat,route:action==='create'?trail:(race||summary).route,reins:original?ride.packet():undefined});
+      if(pose&&action==='sync'&&at-lastReply>800){
+        const bends=pathSamples.filter(([t])=>at-t>=100&&at-t<=graceMs);
+        if(bends.length)options.bends=bends.map(([t,x,z])=>[Math.round(at-t),x,z]);
+      }
       const data=await raceRequest({action,id,seat:seat(),seq:sequence,route,car:selected,pose,ready,...options,
         shot:action==='nitro'?(member()?.fuel?.used||0)+1:undefined},token);
       if(epoch!==session||token!==request)return;
+      while(pathSamples.length&&pathSamples[0][0]<=at)pathSamples.shift();
       lastReply=performance.now();failed=0;
       read(data.race);
       if(action==='sync'&&opening&&race?.id===opening&&member()&&!original){
@@ -317,7 +326,7 @@ window.KubachiLiveRun=function(ui){
     }catch(e){
       if(epoch!==session||token!==request)return;
       failed++;
-      // The race HUD already pauses the car and shows one connection status.
+      // During the grace window the driver still has control.
       const reason=error(e);
       if((cmd||failed===3)&&(reason||!original))toast(reason||'Проверяем связь с гонкой…');
       if(['expired','private','closed'].includes(e.message))read(null);
@@ -327,7 +336,7 @@ window.KubachiLiveRun=function(ui){
         pending=busy=false;
         // Back off from completion, so a slow, failed fetch cannot trigger
         // an immediate retry by every rider on the same frame.
-        next=failed&&original&&track.horse?
+        next=failed&&original?
           performance.now()+min(1500,failed*240)+Math.random()*150:
           at+(failed?min(3000,failed*500):original?260:watch()?780:1200);
         if(watch()&&cmd)draw(true);
@@ -384,8 +393,8 @@ window.KubachiLiveRun=function(ui){
       if(performance.now()>notice.until){ignored=notice.ref;calledAt=performance.now()+8000;dismiss()}
     }
     if(outgoing&&outgoing.until<=now()&&!pending)leaveWait('Игрок не успел ответить');
-    if(original&&track.horse){
-      if(t-lastReply>=RaceSpec.rideBuffer*50)return leaveRide('Связь не восстановилась. Ты снова в селе');
+    if(original){
+      if(track.horse&&t-lastReply>=RaceSpec.rideBuffer*50)return leaveRide('Связь не восстановилась. Ты снова в селе');
       // Some suspended WebViews leave a fetch pending past its abort.
       // Retire only movement polls. A late result cannot rewind the rider.
       if(pending&&!busy&&t-sentAt>7000){request++;pending=false;next=0}
@@ -513,7 +522,7 @@ window.KubachiLiveRun=function(ui){
     const meter=track.project(p.x,p.z,u.m);
     warning=meter.gap>track.edge||meter.m<0;
     progress=warning?u.m:meter.m;road.draw(progress);
-    if(!race.startAt||race.phase!=='live'||t<race.startAt||t>=race.until||t<recovery||u.finish||performance.now()-lastReply>2300){
+    if(!race.startAt||race.phase!=='live'||t<race.startAt||t>=race.until||t<recovery||u.finish||performance.now()-lastReply>graceMs){
       p.speed=0;pack.reset();EngineSound.stop();return;
     }
     for(const rival of race.members){
@@ -532,6 +541,11 @@ window.KubachiLiveRun=function(ui){
       return !v.far&&!v.riding&&!rival.finish&&v.sampleAge<.85&&t>=(protectedUntil.get(v.pid)||0);
     });
     drive.step(dt,gas,steer,wake,0,brake,field);
+    const stamp=performance.now();
+    if(!pathSamples.length||stamp-pathSamples.at(-1)[0]>=250){
+      pathSamples.push([stamp,p.x,p.z]);
+      if(pathSamples.length>25)pathSamples.shift();
+    }
     pack.after(dt);
     EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:RaceGarage.top(p.raceSetup,wake,p.nitro,p.passRush),throttle:abs(gas),braking:brake||gas*p.speed<0},dt);
     if(!ui.drag())cam.yaw+=atan2(sin(p.a-cam.yaw),cos(p.a-cam.yaw))*min(1,dt*5);
@@ -549,7 +563,7 @@ window.KubachiLiveRun=function(ui){
     const me=member(),r=race,t=now(),until=r.startAt-t,pause=performance.now()-lastReply>2300;
     KubachiNitro.draw(play.querySelector('.rd-nitro'),play,p,me.fuel,t,r.phase==='live'&&!pause&&!me.finish&&!warning&&t>=recovery&&t<r.until);
     const place=rank(r).indexOf(me)+1;
-    const message=t<confirm?'Ещё раз для выхода':pause?'Ждём связь':me.finish?'Финиш · '+time(me.finish-r.startAt):
+    const message=t<confirm?'Ещё раз для выхода':pause?(performance.now()-lastReply>graceMs?'Ждём связь':'Восстанавливаем связь…'):me.finish?'Финиш · '+time(me.finish-r.startAt):
       !r.startAt?'На старте '+r.members.filter(m=>m.ready).length+' / '+r.members.length:
       until>0?String(ceil(until/1000)):t<recovery?'На трассу':r.phase==='grid'?'Старт…':until> -880?'Марш!':warning?'Вернись на дорогу':'';
     const fill=(id,s)=>{if($(id).textContent!==s)$(id).textContent=s};

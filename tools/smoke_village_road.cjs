@@ -1,5 +1,6 @@
 // Run from work/game with Playwright available. Test-only hooks stay on loopback.
 const {chromium}=require('playwright'),{spawn}=require('node:child_process'),assert=require('node:assert/strict');
+const keyboard=process.argv.includes('--keyboard');
 const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,output=process.env.KUBACHI_RP_SHOTS;
 (async()=>{
   // Advance the timetable without skipping any game or server checks.
@@ -21,8 +22,9 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
       .replace('    if(was||aboard()){','    if(!window.busTime&&(was||aboard())){')
       .replace('bus.lag=Math.round(max(0,time-cursor));','bus.lag=0;');
     browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--disable-background-timer-throttling']});
-    page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    page=await browser.newPage({viewport:{width:844,height:390},isMobile:!keyboard,hasTouch:!keyboard,deviceScaleFactor:1});
     const errors=[];
+    if(keyboard)page.on('console',m=>{if(m.text().includes('District fallback'))errors.push(m.text())});
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,320))});
     await page.route('**/*',r=>{
       const url=new URL(r.request().url());
@@ -37,6 +39,67 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     page.on('console',m=>{if(m.text().includes('Shader Error'))errors.push(m.text().slice(-600))});
     await page.waitForFunction(()=>qa.live.active);
     assert(!await page.evaluate(()=>qa.club.actors().some(q=>q.pid==='market-car-club-snow')));
+    if(keyboard){
+      await page.setViewportSize({width:1280,height:720});
+      await page.waitForFunction(()=>qa.world.tileCount>=6&&document.querySelector('[data-go=sprint] .pc-key'));
+      assert(await page.evaluate(()=>qa.world.backgroundMap));
+      const label=async(selector,name)=>{
+        const button=page.locator(selector).first(),key=button.locator('.pc-key');
+        assert.equal(await key.getAttribute('data-label'),name);
+        const b=await button.boundingBox(),k=await key.boundingBox();
+        assert(k.x+k.width>=b.x&&k.x<=b.x+b.width&&k.y+k.height>=b.y-3&&k.y<=b.y+b.height,selector);
+        assert(await key.evaluate(e=>{
+          const s=getComputedStyle(e);
+          return +s.opacity<1&&+s.opacity>.5&&s.borderTopWidth==='0px'&&s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.boxShadow==='none';
+        }),selector);
+      };
+      assert.equal(await page.locator('#stick .pc-key').count(),0);await label('[data-go=sprint]','Shift');await label('[data-go=jump]','Пробел');
+      await label('#tamga','Q');await label('[data-go=auto]','E');await shot('keys-walk');
+      await page.evaluate(()=>qa.act('mount:2'));
+      await page.waitForSelector('#pad [data-go=horse]');await label('[data-go=horse]','F');
+      await label('[data-go=sprint]','Shift');await shot('keys-mounted');
+      await page.keyboard.press('KeyF');await page.waitForSelector('[data-go=auto]');
+      assert(!await page.evaluate(()=>qa.p.horse));
+      await page.keyboard.press('KeyQ');await page.waitForSelector('#tamga[aria-expanded=true]',{state:'attached'});
+      await page.keyboard.press('KeyQ');await page.waitForSelector('#tamga[aria-expanded=false]');
+      await page.keyboard.press('KeyE');await page.waitForSelector('#ride');
+      for(const [go,name] of Object.entries({face:'V',rear:'B',radio:'T',exit:'E',horn:'H'}))
+        await label('[data-go='+go+']',name);
+      await label('[data-hold=h]','Shift');
+      for(const hold of 'adws')assert.equal(await page.locator('[data-hold='+hold+'] .pc-key').count(),0);
+      await page.keyboard.down('KeyB');await page.waitForSelector('#driving-views [aria-pressed=true]');
+      await label('[data-go=rear]','B');await page.keyboard.up('KeyB');
+      await shot('keys-drive');await page.keyboard.press('F3');
+      await page.waitForFunction(()=>/^\d+ FPS$/.test(document.querySelector('#kb-meter')?.textContent));
+      const meter=await page.locator('#kb-meter').boundingBox();
+      assert(meter.height<=14&&meter.width<70&&meter.y+meter.height<=720);
+      await shot('keys-fps');
+      await page.keyboard.press('F3');await page.waitForSelector('#kb-meter',{state:'detached'});
+      await page.keyboard.press('F3');
+      await page.keyboard.press('Escape');await page.locator('[data-pause=settings]').click();
+      await page.locator('[data-go=render-balanced]').click();
+      await page.waitForFunction(()=>qa.world.device.mode==='balanced');
+      assert.equal(await page.locator('.pv-quality button').count(),5);
+      await shot('keys-settings');
+      await page.locator('.pv-content details summary').click();
+      await page.waitForSelector('.pv-content details[open] p');
+      assert((await page.locator('.pv-content details p').innerText()).includes('CPU'));
+      for(const state of ['false','true']){
+        await page.keyboard.press('F3');
+        await page.waitForSelector('[data-go=meter][aria-checked='+state+']',{state:'attached'});
+        assert(await page.locator('.pv-content details').evaluate(d=>d.open));
+      }
+      await page.locator('[data-go=fpsReport]').scrollIntoViewIfNeeded();
+      await shot('keys-details');
+      const download=page.waitForEvent('download');
+      await page.locator('[data-go=fpsReport]').click();
+      const report=JSON.parse(require('fs').readFileSync(await (await download).path(),'utf8'));
+      assert(report.rows.length>0&&report.rows.length<=60);
+      assert(!/pid|seat|user|chat|token|profileId|initData/i.test(JSON.stringify(report)));
+      assert.deepEqual(errors,[]);
+      console.log('PC controls, map worker, FPS and diagnostics OK');return;
+    }
+    assert.equal(await page.locator('.pc-key').count(),0);
     const start=await page.evaluate(()=>[qa.p.x,qa.p.z,qa.world.pass(qa.p,qa.p.x,qa.p.z)]);
     assert.deepEqual(start,[-8.72,13.44,true]);
     await page.keyboard.down('KeyW');

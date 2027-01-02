@@ -1,0 +1,32 @@
+/* Thin key legends sit on the rim, never on the glyph or its caption. */
+.pc-key{display:none}
+@media (any-pointer:fine), (hover:hover){
+ #play button:has(>kbd.pc-key):not(#um-trip){position:relative;overflow:visible}
+ #play .pc-key,#tamga .pc-key{
+  display:block;position:absolute;pointer-events:none;z-index:3;right:1px;top:-3px;
+  color:#f1fffc;opacity:.76;background:none;border:0;box-shadow:none;padding:0;
+  font:800 13px/1 Nunito,system-ui,sans-serif;letter-spacing:.025em;
+  text-shadow:0 1px 2px #06141c,0 0 5px #051117
+ }
+ .pc-key::before{content:attr(data-label)}
+ #play #pad .pc-key[data-label=Shift],#play #pad .pc-key[data-label=Пробел],#play #wheel .pc-key[data-label=Shift]{top:-13px;right:50%;transform:translateX(50%)}
+ #play #driving-views .pc-key,#play #look .pc-key{right:auto;left:1px;top:1px}
+ #tamga .pc-key{right:-2px;top:auto;bottom:2px}
+ #ring:has(.ring-veil:not([hidden])) #tamga[aria-expanded=true] .pc-key{display:none}
+ #play :is(:active,.held,[aria-pressed=true])>.pc-key{color:#a1ffe7;opacity:.94}
+ #play [data-go=sprint]:has(>.pc-key) span{border:none;background:none;opacity:.82;text-shadow:0 1px 3px #031319}
+ #play button:disabled>.pc-key{visibility:hidden}
+}
+
+#pause-menu .pv-content .pv-quality{flex-wrap:wrap;gap:2px 14px}
+#pause-menu .pv-content .pv-quality button{flex:1 0 auto;width:auto;padding:0 4px;min-height:38px}
+#pause-menu kbd{padding:0 0 0 5px;border:none;color:#dcfff8;opacity:.8}
+#pause-menu .pv-content summary{cursor:pointer;color:var(--mint);padding:10px 0;font-size:14px}
+#pause-menu .pv-content details p{font-size:14px;margin-top:0;font-variant-numeric:tabular-nums}
+#kb-meter{
+ position:fixed;pointer-events:none;z-index:18;left:max(12px,env(safe-area-inset-left));
+ bottom:calc(env(safe-area-inset-bottom) + 3px);white-space:nowrap;
+ font:800 11px/1 Nunito,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.045em;
+ color:#c3fff1;opacity:.83;text-shadow:0 1px 2px #031319,0 0 4px #04171e
+}
+body:has(#pause-menu[open]) #kb-meter{display:none}

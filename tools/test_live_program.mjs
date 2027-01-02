@@ -18,7 +18,7 @@ function client(){
   const window={addEventListener:noop};
   const now=()=>origin+time;
   const context={window,document:{addEventListener:noop,getElementById:()=>notify},FestivalRules,MayakTrack,CupRoutes,RaceSpec,queueMicrotask,
-    Date:{now},performance:{now:()=>time},RaceGarage,EngineSound:{stop:noop,preload:noop}};
+    Date:{now},performance:{now:()=>time},RaceGarage,EngineSound:{stop:noop,preload:noop,update:noop}};
   for(const file of ['horses','riding_race','live_run','festival','live_world']){
     runInNewContext(readFileSync(new URL('../js/village/'+file+'.js',import.meta.url),'utf8'),context);
     Object.assign(context,window);
@@ -34,8 +34,8 @@ function client(){
     return {seat:'me',seq:q.seq,slot:0,peers:[],event,now:now(),name:'Искра 10'};
   }};
   const cam={yaw:0},world={ready:()=>true,orderCar:noop,ground:()=>0,scene:new T.Scene()};
-  const live=window.KubachiLiveWorld({ui:{world,T,styling:{look:()=>[0,0,0]},h:{auto:3},canMove:()=>true,cam,drive:{reset:noop},carPhoto:i=>'show'+i+'.webp',
-    road:{pack:{reset:noop},begin:noop,clear:noop},clearHUD:noop,clearTraffic:noop,travel:noop,drag:()=>false},
+  const live=window.KubachiLiveWorld({ui:{world,T,styling:{look:()=>[0,0,0]},h:{auto:3},canMove:()=>true,cam,drive:{reset:noop,step:(dt,gas)=>{p.speed=gas*10}},carPhoto:i=>'show'+i+'.webp',
+    road:{pack:{reset:noop,step:noop,after:noop},draw:noop,begin:noop,clear:noop},clearHUD:noop,clearTraffic:noop,travel:noop,drag:()=>false},
     cloud,p,trip,social:{policy:'ask'},el:{addEventListener:noop,querySelector:()=>box},html:String,icon:()=>'',tg:{back:noop},
     b:(k,t)=>k+' '+t,sheet:(t,m,id)=>{opened=id},opened:()=>opened,close:()=>{opened=''},go:noop,blocked:()=>false,
     place:(x,z,a)=>{Object.assign(p,{x,z,a});positions.push([x,z])},spots:Array(20).fill([0,0,0]),names:[],cars:[],
@@ -162,4 +162,22 @@ test('a stale village heartbeat while adding a bot is renewed once and retains t
   assert.deepEqual(retry.map(x=>[x.op,x.action]),[['liveRace','bots'],['live','sync'],['liveRace','bots']]);
   assert.equal(retry[0].seq,retry[2].seq);
   assert.equal(a.f.race.bots,1);
+});
+
+test('Driving input stays live for a brief interruption and the next poll carries bends',async()=>{
+  const a=client();await a.enter();await a.f.act('lf:race');
+  const r={...heat('live'),startAt:origin+500};
+  let resume;
+  const pending=new Promise((_,reject)=>resume=reject);
+  a.replies.push(heat(),r,pending,r);
+  await a.f.act('lf:create');await a.f.act('lf:start');
+  for(let i=0;i<12;i++){
+    await a.tick(270);a.f.step(.04,1,0,false);
+    assert.equal(a.p.speed,10);
+  }
+  resume(Error('offline'));await flush();
+  assert(a.f.driving);
+  a.replies.push(r);
+  await a.tick(1050);
+  assert(a.calls.at(-1).bends?.length>2);
 });

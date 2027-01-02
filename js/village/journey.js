@@ -131,7 +131,7 @@
     views?.dispose();chart?.dispose();
     pauseState=null;opened='';tg.back(null);
     box.close?.();el.replaceChildren();el.hidden=true;play.hidden=false;$('tags').hidden=false;
-    releaseInputs();last=performance.now();world.device.clear();lastHUD='';
+    releaseInputs();meter.reset();last=performance.now();world.device.clear();lastHUD='';
     EngineSound.setMuted(!!h.quiet);hearYard();live.wake();
   }
   // M, the navigator and the wheel use exactly the same atlas as Escape.
@@ -2049,7 +2049,9 @@
       case 'subtitles':h.subtitles=!h.subtitles;save();return settings();
       case 'voices':return startChooser();
       case 'audio':h.quiet=!h.quiet;if(h.quiet){inspector.stop();voice.stop()}EngineSound.setMuted(!!pauseState||h.quiet);hearYard();if(!h.quiet&&!pauseState)music.unlock();save();return settings();
-      case 'render-auto':case 'render-eco':case 'render-fast':
+      case 'meter':world.device.meter.toggle();return;
+      case 'fpsReport':return world.device.meter.report();
+      case 'render-auto':case 'render-eco':case 'render-balanced':case 'render-fast':case 'render-max':
         world.device.choose(id.slice(7));return settings();
       case 'quality':world.device.shadows=world.renderer.shadowMap.enabled=!world.renderer.shadowMap.enabled;return settings();
       case 'rescueNow':close();return rescue();
@@ -2265,6 +2267,7 @@
 
   const invite=/^(?:trip|yard)_[a-zA-Z0-9_-]{24}$/.test(tg.param)?tg.param.slice(5):'';
   const yardInvite=!!invite&&tg.param.startsWith('yard_');
+  const caps=KubachiKeycaps(play,world.device);
   const shortcuts={a:'A ArrowLeft',d:'D ArrowRight',s:'S ArrowDown',w:'W ArrowUp',h:'Shift Space'};
   const hold=(id,text,ico)=>'<button aria-label="'+text+'" aria-keyshortcuts="'+shortcuts[id]+'" data-hold="'+id+'" class="'+(id==='w'?'main':'')+'">'+
     (ico?icon(ico,31):text)+'</button>';
@@ -2498,7 +2501,7 @@
   // The wheel is separate from the steering surface. Opening it must never
   // reset the speed or drop a held joystick.
   const ringSeen=on=>{try{if(on)localStorage.setItem('kubachi-ring','1');return !!localStorage.getItem('kubachi-ring')}catch{return !!on}};
-  const ring=KubachiRing({play,icon,seen:ringSeen,go:id=>act(id),back:f=>tg.back(f),
+  const ring=KubachiRing({play,icon,keyboard:!world.device.phone,seen:ringSeen,go:id=>act(id),back:f=>tg.back(f),
     place(){
       const here=nearestSpot(),meters=distance(here);
       return names[here]+(meters>16?' · '+KubachiPauseMap.distance(meters):'');
@@ -2599,7 +2602,7 @@
     const carrying=!deals.active()&&carryRoute();
     const id=[routed,!!selectedCar,!!swimming(),p.sitting,roomName,carrying,garden.portions(),servedTea(),!!p.teaAt,...(demo?['um:home']:act),benchLine,roadside.choosing,!!p.park?.hood,fleet.broken(),r?.chase?.rev,convoy.started(),chaseDemo&&law.rank(),convoy.guest(),p.cafe?.drink,p.cafe?.sip,coffee.brewing,spare,cam.zoom,p.hover,p.descend,p.car,p.ride,p.inside,r?.peers.length,page,label,g?.page==='deal'?'deal':title,yard,p.offer,inviteBar,partner?.heroName||partner?.name,cam.show].join('|');
     if(id!==lastHUD){
-      lastHUD=id;
+      lastHUD=id;caps.setContext(act[0]);
       play.classList.add('village-hud');
       const taskHere=arrived&&!run&&!p.action&&g?.title===act[1];
       const wedding=yard&&p.action==='dance';
@@ -2683,14 +2686,14 @@
       if(button){
         const label=convoy.decoyLabel();
         button.disabled=!convoy.started()||!!convoy.cooldown();
-        if(button.textContent!==label)button.textContent=label;
+        if(button.textContent!==label)caps.rename(button,label);
       }
     }
     const cover=play.querySelector('[data-go="cover"]');
     if(cover){
       const aimed=(convoy.remote||p.patrol)?.target===r.me,wait=convoy.wait();
       cover.disabled=!convoy.started()||aimed||wait>0;const msg=!convoy.started()?'Ждём старта':aimed?'За мной':wait?'Сигнал · '+wait+' с':'На меня';
-      if(cover.textContent!==msg)cover.textContent=msg;
+      if(cover.textContent!==msg)caps.rename(cover,msg);
     }
     badge.hidden=!stars;
     if(stars){
@@ -3089,6 +3092,14 @@
   document.addEventListener('freeze',releaseInputs);
   addEventListener('keydown',e=>{
     if(!loaded)return;
+    if(e.code==='F3'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+      e.preventDefault();
+      if(!e.repeat){
+        const toggle=pauseState?.box.querySelector('[data-go=meter]');
+        if(toggle)toggle.click();else world.device.meter.toggle();
+      }
+      return;
+    }
     const escape=e.key==='Escape'||e.code==='Escape';
     if(escape&&e.repeat){e.preventDefault();return}
     if(pauseState){
@@ -3127,6 +3138,10 @@
     if(e.key==='Escape'&&opened&&opened!=='circle')return close();
     if(opened||e.ctrlKey||e.metaKey)return;
     if(escape){e.preventDefault();pauseGame();return}
+    if(!e.altKey&&!radio.visible&&!live.festival.driving){
+      const extra=caps.action(e.code,!!duel.active());
+      if(extra){e.preventDefault();if(!e.repeat)act(extra);return}
+    }
     if(e.code==='KeyL'&&!e.repeat&&!radio.visible){
       freeCursor=!freeCursor;forgetMouse();
       if(freeCursor)unlockMouse();
@@ -3172,7 +3187,7 @@
   });
   addEventListener('keyup',e=>{
     if(e.code==='KeyB')driveView.release('key',performance.now());
-    if(keys.delete(e.code)&&p.car>=0)showHolds();
+    if(keys.delete(e.code)&&(p.car>=0||live.festival?.driving))showHolds();
   });
   const down=(k,arrow)=>Number(keys.has('Key'+k.toUpperCase())||keys.has('Arrow'+arrow)||driveKeys.has(k)||taps.get(k)>performance.now());
   const locals=[
@@ -4209,18 +4224,25 @@
     }});
   clans=KubachiClans({T,world,cam,p,h,data,fleet,save,cloud,tg,trip,b,el,html,cars,carImage,phone,toast,go:act,close,enter,opened:()=>opened,blocked:outingBlocked,visit:visitClub});
   let nextCarWarm=0,nextWeatherLabel=0;
+  const meter=world.device.meter;
+  cloud.onSync=(ms,ok)=>meter.network(ms,ok);
   let minimized=false;
   addEventListener('kubachi-pause',()=>{minimized=true;unlockMouse();reset()});
-  addEventListener('kubachi-resume',()=>{minimized=false;last=performance.now();world.device.clear()});
+  document.addEventListener('visibilitychange',()=>meter.reset());
+  addEventListener('kubachi-resume',()=>{meter.reset();minimized=false;last=performance.now();world.device.clear()});
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     if(pauseState&&!live.active&&!trip.state&&!linkedMotion()){
       last=t;requestAnimationFrame(frame);return;
     }
     const menu=!!opened&&!p.ride&&!convoy.active()&&!(pauseState&&sharedRace())&&!['film','chat','heroes','fitting','circle'].includes(opened);
-    if(loaded&&(minimized||document.hidden||!world.device.frame(t,menu))){
+    const idle=world.device.phone&&!opened&&!p.ride&&!p.action&&!p.lift&&!p.hit&&!p.climb&&!run&&
+      !keys.size&&!touches.size&&!driveKeys.size&&!drag&&!touchX&&!touchY&&Math.abs(p.speed)<.05&&
+      !cam.shot&&!law.rank()&&!cattle.chase.active&&!duel.active()&&!live.festival.driving;
+    if(loaded&&(minimized||document.hidden||!world.device.frame(t,menu,idle,p.hour>=20||p.hour<7))){
       requestAnimationFrame(frame);return;
     }
+    if(!loaded||pauseState||menu||!last||t-last<0)meter.reset();
     const dt=clamp((t-last)*.001,0,.077);last=t;peers=rideView(trip.frame(dt),p,dt);hearFriends();
     edgeLook(dt);
     if(p.ride||rideShade)recoveryView(p.ride&&peers.find(q=>q.pid===p.ride));
@@ -4347,7 +4369,7 @@
         checkParking=false;
         if(!world.pass(p,p.x,p.z))rescue(true);
       }
-      update(dt);
+      const simStart=performance.now();update(dt);meter.simulate(performance.now()-simStart);
       cattle.chase.update(p,pastureTime,dt,cam.yaw,freeRoad&&!custody.active,herdResult,herdImpact,street,pedestrians.herdHit);
       // Preserve a short tap between two frames exactly once.
       if(taps.size)taps.clear();
@@ -4403,14 +4425,17 @@
       if(p.lineWalkers)actors.push(...p.lineWalkers);
       days?.beforeDraw(actors);
       motion.presentCars(actors,dt);
+      const drawStart=performance.now();
       world.draw(p,actors,dt,clock,cam,music.choreography(clock,pulse),pulse);
+      meter.scene(performance.now()-drawStart,live.count||0,actors,world.tileCount,world.pendingTiles);
       days?.afterDraw();
       EngineSound.weather(world.weather.state);
       afterPlay?.();
       phone.capture();
       if(!opened){if(live.festival.driving)live.festival.hud();else if(duel.active())duel.hud(peers);else {hud(g,visiblePeers);deals.hud(play)}}
-      if(!opened)viewControls(p.car>=0&&!p.ride&&!custody.active,t);
+      if(!opened){viewControls(p.car>=0&&!p.ride&&!custody.active,t);caps.sync()}
     }
+    if(loaded&&!menu&&!pauseState)meter.end(t);
     // Keep streaming the starting district until the first playable frame.
     // Then suspend the simulation and GPU while the viewer finishes the intro.
     if(!loaded&&(!loading||opened)){

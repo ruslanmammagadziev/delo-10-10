@@ -75,7 +75,7 @@ window.KubachiPauseViews=function({box,chart,p,h,live,party,trip,cloud,social,cl
   function options(){
     if(screen!=='settings')return;
     const key=document.activeElement?.dataset.go,top=content.scrollTop;
-    const device=world.device;
+    const device=world.device,stats=device.meter.latest,expanded=content.querySelector('details[open]');
     const hint=(label,keys)=>'<div class="pv-key">'+label+'<span>'+keys.split(' ').map(k=>'<kbd>'+k+'</kbd>').join('')+'</span></div>';
     const heading=title=>'<h3>'+title+'</h3>';
     if(tab==='options'){
@@ -84,14 +84,24 @@ window.KubachiPauseViews=function({box,chart,p,h,live,party,trip,cloud,social,cl
         b('voices','Персонаж и голос'+icon('right',17))+
         heading('Экран')+switcher('quality','Тени',world.renderer.shadowMap.enabled)+
         (tg.canFull?.()?switcher('fullscreen','Полный экран',tg.fullscreen()):'')+
-        (device.phone?`<div class="pv-quality">${[['auto','Авто'],['eco','Экономия'],['fast','Плавно']].map(([id,t])=>
+        heading('Частота кадров')+
+        `<div class="pv-quality">${[['auto','Авто'],['eco','Экономия'],['balanced','Баланс'],['fast','Плавность'],['max','Максимум']].map(([id,t])=>
           '<button data-go="render-'+id+'" aria-pressed="'+(device.mode===id)+'">'+t+'</button>').join('')}</div>
-          <p>До ${device.rate(false)} кадров/с. Если телефон греется, выбери «Экономия» и отключи тени.</p>`:'');
+          <p>До ${device.rate(false)} кадров/с. ${({auto:'Разрешение меняется вместе с нагрузкой.',eco:'Меньше нагрев и расход батареи.',balanced:'Постоянное разрешение и умеренная нагрузка.',fast:'Приоритет плавного движения.',max:'Самая высокая нагрузка на устройство.'})[device.mode]}</p>`+
+        heading('Диагностика')+switcher('meter',device.phone?'Показывать FPS':'Показывать FPS · F3',device.meter.visible)+
+        (stats?'<details'+(expanded?' open':'')+'><summary>Последний замер · '+stats.fps+' FPS</summary><p>'+
+          'Кадр '+stats.ms+' мс · пик '+stats.peak+' мс · последняя задержка '+stats.stall+' мс<br>'+
+          'Физика '+stats.physics+' мс · отрисовка на CPU '+stats.render+' мс · карта '+stats.tileMax+' мс<br>'+
+          'Районы '+stats.tiles+' · в очереди '+stats.pending+' · машины '+stats.cars+' · люди '+stats.people+'<br>'+
+          'Онлайн '+stats.online+' · отклик '+(stats.rtt==null?'—':stats.rtt+' мс')+'</p></details>':'')+
+        b('fpsReport','Сохранить отчёт'+icon('right',17))+'<p data-report role="status">Сохраняет отчёт за последние 30 секунд на устройство. Его можно отправить разработчику.</p>';
     }else if(tab==='controls'){
       content.innerHTML=heading('Пешком')+hint('Движение','W A S D')+hint('Бежать быстрее','Shift')+
         hint('Перейти на шаг','Z')+hint('Прыжок','Пробел')+hint('Действие','F')+hint('Карта','M')+
+        hint('Круговое меню','Q')+hint('Выбрать в круге','← → Enter')+hint('Свободный курсор','L')+hint('Друзья','J')+hint('Игроки онлайн','U')+
+        hint('Телефон','P')+hint('Угнать','G')+hint('Спешиться','F')+
         heading('За рулём')+hint('Сесть или выйти','E')+hint('Смена камеры','V')+hint('Взгляд назад','B')+
-        hint('Ручник','Shift')+hint('Нитро в гонке','N')+hint('Вернуться на дорогу','R')+
+        hint('Сигнал','H')+hint('Радио','T')+hint('Ручник','Shift')+hint('Нитро в гонке','N')+hint('Вернуться на дорогу','R')+
         heading('На телефоне')+'<p>Для шага слегка сдвинь джойстик, для бега веди до упора. Кнопка ×2 ускоряет бег. Для обзора проведи пальцем по экрану. В гонке веди от газа вверх до нитро.</p>';
     }else{
       content.innerHTML=heading('В селе')+(cloud.ready?b('residents:self','Мой профиль и статистика'+icon('right',17)):'')+(cloud.village?.owner?b('residents:stats','Статистика села'+icon('right',17)):'')+b('rescueNow','Вернуть на дорогу'+icon('right',17))+
@@ -214,7 +224,12 @@ window.KubachiPauseViews=function({box,chart,p,h,live,party,trip,cloud,social,cl
     if(view==='profile')return people('now',vCard);
     if(view){show(view);if(screen==='map')chart.fit();return}
     if(!go)return;
-    if(screen==='settings'&&['fullscreen','audio','subtitles','quality','render-auto','render-eco','render-fast'].includes(go)){
+    if(screen==='settings'&&go==='fpsReport'){
+      content.querySelector('[data-report]').textContent=apply(go)?
+        'Отчёт готов. Если загрузка разрешена, файл kubachi-fps.json появится в загрузках.':'Поиграй несколько секунд для замера.';
+      return;
+    }
+    if(screen==='settings'&&['fullscreen','audio','subtitles','quality','render-auto','render-eco','render-balanced','render-fast','render-max','meter'].includes(go)){
       Promise.resolve(apply(go)).then(options);
       return;
     }

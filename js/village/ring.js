@@ -1,7 +1,7 @@
 // One niello medallion opens the whole menu. Hold it, slide to a sector and
 // let go, or tap twice. The nodes live outside #play: the HUD is redrawn while
 // a finger may still be down, and a gesture must survive that.
-window.KubachiRing=({play,icon,sectors,extras,center,place,go,back,seen})=>{
+window.KubachiRing=({play,icon,sectors,extras,center,place,go,back,seen,keyboard=false})=>{
   const n=8,q=Math.PI*2/n,root=document.createElement('div');
   root.id='ring';
   const at=(r,a)=>[50+r*Math.sin(a),50-r*Math.cos(a)].map(v=>v.toFixed(2));
@@ -26,6 +26,7 @@ window.KubachiRing=({play,icon,sectors,extras,center,place,go,back,seen})=>{
   const glow=find('.ring-glow'),keys=[...root.querySelectorAll('[data-sector]')];
   let list=[],picked=-1,extra=null,press=null,open=false;
   let hinted=!!seen(),until=0;
+  if(keyboard)tip.textContent='Q · Меню     L · Курсор     Esc · Пауза';
   tip.hidden=true;
   function hint(allowed){
     if(hinted)return;

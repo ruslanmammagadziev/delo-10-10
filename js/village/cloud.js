@@ -16,6 +16,9 @@ window.KubachiCloud=(()=>{
     for(const el of document.querySelectorAll('[data-cloud]'))el.textContent=text;
   }
   async function api(op,args={},keepalive=false){
+    const timing=op==='live'||op==='liveRace'||op==='tripSync'||op==='tripPulse';
+    const since=timing?Date.now():0;
+    let ok=false;
     // A one-shot action may include a large scene/vehicle load on mobile.
     const action=op==='live'&&args.action==='sync'&&args.festival?.op&&args.festival.op!=='view';
     const riding=op==='liveRace'&&args.action==='sync'&&args.horse&&args.reins;
@@ -25,8 +28,11 @@ window.KubachiCloud=(()=>{
         signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({...args,op,init:launch()})});
       const body=await r.json();
       if(!r.ok)throw Error(body.error||'unavailable');
-      return body;
-    }finally{clearTimeout(timeout)}
+      ok=true;return body;
+    }finally{
+      clearTimeout(timeout);
+      if(timing)window.KubachiCloud?.onSync?.(Date.now()-since,ok);
+    }
   }
   function remember(){
     if(key)put(key,JSON.stringify({rev,pending}));

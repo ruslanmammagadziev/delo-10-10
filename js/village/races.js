@@ -23,7 +23,10 @@ window.KubachiNitro={
     const spent=active?RaceGarage.duration-(now-fuel.at):wait;
     const seconds=active?(Math.ceil(spent/100)/10).toFixed(1).replace('.',','):Math.ceil(spent/1000);
     const label=active?'⚡ '+seconds+' с':wait?'Нитро · '+seconds+' с':left>1?'Нитро ×'+left:'Нитро';
-    if(btn.textContent!==label)btn.textContent=label;
+    if(btn.textContent!==label){
+      const key=btn.querySelector?.('kbd.pc-key');
+      btn.textContent=label;if(key)btn.appendChild(key);
+    }
     btn.disabled=!allow||!!wait||p.speed<=2;
     btn.classList.toggle('rd-on',active);
     btn.classList.toggle('rd-wait',!active&&!!wait);

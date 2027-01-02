@@ -20,7 +20,7 @@ function instance(){
     apiCalls.push({op,...q});
     if(q.action==='leave')return {left:true};
     if(q.seq)last=q.seq;
-    return new Promise(resolve=>wait.push((peers=[],seat='B')=>resolve({peers,seat,name:'Искра 20',now:now(),seq:last})));
+    return new Promise(resolve=>wait.push((peers=[],seat='B',delta={})=>resolve({...delta,peers,seat,name:'Искра 20',now:now(),seq:last})));
   }};
   const close=()=>{open=''};
   const spots=Array.from({length:20},()=>[0,0,0]);
@@ -197,4 +197,17 @@ test('The village announces a distant stranger once and does not invent a locati
   assert.equal(live.area({away:true}),'');
   assert.equal(live.nearby().length,0);
   assert.equal(live.people.length,1);
+});
+
+test('Far map snapshot survives a delta, then disappears on a change of visibility',async()=>{
+  const {live,apiCalls,wait,tick,start,close,now}=instance();
+  await start();close();tick(2000);
+  const far=['other','Турист',now(),8000,4600,1,0,0,0,''];
+  wait.shift()([], 'B',{farTag:'tag',outlying:[far]});await flushed();
+  assert.equal(live.byId('other').x,800);
+  tick(630);assert.equal(apiCalls.at(-1).farTag,'tag');
+  wait.shift()([], 'B',{farSame:'tag'});await flushed();
+  assert.equal(live.byId('other').name,'Турист');assert.equal(live.nearby().length,0);
+  tick(700);assert.equal(apiCalls.at(-1).farTag,'');
+  wait.shift()([]);await flushed();assert(!live.byId('other'));
 });

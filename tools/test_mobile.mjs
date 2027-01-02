@@ -17,7 +17,7 @@ test('Phone profiles stay local, desktop defaults remain intact',()=>{
   assert.equal(KubachiMobile(client()).mode,'auto');
   assert(next.scale(390,844,3)<=1.04);
   const pc=KubachiMobile({});
-  assert(!pc.phone&&pc.shadows&&pc.frame(0)&&pc.frame(1));
+  assert(!pc.phone&&pc.shadows&&pc.frame(0)&&!pc.frame(1)&&pc.frame(17));
   assert.equal(pc.scale(1280,720,2),Math.sqrt(2180000/(1280*720)));
   assert.doesNotThrow(()=>KubachiMobile({get localStorage(){throw Error()}}).choose('eco'));
 });
@@ -52,4 +52,20 @@ test('Distant shrub batches shrink and return without moving nearby plants or lo
   update(50,350);assert.equal(m.count,2);assert(a[16]>0&&a[16]<1);assert.equal(a[28],80);
   update(260,350);assert.equal(m.count,1);assert.equal(a[12],210);
   update(130,350);assert.equal(m.count,2);assert.equal(a[16],1);assert.equal(a[12],0);
+});
+test('PC and phone budgets, quiet night, immediate input and desktop recovery',()=>{
+  for(const [name,fps] of [['eco',30],['auto',60],['balanced',60],['fast',90],['max',120]]){
+    const pc=KubachiMobile({});
+    pc.choose(name);let n=0;
+    for(let i=0;i<120*5;i++)n+=+pc.frame(i*1000/120);
+    assert(Math.abs(n-fps*5)<=1,[name,n]);
+  }
+  const pc=KubachiMobile({}),cost=()=>pc.scale(1920,1080,2),first=cost();
+  for(let i=0;i<150;i++)pc.frame(33*i);
+  assert(cost()<first);
+  const d=KubachiMobile(client());
+  d.choose('max');d.frame(1,false,true,true);d.frame(6000,false,true,true);
+  assert(!d.frame(6020,false,true,true));
+  assert(d.frame(6021,false,false,true));
+  assert.equal(d.rate(false),60);
 });

@@ -476,3 +476,18 @@ test('rejection, cancellation and expiration leave the village free for a new ev
   assert.ok(r.night);
   assert.equal(r.members.length,2);
 });
+
+test('Cars retain validated bends through a four second gap and reject a shortcut',async()=>{
+  const {a,b,r}=await started();
+  const trace=Array.from({length:15},(_,i)=>{
+    const {x,z}=poseAt(r,3+(i+1)*4.5,-1.48);
+    return [4000-(i+1)*250,x,z];
+  });
+  await advance(4000,a,b);
+  const end=poseAt(r,75,-1.48);
+  const resumed=await sync(a,r,{pose:end,bends:trace});
+  assert(Math.abs(member(resumed,a).m-75)<2,member(resumed,a).m);
+  const bad=await sync(b,r,{pose:end,bends:[[3750,end.x,end.z]]});
+  assert(member(bad,b).m<10);
+  await reject(sync(a,r,{pose:end,bends:Array(26).fill([200,0,0])}),'invalid');
+});

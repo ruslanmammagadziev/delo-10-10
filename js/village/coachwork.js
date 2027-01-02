@@ -517,7 +517,9 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
   // within each finish independently to keep the paint, windows and lamps apart.
   const farModels=new WeakMap();
   function roadLOD(src,cells){
-    if(farModels.has(src))return farModels.get(src);
+    let levels=farModels.get(src);
+    if(!levels){levels=new Map();farModels.set(src,levels)}
+    if(levels.has(cells))return levels.get(cells);
     const dst=new T.BufferGeometry(),verts=src.attributes.position.array;
     for(const [key,a] of Object.entries(src.attributes))dst.setAttribute(key,a);
     const id=src.attributes.coach.array,triangles=src.index.array;
@@ -538,7 +540,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       }
       if(src.groups.length)dst.addGroup(start,out.length-start,group.materialIndex);
     }
-    dst.setIndex(out);farModels.set(src,dst);return dst;
+    dst.setIndex(out);levels.set(cells,dst);return dst;
   }
   // Instrument-maker coordinates in millimetres. Right, down and forward
   // become Z, -Y and X. Each interior costs two draw calls from outside.
@@ -1990,7 +1992,7 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
     }
     const mods=window.KubachiTrim?.setup(T,n,shell,root,wheels,L,W,H,B,F,R,O,r,width);
     if(mods)Object.assign(uniforms,{tuning:mods.tuning,accent:mods.accent,seatTone:mods.seatTone});
-    let distant=false;
+    let distant=0;
     let speedBefore=0,roll=0,turn=0,lean=0,braking=0;
     const point=V(),inv=new T.Matrix4(),up=V(0,1,0),inverseQ=new T.Quaternion(),normal=V();
     // A seated version of the selected resident, with two-link IK in pelvis
@@ -2097,13 +2099,15 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
       pin.position.x=seat+.603-.101;
       pin.rotation.x=-2.1991+4.3982*clamp(abs(speed)*.0225,0,1);
       const distance=own||!camera||p.cabinMotion?0:hypot(p.x-camera.position.x,p.z-camera.position.z);
-      const far=!p.hood&&!p.damage?.front&&distance>(distant?19:23);
+      // Hysteresis avoids rebuilding a car as the camera crosses a band.
+      const far=p.hood||p.damage?.front?0:distance>(distant===3?144:153)?3:
+        distance>(distant>=2?66:73)?2:distance>(distant?25:28)?1:0;
       if(far!==distant){
         distant=far;
         // The shuttle has apertures cut across the original sheet metal.
         // Clustering its vertices opens the window seams at mid range.
-        hull.geometry=far&&!bus?roadLOD(hullGeo,18):hullGeo;
-        for(const wh of wheels)wh.tyre.geometry=far&&!bus?roadLOD(g.get(2),37):g.get(2);
+        hull.geometry=far&&!bus?roadLOD(hullGeo,far===1?18:far===2?10:6):hullGeo;
+        for(const wh of wheels)wh.tyre.geometry=far&&!bus?roadLOD(g.get(2),far===1?37:far===2?21:13):g.get(2);
         steeringWheel.visible=pin.visible=!far;
       }
       fit.update(steeringWheel.rotation.x,day,!far,p.kit);steeringWheel.visible=pin.visible=false;

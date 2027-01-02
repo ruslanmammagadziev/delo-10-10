@@ -273,8 +273,8 @@ window.KubachiCattle=(()=>{
           const {x,z,a,id,graze,walk,step,dung}=q;
           const y=world.ground(x,z);if(y==null)continue;
           const dist=hypot(x-p.x,z-p.z),u=cos(a),v=sin(a);
-          if(!pool.has(id))pool.set(id,animal(q));
           if(dist>164)continue;
+          if(!pool.has(id))pool.set(id,animal(q));
           const {root,rig,body,neck,legs,tail,shadow,pads,scale,manure}=pool.get(id);
           const floor=(l,w=0)=>world.ground(x+scale*(l*u-w*v),z+scale*(l*v+w*u))??y;
           const front=floor(.55),back=floor(-.62),base=(front+back)*.5;
@@ -293,6 +293,10 @@ window.KubachiCattle=(()=>{
             }
             pos.needsUpdate=true;
           }
+          if(dist>46&&!q.ram&&!q.fall&&!q.down){
+            if(rig.nextPose>t&&rig.nextPose-t<.13)continue;
+            rig.nextPose=t+(dist>70?.1:.05);
+          }else rig.nextPose=0;
           const tumble=q.fall||0,gallop=clamp(((q.speed||0)-3)*.17);
           const ram=q.ram||0,dip=max(0,-ram),stamp=sin(max(0,(q.stamp||0)-.08)*PI/.4);
           rig.rotation.x=tumble*1.35;

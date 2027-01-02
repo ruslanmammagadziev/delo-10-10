@@ -77,7 +77,23 @@ window.KubachiLantern=(()=>{
     }
     geo.computeBoundingSphere();
   }
-  function strip(g,key,soil){
+  // Contiguous index spans remove the superseded exported buildings. The
+  // production build computes them once, keyed by tile and material.
+  function spans(p,I,x0,z0,rows){
+    const ranges=[];
+    let first=0;
+    for(let j=0;j<I.length;j+=3){
+      const a=I[j]*3,b=I[j+1]*3,c=I[j+2]*3;
+      const x=x0+(p[a]+p[b]+p[c])/3,z=z0+(p[a+2]+p[b+2]+p[c+2])/3;
+      if(!inLot(x,z,rows,0)&&!school?.replace(x,z))continue;
+      if(first<j)ranges.push(first,j);
+      first=j+3;
+    }
+    if(first===0)return null;
+    if(first<I.length)ranges.push(first,I.length);
+    return ranges;
+  }
+  function strip(g,key,soil,compiled){
     const rows=lots[key];if(!rows)return;
     for(const mesh of g.children){
       if(mesh.material===soil){
@@ -104,13 +120,17 @@ window.KubachiLantern=(()=>{
         mesh.geometry.computeBoundingSphere();
       }
       if(!rows.length)continue;
-      const geo=mesh.geometry,I=geo.index.array,p=geo.attributes.position.array,keep=[];
-      for(let j=0;j<I.length;j+=3){
-        const a=I[j]*3,b=I[j+1]*3,c=I[j+2]*3;
-        const x=g.position.x+(p[a]+p[b]+p[c])/3,z=g.position.z+(p[a+2]+p[b+2]+p[c+2])/3;
-        if(!inLot(x,z,rows,0)&&!school?.replace(x,z))keep.push(I[j],I[j+1],I[j+2]);
+      const geo=mesh.geometry,I=geo.index.array,p=geo.attributes.position.array;
+      const prior=compiled?.[mesh.material];
+      const runs=prior?.[0]===I.length?prior[1]:spans(p,I,g.position.x,g.position.z,rows);
+      if(!runs)continue;
+      let n=0;
+      for(let j=0;j<runs.length;j+=2)n+=runs[j+1]-runs[j];
+      const keep=new I.constructor(n);
+      for(let j=0,k=0;j<runs.length;j+=2){
+        keep.set(I.subarray(runs[j],runs[j+1]),k);k+=runs[j+1]-runs[j];
       }
-      if(keep.length!==I.length)geo.setIndex(keep);
+      geo.setIndex(new geo.index.constructor(keep,1));
     }
   }
   // Distant packets are unindexed, one colour and three unique vertices per face.
@@ -203,10 +223,10 @@ window.KubachiLantern=(()=>{
   const mix=(p,q,t)=>p.map((x,i)=>x+(q[i]-x)*t);
   const length=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
   const rise=(a,y)=>[a[0],a[1]+y,a[2]];
-  function mount(T,parent,key,mats,far=false,plant=null){
+  function mount(T,parent,key,mats,far=false,plant=null,bake=null){
     if(!lots[key])return;
     const batches=new Map(),ox=parent.position.x,oz=parent.position.z;
-    if(!far&&!cache.has(mats))cache.set(mats,{stone:limestone(mats[1]),metal:metal(mats[0],mats.weatherSurface||{value:new T.Vector4(0,0,0,0)})});
+    if(!far&&!bake&&!cache.has(mats))cache.set(mats,{stone:limestone(mats[1]),metal:metal(mats[0],mats.weatherSurface||{value:new T.Vector4(0,0,0,0)})});
     // Each material is batched once per district. Collision uses the continuous
     // structural shell, never thin ornamental trim or individual seam folds.
     function polygon(kind,c,points,span=null,up=false){
@@ -576,7 +596,7 @@ window.KubachiLantern=(()=>{
     for(const [id] of lots[key])homes[id]?.();
     if(nearby?.packets[key]){
       nearby.build(key,far,{face,shell,hip,stick,bank,fence,poles,stack,shade,rise});
-      if(!far)nearby.lettering(T,parent,key);
+      if(!far&&!bake)nearby.lettering(T,parent,key);
       window.KubachiMarsh?.build(T,parent,key,far,{polygon,stick,shade});
     }
     if(!far)window.KubachiBurialPath?.build(key,parent,mats[4],{face,stick,polygon,shade},plant);
@@ -585,13 +605,13 @@ window.KubachiLantern=(()=>{
     if(old?.packets[key]){
       old.build(key,far,{face,polygon,stick,shade,mix,rise});
       if(!far){
-        cache.get(mats).old??=old.stone(mats[1]);
+        if(!bake)cache.get(mats).old??=old.stone(mats[1]);
         old.lanes(parent,mats[4],key,{polygon,shade,stick},plant);
       }
     }
     if(resort?.keys.includes(key)){
       resort.build(key,far,{face,polygon,stick,shade});
-      if(!far)resort.pave(T,parent,mats[4],key);
+      if(!far&&!bake)resort.pave(T,parent,mats[4],key);
     }
     for(const [id,b] of batches){
       const geo=new T.BufferGeometry();
@@ -605,6 +625,20 @@ window.KubachiLantern=(()=>{
         for(let i=0;i<uv.length;i+=8)uv.set([0,1,1,1,1,0,0,0],i);
         geo.setAttribute('uv',new T.BufferAttribute(uv,2));
       }
+      if(bake)bake.push([id,geo]);
+      else attach(T,parent,key,mats,far,id,geo);
+    }
+  }
+  function restore(T,parent,key,mats,plant,groups,plants){
+    if(!lots[key])return;
+    if(!cache.has(mats))cache.set(mats,{stone:limestone(mats[1]),metal:metal(mats[0],mats.weatherSurface||{value:new T.Vector4(0,0,0,0)})});
+    if(old?.packets[key])cache.get(mats).old??=old.stone(mats[1]);
+    if(nearby?.packets[key])nearby.lettering(T,parent,key);
+    for(const [id,points] of plants)plant?.(parent,id,points);
+    if(resort?.keys.includes(key))resort.pave(T,parent,mats[4],key);
+    for(const [id,geo] of groups)attach(T,parent,key,mats,false,id,geo);
+  }
+  function attach(T,parent,key,mats,far,id,geo){
       const obj=new T.Mesh(geo,far?mats:id===27?mats[27]:id===1?cache.get(mats).stone:id%10===0?cache.get(mats).metal:mats[id%10]);
       if(id===1&&old?.packets[key])obj.material=cache.get(mats).old;
       obj.name=(resort?.keys.includes(key)?'Kubachi Hotel':slope?.packets[key]?'Шамова':'Фонарь')+' · '+key+' / '+id;
@@ -612,7 +646,6 @@ window.KubachiLantern=(()=>{
       if(old?.packets[key])obj.name='Старое село · '+key+' / '+id;
       if(id===8||id===9)obj.castShadow=false;
       parent.add(obj);
-    }
   }
-  return {strip,mount,distant,clear,lots};
+  return {strip,mount,distant,clear,lots,restore,spans};
 })();
