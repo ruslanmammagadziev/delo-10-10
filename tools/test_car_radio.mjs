@@ -27,7 +27,7 @@ function client(localStorage={},policy={}){
   const gain={cancelScheduledValues(){},setTargetAtTime(n){this.value=n}};
   const ac={currentTime:0,createGain:()=>({gain,connect(){}}),
     createMediaElementSource:()=>({connect(){}})};
-  runInNewContext(code,{window,document,Audio,localStorage});
+  runInNewContext(code,{window,document,Audio,localStorage,Math:policy.random?Object.assign(Object.create(Math),{random:policy.random}):Math});
   const radio=window.KubachiRadio({context:()=>ac,volume:()=>1,radioBus(){}},()=>!!policy.mute,()=>{policy.mute=false},()=>clock);
   function click(fm,index){
     node.onclick({target:{closest:()=>({dataset:{fm,index}})}});
@@ -220,3 +220,38 @@ for(const [i,[title,ms]] of bulletins.entries()){
 }
 assert.equal(files.size,124);
 console.log('FM 300 draws across sessions, story gaps, news-only, mixed and song rotation, shared feed and 124 clips OK');
+
+// Real driver sessions, including WebView interruption and a passenger detour.
+{
+  const mem=new Map(),disk={getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)};
+  const drive=(q,id='own:0')=>q.radio.sync(true,true,'',null,false,id);
+  const exit=q=>q.radio.sync(false,false);
+  for(const [i,mode] of ['music','news','air'].entries()){
+    const q=client({},{random:()=>.1+i/3});
+    drive(q);assert.equal(q.radio.debug().mode,mode);assert.ok(q.radio.audible);
+    assert.equal(q.radio.bulletin,i!==0);
+    if(i===1)assert.ok(segment(q)<=100);
+    if(i===2)assert.ok(segment(q)>100);
+  }
+  const q=client(disk);
+  drive(q);q.click('music');q.click('song',5);q.player.currentTime=39.37;
+  drive(q,'street:1');assert.ok(q.radio.audible);
+  q.click('toggle');assert.ok(!q.radio.audible);
+  drive(q);assert.equal(id(q),'dargin2');assert.equal(q.player.currentTime,39.37);
+  q.radio.sync(true,true,'d',{pid:'d',at:clock,car:7,fm:{id:'osen',mode:'music',at:clock,ms:2200,on:true}});
+  assert.equal(q.radio.debug().track,'osen');
+  exit(q);drive(q);assert.equal(id(q),'dargin2');assert.equal(q.player.currentTime,39.37);
+  drive(q,'street:1');assert.ok(!q.radio.audible);
+  drive(q);q.click('toggle');exit(q);
+  const back=client(disk);drive(back);assert.ok(!back.radio.audible);
+  back.tap();assert.ok(!back.radio.audible);
+  back.click('toggle');assert.equal(id(back),'dargin2');assert.equal(back.player.currentTime,39.37);
+  exit(back);const cold=client(disk);drive(cold);assert.ok(cold.radio.audible);
+  assert.equal(cold.player.currentTime,39.37);
+  const policy={mute:true,block:true},locked=client(disk,policy);
+  drive(locked);assert.equal(locked.creates,0);assert.ok(policy.mute);
+  policy.mute=false;drive(locked);await Promise.resolve();await new Promise(r=>setTimeout(r,0));
+  assert.ok(locked.radio.debug().blocked);policy.gesture=true;locked.tap();
+  assert.ok(locked.radio.audible);assert.equal(locked.player.currentTime,39.37);
+  console.log('Random stations, car identities, garage, explicit off, passenger handoff, master mute and autoplay OK');
+}

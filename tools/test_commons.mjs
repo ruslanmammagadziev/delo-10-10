@@ -123,29 +123,14 @@ test('Payments for a workshop are local, credited once and never go to an unrela
   assert.equal((await req(1)).balance,a.balance+150);
   await reject(req(2,'service',{peer:seat[4],index:4}));
 });
-test('Village event participation is once per player and rumours respect opt-out',async()=>{
-  now=(Math.floor(now/4800000)+1)*4800000+3000000;
-  const [x,z]=VillageRules.places[6];
-  // The interval intentionally moves past the presence lease. Re-enter as real clients do.
-  await visit(2,{x,z,car:-1},'arrive');await visit(3,{x,z,car:-1},'arrive');
-  const cycle=VillageRules.event(now),before=await req(2);
-  const after=await req(2,'help',{cycle});
-  assert.equal(after.balance,before.balance+100);
-  await reject(req(2,'help',{cycle}));
-  assert((await req(3)).stories.some(s=>s.key==='event'&&s.pid===seat[2]));
-  await req(2,'quiet');
-  assert(!(await req(3)).stories.some(s=>s.pid===seat[2]));
-});
-test('The Niva and snow bank leave all market arrivals clear and help is registered beside the car',async()=>{
-  now=(Math.floor(now/4800000)+1)*4800000+3600000;
-  const [x,z]=VillageRules.places[0],[X,Z]=VillageRules.eventSite(6);
-  for(let i=-3;i<=3;i++)for(let j=0;j<5;j++)assert(Math.hypot(x+i*1.23-X,z+j*1.18-Z)>2.7);
-  const cycle=VillageRules.event(now);
-  await visit(2,{x,z,car:-1},'arrive');
-  assert.equal((await req(2)).event.kind,6);
-  await reject(req(2,'help',{cycle}));
-  await visit(2,{x:X-3,z:Z,car:-1});
-  assert.equal((await req(2,'help',{cycle})).event.count,1);
+test('Retired village missions cannot start, pay out or generate prompts',async()=>{
+  now+=60000;seq=now-1000;
+  await visit(2,{car:-1},'arrive');
+  const before=await req(2,'view',{noEvents:true});
+  assert(!before.event);
+  await reject(req(2,'help',{cycle:Math.floor(now/600000)}));
+  await reject(req(2,'vote'));
+  assert.equal((await req(2)).balance,before.balance);
 });
 test('A nearby pedestrian needs the stopped driver’s consent, even for an existing party',async()=>{
   now+=60000;seq=now-1000;
@@ -170,6 +155,12 @@ test('A nearby pedestrian needs the stopped driver’s consent, even for an exis
   await visit(1,{car:1});await visit(2,{car:-1,x:12});
   await reject(req(1,'yes',yes));
   await visit(2,{car:-1,x:3});
+  // A third player saves during a brief connection gap. A still-valid
+  // offer between the same two returning seats must survive the write.
+  now+=32000;
+  await visit(3,{});await req(3,'quiet');
+  const stopped=await api(1,{op:'tripSync',room:driver.room,seat:driver.me,pose:pose(1,1)});
+  await visit(1,{car:1});await visit(2,{car:-1,x:3});
   await req(1,'yes',yes);
   assert(!(await req(3)).links.some(v=>v.ref===ref));
   const ticket=async()=>(await req(2)).links.find(v=>v.ref===ref)?.invite;
@@ -177,9 +168,9 @@ test('A nearby pedestrian needs the stopped driver’s consent, even for an exis
   await visit(1,{car:1});
   const invite=await ticket();assert.equal(invite,driver.invite);
   const guest=await api(2,{op:'tripJoin',social:true,invite,pose:pose(-1,3)});
-  const state=await api(2,{op:'tripSync',room:guest.room,seat:guest.me,pose:{...pose(-1,1),ride:driver.me,rideVehicle:driver.vehicle}});
+  const state=await api(2,{op:'tripSync',room:guest.room,seat:guest.me,pose:{...pose(-1,1),ride:driver.me,rideVehicle:stopped.vehicle}});
   assert.equal(state.ride,driver.me);
-  for(let i=0;i<3;i++){now+=7000;await visit(1,{car:1});await visit(2,{car:-1,x:3})}
+  for(let i=0;i<7;i++){now+=7000;await visit(1,{car:1});await visit(2,{car:-1,x:3})}
   assert(!await ticket());
 });
 test('TURN response uses ephemeral credentials and ignores invalid addresses',async()=>{

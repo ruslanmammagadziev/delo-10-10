@@ -192,20 +192,11 @@ window.KubachiMarsh=(()=>{
     }
   }
   function pose(model,q,t,o){
-    if(!model.limbs||q.car>=0||q.inside||!near(q.x,q.z))return;
-    const a=clamp((water-o.position.y-.75)*2.1);
-    if(!a||!wet(q.x,q.z))return;
-    const v=t*(q.speed?4.3:2.44),w=(q.speed?.92:.37)*a;
+    if(!model.swimPose||q.car>=0||q.inside||!near(q.x,q.z))return;
+    const depth=water-o.position.y-(q.lift||0);
+    if(depth<=.75||!wet(q.x,q.z))return;
     o.children[0].visible=false;
-    o.position.y+=a*(.025+.027*sin(v));
-    model.body.rotation.z=-w*.84;
-    model.head.rotation.z=.73*w;
-    for(const l of model.limbs){
-      l.arm.rotation.set(-l.d*(.35+.68*(1+sin(v)))*a,.27*l.d,1.87*a+.94*w*cos(v));
-      l.hand.rotation.z=a*(.95+.55*sin(v-.88));l.wrist.rotation.z=-.2*a;
-      l.thigh.rotation.z=-.68*w+.31*a*sin(v+l.d*1.57);
-      l.shin.rotation.z=-.39*a*(1+sin(v+l.d*1.57));l.tailor();
-    }
+    model.swimPose(q.speed,t,depth,clamp((depth-.75)/.46));
   }
   // Tow from the eastern shore, where the road stays level. Use the same
   // parked vehicle object throughout, including borrowed cars and their wear.

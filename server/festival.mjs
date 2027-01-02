@@ -11,14 +11,15 @@ export async function festivalSchema(sql){
   await sql`ALTER TABLE kb_festival ADD COLUMN IF NOT EXISTS ballot bigint`;
 }
 export async function festival(sql,id,seat,now,q,check){
-  const cycle=rules.round(now),event=rules.current(now),op=q?.op;
-  check(['view','help','park','vote','withdraw'].includes(op));
+  const cycle=rules.round(now),op=q?.op;
+  if(op==='help')return {error:q.cycle!==cycle?'round':'closed',cycle};
+  check(['view','park','vote','withdraw'].includes(op));
   if(op!=='view'){
     const [me]=await sql`SELECT 0 AS village,pose,seq FROM kb_live WHERE uid=${id} AND seat=${seat}
       AND slot IS NOT NULL AND seen>${now-12000}`;
     check(me,409,'closed');
     const {village,pose}=me;
-    const err=q.cycle!==cycle?'round':op==='help'&&!rules.here(pose,event)?'far':
+    const err=q.cycle!==cycle?'round':
       op==='park'&&!rules.atMeet(pose)?'park':op==='vote'&&(typeof q.peer!=='string'||q.peer===seat)?'vote':'';
     if(err)return {error:err,cycle};
     // An action can only use the authenticated visitor's most recent public
@@ -37,7 +38,7 @@ export async function festival(sql,id,seat,now,q,check){
         AND NOT EXISTS(SELECT 1 FROM kb_live_blocks WHERE
           (actor=${id} AND subject=t.uid) OR (actor=t.uid AND subject=${id}))
     ) INSERT INTO kb_festival AS f(village,uid,cycle,contributed,auto,listed,choice,ballot)
-    SELECT ${village},${id},${cycle},${op==='help'?now:null}::bigint,${op==='park'?pose.car:null}::int,
+    SELECT ${village},${id},${cycle},NULL::bigint,${op==='park'?pose.car:null}::int,
       ${op==='park'?now:null}::bigint,(SELECT uid FROM candidate),(SELECT listed FROM candidate)
     WHERE (${op!=='vote'}::boolean OR EXISTS(SELECT 1 FROM candidate))
       AND (${op==='withdraw'}::boolean OR NOT EXISTS(SELECT 1 FROM racing WHERE seat=${seat}))

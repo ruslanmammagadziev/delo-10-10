@@ -12,7 +12,10 @@ const html=await readFile('site/index.html','utf8');
 assert(html.includes(brand)&&html.includes('content="'+cover+'"'));
 assert.equal(inviteRoot,'https://kubachi-rp.vercel.app/');
 assert(html.includes(inviteRoot+'i/')&&html.includes('https://t.me/kubachi_rp_bot?startapp')&&!html.includes('t.me/delo1010_bot'));
-assert((await readFile('site/kubachi/index.html','utf8')).includes(encodeURIComponent(inviteRoot+'kubachi/')));
+const landing=await readFile('site/kubachi/index.html','utf8');
+const appLink='https://t.me/kubachi_rp_bot?startapp';
+assert(landing.includes('href="'+appLink+'"'));
+assert(landing.includes('href="https://t.me/share/url?url='+encodeURIComponent(appLink)+'&amp;'));
 if(live){
   // Only test routing with synthetic codes. Never open a private invitation.
   const checkLink=async(path,destination)=>{

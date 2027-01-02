@@ -3,7 +3,7 @@
 // cars, accepts remote damage commands, or sends a public visitor to the room.
 window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
   const {min,max,atan2,cos,sin,hypot,exp}=Math;
-  const ids=new WeakMap(),cars=new Map(),cuts=new Map();
+  const ids=new WeakMap(),cars=new Map(),cuts=new Map(),taken=new Set();
   let next=0,local=0,leader='',room='',hidden=false,hiddenPatrol=false;
   const near=q=>hypot(q.x-p.x,q.z-p.z);
   // The staged getaway car is positioned separately by convoy.js on
@@ -92,7 +92,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     q.x+=k*(x-q.x)+lead*vx;q.z+=k*(z-q.z)+lead*vz;q.a+=k*norm(A-q.a);
     const speed=age>max(.65,limit)?0:v;
     const pose=fall&&source.district.falls?.find(r=>r[0]===id);
-    Object.assign(q,{paint,look,hero,turn,sway,speed,travelSpeed:Math.abs(speed),
+    Object.assign(q,{netOwner:source.pid,districtId:id,paint,look,hero,turn,sway,speed,travelSpeed:Math.abs(speed),
       police:kind===1?'uaz':kind===2?'officer':undefined,idle:!active,
       // Use the same timeout as the display list. An older stopped van
       // must stay solid until it disappears or the arrest shot starts.
@@ -120,7 +120,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       const nearby=live.people.filter(u=>!u.far&&!u.away&&u.district&&near(u)<147);
       state={room:'square',peers:nearby,me:live.seat};peers=nearby;
     }
-    if(room!==state?.room){clear();room=state?.room}
+    if(room!==state?.room){taken.clear();clear();room=state?.room}
     if(!state?.peers?.length||p.inside||p.duelling||custody.active&&!p.detained&&!custody.taking){
       if(hidden||cars.size||cuts.size||leader)clear();
       return;
@@ -180,6 +180,7 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
       if(p.ride)continue;
       const convoy=driver===source.pid;
       for(const row of rows){
+        if(taken.has(source.pid+'-'+row[0]))continue;
         if(row[0]===0){
           if(state.chase?.phase!=='invite'||state.chase.driver!==source.pid||motion.traffic().some(scripted))continue;
         }else if(row.length===18){
@@ -224,5 +225,11 @@ window.KubachiSharedStreet=function(p,trip,motion,law,custody,clockHour,world){
     return result;
   }
   const nameplate=q=>cuts.get(q?.pid)?.nameplate()||q;
-  return {update,residents,hour,actors,traffic,contacts,nameplate};
+  function claim(c){
+    const key=c.netOwner+'-'+c.districtId;
+    cars.delete(key);taken.add(key);
+    if(taken.size>64)taken.delete(taken.values().next().value);
+  }
+  const findSource=slot=>motion.traffic().find(c=>ids.get(c)===slot);
+  return {update,residents,hour,actors,traffic,contacts,nameplate,claim,findSource};
 };

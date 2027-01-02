@@ -79,3 +79,31 @@ test('Rolling windows, no accidental disclosure on privacy change, no lost entri
   await call(1,'social',{action:'policy',policy:'solo'});
   await denied(dir(1,e),'closed');
 });
+
+test('Open visits survive a two-day gap, an old client and a missing profile card',async()=>{
+  const old=await enter(91,{enroll:false});
+  await live(91,'leave',old);
+  const idle=await enter(92);
+  await db.query("UPDATE kb_live SET resident=NULL WHERE seat=$1",[idle]);
+  await live(93,'leave',await enter(93),{forget:true});
+  now+=2*day;
+  const observer=await enter(94);
+  const show=(period,search)=>dir(94,observer,'list',null,{period,search});
+  assert.equal((await show('day','Player 91')).total,0);
+  for(const p of ['week','month','all']){
+    const [older]=(await show(p,'Player 91')).people;
+    assert.equal(older.ago,2880);assert(older.ref);
+    const [legacy]=(await show(p,'Player 92')).people;
+    assert.equal(legacy.ago,2880);assert.equal(legacy.ref,'');
+    assert.equal((await show(p,'Player 93')).total,0);
+  }
+});
+
+test('Self statistics never resolve a different player from a supplied ref',async()=>{
+  await call(818,'load');
+  const a=await call(818,'residents',{action:'self',ref:'x'.repeat(24)});
+  assert.equal(a.sessions,1);assert.equal(a.owner,false);
+  assert.equal(a.wins,0);assert.equal(a.horses,0);
+  now+=61000;await call(818,'activity');
+  assert.equal((await call(818,'residents',{action:'self'})).sessions,2);
+});

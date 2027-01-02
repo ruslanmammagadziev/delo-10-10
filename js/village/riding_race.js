@@ -228,10 +228,10 @@ window.KubachiRideRace=function(ui){
   function hud(r,me,t,confirm,reconnecting,rank,time){
     if(!$('eq-force')){
       play.className='circuit riding-heat';
-      play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="lf-position"></strong><span id="lf-time"></span><div id="vs-line"><i></i></div></div>'+
-        b('lf:quit','Выйти')+'</div><div id="vs-count"><span id="lf-count"></span></div>'+
+      play.innerHTML='<div id="vs-top"><div class="eq-telemetry"><div class="vs-card"><strong id="lf-position"></strong><span id="lf-time"></span><div id="vs-line"><i></i></div></div>'+
         '<div id="eq-panel"><div><b id="eq-goal"></b><span id="eq-hits"></span></div><div id="eq-lane"><i></i><em></em></div>'+
         '<div id="eq-energy"><strong id="eq-force"></strong><span id="eq-pace"></span></div><div id="eq-power"><i></i></div></div>'+
+        '</div>'+b('lf:quit','Выйти')+'</div><div id="vs-count"><span id="lf-count"></span></div>'+
         '<div id="hudbot"><div id="ride"><div class="rack">'+hold('a','Влево','left')+hold('d','Вправо','right')+'</div>'+
         '<div class="rack">'+hold('s','Тише')+hold('w','Галоп')+'</div></div></div>';
     }
@@ -245,9 +245,9 @@ window.KubachiRideRace=function(ui){
     lastHint=message;
     fill('lf-count',message);if($('vs-count').hidden!==!message)$('vs-count').hidden=!message;
     $('vs-count').classList.toggle('lf-notice',message.length>4);
-    fill('lf-position',(rank(r).indexOf(me)+1)+' / '+r.members.length+'　·　'+left+' м');
+    fill('lf-position',(rank(r).indexOf(me)+1)+' / '+r.members.length+'  ·  '+left+' м');
     fill('lf-time',reconnecting?'Восстанавливаем связь…':me.finish?'Ждём остальных · '+max(0,ceil((r.until-t)/1000))+' с':
-      time(r.startAt?max(0,t-r.startAt):0)+'　'+track.name);
+      time(r.startAt?max(0,t-r.startAt):0)+'  ·  '+track.name);
     $('vs-line').firstChild.style.width=(100*s.m/track.length)+'%';
     if($('eq-panel').hidden!==!!s.time)$('eq-panel').hidden=!!s.time;
     fill('eq-force',s.tired?'Переведи дух':(award>t?'Рывок!':'Силы')+' · '+round(s.energy)+'%');

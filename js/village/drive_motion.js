@@ -742,7 +742,10 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
   // vehicle should teleport back to.
   const lanes=world.atlas.routes.map((points,id)=>{
     const xs=points.map(a=>a[0]),zs=points.map(a=>a[1]);
-    return {id,points,speed:3.8+id%5*.57,x0:min(...xs),z0:min(...zs),x1:max(...xs),z1:max(...zs)};
+    // A Niva waiting at a route end used to look like the old
+    // stranded car on the square, even after that event was retired.
+    const market=points.some(([x,z])=>hypot(x+8,z-13)<36);
+    return {id,points,market,speed:3.8+id%5*.57,x0:min(...xs),z0:min(...zs),x1:max(...xs),z1:max(...zs)};
   });
   // On this bend a cruising patrol and an approaching car must use the
   // same passing bays. Pursuit orders take over again on the first alarm.
@@ -853,7 +856,7 @@ window.KubachiDriveMotion=function(world,p,onDamage=()=>{},onCrash=()=>{}){
       const u=x+(X-x)*(at-i),v=z+(Z-z)*(at-i),a=atan2(Z-z,X-x);
       const d=hypot(u-p.x,v-p.z);
       if(d<clear||d>radius||!world.ready(u,v)||hypot(u+6,v+1)<10)continue;
-      candidates.push({x:u,z:v,a,car:[0,3,1][id%3],lane,i,d});
+      candidates.push({x:u,z:v,a,car:[0,lane.market?2:3,1][id%3],lane,i,d});
     }
     const weight=c=>c.d-.39*((c.x-p.x)*cos(p.a)+(c.z-p.z)*sin(p.a));
     candidates.sort((a,b)=>weight(a)-weight(b));

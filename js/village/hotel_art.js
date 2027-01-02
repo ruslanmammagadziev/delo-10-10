@@ -487,7 +487,7 @@ window.KubachiHotelArt=function(T,phone=false){
     const x=p.ix,z=p.iz,walk=H.stairs(x,z),swim=H.swimming(p),seat=p.sitting;
     const y=-500+H.height(p),yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const origin=y+(swim?.41:seat?1.13:1.55);
-    let arm=swim?2.54:seat?(p.lower&&z<0?3.48:2):walk?1.27:2.24;
+    let arm=swim?3.25:seat?(p.lower&&z<0?3.48:2):walk?1.27:2.24;
     for(let i=.1;i<=arm;i+=.085){
       const X=x-dx*i,Z=z-dz*i;
       if((abs(Z-(p.lower?-2.94:4.25))<.46&&H.cols.some(c=>abs(X-c)<.45))||
@@ -504,11 +504,11 @@ window.KubachiHotelArt=function(T,phone=false){
     if(actors.has('me'))actors.get('me').o.visible=!head;
     if(head)arm=0;
     const pitch=max(-.51,min(.68,cam.pitch||0));
-    const rise=(walk?.46*dx:swim?.24:seat&&!p.lower?.51:seat?.21:.193)+pitch;
+    const rise=(walk?.46*dx:swim?.39:seat&&!p.lower?.51:seat?.21:.193)+pitch;
     const eye=min(walk?-.28+max(y+3.42,-500.3):y+3.37,origin+arm*rise);
     camera.position.set(x-arm*dx,max(y+.28,eye),z-arm*dz);
     const focus=seat&&!p.lower?.59:0;
-    camera.lookAt(x+dx*2.3+focus*cos(p.a),origin-2.3*(pitch+(walk?.37*dx:seat&&!p.lower?.21:swim?.013:.064)),z+dz*2.3+focus*sin(p.a));
+    camera.lookAt(x+dx*2.3+focus*cos(p.a),origin-2.3*(pitch+(walk?.37*dx:seat&&!p.lower?.21:swim?.22:.064)),z+dz*2.3+focus*sin(p.a));
   }
   function pose(model,q,t,o){
     if(q.inside!==8)return;
@@ -521,19 +521,9 @@ window.KubachiHotelArt=function(T,phone=false){
         l.tailor();
       }
     }
-    if(!H.swimming(q)||!model.limbs)return;
+    if(!H.swimming(q)||!model.swimPose)return;
     o.children[0].visible=false;
-    const w=abs(q.speed)>.12?1:0,phase=t*(w?3.9:2.1);
-    const dip=w?1.02:.32;
-    o.position.y-=1.38;
-    model.body.position.set(0,(1.39-.57*cos(dip)+.032*sin(phase))/model.root.scale.x,0);
-    model.body.rotation.set(0,0,-dip);model.head.rotation.z=dip*.87;
-    for(const l of model.limbs){
-      l.arm.rotation.set(-l.d*(.89+.65*sin(phase)),.28*l.d,1.75+.82*cos(phase));
-      l.hand.rotation.z=.69+.52*sin(phase-.85);l.wrist.rotation.z=-.1;
-      l.thigh.rotation.set(-l.d*.16,0,-.17*w+.21*sin(2*phase+l.d*1.57));
-      l.shin.rotation.z=-.23-.197*sin(phase+l.d*1.57);l.tailor();
-    }
+    model.swimPose(q.speed,t,-.076,1);
   }
   return {root,update,view,pose,glazing};
 };

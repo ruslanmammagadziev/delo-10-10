@@ -15,7 +15,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
   const at=i=>Math.hypot(p.x-spots[i][0],p.z-spots[i][1]);
   const active=()=>opened()==='villageDays',cmd=(k,s,cls='',off=false)=>b('vd:'+k,s,cls,off);
   let page='',busy=false,epoch=0,book,bench,stash,banquet,photo,photoAt=0,lastShot=0,member=false,ride,task,round,stall;
-  let nextCue=0,announced,leader='',convoyStage=0;
+  let nextCue=0,leader='',convoyStage=0;
   const show=(key,name,view,over='Кубачи RP')=>{
     page=key;dismissToast();sheet(name,'<div class="vd vd-'+key+'">'+view+'</div>','villageDays',over);
   };
@@ -398,10 +398,6 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     const ramp=x=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a)};
     p.valleyMist=p.nightFog?ramp(Math.min(u-45,51-u)/2.5):0;
     p.powerLoss=p.blackout?ramp(Math.min(u-25,29-u)*6):0;
-    if(announced!==(e||null)){
-      if(announced!==undefined&&!opened()&&e)toast(e[2]+' · '+e[3]);
-      announced=e||null;
-    }
     if(round)rhythm();
     if(task){
       if(p.car!==9||!p.marketDemo||p.fest!==2||t>=task.end){dropPrank(false,true);return}

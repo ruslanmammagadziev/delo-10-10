@@ -62,11 +62,14 @@ test('A lost acknowledgement at the car meet confirms the display with one read 
   assert.match(a.toasts.at(-1),/Машина на показе/);
   a.live.leave();assert.equal(a.cam.meetView,0);assert.equal(a.f.board.cars.length,0);
 });
-test('Completed events accept more helpers without misleading progress or covering the panel',async()=>{
+test('Legacy event scores and actions no longer show missions, alerts or prompts',async()=>{
   const a=client();await a.enter();a.p.car=-1;
+  const before=a.calls.length;
   a.f.receive({event:{...a.f.board,score:5,helped:true}});
-  await a.f.act('lf:event');assert.equal(a.notify.hidden,true);
-  assert.match(a.box.innerHTML,/Участников · 5/);assert.doesNotMatch(a.box.innerHTML,/5 \/ 2|Зажгите два фонаря/);
+  await a.f.act('lf:event');await a.tick();await a.tick();
+  assert.equal(a.opened,'');assert.equal(a.calls.length,before);
+  assert.ok(!a.f.prompt());assert.ok(!a.notify.innerHTML);
+  assert.doesNotMatch(a.f.cards(),/lf:event|lf:help|Участников · 5|Зажгите два фонаря/);
 });
 test('Open finish stays put until dismissed, the rematch uses a new id and loan cars never modify the garage',async()=>{
   const a=client();await a.enter();await a.f.act('lf:race');

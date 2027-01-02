@@ -1,3 +1,4 @@
+import {takeCar} from './car_take.mjs';
 import {craftSchema,craft} from './craft.mjs';
 import {commonsSchema,commons} from './commons.mjs';
 import {residentSchema,activity,census,residents} from './residents.mjs';
@@ -87,6 +88,7 @@ function pose(p,name){
 export async function play(sql,{id,name,username,botId},q){
   check(q&&typeof q==='object');
   const {op,room,invite}=q;
+  if(op==='takeCar')return takeCar(sql,id,q,check);
   if(op==='residents')return residents(sql,id,q,check,nonce);
   if(op==='census')return census(sql,id,check);
   if(op==='activity')return activity(sql,id,nonce);
@@ -101,7 +103,16 @@ export async function play(sql,{id,name,username,botId},q){
   if(op==='craft')return craft(sql,{id},q,check,nonce);
   if(op==='commons')return commons(sql,{id},q,check,nonce);
   if(op==='square')return square(sql,{id,name},q,check,nonce,publicName);
-  if(op==='live')return live(sql,{id,name,username},q,check,nonce);
+  if(op==='live'){
+    const sync=()=>live(sql,{id,name,username},q,check,nonce);
+    try{return await sync()}catch(error){
+      // A player already in the village may poll the new worker before
+      // the first admission ran migrations. Retry only the missing column.
+      if(q.action!=='sync'||error.code!=='42703'||!error.message?.includes('taken'))throw error;
+      await sql`ALTER TABLE kb_live ADD COLUMN IF NOT EXISTS taken jsonb`;
+      return sync();
+    }
+  }
   if(op==='tripOpen')await sql`DELETE FROM kb_direct WHERE expires<=now()`;
   if(op==='social')return social(sql,{id,name,botId},q,check,nonce);
   if(op==='tripLeave'||op==='tripOpen'||op==='tripJoin'){

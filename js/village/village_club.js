@@ -2,7 +2,7 @@
 window.KubachiVillageClub=function(ui){
   const {p,live,world,T,cloud,trip,go,close,opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam}=ui;
   const rules=VillageRules,time=live.clock,dist=(x,z)=>Math.hypot(x-p.x,z-p.z);
-  const title={rp:'Кубачи RP',bid:'Торг',pay:'Подарок',person:'Действия рядом',event:'Сегодня в селе',wallet:'Мой кошелёк',market:'Авторынок',garage:'Мой гараж',property:'Дома и дело',race:'Уличные гонки',manage:'За рулём',board:'Самый быстрый в Кубачи',offers:'Приглашения',news:'Сельские слухи',pitch:'Футбол',circle:'Знакомые',sale:'Моя машина',order:'Вызвать такси',sprint:'Вызов на гонку'};
+  const title={rp:'Кубачи RP',bid:'Торг',pay:'Подарок',person:'Действия рядом',wallet:'Мой кошелёк',market:'Авторынок',garage:'Мой гараж',property:'Дома и дело',race:'Уличные гонки',manage:'За рулём',board:'Самый быстрый в Кубачи',offers:'Приглашения',news:'Сельские слухи',pitch:'Футбол',circle:'Знакомые',sale:'Моя машина',order:'Вызвать такси',sprint:'Вызов на гонку'};
   const signs={hand:'Пожать руку',hug:'Обняться',five:'Дать пять',photo:'Фото вдвоём',home:'В гости',ride:'Подвезти',dance:'Лезгинка',keys:'Дать ключи',tow:'Взять на буксир',radio:'Доверить радио',taxi:'Такси',family:'Семейный бюджет',flowers:'Букет',money:'Перевод',rescue:'Помощь'};
   let view,visit='',due=0,mode='rp',target='',serial='',spot=5,price=500,busy=false,polling=false,latest=0,sequence=0;
   let hornAt=0,switches=0,stance=0,until=0,autoCar,trial,area,animation,nearestTime=0;
@@ -17,7 +17,7 @@ window.KubachiVillageClub=function(ui){
   const self=()=>view?.garage.find(c=>c.serial===serial);
   const amount=()=>'<input type="number" step="1" inputmode="numeric" id="vc-amount" min="1" max="25000" aria-label="Сумма" value="500">';
   const sum=()=>Number(document.getElementById('vc-amount')?.value);
-  const eventTitle=e=>rules.events[e.kind][1];
+
   const pending=()=>view?.links.filter(v=>v.incoming&&!v.ok).length||0;
   const races=()=>view?.races||[];
   const playing=()=>races().find(r=>r.joined&&r.go&&!r.ended&&!r.out);
@@ -53,7 +53,7 @@ window.KubachiVillageClub=function(ui){
   function render(){
     if(mode==='manage')return controls();
     if(!view)return note('Проверяем связь с селом…')+button('refresh','Обновить');
-    const e=view.event,[i,name,task,action]=rules.events[e.kind],u=find(target),m=view.football;
+    const u=find(target),m=view.football;
     switch(mode){
     case 'rp':return work.render();
     case 'offers':return invitations();
@@ -89,11 +89,6 @@ window.KubachiVillageClub=function(ui){
         (!r.ended?button('nav:'+r.spot,'Показать финиш'):''))).join('')+
       live.people.filter(v=>v.car>=0&&!v.riding&&near(v)<12).map(v=>line('duel:'+v.pid,v.name,cars[v.car],'auto')).join('')+b('lf:race','Открытая гонка по трассе');
     case 'board':return note('Победы в уличных гонках за эту неделю')+(view.top.map((v,j)=>note((j+1)+'. '+html(v.name)+' · '+v.wins+' · лучший результат '+(v.best/1000).toFixed(1)+' с')).join('')||note('Первое место пока свободно.'));
-    case 'event':return box(name,note(names[i]+' · ещё '+Math.ceil(((e.cycle+1)*600000-time())/60000)+' мин')+note(task+' · участников '+e.count)+grid(button(e.kind===6?'eventNav':'nav:'+i,'Маршрут'),button('eventGo','На место'))+
-      (e.kind===1?button('pitch','Собрать команды',true):button('help',e.mine?'Ты участвуешь':e.kind===0&&p.car>=0?'В кортеж':action,true,e.mine))+
-      (e.kind===3?e.participants.map(v=>button('vote:'+v.pid,html(v.name)+' · ♥ '+v.votes)).join(''):''))+
-      live.people.filter(v=>v.sos).map(v=>line('person:'+v.pid,v.name,v.sos==='bog'?'Машина в болоте':'Полицейская погоня')).join('')+
-      b('lf:meet','Автосходка')+b('lv:event','Другие встречи');
     case 'pitch':return box(m.scores.join('　·　'),note('До пяти голов. Подойди к мячу и направь персонажа в сторону ворот. Кнопка удара появится рядом с мячом.')+button('field','На школьное поле')+
       grid(button('team:1','Красные',m.team===1),button('team:2','Синие',m.team===2))+
       m.teams.map(v=>note((v.team===1?'🔴 ':'🔵 ')+html(v.name))).join('')+(m.team?button('team:0','Покинуть поле'):''));
@@ -113,7 +108,6 @@ window.KubachiVillageClub=function(ui){
       bog:[n+' выручает земляков у болота. Ещё один повод возить с собой трос.'],
       police:['В селе погоня. Говорят, '+n+' помог другу уйти из виду.'],
       taxi:['Такси прибыло! За рулём '+n+'. В этот раз никто не опоздал.'],
-      event:[n+' уже на месте. В селе сегодня «'+rules.events[s.item]?.[1]+'».','На лавке говорят, что '+n+' участвует в деле «'+rules.events[s.item]?.[1]+'».']
     }[s.key]||[n+' на площади.']).at(s.at%2?-1:0);
   };
   let confirmation;
@@ -128,13 +122,13 @@ window.KubachiVillageClub=function(ui){
     confirmation={key:stamp(id),until:time()+7000};el.textContent=label;el.classList.add('main');
     setTimeout(()=>{if(el.isConnected&&confirmation?.until<=time()){confirmation=null;screen='';redraw()}},7100);
   }
-  let phrase,lastPhrase=0,sound,ballMesh,prop,cable,ticker,screen,review,secret,loan,announceAfter=0,attempt=0,selected='',held=false;
+  let phrase,lastPhrase=0,sound,ballMesh,cable,ticker,screen,review,secret,loan,announceAfter=0,attempt=0,selected='',held=false;
   // The bulletin announces the event. Player names stay on the phone,
   // never interpolated into an audio stream or sent to a speech provider.
   function listen(manual=false){
     const s=view?.stories[0],voice=ui.voice;
     if(!s||!voice?.cue||ui.muted()||voice.busy||!manual&&(phrase===s.ref||time()-lastPhrase<90000||time()-s.at>300000))return false;
-    const topic=['win','football','sale','bog','police','taxi','event'].indexOf(s.key);
+    const topic=['win','football','sale','bog','police','taxi'].indexOf(s.key);
     if(topic<0)return false;
     const accepted=voice.cue('local',topic*2+(s.at%2),{background:true});
     if(accepted){phrase=s.ref;lastPhrase=time()}
@@ -190,6 +184,7 @@ window.KubachiVillageClub=function(ui){
       if(r.ended&&(r.joined||r.bet))once('end'+r.ref,()=>{ui.unmark();toast(r.winner?'На финише '+r.winner+' · банк '+money(r.pot):'Заезд отменён. Взносы возвращены.',4200)});
     }
     if(loan&&!positions().some(o=>o.ref===loan)){finishLoan();toast('Ключи возвращены')}
+    if(selected)p.clubSale=view.sales.some(item=>item.serial===selected);
     if(selected&&!view.garage.some(c=>c.serial===selected))finishLoan();
   }
   const failures={vanTaken:'Сосед забрал пассажиров. Подожди следующую группу',change:'Проверь сдачу и попробуй ещё раз',cabBusy:'Такси занято. Заверши поездку или отмени заказ',cabOff:'Этот водитель сейчас не на смене',hood:'Встань сбоку у переднего крыла и остановись',shift:'Сначала выйди на нужную смену',full:'Нет свободного места',early:'Ещё рано, попробуй чуть позже',found:'Корову уже вернули',passenger:'Сначала сядь пассажиром',taxi:'Выбери водителя и финиш не ближе 75 м. Нужно 300 монет',foot:'Сначала оба выйдите из машины',car:'Обе машины должны остановиться рядом',party:'Ведущий компании должен отправить приглашение',funds:'Проверь сумму и остаток кошелька',pending:'Подожди ответа или выбери более далёкий финиш',far:'Подойди ближе и попробуй снова',expired:'Предложение уже недоступно',family:'Проверь, нет ли уже общего бюджета',later:'Секунду, предыдущее действие ещё обрабатывается',closed:'Войди в общее село',retry:'Попробуй ещё раз'};
@@ -203,11 +198,16 @@ window.KubachiVillageClub=function(ui){
         await new Promise(done=>setTimeout(done,writeAfter-performance.now()));
         if(session!==live.seat)return false;
       }
-      const data=await cloud.api('commons',{seat:session,action,opId,...extra});
+      const data=await cloud.api('commons',{seat:session,action,opId,noEvents:true,...extra});
       if(!read)writeAfter=performance.now()+220;
-      if(session!==live.seat||n<latest||!data?.event)return false;
+      if(session!==live.seat||n<latest||!data?.links)return false;
       latest=n;view=data;react();redraw();return true;
     }catch(err){
+      if(err.message==='expired'&&(extra.kind==='ride'||extra.kind==='lift'||action==='stop'||action==='no')){
+        due=0;
+        if(!quiet)toast('Запрос на поездку закрыт. Подойди к двери и нажми «Подсесть»');
+        return false;
+      }
       const cabErrors={door:'Подойди к остановившейся машине',cabStop:'Останови такси и попробуй ещё раз',cabModel:'Вернись в машину, на которой забрал пассажира'};
       if(!quiet&&(!read||!view&&opened()==='villageClub'))toast(cabErrors[err.message]||failures[err.message]||'Действие недоступно. Проверь связь и условия.');
       return false;
@@ -228,7 +228,7 @@ window.KubachiVillageClub=function(ui){
   function atDoor(u){
     return u&&!u.away&&!u.far&&!u.stale&&!u.together&&!u.inside&&!u.riding&&u.car>=0&&
       u.lift<.26&&Math.abs(u.speed)<1.2&&Math.abs(u.net.speed)<1.2&&ui.atCar(u,3.8)&&
-      work.role(u.pid)!=='van';
+      (u.car!==8||work.role(u.pid)!=='van');
   }
   function liftChoice(contact){
     if(!access()||!view||!ui.allowed()||work.duty()||boarding||joiningLift||waitingLift||
@@ -237,7 +237,10 @@ window.KubachiVillageClub=function(ui){
     if(contact){if(!atDoor(contact))return}
     else for(const u of live.people)if(atDoor(u)&&(!driver||near(u)<near(driver)))driver=u;
     if(!driver)return;
-    const offer=view.links.find(o=>o.pid===driver.pid&&o.kind==='ride'&&o.incoming&&!o.ok);
+    const agreed=view.links.find(o=>o.pid===driver.pid&&o.ok&&o.invite&&time()-o.ok<45000&&
+      (o.kind==='lift'&&!o.incoming&&o.model===driver.car||o.kind==='ride'&&o.incoming));
+    if(agreed)return ['nb:joinCar:'+agreed.ref,'Сесть'];
+    const offer=view.links.find(o=>o.pid===driver.pid&&o.kind==='ride'&&o.incoming&&!o.ok&&time()-o.at<60000);
     return offer?['nb:yes:'+offer.ref,'Подсесть']:['nb:lift:'+driver.pid,'Подсесть'];
   }
   async function askLift(pid){
@@ -247,6 +250,8 @@ window.KubachiVillageClub=function(ui){
     if(waitingLift||joiningLift)return;
     if(opened())close();
     live.wake();
+    const existing=view.links.find(o=>o.kind==='lift'&&!o.incoming&&o.pid===pid&&!o.ok&&time()-o.at<60000);
+    if(existing){waitingLift=existing.ref;due=0;return}
     if(!await request('ask',{kind:'lift',peer:pid,model:driver.car}))return;
     const o=view.links.find(v=>v.kind==='lift'&&!v.incoming&&v.pid===pid&&!v.ok);
     if(o){waitingLift=o.ref;due=0}
@@ -275,16 +280,17 @@ window.KubachiVillageClub=function(ui){
   function checkLift(){
     const o=view.links.find(v=>v.ref===waitingLift);
     if(!o){waitingLift=null;toast('Запрос на поездку закрыт');return}
-    if(!ui.onFootAtCar()||!ui.allowed()||trip.state||!atDoor(find(o.pid))||opened()||time()-o.at>30000){
+    const driver=find(o.pid);
+    if(!ui.onFootAtCar()||trip.state||time()-(o.ok||o.at)>(o.ok?45000:60000)||
+       driver&&!driver.away&&near(driver)>6){
       waitingLift=null;
       if(!o.ok)request('stop',{ref:o.ref},true);
       return;
     }
-    if(o.ok){
-      waitingLift=null;
-      if(o.invite)joinLift(o);
-      else toast('Водитель согласился. Подойди к машине ещё раз');
-    }
+    // A menu or a brief stop on a slope is not a refusal. Keep the
+    // explicit request; only board after the UI and both poses agree.
+    if(!o.ok||!o.invite||opened()||!ui.allowed()||!atDoor(driver)||driver.car!==o.model)return;
+    waitingLift=null;joinLift(o);
   }
   async function join(o){
     if(o?.kind==='lift')return joinLift(o);
@@ -316,11 +322,12 @@ window.KubachiVillageClub=function(ui){
   }
   function finishLoan(){
     if((trial||selected||loan)&&p.clubCar&&p.marketDemo&&!p.ride&&p.car>=0)ui.release();
-    loan='';selected='';trial=0;p.clubCar=false;
+    loan='';selected='';trial=0;p.clubCar=false;p.clubSale=false;
   }
   function use(c,seconds=0,ref=''){
     if(!ui.allowed()||!c)return toast('Сначала закончи текущее дело');
     finishLoan();loan=ref;selected=seconds||loan?'':c.serial;trial=seconds?time()+seconds*1000:0;
+    p.clubSale=!!trial||!!selected&&view.sales.some(item=>item.serial===selected);
     let spot=seconds?[-18.8,7.58,.42]:ref?[c.x,c.z,c.a]:[p.x,p.z,p.a];
     if(c.model===8&&view?.rp?.role==='van'&&!seconds&&!ref&&dist(...rules.places[0])<11){
       // The spawn itself is a pedestrian square. Issue the van at a free lay-by
@@ -336,7 +343,7 @@ window.KubachiVillageClub=function(ui){
     if(seconds)toast('Тест-драйв · '+seconds+' с');
   }
   async function act(id){
-    const [,op,i,j]=id.split(':'),a=Number(i),e=view?.event;
+    const [,op,i,j]=id.split(':'),a=Number(i);
     if(op==='manage'||op==='switch'||op==='flash'||op==='stance'||op==='hood'||op==='sit'){
       const c=car();
       if(op==='manage')return open(op);
@@ -365,7 +372,7 @@ window.KubachiVillageClub=function(ui){
     if(op==='lift')return askLift(i);
     if(op==='stop'&&waitingLift===i)waitingLift=null;
     const link=view.links.find(o=>o.ref===i),race=races().find(r=>r.ref===i),listing=view.sales.find(v=>v.serial===i);
-    if(op==='eventNav'&&e?.kind===6)return ui.mark(...rules.eventSite(6),eventTitle(e));
+
     if(op==='nav'||op==='startAt'){
       if(op==='nav')return go('mark'+i);
       if(race)ui.mark(...race.start,'Старт гонки');return;
@@ -378,6 +385,13 @@ window.KubachiVillageClub=function(ui){
     if(op==='ask'&&i==='taxi'){
       if(view.rp.peers.some(v=>v.pid===target&&v.role==='taxi'&&v.car>=0&&!v.occupied))return open('order');
       work.enter('cabs');return open('rp');
+    }
+    if(['joinCar','yes','no','stop'].includes(op)&&!link){
+      due=0;return toast('Запрос уже закрыт. У машины можно отправить новый');
+    }
+    if(op==='yes'&&link.ok){
+      if(link.kind==='ride'&&link.invite)return join(link);
+      due=0;return toast('Ответ уже принят');
     }
     if(op==='ask'||op==='askTaxi'||op==='yes'){
       const kind=op==='yes'?link?.kind:op==='askTaxi'?'taxi':i;
@@ -403,7 +417,7 @@ window.KubachiVillageClub=function(ui){
       return use(link,0,link.ref);
     }
     if(op==='challenge'){if(await request('sprint',{peer:target,price,spot}))open('race');return}
-    if(['takeCar','try','inspect','gallery','exhibit','showMarket','address','field','eventGo'].includes(op)){
+    if(['takeCar','try','inspect','gallery','exhibit','showMarket','address','field'].includes(op)){
       if(!ui.allowed())return toast('Заверши текущее дело, чтобы переместиться');
       if(op==='takeCar')return use(self());
       if(op==='try')return use(listing,45);
@@ -429,18 +443,13 @@ window.KubachiVillageClub=function(ui){
         return ui.travel(rules.addresses[a]);
       }
       if(op==='field'){close();ui.visit([...rules.court(-1,-1.25),2.077]);return toast('Футбол · выбери команду у мяча')}
-      if(op==='eventGo'){
-        ui.travel(rules.events[e.kind][0],p.car>=0&&[0,3].includes(e.kind));
-        if(e.kind===6)ui.mark(...rules.eventSite(6),eventTitle(e));
-        return;
-      }
       area='market';return ui.travel(0);
     }
     const actions={
       buy:{ref:i},unsell:{ref:i},sell:{ref:serial,price:sum()},submitBid:{ref:serial,price:sum()},agree:{ref:i,peer:j},stock:{model:a},
       estate:{index:a},service:{index:Number(j),peer:i},send:{peer:target,price:sum()},flowers:{peer:target},pool:{},take:{},split:{},
       fare:{ref:i},no:{ref:i},stop:{ref:i},skip:{ref:i},bet:{ref:i,peer:j},join:{ref:i},go:{ref:i},cancel:{ref:i},
-      help:{cycle:e.cycle},team:{team:a},kick:{},quiet:{},vote:{peer:i},rescue:{peer:target}
+      team:{team:a},kick:{},quiet:{},rescue:{peer:target}
     };
     if(!Object.hasOwn(actions,op))return;
     if(op==='service'&&j==='4'&&(p.car<0||p.stolen||p.marketDemo))return toast('Подъезжай на своей машине из личного гаража');
@@ -453,10 +462,8 @@ window.KubachiVillageClub=function(ui){
     if(['buy','unsell','stock'].includes(op))return open('garage');
     if(['send','flowers'].includes(op)){open('wallet');return toast('Передано ✓')}
     if(op==='service'&&j==='4')ui.fix();
-    if(op==='team'||op==='rescue'||op==='help'){
+    if(op==='team'||op==='rescue'){
       close();
-      if(op==='help'&&e.kind===0&&p.car>=0){ui.mark(...rules.places[5],'Кортеж · Отель «Кубачи»');return toast('Включили ленты и аварийку. Собираемся у отеля!')}
-      if(op==='help'&&[0,5,7].includes(e.kind))animate(e.kind===7?'photo':'dance',null,time()+15000);
       toast(op==='team'?(a?'Команда выбрана':'Ты вышел из команды'):'Готово · +100 ◈');
     }
     if(op==='fare'){ui.unmark();close();if(!view.rp.cab?.paid)toast('Поездка оплачена · +300 ◈')}
@@ -480,9 +487,6 @@ window.KubachiVillageClub=function(ui){
       if(dist(...rules.court(v.x,v.z))<2.6)return ['nb:kick','Удар'];
     }
     if(pending())return ['nb:offers','Приглашение'];
-    const e=view.event,site=rules.eventSite(e.kind);
-    const nearby=dist(...site);
-    if(!e.mine&&((e.kind===2||e.kind===6)&&e.count<3&&nearby<(e.kind===6?5:8)||e.kind===4&&!e.count&&dist(site[0]+5,site[1]+4)<3.8))return ['nb:help',rules.events[e.kind][3]];
     if(p.car<0){
       const home=view.house.find(i=>i<3&&dist(...window.KubachiLanes[rules.homes[i]])<4.2);
       if(home!=null)return ['nb:address:'+home,'Мой дом'];
@@ -490,23 +494,14 @@ window.KubachiVillageClub=function(ui){
     if(races().some(r=>!r.ended&&!r.go&&r.invited&&!r.joined))return ['nb:race','На старт'];
     return null;
   }
-  let snowCycle=-1;
   function actors(){
-    if(!view||!access()||p.inside){snowCycle=-1;return []}
+    if(!view||!access()||p.inside)return [];
     const yard=dist(...rules.exhibition)<74&&(view.exhibit||area==='hotel');
-    if(!yard&&dist(...rules.places[0])>65){snowCycle=-1;return []}
+    if(!yard&&dist(...rules.places[0])>65)return [];
     const page=Math.max(0,Math.floor(view.sales.findIndex(c=>c.serial===review)/5));
     const carsHere=yard?(area==='hotel'?view.garage:view.exhibit.cars):view.sales.slice(page*5,page*5+5);
     const parking=yard&&window.KubachiResort.parts.find(v=>v.type==='parking');
     const items=[];
-    const e=view.event;
-    if(e.kind===6&&e.count<3&&!yard&&world.orderCar(3)){
-      const [x,z]=rules.eventSite(6);
-      const car={pid:'market-car-club-snow',car:3,x,z,a:-1.19,paint:2,inside:0,parked:true,look:1,speed:0,instrument:{switches:3}};
-      // The event may start mid-walk, or load after the player arrives.
-      if(snowCycle!==e.cycle&&dist(x,z)>(p.car>=0?5.2:2.7)&&world.pass(car,x,z))snowCycle=e.cycle;
-      if(snowCycle===e.cycle)items.push(car);
-    }
     for(const [i,c] of carsHere.slice(0,yard?12:5).entries()){
       if(!world.orderCar(c.model))continue;
 
@@ -514,7 +509,7 @@ window.KubachiVillageClub=function(ui){
       const [x,z,a]=yard?[...parking.p(.2,offset*.424),Math.atan2(parking.s,parking.c)]:[-17+i*3,5.75,.5*Math.PI];
       const pid='market-car-club-'+(c.serial||i);
       if(!world.pass({car:c.model,a,x,z,pid,parked:true},x,z))continue;
-      const show={pid,x,z,a,car:c.model,paint:c.paint,kit:c.kit,livery:c.livery,parked:true,look:0,speed:0,inside:0,hood:!!review&&c.serial===review};
+      const show={pid,x,z,a,forSale:!yard||!!c.forSale||!!c.serial&&view.sales.some(item=>item.serial===c.serial),car:c.model,paint:c.paint,kit:c.kit,livery:c.livery,parked:true,look:0,speed:0,inside:0,hood:!!review&&c.serial===review};
       if(show.hood&&cam.service?.showroom)cam.service.car={...show,roadY:world.ground(x,z),roadPitch:0};
       items.push(show);
     }
@@ -565,7 +560,7 @@ window.KubachiVillageClub=function(ui){
     world.scene.add(group);return group;
   }
   function props(){
-    const m=view.football,e=view.event;
+    const m=view.football;
     if(ballMesh)ballMesh.visible=false;
     work.field(makeProp);
     if(!p.inside&&dist(...rules.court())<46){
@@ -580,17 +575,6 @@ window.KubachiVillageClub=function(ui){
       const ball=rules.ball(m.ball,time()),[x,z]=rules.court(ball.x,ball.z);
       ballMesh.position.set(x,16.53,z);ballMesh.rotation.set(ball.z*5,0,-ball.x*5);ballMesh.visible=true;
     }
-    if(prop&&prop.kind!==e.kind){
-      prop.removeFromParent();prop.traverse(v=>{v.geometry?.dispose();v.material?.dispose()});prop=null;
-    }
-    if(![2,4,6].includes(e.kind))return;
-    const [x,z]=rules.eventSite(e.kind),X=x+(e.kind===4?5:0),Z=z+(e.kind===4?4:0);
-    const show=(e.kind!==6||snowCycle===e.cycle)&&!p.inside&&dist(X,Z)<66&&e.count<(e.kind===4?1:3);
-    if(prop)prop.visible=show;
-    if(!show)return;
-    if(e.kind===4&&prop)prop.rotation.y=-.46+.28*Math.sin(time()/1700);
-    if(!prop){prop=makeProp(e.kind);prop.kind=e.kind}
-    prop.scale.setScalar(1-e.count*.26);prop.position.set(X,world.ground(X,Z),Z);
   }
   function tow(dt){
     if(cable)cable.visible=false;
@@ -612,8 +596,7 @@ window.KubachiVillageClub=function(ui){
     if(c){
       if(autoCar!==c.car){autoCar=c.car;switches=0;stance=0}
       if(Math.abs(p.speed)>1)switches&=~48;
-      const procession=view?.event.kind===0&&view.event.mine&&p.car>=0&&dist(...rules.places[5])>16;
-      const instrument={switches:switches|(at<until?4:0)|(procession?131:0),stance,fm:p.car>=0?radio.snapshot(at):null};
+      const instrument={switches:switches|(at<until?4:0),stance,fm:p.car>=0?radio.snapshot(at):null};
       p.instrument=c.instrument=instrument;
     }else p.instrument=null;
     if(animation&&(animation.until<at||p.car>=0||p.ride||dist(animation.x,animation.z)>.4)){animation=null;p.emote='';live.wake()}
@@ -622,7 +605,7 @@ window.KubachiVillageClub=function(ui){
     if(trial&&trial<at){finishLoan();toast('Тест-драйв окончен')}
     if(visit!==live.seat){
       visit=live.seat;encounterSample=null;boarding=waitingLift=null;work.reset();view=null;seen.clear();due=0;secret=null;finishLoan();sound?.el.pause();
-      for(const mesh of [ballMesh,prop,cable])if(mesh)mesh.visible=false;
+      for(const mesh of [ballMesh,cable])if(mesh)mesh.visible=false;
       if(ticker)ticker.hidden=true;
     }
     if(!access()||document.hidden){work.hide();return}
@@ -680,7 +663,7 @@ window.KubachiVillageClub=function(ui){
       spatial();
       if(radio.audible&&!radio.bulletin&&p.car>=0&&!p.ride&&!opened()&&!view.quiet)listen();
     }
-    if(!p.inside&&p.car>=0&&(view.event.kind!==6||snowCycle===view.event.cycle)&&view.event.count<3&&[2,6].includes(view.event.kind)&&dist(...rules.eventSite(view.event.kind))<2.1)p.speed*=Math.exp(-5*dt);
+
     props();tow(dt);
     if(current&&at<current.go+1300){
       if(!ticker){ticker=document.createElement('div');ticker.id='vc-ticker';document.body.appendChild(ticker)}

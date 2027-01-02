@@ -1,7 +1,7 @@
 // Uses the existing pause dialog and its input lock. Search, tab, scroll and
 // pagination survive a round trip through a card. Never cache another seat.
-window.KubachiResidents=function({box,live,cloud,social,cars,icon,html,leave,exit,initial='day',who}){
-  const tabs={now:'Онлайн',day:'За сутки',week:'За неделю',month:'За месяц',all:'Все жители',friends:'Друзья'};
+window.KubachiResidents=function({box,live,cloud,social,cars,icon,html,p,h,leave,exit,initial='all',who}){
+  const tabs={all:'Все жители',now:'Онлайн',day:'За сутки',week:'За неделю',month:'За месяц',friends:'Друзья'};
   const root=document.createElement('section');
   root.className='rd';box.append(root);
   box.dataset.screen='residents';box.setAttribute('aria-labelledby','rd-title');box.removeAttribute('aria-describedby');
@@ -39,14 +39,15 @@ window.KubachiResidents=function({box,live,cloud,social,cars,icon,html,leave,exi
     try{
       const d=await api('list',{period,page,search:input.value});
       if(!valid(n))return;
-      page=d.page;total.textContent=String(d.total);
+      page=d.page;
+      total.textContent=d.pages>1?(page*32+1)+'–'+(page*32+d.people.length)+' из '+d.total:String(d.total);
       const rows=d.people.map(v=>{
         const bits=portrait(v)+'<span><strong dir="auto">'+html(v.name)+'</strong><small>'+when(v)+
           (v.relation==='friend'?' · Друг':v.relation==='incoming'?' · Заявка в друзья':v.relation==='sent'?' · Заявка отправлена':'')+'</small></span>';
         return v.ref?btn('card:'+v.ref,bits+sym('right',16),'rd-row vm-past'):'<div class="rd-row vm-past">'+bits+'</div>';
       }).join('');
       const pages=d.pages>1?'<div class="rd-pages">'+(page?btn('prev','‹ Назад'):'')+'<span>'+(page+1)+' / '+d.pages+'</span>'+(page<d.pages-1?btn('next','Далее ›'):'')+'</div>':'';
-      const markup=(rows||'<p>'+(input.value?'По этому имени никого не нашли.':period==='now'?'Пока ты один в селе.':period==='friends'?'Здесь появятся друзья с открытыми визитами.':'За это время открытых визитов нет.')+'</p>')+pages+foot();
+      const markup=(page||input.value?'':label('self','Мой профиль и статистика','hero'))+(rows||'<p>'+(input.value?'По этому имени никого не нашли.':period==='now'?'Пока ты один в селе.':period==='friends'?'Здесь появятся друзья с открытыми визитами.':'За это время открытых визитов нет.')+'</p>')+pages+foot();
       if(last===markup||last&&content.matches(':active'))return;
       const y=last?content.scrollTop:scroll,key=document.activeElement?.dataset.rd;
       content.innerHTML=last=markup;content.scrollTop=y;
@@ -66,6 +67,23 @@ window.KubachiResidents=function({box,live,cloud,social,cars,icon,html,leave,exi
       [['all','Все'],['friends','Друзья'],['off','Выкл']].map(([key,t])=>btn('alert:'+key,t).replace('<button','<button aria-pressed="'+(key===cloud.alerts)+'"')).join('')+
       '</div><p>Личные приглашения приходят при любом выборе. Настройка действует на этом устройстве.</p>'+
       label('access','Имя и видимость визитов','hero')+(cloud.village?.owner?label('stats','Статистика села','people'):'');
+  }
+  async function self(){
+    frame('self');const n=version;
+    content.innerHTML='<p>Открываем профиль…</p>';
+    try{
+      const v=await api('self');if(!valid(n))return;
+      const role=VillageRules.roles[v.role]?.[0];
+      content.innerHTML='<div class="rd-profile">'+portrait({...v,hero:p.hero||v.hero})+
+        '<span><strong dir="auto">'+html(v.name)+'</strong><small>Мой профиль</small></span></div>'+
+        (v.owner?label('stats','Статистика села','people'):'')+
+        line('В игре',duration(v.minutes))+line('Входов в игру',v.sessions)+
+        line('Побед в гонках',v.wins)+line('Побед в скачках',v.horses)+
+        line('Профессия',role?role+' · ур. '+v.level:'Житель')+line('Репутация',h.rep||0)+
+        line('Машин в гараже',h.own.length)+line('Любимая машина',cars[v.car]||'Пока нет')+
+        '<p>Время и входы считаются с начала записи статистики. Перерыв больше 45 секунд начинает новую сессию.</p>'+
+        (live.active?label('access','Имя и видимость визитов','hero'):'');
+    }catch(e){if(valid(n))content.innerHTML='<p>'+error(e)+'</p>'+btn('self','Повторить')}
   }
   async function stats(){
     frame('stats');const n=version;
@@ -96,7 +114,8 @@ window.KubachiResidents=function({box,live,cloud,social,cars,icon,html,leave,exi
   }
   function back(){
     if(mode==='list')return exit();
-    if(mode==='stats')return who==='stats'?exit():options();
+    if(mode==='stats')return who==='stats'?exit():self();
+    if(mode==='self'&&who==='self')return exit();
     directory(period,false);
   }
   input.oninput=()=>{
@@ -111,6 +130,7 @@ window.KubachiResidents=function({box,live,cloud,social,cars,icon,html,leave,exi
     if(Object.hasOwn(tabs,op))return directory(op);
     if(op==='alert'){cloud.alerts=arg;return options()}
     if(op==='options')return options();
+    if(op==='self')return self();
     if(op==='stats')return stats();
     if(op==='access')return leave('lv:options');
     if(op==='go')return leave(key.slice(3));
@@ -130,10 +150,10 @@ window.KubachiResidents=function({box,live,cloud,social,cars,icon,html,leave,exi
   };
   const interval=setInterval(()=>{
     if(!root.isConnected)return;
-    if(live.seat!==seat&&mode!=='stats')return exit();
+    if(live.seat!==seat&&mode!=='stats'&&mode!=='self')return exit();
     if(mode==='list'&&!busy&&(lastCount!==live.count||performance.now()-readAt>(period==='now'?5000:16000)))list();
   },1200);
-  if(who==='stats'&&cloud.village?.owner)stats();else if(who)card(who);else directory(period);
+  if(who==='self')self();else if(who==='stats'&&cloud.village?.owner)stats();else if(who)card(who);else directory(period);
   get('[data-rd=back]').focus({preventScroll:true});
   return {back,dispose(){version++;clearInterval(interval);clearTimeout(debounce);root.remove()}};
 };

@@ -40,9 +40,14 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
     const a=walker?.pose,b=driver?.pose;
     return a&&b&&near(a,b)&&!a.inside&&!a.riding&&a.car<0&&!a.horse&&!a.action&&
       b.car>=0&&b.car===model&&!b.riding&&Math.abs(b.speed)<1.2&&b.lift<.26&&
-      Math.hypot(a.x-b.x,a.z-b.z)<4.5&&users[driver.uid]?.work?.role!=='van';
+      Math.hypot(a.x-b.x,a.z-b.z)<4.5&&(model!==8||users[driver.uid]?.work?.role!=='van');
   };
   const sameSeats=o=>who(o.a)===o.walker&&who(o.b)===o.driver;
+  const rideOffer=o=>o.kind==='ride'||o.kind==='lift';
+  const pending=o=>!o.ok&&now-o.at<(rideOffer(o)?60000:30000);
+  // Losing a heartbeat must not let an unrelated visitor's write erase
+  // a request. Still bind both ends to the seats originally involved.
+  const current=o=>o.kind!=='lift'||((!who(o.a)||who(o.a)===o.walker)&&(!who(o.b)||who(o.b)===o.driver));
   const nowWeek=rules.week(now);
   const active=q.action!=='view',num=n=>Number.isSafeInteger(n)&&n>=1&&n<=25000;
   const story=(key,uid=id,item=0)=>{
@@ -61,9 +66,6 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
   const week=doc.week===nowWeek;
   if(!week){doc.week=nowWeek;doc.top=[]}
   const top=doc.top??=[];
-  const cycle=rules.event(now),kind=cycle%rules.events.length,place=rules.eventSite(kind);
-  if(doc.event?.cycle!==cycle)doc.event={cycle,members:[],votes:{}};
-  const event=doc.event;
   const match=doc.match??={teams:{},scores:[0,0],ball:{x:0,z:0,dx:0,dz:0,at:now}};
   const ball=rules.ball(match.ball,now);
   let dirty=false;
@@ -135,7 +137,7 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       if(['ride','home'].includes(q.kind))check(idOK(q.invite)&&me.hubKey===q.invite,409,'party');
       if(q.kind==='lift'){
         check(atDoor(me,target,q.model),409,'door');
-        check(!offers.some(o=>o.kind==='lift'&&o.a===id&&!o.ok&&now-o.at<30000&&sameSeats(o)),409,'pending');
+        check(!offers.some(o=>o.kind==='lift'&&o.a===id&&pending(o)&&sameSeats(o)),409,'pending');
       }
       if(q.kind==='taxi'){
         checkCab(target);
@@ -144,7 +146,7 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
         cabs.add(id);cabs.add(to);
       }
       if(q.kind==='family')check(!user.family&&!other.family,409,'family');
-      check(!offers.some(o=>o.a===id&&!o.ok&&o.b===to&&now-o.at<30000),409,'pending');
+      check(!offers.some(o=>o.a===id&&o.b===to&&pending(o)&&current(o)),409,'pending');
       offers.push({a:id,b:to,at:now,ref:nonce(),kind:q.kind,invite:['ride','home'].includes(q.kind)?q.invite:undefined,spot:q.kind==='taxi'?q.spot:undefined,model:pose.car,
         ...(q.kind==='lift'?{walker:me.seat,driver:target.seat,model:target.pose.car}:{}),
         ...(q.kind==='keys'?{paint:pose.paint,kit:pose.kit,livery:pose.livery,x:pose.x,z:pose.z,yaw:pose.a}:{})});
@@ -152,7 +154,7 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       const o=offers.find(v=>v.ref===key&&visibleToMe(v));
       check(o&&(o.b===id||action==='stop'),409,'expired');
       if(action==='yes'){
-        check(!o.ok&&now-o.at<30000&&visible(o.a),409,'expired');
+        check(pending(o)&&visible(o.a),409,'expired');
         const src=players.get(o.a).pose,owner=users[o.a];
         if(o.kind==='lift'){
           check(sameSeats(o)&&atDoor(players.get(o.a),me,o.model),409,'door');
@@ -259,17 +261,6 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
         check(target&&r.ids.includes(to)&&!r.ids.includes(id)&&!r.bets.some(b=>b.id===id));
         spend(user,100);r.bets.push({on:to,id,price:100});
       }else{check(r.ids[0]===id);refund(r)}
-    }else if(action==='help'){
-      check(q.cycle===cycle&&distance(pose,place)<42&&!event.members.includes(id),409,'far');
-      if(kind===3)check(pose.car>=0&&!pose.riding,409,'car');
-      if(kind===4)check(!event.members.length,409,'found');
-      if(kind===2||kind===6)check(event.members.length<3&&distance(pose,place)<(kind===6?5.5:9),409,'far');
-      if(kind===4)check(distance(pose,[place[0]+5,place[1]+4])<4,409,'far');
-      if(kind===0&&pose.car<0){check(user.bouquets,409,'funds');user.bouquets--}
-      event.members.push(id);reward(id,100);story('event',id,kind);
-    }else if(action==='vote'){
-      check(kind===3&&target&&event.members.includes(to)&&distance(pose,place)<42,409,'far');
-      event.votes[id]=to;
     }else if(action==='team'){
       check(distance(pose,rules.court())<25&&pose.car<0,409,'far');
       check([0,1,2].includes(q.team));
@@ -287,7 +278,8 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
   }
   const work=professions({doc,cabs,players,user,id,pose,q,now,check,nonce,name,visible,who,target,to,other,distance,reward,spend});
   if(work.dirty)dirty=true;
-  doc.offers=offers.filter(o=>(o.kind!=='lift'||sameSeats(o))&&now-(o.ok||o.at)<(!o.ok?30000:['radio','keys','taxi','tow'].includes(o.kind)?600000:18000));
+  doc.offers=offers.filter(o=>current(o)&&(o.ok?
+    now-o.ok<(['radio','keys','taxi','tow'].includes(o.kind)?600000:rideOffer(o)?45000:18000):pending(o)));
   doc.races=races.filter(r=>!r.ended||now-r.ended<30000);
   const label=uid=>({pid:visible(uid)?who(uid):undefined,name:visible(uid)?name(uid):'Житель'});
   const exhibitor=doc.exhibit?.uid;
@@ -303,10 +295,10 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       if(o.a===id&&driver?.hubKey===o.invite&&atDoor(me,driver,o.model))return o.invite;
     }else if(o.kind==='taxi'?o.a===id&&!o.done&&taxiHere(o):o.b===id)return o.invite;
   };
-  const view={now,rp:work.rp,exhibit:exhibition?{...label(exhibitor),cars:users[exhibitor].garage.map(({model,paint,kit,livery})=>({model,paint,kit,livery}))}:null,balance:user.balance,quiet:user.quiet,garage:user.garage,house:user.house,bouquets:user.bouquets,
+  const view={now,rp:work.rp,exhibit:exhibition?{...label(exhibitor),cars:users[exhibitor].garage.map(({serial,model,paint,kit,livery})=>({model,paint,kit,livery,...(sales.some(c=>c.serial===serial)?{forSale:true}:{})}))}:null,balance:user.balance,quiet:user.quiet,garage:user.garage,house:user.house,bouquets:user.bouquets,
     recent:user.recent.filter(visible).map(who),service:user.service,
     family:user.family?{...label(user.family),balance:(user.deposit||0)+(users[user.family].deposit||0)}:null,
-    links:doc.offers.filter(visibleToMe).map(o=>({ref:o.ref,at:o.at,kind:o.kind,ok:o.ok,value:o.value,
+    links:doc.offers.filter(o=>visibleToMe(o)&&(o.kind!=='lift'||sameSeats(o))).map(o=>({ref:o.ref,at:o.at,kind:o.kind,ok:o.ok,value:o.value,
       pickup:o.kind==='taxi'&&o.b===id&&visible(o.a)?[players.get(o.a).pose.x,players.get(o.a).pose.z]:undefined,
       seated:o.kind==='taxi'&&o.b===id&&visible(o.a)?!!(players.get(o.a).pose.riding&&near(pose,players.get(o.a).pose)):undefined,
       arrived:o.kind==='taxi'&&o.b===id&&o.ok&&!o.done&&distance(pose,rules.places[o.spot])<30&&Math.abs(pose.speed||0)<1.2,
@@ -317,14 +309,15 @@ function simulate(doc,rows,id,q,now,check,nonce,blocked){
       bids:id===uid?bids.filter(b=>visible(b.uid)).map(b=>({...label(b.uid),price:b.price})):[]})),
     shops:rows.filter(v=>v.uid!==id&&visible(v.uid)&&users[v.uid]?.house.some(j=>j>=3&&j!==6))
       .map(v=>({...label(v.uid),items:users[v.uid].house.filter(j=>j>=3&&j!==6)})),
-    stories:stories.filter(s=>!blocked.has(s.uid)&&!users[s.uid]?.quiet&&now-s.at<86400000).map(({uid,...s})=>({...s,...label(uid)})),
+    stories:stories.filter(s=>s.key!=='event'&&!blocked.has(s.uid)&&!users[s.uid]?.quiet&&now-s.at<86400000).map(({uid,...s})=>({...s,...label(uid)})),
     races:doc.races.filter(r=>!blocked.has(r.ids[0])||r.ids.includes(id)).map(r=>({ref:r.ref,price:r.price,go:r.go,until:r.until,
       spot:r.spot,start:r.start,host:r.ids[0]===id,invited:r.invited===id,joined:r.ids.includes(id),out:r.track[id]?.out,
       pot:r.ids.length*r.price,bet:r.bets.some(b=>b.id===id),ended:r.ended,winner:r.winner?label(r.winner).name:null,
       entrants:r.ids.map(uid=>({...label(uid),out:r.track[uid]?.out,m:Math.floor(r.track[uid]?.travel||0)}))})),
     top:top.filter(t=>!blocked.has(t.uid)).slice(0,10).map(t=>({...label(t.uid),wins:t.n,best:t.best,mine:t.uid===id})),
-    event:{kind,cycle,mine:event.members.includes(id),count:event.members.length,participants:event.members.filter(visible)
-      .map(uid=>({...label(uid),votes:Object.values(event.votes).filter(v=>v===uid).length}))},
+    // Older open clients require this field for the entire RP response.
+    // A completed slot is inert and never creates a prop or an action.
+    ...(!q.noEvents?{event:{kind:1,count:3,mine:false,participants:[]}}:{}),
     football:{team:match.teams[id]||0,ball:match.ball,scores:match.scores,end:match.end,teams:Object.entries(match.teams)
       .filter(([j])=>visible(j)).map(([j,team])=>({...label(j),team}))}};
   return {view,save:active||dirty};

@@ -350,7 +350,7 @@ window.KubachiUsedMarket=function(ui){
     close();visit(at(x.site,0,-4.9),x.model);
     if(p.car!==x.model||!p.marketDemo)return;
     p.paint=x.paint;
-    demo={x,t:0,ax:p.x,az:p.z,d:0,notice:0};
+    p.saleDemo=true;demo={x,t:0,ax:p.x,az:p.z,d:0,notice:0};
     toast('Пробная поездка · 120 м. Для возврата открой авторынок.');
   }
   function ridePage(){
@@ -360,7 +360,7 @@ window.KubachiUsedMarket=function(ui){
   }
   function finish(trial){
     const x=trial.x;
-    demo=null;
+    p.saleDemo=false;demo=null;
     x.miles+=Math.floor(trial.d);
     if(trial.d>=120)x.tested=true;
     save();
@@ -458,7 +458,7 @@ window.KubachiUsedMarket=function(ui){
     if(shot)preview();
     if(demo){
       const t=demo;
-      if(p.car!==t.x.model||!p.marketDemo||p.ride){demo=null;return []}
+      if(p.car!==t.x.model||!p.marketDemo||p.ride){p.saleDemo=false;demo=null;return []}
       const step=Math.hypot(p.x-t.ax,p.z-t.az);
       t.ax=p.x;t.az=p.z;
       // Do not pay mileage for a teleport or a jump to another menu's start.
@@ -485,7 +485,7 @@ window.KubachiUsedMarket=function(ui){
       if(dist(i)<27)seller(i);
       if(!world.orderCar(x.model))continue;
       const [,u,v,a]=sites[i];
-      actors.push({pid:'market-car-'+x.id,car:x.model,x:u,z:v,a,look:1,profile:2,inside:0,
+      actors.push({pid:'market-car-'+x.id,forSale:x!==m.project||!!ownOffer(),car:x.model,x:u,z:v,a,look:1,profile:2,inside:0,
         parked:true,paint:x.paint,speed:0,damage:damage(x),hood:hood===x.id&&!!el?.querySelector('#um-view')});
     }
     return actors;

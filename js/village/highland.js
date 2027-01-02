@@ -989,12 +989,12 @@ window.KubachiHighland=async function(canvas){
   }
   function walkCeiling(x,z,feet){return surfaceAt(x,z,feet+.25,true)}
   let parkedCars=[];
-  function unpark(c){parkedCars=parkedCars.filter(q=>q!==c)}
+  function unpark(c){parkedCars=parkedCars.filter(q=>q!==c&&(!c.pid||q.pid!==c.pid))}
   let pastureBlocked;
   function footPass(p,x,z,y){
     return pass(p,x,z,y)&&walkCeiling(x,z,y)>y+1.68;
   }
-  function pass(p,x,z,feet){
+  function pass(p,x,z,feet,ignorePid){
     if(x< -2199||x>1399||z< -2199||z>1199||p.inside)return false;
     const traffic=p.car>=0&&(p.police||p.lane||p.kin);
     if(traffic&&window.KubachiResort?.garden(x,z))return false;
@@ -1024,11 +1024,11 @@ window.KubachiHighland=async function(canvas){
     const l=dim?dim[1]/2000:radius,w=p.police==='tank'?1.23:dim?dim[2]/2000:radius;
     const h=car?p.airY??base:feet??(base+(p.lift||0));
     const low=h+(car?.215:.31),high=h+(car?dim[3]/1000:1.7);
-    if(typeof clanGround!=='undefined'&&clanGround?.barrier(x,z,p.a||0,l,w,low,high))return false;
+    if(typeof clanGround!=='undefined'&&clanGround?.barrier(x,z,p.a||0,l,w,low,high,ignorePid))return false;
     if(benches?.blocked(x,z,p.a,l,w,low,high))return false;
     if(x>134&&x<143&&z>348&&z<353&&pastureBlocked?.(p,x,z))return false;
     for(const q of parkedCars){
-      if(p===q||p.pid===q.pid&&p.parked||Math.abs(x-q.x)>7||Math.abs(z-q.z)>7)continue;
+      if(ignorePid&&q.pid===ignorePid||p===q||p.pid===q.pid&&p.parked||Math.abs(x-q.x)>7||Math.abs(z-q.z)>7)continue;
       const dims=atlas.garage[q.car],dx=x-q.x,dz=z-q.z;
       const u=dx*cos(q.a)+dz*sin(q.a),v=dz*cos(q.a)-dx*sin(q.a);
       const deck=q.roadY+Math.tan(q.roadPitch)*u-Math.tan(q.roadRoll)*v;

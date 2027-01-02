@@ -62,6 +62,19 @@ const windows={now:0,day:1,week:7,month:30,all:Infinity,friends:Infinity};
 const valid=x=>typeof x==='string'&&/^[\w-]{24}$/.test(x);
 export async function residents(sql,id,q,check,nonce){
   const {seat,action,ref,period='day'}=q,now=Date.now();
+  // Personal counters belong to the authenticated account, even during
+  // a private trip. Never use a client-provided seat or profile id here.
+  if(action==='self'){
+    const [me]=await sql`SELECT a.tag,a.duration,a.sessions,s.nick,l.portrait,l.driving,l.victories,l.equestrian,
+      (SELECT doc->'users'->(${id}::text)->'work' FROM kb_commons WHERE village=1) AS job
+      FROM kb_activity a LEFT JOIN kb_live l USING(uid) LEFT JOIN kb_social s USING(uid)
+      WHERE a.uid=${id}`;
+    check(me,409,'closed');
+    const car=Object.entries(me.driving||{}).sort((a,b)=>b[1]-a[1])[0],role=me.job?.role;
+    return {name:me.nick||'Житель',hero:me.portrait,minutes:Math.floor(Number(me.duration)/60000),sessions:me.sessions,
+      wins:me.victories||0,horses:me.equestrian||0,owner:owner(me.tag),
+      ...(car?{car:+car[0]}:{}),...(Object.hasOwn(R.roles,role)?{role,level:R.career(role,me.job.record?.[role]).step+1}:{})};
+  }
   check(valid(seat)&&Object.hasOwn(windows,period)&&['list','card','request','accept','cancel','chat','block'].includes(action));
   const list=action==='list',single=!list;
   check(list||valid(ref));
@@ -83,7 +96,9 @@ export async function residents(sql,id,q,check,nonce){
   ) SELECT * FROM population WHERE CASE WHEN ${single} THEN
     (online AND seat=${single?ref:''}) OR (list_visit AND resident=${single?ref:''})
     WHEN ${period==='now'} THEN online
-    ELSE (list_visit AND seen>${floor} AND (resident IS NOT NULL OR seen>${now-day}))
+    -- Older public visits can lack a card. Show the visit without
+    -- manufacturing a contact reference or reviving forgotten records.
+    ELSE (list_visit AND seen>${floor})
       OR (online AND ${period==='friends'||period==='all'}) END
     AND (${single||period!=='friends'} OR status='friend')
     ORDER BY online DESC,seen DESC,seat`;

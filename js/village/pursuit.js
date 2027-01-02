@@ -305,15 +305,15 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     units.length=trail.length=0;
     level=hidden=arrest=diversion=next=dispatch=sweep=0;lastRam=-10;hold=0;nearest='';p.chopper=null;
   }
-  function canTake(c,shuttle=false){
-    if(c&&!shuttle&&p.hiddenTraffic?.(c))return false;
-    if(!c||c.parked||c.door||c.police&&!(c.police==='uaz'&&(beat.includes(c)||units.includes(c)))||c.dispute||c.car<0||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.action||p.lift>.15||
-       c.lift>.16||abs(c.speed)>6.7||!shuttle&&!motion.traffic().includes(c))return false;
+  function canTake(c,external=false){
+    if(!c||c.forSale||!Number.isInteger(c.car)||!world.atlas.garage[c.car]||c.car<0||
+       c.police&&(c.police!=='uaz'||c.car!==7)||p.car>=0||p.inside||p.hit||p.climb||p.ride||p.horse||p.action||p.lift>.15||
+       c.lift>.16||abs(c.speed)>6.7||!external&&(p.hiddenTraffic?.(c)||!motion.traffic().includes(c)))return false;
     const dx=p.x-c.x,dz=p.z-c.z,car=world.atlas.garage[c.car];
     if(abs(dx*cos(c.a)+dz*sin(c.a))>car[1]/2000+.85||
        abs(dz*cos(c.a)-dx*sin(c.a))>car[2]/2000+1.35)return false;
     if(abs((p.footY??world.ground(p.x,p.z))-(c.roadY??world.ground(c.x,c.z)))>1.18)return false;
-    for(let i=1;i<=4;i++)if(!world.pass(p,p.x-dx*i/5,p.z-dz*i/5))return false;
+    for(let i=1;i<=4;i++)if(!world.pass(p,p.x-dx*i/5,p.z-dz*i/5,undefined,c.pid))return false;
     return true;
   }
   function nearby(){
@@ -321,14 +321,21 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
     for(const car of motion.traffic())if(canTake(car)&&(!best||distance(car)<distance(best)))best=car;
     return best;
   }
-  function take(car,minimum=1,owner,shuttle=false){
-    if(!canTake(car,shuttle)||!shuttle&&!motion.remove(car))return false;
+  function retire(car){
+    if(!motion.remove(car))return false;
     if(post?.van===car)releasePost();
+    for(const list of [beat,units])if(list.includes(car))list.splice(list.indexOf(car),1);
+    return true;
+  }
+  function take(car,minimum=1,owner,external=false){
+    if(!canTake(car,external)||!external&&!retire(car))return false;
     cordon=max(cordon,time+120);
     const a=atan2(car.z-p.z,car.x-p.x);
     const witness=Object.assign(owner||{pid:'owner'+(++serial),look:car.look??2,x:p.x,z:p.z},{car:-1,a,inside:0,speed:0,life:7,action:'talk'});
     if(car.police){
-      for(const list of [beat,units])if(list.includes(car))list.splice(list.indexOf(car),1);
+      if(car.vacant){
+        raise('Угон патрульного УАЗа',max(4,minimum));return true;
+      }
       // Keep the displaced driver in sight. A more distant foot patrol
       // yields its radio slot and continues its route in the same world.
       const regular=units.find(u=>u.index===0);
@@ -339,7 +346,7 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       units.push(Object.assign(witness,{police:'officer',index:0,nav:0,age:0,stuck:0,reverse:0,action:'',displaced:true}));
       raise('Угон патрульного УАЗа',max(4,minimum));priority=owner?'':'theft';
     }else{
-      bystanders.push(witness);raise('Угон',minimum);
+      if(!car.vacant)bystanders.push(witness);raise('Угон',minimum);
     }
     hold=time+(owner?3.65:0);
     return true;
@@ -966,5 +973,5 @@ window.KubachiPursuit=function(world,p,motion,notify,caught){
       officer:o?[o.x,o.z,o.a,o.speed,o.exit,o.throwing||0,o.signal||0,o.hit?.age??-1]:undefined,...(time-spoke<2.7&&cue?{cue}:{}),target:target||lead,units:units.map(encode),
       trap,heli:null};
   }
-  return {step,cross,roadStrip,listen,chaseTeam,canIntercept,interrupt,ram,distract,snapshot,nearby,canTake,take,protest,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};
+  return {step,cross,roadStrip,listen,chaseTeam,canIntercept,interrupt,ram,distract,snapshot,nearby,canTake,take,retire,protest,raise,rank,actors,label,searchTime,clear,get arrest(){return arrest}};
 };

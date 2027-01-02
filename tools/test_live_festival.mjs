@@ -22,21 +22,10 @@ const nextRound=async(n,count=3)=>{
 };
 before(async()=>{Date.now=()=>now;await schema(sql);await schema(sql)});
 after(async()=>{Date.now=clock;await db.close()});
-test('Five village programmes require the correct venue and two different people',async()=>{
- for(let n=0;n<rules.events.length;n++){
-   await nextRound(n);const e=rules.current(now);
-   const p={...origin,x:e.x,z:e.z,car:e.spot===5?1:-1,inside:e.spot===1?10:0};
-   assert.equal((await festival(0,'help')).error,'far');
-   assert.equal((await festival(0,'help',p)).score,1);
-   assert.equal((await festival(0,'help',p)).score,1);
-   await call(0,'leave');await enter(0);
-   assert.equal((await festival(0,'help',p)).score,1);
-   assert.equal((await festival(1,'help',p)).score,2);
-   const view=await festival(2);
-   assert.equal(view.score,2);assert.equal(view.helped,false);
-   assert.deepEqual(new Set(view.helpers),new Set([seats[0],seats[1]]));
-   assert.equal((await festival(0,'help',p,null,rules.round(now)-1)).error,'round');
- }
+test('Scheduled village tasks are retired, even for an old client',async()=>{
+  await nextRound(0);
+  assert.equal((await festival(0,'help')).error,'closed');
+  assert.equal((await festival(1)).score,0);
 });
 test('Meet accepts parked cars only, votes are unique, public trim matches, private identity stays out',async()=>{
  await nextRound(2);
@@ -116,10 +105,10 @@ test('Only grounded cars can park. The nearby race grid cannot masquerade as a c
   await call(0,'sync',{...here(0),lift:8});assert.equal((await festival(2)).cars.length,1);
   assert.equal((await festival(2,'vote',origin,seats[0])).error,'vote');
 });
-test('A fresher position received while the action is pending prevents stale help or parking',async()=>{
+test('A fresher position received while the action is pending prevents stale parking',async()=>{
   await nextRound(0);
-  const event=rules.current(now);
-  for(const [op,pose] of [['help',{...origin,x:event.x,z:event.z}],['park',here(0)]]){
+  {
+    const op='park',pose=here(0);
     let moved=false;
     const pause=async(parts,...args)=>{
       if(!moved&&parts.join('').includes('INSERT INTO kb_festival')){

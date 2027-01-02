@@ -71,7 +71,7 @@ window.KubachiStreetDesk=function(ui,desk){
         (c.incoming?work('accept:'+c.ref,stop?'Права':'Принять · '+R.jobs[c.kind][1]+' ◈')+(stop?work('chase:'+c.ref,'Погоня',false):''):'')+
         work('cancel:'+c.ref,c.incoming?'Отказ':'Отменить',false),stop?'shield':'tune');
     }
-    const lift=view().links.find(v=>v.kind==='lift'&&!v.ok&&v.pid&&now()-v.at<30000);
+    const lift=view().links.find(v=>v.kind==='lift'&&!v.ok&&v.pid&&now()-v.at<60000);
     if(lift){
       const {ref,incoming,name}=lift;
       const take=active()&&p.car===lift.model&&!p.lineVan;

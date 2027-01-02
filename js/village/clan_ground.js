@@ -28,10 +28,11 @@ window.KubachiClanGround=(()=>{
       for(const obj of assets)obj.dispose();
       assets.clear();
     }
-    function barrier(x,z,a,l,w,low=-Infinity,high=Infinity){
+    function barrier(x,z,a,l,w,low=-Infinity,high=Infinity,ignorePid){
       if(!root||abs(x-X)>21||abs(z-Z)>21)return false;
       const [u,v]=local(x,z),dx=cos(a-A),dz=sin(a-A),ax=abs(dx),az=abs(dz);
-      for(const [cx,cz,rx,rz,y0,y1] of obstacles){
+      for(const [cx,cz,rx,rz,y0,y1,car] of obstacles){
+        if(car&&(ignorePid===car.pid||car.missingUntil>performance.now()))continue;
         if(high<y0||low>y1)continue;
         const x=u-cx,z=v-cz;
         if(abs(x)>rx+l*ax+w*az||abs(z)>rz+l*az+w*ax)continue;
@@ -165,6 +166,7 @@ window.KubachiClanGround=(()=>{
         const dim=k=>spec?.[k]/1e3;
         parked.push({pid:'clan-car'+car,car,x:u,z:v,a,look:1,profile:2,inside:0,parked:true,speed:0,paint:colors[i]??(car===0?2:i%3)});
         solid(x,-6.55,dim(2)||1.85,dim(1)||4.5,elevation(x,-6.55)+(dim(3)||1.7));
+        obstacles.at(-1).push(parked.at(-1));
       });
 
       // Deep enamel fascia with brass filigree. Player names are drawn as text only.
@@ -348,6 +350,7 @@ window.KubachiClanGround=(()=>{
         return ['cl:tea','За стол'];
       if(abs(u)>=8.74||v< -9.77||v> -2.42)return null;
       for(const car of parked){
+        if(car.missingUntil>performance.now())continue;
         const spec=world.atlas.garage[car.car];
         const [x,z]=local(car.x,car.z);
         const dx=Math.max(0,abs(u-x)-spec[2]/2000),dz=Math.max(0,abs(v-z)-spec[1]/2000);

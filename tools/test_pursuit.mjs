@@ -110,3 +110,17 @@ for(const fps of [15,30,60,120])for(const mode of ['service','visitor']){
   assert(wide&&officer.z>=2,'patrol stuck at shuttle '+[fps,officer.x,officer.z]);
 }
 console.log('Pursuit OK · steering recovery, drift, theft, patrols, shuttle detours, capture and escape');
+
+for(const [car,spec] of garage.entries()){
+  const {p,law,motion}=scene();
+  p.car=-1;p.z=spec[2]/2000+.55;
+  const c=motion.spawn(100,0,0,0,car);
+  Object.assign(c,{parked:true,door:.65,dispute:true,forSale:true});
+  if(car===7)c.police='uaz';
+  assert(!law.canTake(c)&&!law.canTake(c,true));
+  c.forSale=false;
+  assert.equal(law.nearby(),c);
+  assert(law.take(c,3));
+  assert.equal(law.rank(),car===7?4:3);
+  assert(!motion.traffic().includes(c));
+}

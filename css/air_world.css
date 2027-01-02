@@ -237,3 +237,74 @@
   #game #car-radio[data-page=library]{max-height:min(105px,calc(100% - var(--top) - var(--bottom) - 183px))}
   #game #car-radio[data-page=library] .fm-songs button{height:35px}
 }
+
+/* Скачки. One left-hand column stays inside the device's safe area.
+   Stacking the two readouts avoids screen-width-dependent offsets. */
+#play.riding-heat #vs-top:has(#lf-time){
+  left:var(--side,max(env(safe-area-inset-left),15px));right:var(--side,max(env(safe-area-inset-right),15px));
+  align-items:flex-start;justify-content:space-between;gap:10px;pointer-events:none
+}
+#play.riding-heat .eq-telemetry{
+  width:clamp(166px,26vw,210px);max-width:calc(100% - 65px);
+  color:white;line-height:1.18;letter-spacing:.01em;font-variant-numeric:tabular-nums
+}
+#play.riding-heat #vs-top .vs-card:has(#lf-time),#play.riding-heat #eq-panel,
+#play.riding-heat #vs-count,#play.riding-heat #vs-top [data-go="lf:quit"],
+#play.village-hud #herd-alert:not([hidden]),#play.village-hud #wanted:not([hidden]){
+  background:none;border:none;border-radius:0;box-shadow:none;backdrop-filter:none;
+  text-shadow:0 1px 3px #031018,0 0 6px #04111bd6,0 0 12px #04111bba
+}
+#play.riding-heat #vs-top .vs-card:has(#lf-time),#play.riding-heat #eq-panel{
+  position:static;transform:none;width:100%;max-width:none;padding:0;margin:0;text-align:left
+}
+#play.riding-heat #lf-position{
+  font:900 clamp(18px,2.4vw,23px)/1.1 Nunito,sans-serif;letter-spacing:-.02em;color:white
+}
+#play.riding-heat #lf-time{
+  color:#dcfff8;font-size:12px;line-height:1.3;white-space:nowrap;text-overflow:ellipsis;overflow:hidden
+}
+#play.riding-heat #vs-line,#play.riding-heat #eq-panel :is(#eq-lane,#eq-power){
+  overflow:visible;height:3px;background:#12263273;box-shadow:0 1px 3px #0b20248f;
+  border-radius:4px;margin:5px 0 0
+}
+#play.riding-heat #vs-line i,#play.riding-heat #eq-power i{background:var(--air-mint,#9cfce3);border-radius:4px}
+#play.riding-heat #eq-panel{margin-top:10px;font-size:12px}
+#play.riding-heat #eq-panel #eq-lane{height:5px;margin:6px 0 9px}
+#play.riding-heat #eq-lane em{width:9px;height:9px;top:-2px;box-shadow:0 0 0 1.5px #071d2b,0 0 5px #fff9}
+#play.riding-heat #eq-hits,#play.riding-heat #eq-pace{color:#fff}
+#play.riding-heat #eq-panel.tired #eq-power i{background:#ff9978}
+#play.riding-heat #vs-top [data-go="lf:quit"]{
+  min-height:44px;pointer-events:auto;color:white;justify-content:flex-end;gap:7px;padding:0 5px;font-weight:850
+}
+#play.riding-heat #vs-top [data-go="lf:quit"]::after{
+  content:"";width:12px;height:12px;transform:rotate(45deg);
+  background:linear-gradient(white,white) center/100% 2px no-repeat,linear-gradient(white,white) center/2px 100% no-repeat;
+  filter:drop-shadow(0 1px 2px #061620)
+}
+#play.riding-heat #vs-count:has(#lf-count){color:#fff}
+@media(max-height:440px){
+  #play.riding-heat .eq-telemetry{width:171px}
+  #play.riding-heat #vs-top #lf-position{font-size:18px}
+  #play.riding-heat #eq-panel{margin-top:6px}
+  #play.riding-heat #eq-panel #eq-lane{margin:4px 0 6px}
+}
+/* Use the clear strip under the radio, away from the route and camera. */
+#play.village-hud #wanted:not([hidden]),#play.village-hud #herd-alert:not([hidden]){
+  right:var(--edge);left:auto;transform:none;top:calc(var(--top) + 49px);max-width:min(47vw,235px);
+  padding:2px 3px 5px;gap:1px;font:850 13px/1.25 Nunito,sans-serif;text-align:right;
+  font-variant-numeric:tabular-nums;overflow:visible;white-space:normal
+}
+#play.village-hud #wanted:not([hidden]){color:white;justify-items:end;min-height:44px}
+#play.village-hud #wanted span{font-size:18px;letter-spacing:2px;color:#ffdc94}
+#play.village-hud #wanted small{font-size:12px;font-weight:850;overflow-wrap:anywhere}
+#play.village-hud #wanted.caught span{color:#ff9878}
+#play.village-hud #herd-alert:not([hidden]){width:max-content;justify-content:flex-end;gap:7px;color:#ffda93}
+#play.village-hud #herd-alert svg{flex:none;width:24px;height:24px;filter:drop-shadow(0 1px 2px #061620)}
+#play.village-hud #herd-alert i{height:2px;border-radius:3px;transform-origin:right;box-shadow:0 1px 4px #031018}
+#play.village-hud:has(#wanted:not([hidden])) #herd-alert:not([hidden]){top:calc(var(--top) + 111px)}
+@media(orientation:landscape) and (max-height:520px){
+  #play.village-hud #wanted:not([hidden]),#play.village-hud #herd-alert:not([hidden]){
+    top:var(--top);right:calc(var(--edge) + 154px);max-width:165px
+  }
+  #play.village-hud:has(#wanted:not([hidden])) #herd-alert:not([hidden]){top:calc(var(--top) + 59px)}
+}

@@ -87,6 +87,8 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
     ride:op!=='tripOpen'&&op!=='tripJoin'&&token(p.ride)?p.ride:'',action:['dance','jump','wave'].includes(p.action)?p.action:'',
     inside:Number.isInteger(p.inside)&&p.inside>=1&&p.inside<=21?p.inside:0,at:now};
   if([1,2,3,4,5,6].includes(p.horse)&&state.car<0&&!state.inside&&!state.ride&&!p.busSeat)state.horse=p.horse;
+  if(p.sale)state.sale=true;
+  if(p.racing)state.racing=true;
   if(p.busSeat&&state.car<0&&!state.inside&&!state.ride)state.busSeat=true;
   if((p.fest===1||p.fest===2)&&state.car>=0)state.fest=p.fest;
   if(p.minibus&&state.car===8&&!state.inside)state.minibus=true;
@@ -458,7 +460,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
             AND d->'pulse'->'car'=d->'car' THEN d->'pulse' ELSE d END last
            FROM (SELECT players->${id}::text d) seated) previous)
         ELSE players END,ARRAY[${id}::text],((players->${id}::text) - ARRAY[
-        'vehicle','driveStart','rideVehicle','leftRide','cabin','frameLag','driveCue','street','ridePath','district',
+        'sale','racing','vehicle','driveStart','rideVehicle','leftRide','cabin','frameLag','driveCue','street','ridePath','district',
         'velocity','rates','fest','horse','sliding','court','gardenPull','wellLid','drawAt','bucketFull','orchardSeat','teaAt','roomPos','lower','dish','sitting','shoulder',
         'instrument','emote','stolen','livery','kit','patrolRide','flatMask','disabled','cafe','patrol','incident','scars','damage','park','fm',
         'hornAt','travelSpeed','reaction','heroName','flight','walk','offer','duet','pass','prank','reply','spark','errand','visit','residence',
@@ -601,11 +603,11 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
   const {ledger=[],...deal}=row.players[row.owner].deal||{};
   const dealMail=ledger.filter(e=>e.eligible.includes(me)).map(({eligible,credit,customer,...e})=>({...e,repair:customer===me}));
   return {room:row.room,village:!!row.village,sent:Date.now(),mine,hostSeat:row.players[row.owner].pid,swapPass:self.swapPass?.ready>now-12000?self.swapPass:undefined,invite:mine?row.invite:undefined,me,ack,errand:self.errand,
-    seq:self.seq,stale:stale||undefined,dedup:dedup||undefined,vehicle:self.vehicle,ride:riding,
+    ...(self.taken?.at>now-10000?{taken:self.taken}:{}),seq:self.seq,stale:stale||undefined,dedup:dedup||undefined,vehicle:self.vehicle,ride:riding,
     rideVehicle:riding?self.rideVehicle:undefined,rideError:stale?undefined:self.rideError,
     yardRev:row.players[row.owner]?.yardRev||0,deal:deal.id?deal:undefined,dealMail:dealMail.length?dealMail:undefined,duel:visibleDuel(row),chase:visibleChase(row,now),team:row.players[row.owner].team,now,started:+new Date(row.started),stage:row.step,cargo:row.cargo,freight:row.players[row.owner]?.freight||0,ending:row.ending,
     peers:Object.entries(row.players).filter(([uid,v])=>uid!==id&&active.has(v.pid))
-      .map(([uid,{team,deal,chase,duel,yardRev,fm,bubble,pulse,ping,swapPass,actionSeq,rideError,rideCar,leftRide,driveStart,links,departures,...v}])=>{
+      .map(([uid,{team,deal,chase,duel,yardRev,fm,bubble,pulse,ping,swapPass,taken,actionSeq,rideError,rideCar,leftRide,driveStart,links,departures,...v}])=>{
         if(token(links?.[me]))v.direct=links[me];
         // Filter before serialization, including the preview. A recipient is
         // a room-specific random seat, never a client-supplied account ID.

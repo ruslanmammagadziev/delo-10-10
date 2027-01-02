@@ -28,10 +28,10 @@ async function flush(sql,batch){
       WHERE l.uid=i.uid AND l.seat=i.seat AND l.slot IS NOT NULL AND l.seen>i.ms-60000
       AND l.seq<i.seq AND s.policy IN ('ask','open') RETURNING l.*
   ), visitors AS (
-    SELECT l.uid,l.seat,l.slot,l.named,l.handle,l.seq,l.seen,l.pose,false AS moved,CASE WHEN l.list_visit THEN l.debut END AS debut
+    SELECT l.uid,l.seat,l.slot,l.named,l.handle,l.seq,l.seen,l.pose,l.taken,false AS moved,CASE WHEN l.list_visit THEN l.debut END AS debut
       FROM kb_live l WHERE l.slot IS NOT NULL AND l.seen>${now-60000}
       AND NOT EXISTS(SELECT 1 FROM moved m WHERE l.uid=m.uid)
-    UNION ALL SELECT uid,seat,slot,named,handle,seq,seen,pose,true,CASE WHEN list_visit THEN debut END FROM moved
+    UNION ALL SELECT uid,seat,slot,named,handle,seq,seen,pose,taken,true,CASE WHEN list_visit THEN debut END FROM moved
   ) SELECT
     (SELECT jsonb_agg(v ORDER BY v.slot) FROM (
        SELECT t.*,s.policy,g.room AS hub,g.players->t.uid->>'pid' AS party_pid,s.code,CASE WHEN t.named THEN s.nick END AS first FROM visitors t JOIN kb_social s USING(uid)
@@ -102,7 +102,7 @@ async function flush(sql,batch){
     const blocks=(state.blocks||[]).filter(b=>b.actor===me.uid).sort((a,b)=>b.stamp-a.stamp).slice(0,40);
     const notes=(state.notes||[]).filter(n=>n.stamp>=r.since&&(n.sender===me.seat||n.recipient===me.seat))
       .sort((a,b)=>b.stamp-a.stamp).slice(0,48);
-    resolve({slot:me.slot,seq:me.seq,stale:!me.moved||Number(me.seq)!==r.seq,named:me.named,handle:me.handle,
+    resolve({slot:me.slot,seq:me.seq,taken:me.taken,stale:!me.moved||Number(me.seq)!==r.seq,named:me.named,handle:me.handle,
       policy:me.policy,lag,shuttle:state.shuttle,race:state.race,invites:state.invites,latest:state.latest,unread,peers,outlying,blocked:blocks,notes});
   }
 }

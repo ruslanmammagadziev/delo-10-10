@@ -243,6 +243,8 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
   function pose(){
     const {x,z,a,car,look,action,speed,paint,inside,ride}=player;
     const packet={seq:nextSample(),x,z,a,car,look,action,run:Math.abs(speed)>.15,paint,inside,ride:ride==='@bus'?'':ride};
+    if(player.saleDemo||player.clubSale)packet.sale=true;
+    if(player.duelling)packet.racing=true;
     if(ride==='@bus')packet.busSeat=true;
     if(player.fest&&car>=0)packet.fest=player.fest;
     if(player.minibus&&car===8)packet.minibus=true;
@@ -480,6 +482,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     if(Number.isSafeInteger(r.seq))sequence=Math.max(sequence,r.seq);
     if(state?.room!==r.room)delays.length=0;
     align(r,t);
+    if(r.taken)player.theftNotice=r.taken;
     const previous=state;room=r.room;state=r;if(!previous)remember();
     if(!!previous?.peers.length!==!!r.peers.length)pump();
     updateView(r.peers,r.now,t,r.me,previous,r.sent);

@@ -7,11 +7,12 @@ const click=(page,id)=>page.locator('[data-go="'+id+'"]:visible').first().click(
 const menu=process.argv.includes('--menu');
 const spa=process.argv.includes('--spa');
 const cab=process.argv.includes('--cab');
+const mouse=process.argv.includes('--mouse');
 const resort=process.argv.includes('--resort');
 const hotel=resort||process.argv.includes('--hotel');
 const grades=process.argv.includes('--grades');
 const school=process.argv.includes('--school')||hotel||grades;
-const air=school||process.argv.includes('--air');
+const air=mouse||school||process.argv.includes('--air');
 const openWheel=async page=>{
   await page.locator('#tamga').tap();
   await page.waitForSelector('#ring.open');
@@ -34,10 +35,10 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
  const key='  let last=0,savedAt=0,loaded=false;';
  assert(source?.includes(key));
  if(hotel||grades)source=source.replace('const interior=p.inside,stage=weddingNear','if(window.qa?.hour!=null)p.hour=qa.hour;const interior=p.inside,stage=weddingNear');
- const body=source.replace('return {startRole(role){firstRole=role}', 'return {get testView(){return view},startRole(role){firstRole=role}').replace(key,'window.qa={get live(){return live},get club(){return club},get trip(){return trip},p,h,place,travel,act,close,cam,world,get ready(){return loaded}};'+key);
+ const body=source.replace('return {startRole(role){firstRole=role}', 'return {get testView(){return view},startRole(role){firstRole=role}').replace(key,'window.qa={get live(){return live},get club(){return club},get trip(){return trip},p,h,place,travel,act,close,cam,world,radio,canvas,get pointer(){return {freeCursor,mouseCaptured,lockPending,lockRetry,can:mousePlay(),opened,hidden:play.hidden,pause:!!pauseState}},get paused(){return !!pauseState},get ready(){return loaded}};'+key);
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--disable-background-timer-throttling']});
  const [a,b]=await Promise.all((cab||air?[0]:[0,1]).map(async i=>{
-   const page=await browser.newPage({viewport:resort?{width:1064,height:604}:i?{width:844,height:390}:{width:405,height:820},isMobile:!resort,hasTouch:!resort,deviceScaleFactor:1});
+   const page=await browser.newPage({viewport:mouse||resort?{width:1064,height:604}:i?{width:844,height:390}:{width:405,height:820},isMobile:!resort&&!mouse,hasTouch:!resort&&!mouse,deviceScaleFactor:1});
    pages[i]=page;page.setDefaultTimeout(26000);
    await page.addInitScript(()=>{
      const RTC=window.RTCPeerConnection;
@@ -61,6 +62,39 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await page.waitForFunction(({role,count})=>qa.live.count===count&&(qa.club.role()||'')===role,{role,count:cab||air?1:2},{timeout:50000});
    return page;
  }));
+ if(mouse){
+   const lock=async want=>{
+     try{await a.waitForFunction(w=>!!document.pointerLockElement===w&&qa.pointer.mouseCaptured===w,want,{timeout:5000})}
+     catch(error){console.log('Pointer',await a.evaluate(()=>qa.pointer));throw error}
+   };
+   await lock(true);
+   const turns=()=>a.evaluate(()=>{
+     const start=qa.cam.yaw;
+     for(let i=0;i<80;i++){
+       const data={clientX:innerWidth-1,clientY:250,movementX:68,pointerType:'mouse',bubbles:true};
+       qa.canvas.dispatchEvent(new PointerEvent('pointermove',data));
+       qa.canvas.dispatchEvent(new MouseEvent('mousemove',data));
+     }
+     return (qa.cam.yaw-start)/(2*Math.PI);
+   });
+   const rotate=await turns();
+   assert(rotate>4.7&&rotate<4.8,rotate);
+   await a.keyboard.press('q');await lock(false);
+   await a.waitForSelector('#ring.open');
+   await a.keyboard.press('Escape');
+   await a.waitForSelector('#ring.open',{state:'hidden'});
+   await a.keyboard.press('w');await lock(true);
+   await a.keyboard.press('l');await lock(false);
+   await a.keyboard.press('w');assert.equal(await turns(),0);
+   await a.keyboard.press('l');await lock(true);
+   await a.evaluate(()=>qa.travel(3,true));
+   await a.waitForFunction(()=>qa.radio.audible);
+   await a.keyboard.press('t');await lock(false);await a.waitForSelector('#car-radio:visible');
+   await a.keyboard.press('t');await a.keyboard.press('w');await lock(true);
+   await a.evaluate(()=>document.exitPointerLock());await a.waitForFunction(()=>qa.paused);
+   await a.keyboard.press('Escape');await a.waitForFunction(()=>!qa.paused);
+   assert.deepEqual(errors,[]);console.log('Desktop lock, revolutions',rotate,'cursor, menu, drive, FM and pause OK');return;
+ }
  if(spa){
    const both=fn=>Promise.all([a,b].map(fn));
    const sameRoom=()=>both(page=>page.waitForFunction(()=>qa.live.people.some(q=>q.inside===8&&q.lower)));
@@ -123,6 +157,7 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    if(resort){
      const welcome=a.locator('#rc-welcome .rc-skip');
      await welcome.waitFor({state:'visible',timeout:12000});
+     if(await a.evaluate(()=>!!document.pointerLockElement))await a.keyboard.press('l');
      await welcome.click();
      assert(await a.evaluate(()=>!KubachiMobile().phone));
      for(const [name,u,v,angle,pitch] of [
@@ -176,6 +211,18 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await a.evaluate(()=>{for(let i=0;i<83;i++)KubachiHotel.move(qa.p,0,.05)});
    assert(await a.evaluate(()=>KubachiHotel.swimming(qa.p)));
    await snap('swimming');await visit(-7,1,.04,true,2);await snap('swimmer');
+   await a.keyboard.down('w');
+   await a.waitForFunction(()=>qa.p.speed>1.25&&qa.p.speed<1.5);
+   await snap('breaststroke',850);
+   await a.keyboard.down('Shift');await a.waitForFunction(()=>qa.p.speed>2);
+   await snap('crawl',750);
+   await a.keyboard.up('Shift');await a.keyboard.up('w');
+   await a.waitForFunction(()=>!qa.p.speed);
+   await visit(-5,1,.04,true,1);await a.locator('[data-go=sprint]').tap();
+   await a.keyboard.down('w');await a.waitForFunction(()=>qa.p.speed>2);
+   await snap('crawl-touch',660);
+   await a.keyboard.up('w');await a.locator('[data-go=sprint]').tap();
+   await a.waitForFunction(()=>!qa.p.speed);
    await click(a,'ht:edge');await visit(-14,-6.1,-1.57,true);await click(a,'ht:bath');await snap('steam');
    await click(a,'ht:up');await visit(-5,-6.1,-1.57,true);await click(a,'ht:bath');await snap('sauna');
    await click(a,'ht:up');await visit(17.5,-6.95,3.14,true);
@@ -408,6 +455,11 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    const pick=(page,key)=>page.locator('[data-rd="'+key+'"]').click();
    const open=async page=>{await page.evaluate(()=>{qa.close();qa.act('map')});await page.locator('[data-view=past]').click();await page.waitForSelector('.rd-row')};
    await open(a);await open(b);
+   await a.waitForSelector('[data-rd=all][aria-pressed=true]');
+   await pick(a,'self');
+   await a.waitForSelector('.rd-profile');
+   assert((await a.locator('.rd-body').innerText()).includes('Входов в игру'));
+   await pick(a,'back');await a.waitForSelector('.rd-row');
    const capture=async(page,name)=>{
      await page.waitForTimeout(350);await shot(page,name);
      console.log(name,await page.evaluate(()=>[...document.querySelectorAll('.rd,.rd-body,.rd nav')].map(n=>[n.scrollWidth,n.clientWidth])));
@@ -437,6 +489,7 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await a.setViewportSize({width:1366,height:768});await pick(a,'all');await capture(a,'desktop');
    await pick(a,'back');await a.waitForSelector('[data-view=places]');
    await a.evaluate(()=>{qa.close();qa.act('liveWorld')});await click(a,'residents');
+   await a.waitForSelector('[data-rd=all][aria-pressed=true]');
    await a.waitForSelector('.rd-row');
    await a.keyboard.press('Escape');
    await a.waitForFunction(()=>!document.querySelector('.rd'));

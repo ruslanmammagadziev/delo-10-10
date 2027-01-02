@@ -14,7 +14,7 @@ window.KubachiPauseViews=function({box,chart,p,h,live,party,trip,cloud,social,cl
     const origin=screen;
     if(screen)hide();
     map.hidden=true;
-    directory=KubachiResidents({box,live,cloud,social,cars,icon,html,leave,initial,who,
+    directory=KubachiResidents({box,live,cloud,social,cars,icon,html,p,h,leave,initial,who,
       exit(){
         directory.dispose();directory=null;
         if(origin)open(origin);else resume();
@@ -25,7 +25,7 @@ window.KubachiPauseViews=function({box,chart,p,h,live,party,trip,cloud,social,cl
   const switcher=(key,title,on)=>`<button data-go="${key}" role="switch" aria-checked="${on}">
     ${title}<span>${on?'Вкл':'Выкл'}</span><i aria-hidden="true"></i></button>`;
   function open(next){
-    if(next.startsWith('residents'))return people('now',next.split(':')[1]);
+    if(next.startsWith('residents'))return people(next==='residents'?'all':'now',next.split(':')[1]);
     screen=next;box.dataset.screen=next;
     root.hidden=false;map.hidden=next==='settings';
     root.innerHTML=`<div class="pv-intro">
@@ -94,7 +94,7 @@ window.KubachiPauseViews=function({box,chart,p,h,live,party,trip,cloud,social,cl
         hint('Ручник','Shift')+hint('Нитро в гонке','N')+hint('Вернуться на дорогу','R')+
         heading('На телефоне')+'<p>Для шага слегка сдвинь джойстик, для бега веди до упора. Кнопка ×2 ускоряет бег. Для обзора проведи пальцем по экрану. В гонке веди от газа вверх до нитро.</p>';
     }else{
-      content.innerHTML=heading('В селе')+(cloud.village?.owner?b('residents:stats','Статистика села'+icon('right',17)):'')+b('rescueNow','Вернуть на дорогу'+icon('right',17))+
+      content.innerHTML=heading('В селе')+(cloud.ready?b('residents:self','Мой профиль и статистика'+icon('right',17)):'')+(cloud.village?.owner?b('residents:stats','Статистика села'+icon('right',17)):'')+b('rescueNow','Вернуть на дорогу'+icon('right',17))+
         heading('Сохранение')+(cloud.village?.tag?'<p>Номер игрока · '+html(cloud.village.tag)+'</p>':'')+'<p data-cloud>'+html(cloud.label)+'</p>'+
         (cloud.conflict?b('server','С сервера')+b('local','С устройства'):'')+
         heading('Погода')+'<p>'+html(world.weather.label())+'</p><p><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a> · CC BY 4.0</p>'+
@@ -210,7 +210,7 @@ window.KubachiPauseViews=function({box,chart,p,h,live,party,trip,cloud,social,cl
     }
     if(view?.startsWith('person:'))return player(rows.find(v=>String(v.key)===view.slice(7)));
     if(view?.startsWith('place:'))return place(+view.slice(6));
-    if(view==='past')return people('day');
+    if(view==='past')return people('all');
     if(view==='profile')return people('now',vCard);
     if(view){show(view);if(screen==='map')chart.fit();return}
     if(!go)return;

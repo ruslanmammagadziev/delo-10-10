@@ -60,6 +60,19 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
     }
     await passenger.locator('#pad [data-go="nb:lift:'+a+'"]').waitFor({state:'visible'});
     console.log('PUBLIC',await info());
+    if(process.argv.includes('--theft')){
+      const model=await driver.evaluate(()=>qa.p.car);
+      if(process.argv.includes('--park')){
+        await go(driver,'exit');
+        await passenger.waitForFunction(()=>qa.live.people.some(u=>u.car<0&&u.park));
+      }
+      await click(passenger,'steal');
+      await passenger.waitForFunction(car=>qa.p.stolen&&qa.p.car===car,model);
+      await driver.waitForFunction(()=>qa.p.car<0&&!qa.p.park&&qa.live.people.some(v=>v.car>=0));
+      assert.deepEqual(errors,[]);
+      console.log('Two-client car handoff OK',model);
+      return;
+    }
     if(process.argv.includes('--friend'))await befriend();
     await go(passenger,'auto');
     await click(passenger,'nb:lift:'+a);
@@ -71,9 +84,18 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
     if(process.argv.includes('--friend')){await passenger.evaluate(id=>qa.act('lv:person:'+id),a);await click(passenger,'nb:lift:'+a)}
     else await go(passenger,'nb:lift:'+a);
     await driver.locator('#rp-street [data-go^="nb:yes:"]').waitFor({state:'visible'});
+    if(process.argv.includes('--menu')){
+      await passenger.evaluate(()=>qa.act('friends'));
+      await passenger.waitForTimeout(1100);
+    }
     console.log('driver sees prompt',await driver.locator('#rp-street').innerText());
     assert(!await passenger.evaluate(()=>qa.p.ride||qa.trip.state));
     await driver.locator('#rp-street [data-go^="nb:yes:"]').tap();
+    if(process.argv.includes('--menu')){
+      await passenger.waitForTimeout(1450);
+      assert(!await passenger.evaluate(()=>qa.p.ride));
+      await passenger.evaluate(()=>qa.close());
+    }
     await passenger.waitForFunction(()=>qa.p.rideConfirmed);
     console.log('BOARDING confirmed',await info());
     await driver.waitForFunction(()=>qa.p.passengers?.some(Boolean));
@@ -86,6 +108,17 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
     await go(passenger,'exit');
     await passenger.waitForFunction(()=>!qa.p.ride);
     await driver.waitForFunction(()=>!qa.p.passengers?.some(Boolean));
+    if(process.argv.includes('--party-park')){
+      const model=await driver.evaluate(()=>qa.p.car);
+      await go(driver,'exit');
+      await passenger.waitForFunction(()=>qa.live.people.some(u=>u.together&&u.partyPid&&u.car<0&&u.park));
+      await click(passenger,'steal');
+      await passenger.waitForFunction(car=>qa.p.stolen&&qa.p.car===car,model);
+      await driver.waitForFunction(()=>qa.p.car<0&&!qa.p.park);
+      assert.deepEqual(errors,[]);
+      console.log('Parked friend car in a public party OK');
+      return;
+    }
     await driver.evaluate(()=>qa.act('duelRace'));
     await passenger.waitForFunction(()=>qa.trip.state.duel?.phase==='invite');
     await passenger.evaluate(()=>qa.act('duelLobby'));

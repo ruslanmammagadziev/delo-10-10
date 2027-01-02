@@ -53,7 +53,9 @@ window.KubachiKinTravel=({life,world,motion,p,trip,family,between,routes,ui})=>{
     return {id,from,to,road,first:from.len/1.24,last:to.len/1.24};
   });
   function add(i,j,id=-1){
-    const car=id<0?-1:(i+floor(id/2))%4,walk=car<0?bake(walks.paths?.[i]||[doorstep(i),doorstep(j)]):null;
+    const model=id<0?-1:(i+floor(id/2))%4;
+    const car=model===3&&[id,id^1].some(k=>routes[k][2].some(([x,z])=>hypot(x+8,z-13)<36))?2:model;
+    const walk=car<0?bake(walks.paths?.[i]||[doorstep(i),doorstep(j)]):null;
     const a=roads[id],b=roads[id^1];
     const time=r=>r.road.len/5.45+8+r.first+r.last;
     const seconds=car>=0?ceil(max(time(a),time(b))):ceil(walk.len/1.22)+1;

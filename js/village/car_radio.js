@@ -125,6 +125,54 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   const stationMode=()=>remote?signal?.mode:broadcast.mode;
   try{index=Math.min(musicCount-1,Math.max(0,Number(localStorage.kubachiStation)|0))}catch{}
   backTo=index;
+  // The garage owns one car of each model. Borrowed vehicles have a
+  // session-only identity. A passenger never writes the driver's station.
+  const cabins=new Map(),garageKey='kubachi.cabin.v1.'+(profile||'local')+'.';
+  let cabin='',off=false,resumeAt=0,lastWrite=0;
+  const personal=()=>cabin.startsWith('own:');
+  function rememberCabin(){
+    if(!cabin||remote)return;
+    const seconds=resumeAt||(loaded===index?stream?.currentTime:0)||0;
+    const slot={mode:broadcast.mode,id:tracks[index].key,back:tracks[backTo]?.key,
+      seconds,remaining,off};
+    if(personal()){
+      // Only built-in ids can be restored across sessions.
+      try{localStorage.setItem(garageKey+cabin,JSON.stringify(slot))}catch{}
+      lastWrite=roomNow();
+    }
+    if(!slot.id)slot.file=tracks[index];
+    if(!slot.back)slot.nextFile=tracks[backTo];
+    cabins.delete(cabin);cabins.set(cabin,slot);
+    if(cabins.size>48)cabins.delete(cabins.keys().next().value);
+  }
+  function enterCabin(){
+    let slot=cabins.get(cabin);
+    if(!slot&&personal())try{slot=JSON.parse(localStorage.getItem(garageKey+cabin))}catch{}
+    const prior=byKey.get(slot?.id)??tracks.indexOf(slot?.file);
+    const next=byKey.get(slot?.back)??tracks.indexOf(slot?.nextFile);
+    off=slot?.off===true;
+    first=false;blocked=false;message='';page='main';loaded=-1;
+    if(prior>=0&&['news','music','air'].includes(slot.mode)){
+      index=prior;backTo=next>=0&&!tracks[next].id?next:0;
+      remaining=Math.min(3,Math.max(0,slot.remaining|0));
+      broadcast.mode=slot.mode;
+      resumeAt=Number.isFinite(slot.seconds)?Math.max(0,slot.seconds):0;
+    }else{
+      const mode=['music','news','air'][Math.floor(Math.random()*3)];
+      broadcast.mode=mode;backTo=Math.floor(Math.random()*musicCount);
+      remaining=mode==='music'?0:2;
+      index=mode==='music'?backTo:airIndex(broadcast.draw(mode==='news'?'story':'intro'));
+      resumeAt=0;
+    }
+    rememberCabin();refresh();
+  }
+  function seekCabin(){
+    if(remote||!resumeAt||loaded!==index||stream.readyState<1)return;
+    const at=resumeAt;resumeAt=0;
+    stream.currentTime=at<stream.duration?at:0;
+  }
+  window.addEventListener?.('pagehide',rememberCabin);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&cabin){rememberCabin();if(playing)pause()}});
   const pane=document.createElement('section');
   pane.hidden=true;pane.id='car-radio';pane.setAttribute('aria-label','Радио Кубачи');
   const paths={
@@ -261,7 +309,8 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
           }
         }else notice();
       };
-      stream.onloadedmetadata=()=>{if(remote)align(true)};
+      stream.onloadedmetadata=()=>{if(remote)align(true);else seekCabin()};
+      stream.ontimeupdate=()=>{if(playing&&personal()&&roomNow()-lastWrite>5000)rememberCabin()};
       stream.onseeked=notice;
       try{
         wire=ac.createGain();
@@ -285,7 +334,8 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   }
   function start(change){
     if(!inCar||remote&&(!signal?.on||quiet||isMuted()||blocked||document.hidden))return;
-    if(isMuted())unmute();
+    if(isMuted()||document.hidden)return;
+    blocked=false;
     const ac=engine.context();
     if(!ac||!connect(ac)){blocked=true;message='Радио недоступно';refresh();return}
     message='';playing=true;retryAt=0;lastSeek=-Infinity;fadeIn=!!remote;
@@ -299,7 +349,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(remote){
       wire.gain.value=0;
       align(true);
-    }else wire.gain.value=1;
+    }else {wire.gain.value=1;seekCabin()}
     stream.play().catch(error=>{
       if(token!==generation||!playing)return;
       fail(error);
@@ -309,7 +359,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   // A bulletin is assembled as it airs. Only the driver advances the show.
   // Keep personal music outside the fixed FM section of the track table.
   function select(i){
-    first=false;index=i;page='main';start(true);
+    first=false;off=false;resumeAt=0;index=i;page='main';start(true);rememberCabin();
   }
   function choose(i){
     if(remote||!tracks[i]||tracks[i].id)return;
@@ -468,11 +518,17 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     if(action==='close')return close();
     if(remote&&action==='toggle')return passengerToggle();
     if(remote&&action!=='mix'&&action!=='up')return;
-    if(['news','air','music'].includes(action))return tune(action);
+    if(['news','air','music','song','toggle','back','next'].includes(action)){
+      if(isMuted())unmute();
+      off=false;
+    }
+    if(['news','air','music'].includes(action)){tune(action);rememberCabin();return}
     if(action==='toggle'){
       if(first&&broadcast.mode!=='music')return begin();
       first=false;
-      return playing&&!isMuted()?pause():start(false);
+      off=playing;
+      if(off)pause();else start(false);
+      rememberCabin();return;
     }
     if(action==='next'||action==='back'){
       if(first&&broadcast.mode==='news')return begin();
@@ -514,13 +570,22 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
   // have had a boarding gesture. Retry on the next tap without changing
   // a passenger's mute choice or double-handling the listen button.
   for(const event of ['touchend','click','keydown'])document.addEventListener(event,e=>{
-    if(!remote||quiet||isMuted()||document.hidden||e.target.closest?.('[data-fm=toggle]'))return;
+    if(quiet||isMuted()||document.hidden||e.target.closest?.('[data-fm=toggle]'))return;
+    if(!remote){
+      if(cabin&&!off&&blocked)start(false);
+      return;
+    }
     if(blocked&&signal?.on){blocked=false;start(false)}
     else if(!signal?.on)prepare();
   },{capture:true,passive:true});
-  function sync(car,available,ride='',driver=null,passenger=false){
+  function sync(car,available,ride='',driver=null,passenger=false,vehicle=''){
     if(!available)close();
     const peer=car&&ride?ride:'';
+    const nextCabin=car&&!peer?vehicle:'';
+    if(cabin&&cabin!==nextCabin){
+      rememberCabin();cabin='';off=false;resumeAt=0;blocked=false;
+      if(playing)pause();
+    }
     if(peer!==remote){
       pause();
       if(!remote)localIndex=index;
@@ -531,8 +596,10 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     }
     if(inCar!==car){inCar=car;if(!car)pause()}
     if(shared!==passenger){shared=passenger;refresh()}
+    if(nextCabin!==cabin){cabin=nextCabin;enterCabin()}
     if(remote)follow(driver);
-    else if(isMuted()&&playing)pause();
+    else if(isMuted()||document.hidden){if(playing)pause()}
+    else if(cabin&&!off&&!playing&&!blocked)start(false);
     if(car){
       const b=document.querySelector('#play [data-go=radio]');
       if(b&&!b.hasAttribute('aria-expanded'))refresh();

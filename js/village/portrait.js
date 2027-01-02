@@ -1290,6 +1290,46 @@ window.KubachiPortraits=function(T,library,loader){
     }
     return {base};
   }
+  // Unit directions in the torso frame: chest, head, outside. Each row
+  // describes upper arm and forearm. Interpolate through the closing frame.
+  const breast=[
+    [.04,1,-.19,  .02,1,-.32], [.06,1,.15,  .14,1,.27],
+    [.1,.81,.72,  .44,.64,.73], [.21,.19,1,  .85,.42,.25],
+    [.38,-.28,.74, .6,.51,-.88], [.66,.24,.34, -.22,.83,-.92],
+    [.37,.93,-.1, -.28,1,-.48], [.08,1,-.24, -.05,1,-.33],
+    [.03,1,-.24,  0,1,-.33],  [.03,1,-.22,  0,1,-.33]
+  ];
+  const crawl=[
+    [.06,1,-.08,  .15,1,-.08], [.15,1,.18,  .47,.9,.08],
+    [.35,.77,.49, .96,.19,-.2], [.67,.24,.53, .88,-.5,-.42],
+    [.69,-.49,.38, .37,-.94,-.36], [.15,-1,.14, -.06,-1,-.1],
+    [-.51,-.81,.39, .26,-.95,.08], [-.79,-.36,.72, .65,-.61,.24],
+    [-.64,.39,.8, .95,.21,.09], [-.36,.88,.46, .68,.81,-.48],
+    [-.08,1,.2, .44,1,-.27], [.02,1,.02, .26,1,-.11]
+  ];
+  const down=new T.Vector3(0,-1,0),sideAxis=new T.Vector3(),upper=new T.Vector3(),lower=new T.Vector3();
+  const reachQ=new T.Quaternion(),jointQ=new T.Quaternion(),armQ=new T.Quaternion(),elbowQ=new T.Quaternion();
+  function sampleArm(keys,t,out,k,d){
+    const n=keys.length,x=t*n,i=Math.floor(x),u=x-i;
+    const a=keys[(i+n-1)%n],b=keys[i%n],c=keys[(i+1)%n],e=keys[(i+2)%n];
+    for(let j=k;j<k+3;j++){
+      const tangent=(c[j]-a[j])*.5,end=(e[j]-b[j])*.5,delta=c[j]-b[j];
+      out.setComponent(j-k,(j===k+2?d:1)*(b[j]+u*(tangent+u*(3*delta-2*tangent-end+u*(tangent+end-2*delta)))));
+    }
+    out.normalize();
+  }
+  function armPath(keys,t,d,weight){
+    if(!weight)return;
+    sampleArm(keys,t,upper,0,d);sampleArm(keys,t,lower,3,d);
+    // Rotate via the outside of the shoulder. A straight-down to
+    // straight-up quaternion has an unstable axis at full extension.
+    sideAxis.set(0,0,d);
+    reachQ.setFromUnitVectors(sideAxis,upper).multiply(jointQ.setFromUnitVectors(down,sideAxis));
+    armQ.slerp(reachQ,weight);
+    lower.applyQuaternion(reachQ.invert());
+    elbowQ.slerp(jointQ.setFromUnitVectors(down,lower),weight);
+  }
+  const swimEuler=new T.Euler();
   function person(i=0,family=0,hero=0,knitter=0,swim=false){
     const who=window.KubachiHeroes?.[hero];
     if(who){i=who.look;family=who.profile}
@@ -1447,6 +1487,50 @@ window.KubachiPortraits=function(T,library,loader){
     }
     if(hero===4)body.scale.set(1.093,1,1.034);
     let time=i*.87+family*1.361,phase=0,stride=0,pace=0;
+    let moving=0,fast=0,waterFrame=-10;
+    function swimPose(speed,t,level,blend){
+      const elapsed=time-waterFrame;waterFrame=time;
+      const rate=1-Math.exp(-9*elapsed),v=abs(speed||0);
+      moving+=(ease(.06,.54,v)-moving)*rate;
+      fast+=(ease(1.55,1.96,v)-fast)*rate;
+      const mix=ease(0,1,blend),slow=moving*(1-fast),quick=moving*fast,idle=1-moving;
+      // The network clock wraps every 30 seconds. Whole cycles avoid a
+      // discontinuity and keep an observer's strokes in phase with the swimmer.
+      const b=(t*17/30)%1,c=(t*25/30)%1,r=t*tau*19/30;
+      const inhale=ease(.17,.41,b)*ease(.64,.43,b);
+      const breath=ease(.42,.62,c)*ease(.85,.68,c);
+      const gather=ease(.31,.58,b)*ease(.78,.58,b),whip=ease(.53,.66,b)*ease(.82,.66,b);
+      const roll=quick*.47*cos(tau*(c-.22));
+      const dip=(.19+.034*sin(r))*idle+(1.4-.39*inhale)*slow+(1.43-.08*breath)*quick;
+      const shoulder=idle*(-.119+.025*sin(r))+slow*(-.061+.092*inhale)+quick*(-.054+.018*breath);
+      const hip=(level+shoulder)/root.scale.x-.375*cos(dip);
+      body.position.y+=(hip-body.position.y)*mix;
+      body.position.x*=1-mix;body.position.z*=1-mix;
+      body.rotation.set(roll*mix,0,-dip*mix);
+      skull.rotation.set(0,-quick*.92*breath,(idle*.23+slow*(.23+.52*inhale)+quick*(.16+.12*breath))*mix);
+      for(const {arm,hand,wrist,d,thigh,shin,foot,tailor} of limbs){
+        // Scull in place, sweep both arms on breaststroke, or catch
+        // half a cycle apart in crawl with a high-elbow recovery.
+        armQ.setFromEuler(swimEuler.set(-d*(1.15+.26*sin(r)),0,.31+.21*cos(r)));
+        elbowQ.setFromEuler(swimEuler.set(0,d*.43,.87+.27*sin(r+.63)));
+        armPath(breast,b,d,moving);
+        armPath(crawl,(c+(d<0?.5:0))%1,d,fast);
+        arm.quaternion.slerp(armQ,mix);hand.quaternion.slerp(elbowQ,mix);
+        wrist.quaternion.slerp(jointQ.setFromEuler(swimEuler.set(.09*d,0,-.1-.13*slow*inhale)),mix);
+        tailor();
+        const beat=c*tau*3+(d<0?PI:0),kick=r+(d<0?PI:0);
+        const spread=idle*(.23+.13*sin(kick))+slow*(.04+.38*gather+.24*whip)+quick*.05;
+        const flex=idle*(.68+.31*cos(kick))+slow*(.05+.64*gather)+quick*(.04+.205*sin(beat));
+        const knee=idle*(1+.39*sin(kick))+slow*(.04+1.67*gather)+quick*(.19+.17*sin(beat-.95));
+        thigh.scale.setScalar(1);foot.scale.setScalar(1);
+        thigh.quaternion.slerp(jointQ.setFromEuler(swimEuler.set(-d*spread,d*.2*whip*slow,flex)),mix);
+        shin.quaternion.slerp(jointQ.setFromEuler(swimEuler.set(-d*.21*whip*slow,0,-knee)),mix);
+        const ankle=-.32*idle+slow*(-1.04+.99*gather)-quick*(.97+.11*cos(beat));
+        foot.quaternion.slerp(jointQ.setFromEuler(swimEuler.set(0,-d*(.07+.64*gather*slow),ankle)),mix);
+      }
+      hem?.move();
+      if(gown)drape(r,.12,0,0,false,Math.min(.077,elapsed));
+    }
     let springing=false,lead=1;
     function animate(dt,speed=0,action='',clock=0,actor){
       seatCloth?.(!!actor?.sitting);
@@ -1887,7 +1971,7 @@ window.KubachiPortraits=function(T,library,loader){
         -.055+.014*breath+.019*glance+.042*mirror-.082*check-.058*brace);
     }
     animate(0);
-    return {root,body,perform,atWheel,react(f,laugh){face.expression.smile+=(laugh?.88:.24)*f;face.expression.gy+=.105*f;face.expression.talk.z+=.47*f},head:skull,limbs,gown,animate,dance,dispose(){hem?.o.geometry.dispose();gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
+    return {root,body,swimPose,perform,atWheel,react(f,laugh){face.expression.smile+=(laugh?.88:.24)*f;face.expression.gy+=.105*f;face.expression.talk.z+=.47*f},head:skull,limbs,gown,animate,dance,dispose(){hem?.o.geometry.dispose();gown?.geometry.dispose();scarf?.geometry.dispose();for(const l of limbs)l.sleeve.geometry.dispose()},rig:{anim:{update:(dt,o)=>animate(dt,o.speed)}}};
   }
   // Only the head rotates. Keep the bottom of the veil anchored to the
   // shoulders of the instanced guests, with different timing in each seat.

@@ -14,7 +14,6 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     const key='  let last=0,savedAt=0,loaded=false;';
     assert(source?.includes(key));
     const body=source.replace(key,'window.qa={p,motion,get cattle(){return cattle},get club(){return club},get shuttle(){return shuttle},get live(){return live},law,act,travel,place,world,get ready(){return loaded}};'+key)
-      .replace('latest=n;view=data;react();','latest=n;view=data;view.event={...view.event,kind:6,count:0,mine:false};react();')
       .replace('    let time=now();','    let time=window.busTime||(window.rolling?lastTime+dt*1000:now());')
       .replace('    if((visible||aboard())&&Math.abs(time-expected)', '    if(!window.rolling&&!window.busTime&&(visible||aboard())&&Math.abs(time-expected)')
       .replace('    const continuing=visible||aboard();','    const continuing=!window.busTime&&(visible||aboard());')
@@ -36,13 +35,36 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
 
     await page.setViewportSize({width:1060,height:610});
     page.on('console',m=>{if(m.text().includes('Shader Error'))errors.push(m.text().slice(-600))});
-    await page.waitForFunction(()=>qa.club?.actors().some(q=>q.pid==='market-car-club-snow'));
+    await page.waitForFunction(()=>qa.live.active);
+    assert(!await page.evaluate(()=>qa.club.actors().some(q=>q.pid==='market-car-club-snow')));
     const start=await page.evaluate(()=>[qa.p.x,qa.p.z,qa.world.pass(qa.p,qa.p.x,qa.p.z)]);
     assert.deepEqual(start,[-8.72,13.44,true]);
     await page.keyboard.down('KeyW');
     await page.waitForFunction(()=>Math.hypot(qa.p.x+8.72,qa.p.z-13.44)>2.7,null,{timeout:7500});
     await page.keyboard.up('KeyW');
-    console.log('Market arrival and walking clear during snow recovery OK');
+    console.log('Market arrival and walking clear after retiring automatic events OK');
+    if(process.argv.includes('--patrol')){
+      // Use the real idle patrol and its bounds. Approach the clear door
+      // exactly as a pedestrian would, then use the normal HUD control.
+      await page.waitForFunction(()=>{
+        const van=qa.motion.traffic().find(c=>c.police==='uaz'&&c.car===7&&Math.abs(c.speed)<3);
+        if(!van)return false;
+        van.speed=van.sway=0;van.nav=15;van.order={speed:0,steer:0};
+        for(const v of [1.54,-1.54]){
+          const x=van.x-Math.sin(van.a)*v,z=van.z+Math.cos(van.a)*v;
+          if(!qa.world.pass(qa.p,x,z))continue;
+          qa.place(x,z,van.a);if(qa.law.canTake(van))return true;
+        }
+        return false;
+      },null,{timeout:35000});
+      await shot('uaz');await page.locator('#pad [data-go=steal]').tap({timeout:9000});
+      await page.waitForFunction(()=>qa.p.car===7&&qa.p.patrolRide&&qa.law.rank()>=4,null,{timeout:7500});
+      await page.waitForSelector('#wanted:not([hidden])');
+      await shot('patrol');
+      assert.deepEqual(errors,[]);
+      console.log('Market UAZ entered from the HUD, four stars OK');
+      return;
+    }
     if(process.argv.includes('--herd')){
       // Two isolated profiles, real play/sync endpoints. Place one pursuing
       // cow on the lane so the encounter is independent of the grazing clock.
@@ -80,6 +102,8 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
         Object.assign(cow,{x:-119,z:-681.6,a:Math.PI,speed:0,rest:0,restStart:0,fall:0,stagger:1.3});
         delete cow.down;qa.motion.reset();
       });
+      await page.waitForSelector('#herd-alert:not([hidden])');
+      await shot('herd');
       await friend.waitForFunction(()=>summary.remote&&summary.gored,null,{timeout:22000});
       await page.waitForFunction(()=>summary.seenFall,null,{timeout:10500});
       await friend.waitForFunction(()=>!qa.p.hit,null,{timeout:22000});
