@@ -1,6 +1,6 @@
 // Secondary pages share the native pause dialog, input lock and street atlas.
 // Only explicit gameplay actions leave pause. Back unwinds one page at a time.
-window.KubachiPauseViews=function({box,chart,p,h,live,party,trip,cloud,social,club,spots,names,cars,
+window.KubachiPauseViews=function({box,chart,p,h,data,live,party,trip,cloud,social,club,spots,names,cars,
   world,tg,inVehicle,stationLinks,distance,b,icon,html,apply,leave,resume,locked,direct,suggested}){
   const find=s=>box.querySelector(s),km=KubachiPauseMap.distance;
   const backLabel=direct?'В игру':'Пауза';
@@ -14,7 +14,7 @@ window.KubachiPauseViews=function({box,chart,p,h,live,party,trip,cloud,social,cl
     const origin=screen;
     if(screen)hide();
     map.hidden=true;
-    directory=KubachiResidents({box,live,cloud,social,cars,icon,html,p,h,leave,initial,who,
+    directory=KubachiResidents({box,data,live,cloud,social,cars,icon,html,p,h,leave,initial,who,
       exit(){
         directory.dispose();directory=null;
         if(origin)open(origin);else resume();

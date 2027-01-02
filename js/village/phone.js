@@ -6,7 +6,7 @@ window.KubachiPhone=function(ui){
     phCamera:['Камера','M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0'],
     phAuto:['Авто','M3 11l2-6h14l2 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2'],
     phCab:['Такси','M12 22S4 14 4 10a8 8 0 0 1 16 0c0 4-8 12-8 12zm3-12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
-    'nb:wallet':['Кошелёк','M3 6h16v14H3zM3 6l14-4v4M21 11h-7v5h7z'],
+    phBank:['Банк','M3 6h16v14H3zM3 6l14-4v4M21 11h-7v5h7z'],
     deal:['Есть дело','M4 3h4l2 5-2 2c1 3 3 5 6 6l2-2 5 2v4C12 23 1 12 4 3zm10 0a7 7 0 0 1 7 7m-7-3a3 3 0 0 1 3 3'],
     phRank:['Репутация','M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
     friends:['Друзья','M2 20v-2a6 5 0 0 1 12 0v2M12 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0m4-4a4 4 0 0 1 0 8m1 2q5 1 5 7']
@@ -38,7 +38,7 @@ window.KubachiPhone=function(ui){
     const clock='<span class="ph-clock">'+(ui.timeText?.()||time(h.hour))+' · День '+h.day+
       (ui.weather?'<small data-weather>'+html(ui.weather.label(true))+'</small>':'')+'</span>';
     page('phone','','<div class="ph-desk">'+(ui.liveButton?.()||'')+
-      '<div class="ph-fast">'+tile('friends')+(ui.dealInvite?.()?tile('deal',1):tile('nb:wallet'))+(ui.clanButton?.()||'')+'</div>'+
+      '<div class="ph-fast">'+tile('friends')+(ui.dealInvite?.()?tile('deal',1):tile('phBank'))+(ui.clanButton?.()||'')+'</div>'+
       '<div class="ph-threads">'+thread('phMessages',unread)+thread('phFeed',count,first?news.describe(first).line:'Новости и слухи')+'</div>'+
       '<div class="ph-tools">'+['phCamera','phAuto','phCab','phRank'].map(id=>tile(id)).join('')+'</div></div>','phone',clock+balance);
     el.querySelector('.ph-balance').ariaLabel='Банк · '+data.silver+' серебра';
@@ -275,17 +275,44 @@ window.KubachiPhone=function(ui){
       list(b('phAsk'+i,'Как дела?'),b('invite'+i,'Позвать к себе'),b('town-person'+i,'Зайти в гости или поговорить'),b('phFeed','Что говорят в селе?')),'phMessages');
   }
   async function bank(){
-    const head='<article>'+label('Баланс')+'<h3>'+data.silver+' ✦</h3></article>';
-    const pos=page('phBank','Серебро',head+para(cloud.ready?'Проверяем переводы…':'Переводы доступны в Telegram.'));
+    const amount=n=>Number(n).toLocaleString('ru-RU');
+    const head=()=>'<div class="ph-funds">'+label('Основной счёт')+'<strong data-silver>'+amount(data.silver)+' ✦</strong></div>';
+    const pos=page('phBank','Банк',head()+para(cloud.ready?'Загружаем кошелёк и переводы…':'Переводы доступны в Telegram.'));
     if(!cloud.ready)return;
     try{
-      const {history}=await cloud.api('bank');
+      const {history,rpBalance,taxiTrips,taxiTotal,taxiAvailable}=await cloud.api('bank');
       if(screen!=='phBank'||ui.opened!=='phone'||epoch!==pos)return;
       const peers=trip.state?.peers||[];
-      page('phBank','Серебро',head+label('Перевести другу в компании')+
-        (peers.length?list(...peers.map(o=>b('phGive'+o.pid,html(o.name)+'　›'))):para('Позови друга в компанию для перевода.')+b('friends','Вместе'))+
-        '<article><h3>Переводы</h3>'+(history.length?history.map(o=>para(html(o.nick)+'　'+(o.sent?'−':'+')+o.amount+' ✦　'+(o.claimed?'получено':o.sent?'в пути':b('phCollect'+o.ref,'Забрать','main')))).join(''):para('Здесь будут входящие и отправленные переводы.'))+'</article>'+b('phBank','Обновить'));
-    }catch{if(epoch===pos&&ui.opened==='phone')page('phBank','Серебро',head+b('phBank','Повторить'))}
+      const wallet=list(b('nb:wallet','Кошелёк RP<span>'+(rpBalance==null?'':amount(rpBalance)+' ◈')+'　›</span>'));
+      const taxi=taxiTrips?para('Такси · поездок '+taxiTrips+' · заработано '+amount(taxiTotal)):'';
+      const previous=taxiAvailable>0?para('Оплата прошлых поездок осталась в RP. Её можно перевести на основной счёт.')+
+        list(b('phTaxiBank'+taxiAvailable,'Перевести '+amount(taxiAvailable)+' ◈ → '+amount(taxiAvailable)+' ✦','main',!!transfer)):'';
+      const entry=o=>'<div class="ph-payment"><span>'+html(o.nick)+
+        (o.claimed?'':o.sent?'<small>В пути</small>':b('phCollect'+o.ref,'Забрать','main'))+
+        '</span><strong>'+(o.sent?'−':'+')+amount(o.amount)+' ✦</strong></div>';
+      page('phBank','Банк',head()+wallet+taxi+previous+
+        '<section class="ph-ledger">'+label('История операций')+
+        (history.length?history.map(entry).join(''):para('Здесь будут выплаты за такси и переводы.'))+'</section>'+
+        label('Перевести серебро другу')+
+        (peers.length?list(...peers.map(o=>b('phGive'+o.pid,html(o.name)+'　›'))):list(b('friends','Позвать друга в компанию')))+
+        list(b('phBank','Обновить')));
+    }catch{if(epoch===pos&&ui.opened==='phone')page('phBank','Банк',head()+list(b('phBank','Повторить')))}
+  }
+  async function taxiBank(amount){
+    if(transfer||screen!=='phBank'||!Number.isSafeInteger(amount)||amount<=0)return;
+    const pos=epoch;
+    transfer=true;
+    let message;
+    try{
+      const opId=Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
+      const result=await cloud.taxi('taxiCollect',{amount,opId},data);
+      message='Такси · в банк зачислено '+result.delta+' ✦';
+    }catch(e){
+      message=e.message==='wait'?'Дождись сохранения и повтори':'Проверь баланс и историю операций';
+    }finally{
+      transfer=false;
+      if(epoch===pos&&ui.opened==='phone'){await bank();toast(message)}
+    }
   }
   async function pay(op,args){
     if(transfer)return;
@@ -365,6 +392,7 @@ window.KubachiPhone=function(ui){
       news.answer(n,+joke);feed();toast(joke?'Молодёжь +1 · известность +1':'Старшие +1 · Патимат запомнит ответ');return;
     }
     if(id==='phBank')return bank();
+    if(id.startsWith('phTaxiBank'))return taxiBank(Number(id.slice('phTaxiBank'.length)));
     if(id.startsWith('phGive')){
       const pid=id.slice(6),peer=trip.state?.peers.find(o=>o.pid===pid);
       if(!peer)return bank();

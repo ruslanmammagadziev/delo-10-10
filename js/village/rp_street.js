@@ -86,9 +86,9 @@ window.KubachiStreetDesk=function(ui,desk){
       if(!call.pid)return show(ref+'offline','Такси',call.incoming?'Пассажир вне сети':'Водитель вне сети',button('stop:'+ref,'Отменить вызов'),'auto');
       if(!call.ok&&!call.incoming)return show(ref,'Такси · '+html(call.name),'Ждём ответа · '+wait(call.at+30000),button('stop:'+ref,'Отменить вызов'),'auto');
       if(!call.ok)return show(ref,'Такси · '+html(call.name)+' · '+wait(call.at+30000),
-        (pickup?meters(pickup)+' → ':'')+names[spot]+' · 300 ◈',button('yes:'+ref,'Принять',true)+button('no:'+ref,'Пропустить'),'auto');
+        (pickup?meters(pickup)+' → ':'')+names[spot]+' · 300 ✦',button('yes:'+ref,'Принять',true)+button('no:'+ref,'Пропустить'),'auto');
       const pay=seated&&call.arrived&&active()&&dist(R.places[spot])<30;
-      const action=call.incoming?(pay?button('fare:'+ref,'Завершить · 300 ◈',true):seated?nav(spot):work('pickup:'+ref,'К пассажиру')):
+      const action=call.incoming?(pay?button('fare:'+ref,'Завершить · 300 ✦',true):seated?nav(spot):work('pickup:'+ref,'К пассажиру')):
         p.ride||!call.invite?'':button('joinCar:'+ref,'Сесть в такси',true);
       const driving=call.incoming&&p.car>=0;
       return show(ref+'ride','Такси · '+html(call.name),!call.incoming&&!p.ride?(call.invite?'Машина у тебя':call.taxiMeters!=null?'Машина едет · '+call.taxiMeters+' м':'Ждём водителя'):call.incoming&&!seated&&pickup?(ui.isMarked(...pickup)?'К пассажиру':'До пассажира · '+meters(pickup)):ui.isMarked(...R.places[spot])?'В салоне':names[spot]+' · '+meters(R.places[spot]),
@@ -118,8 +118,8 @@ window.KubachiStreetDesk=function(ui,desk){
       if(w.cab?.paid)return {layout:'receipt',detail:desk.cabReceipt(w),actions:desk.nextChoice()};
       const n=w.trip||0,[from,to]=R.fares[Math.floor(n/2)];
       const parked=p.park?.hiredCab||p.park&&n%2&&p.park.car===w.driver,waiting=p.car<0;
-      const title=waiting?(parked?'Моя смена':'Выбери такси'):n%2&&w.driver!==p.car?'Пассажир ждёт':(w.cab?.last?'Последний рейс':n%2?'В салоне':'Такси')+' · 260 ◈';
-      const item=show('taxi'+n,title,waiting&&!parked&&!(n%2)?names[from]+' → '+names[to]+' · 260 ◈':'',desk.cabAction(w));
+      const title=waiting?(parked?'Моя смена':'Выбери такси'):n%2&&w.driver!==p.car?'Пассажир ждёт':(w.cab?.last?'Последний рейс':n%2?'В салоне':'Такси')+' · 260 ✦';
+      const item=show('taxi'+n,title,waiting&&!parked&&!(n%2)?names[from]+' → '+names[to]+' · 260 ✦':'',desk.cabAction(w));
       item.layout=waiting?'choice':'cab';return item;
     }
     if(w.role==='mechanic'){
@@ -153,8 +153,8 @@ window.KubachiStreetDesk=function(ui,desk){
     next=performance.now()+220;
     const item=card(w,c);if(!item){hide();return}
     const {title,detail,actions,ic,layout='job'}=item;
-    const caption=layout==='cab'&&title.endsWith(' · 260 ◈')?
-      '<span class="rp-label">'+title.slice(0,-8)+' · </span>260 ◈':title;
+    const caption=layout==='cab'&&title.endsWith(' · 260 ✦')?
+      '<span class="rp-label">'+title.slice(0,-8)+' · </span>260 ✦':title;
     const summary=layout==='lift'?'data-go="nb:offers" aria-label="Поездка · ':'data-go="nb:rp" aria-label="Моя смена · ';
     const markup=(title?'<button class="rp-summary" '+summary+title+'">'+icon(ic,21)+'<span>'+caption+'</span></button>':'')+
       (detail?'<div class="rp-detail">'+detail+'</div>':'')+(actions?'<div class="rp-actions">'+actions+'</div>':'')+

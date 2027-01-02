@@ -219,7 +219,7 @@
       }});
     const goal=activeGoal();
     const suggested=!racing&&!run&&goal?.at!=null&&spots[goal.at]?goal:null;
-    pauseState.views=KubachiPauseViews({suggested,box,chart:pauseState.chart,p,h,live,party:()=>peers,trip,cloud,social,club,
+    pauseState.views=KubachiPauseViews({suggested,box,data,chart:pauseState.chart,p,h,live,party:()=>peers,trip,cloud,social,club,
       spots,names,cars,world,tg,inVehicle,stationLinks,distance,b,icon,html,locked:racing||!!run,
       direct,apply:activity,leave(id){resumeGame();act(id)},resume:resumeGame});
     if(direct)pauseState.views.open(direct);
@@ -3884,7 +3884,7 @@
     if(id?.startsWith('rt')&&!duel.active())return tracks.act(id);
     if(id?.startsWith('duel'))return duel.act(id);
     if(duel.active()&&id!=='face')return;
-    if(id==='phone'||id==='phCamera'||id==='phLead'||id==='phCup'||id?.startsWith('ph')&&opened==='phone'){
+    if(id==='phone'||id==='phBank'||id==='phCamera'||id==='phLead'||id==='phCup'||id?.startsWith('ph')&&opened==='phone'){
       if(law.rank()||convoy.active()||p.climb)return toast('Телефон будет доступен после погони или подъёма');
       return phone.act(id);
     }
@@ -4538,7 +4538,7 @@
     board:bus=>boardPassenger(null,bus),steal:bus=>steal(false,bus),
     drop:q=>{place(q.x,q.z,q.a,q.y??q.surface,true);live.wake()}
   });
-  club=window.KubachiVillageClub?.({p,live,voice,ptt:social.radio,world,T,cloud,trip,go:act,close,opened:()=>opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam,
+  club=window.KubachiVillageClub?.({p,data,live,voice,ptt:social.radio,world,T,cloud,trip,go:act,close,opened:()=>opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam,
     lineTraffic:()=>sharedStreet.traffic(motion.traffic()).concat(peers,live.people,street,shuttle.visible?[shuttle.bus]:[],club?.actors()||[]),
     atCar,onFootAtCar,seatFree,
     boardTaxi(pid){if(!nearCar(pid))return false;boardPassenger(pid);return !!p.ride},

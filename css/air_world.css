@@ -308,3 +308,15 @@
   }
   #play.village-hud:has(#wanted:not([hidden])) #herd-alert:not([hidden]){top:calc(var(--top) + 59px)}
 }
+
+/* Bank and taxi receipts share the pause menu's open layout. */
+#day .ph-funds{padding:10px 0 4px}
+#day .ph-funds strong{display:block;font:900 32px/1.2 Nunito,system-ui,sans-serif}
+#day .ph-body:has(.ph-funds) .ph-label{color:var(--air-mint);font-size:13px}
+#day .ph-body:has(.ph-funds) .list button{display:flex;justify-content:space-between;padding-inline:0}
+#day .ph-ledger{margin:22px 0}
+#day .ph-payment{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  min-height:42px;padding:7px 0;border-bottom:var(--air-rule);font-variant-numeric:tabular-nums}
+#day .ph-payment span{overflow-wrap:anywhere;min-width:0}
+#day .ph-payment span>:is(button,small){display:block}
+#day .ph-payment strong{white-space:nowrap;color:var(--air-mint)}

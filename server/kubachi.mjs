@@ -1,5 +1,6 @@
 import {takeCar} from './car_take.mjs';
 import {craftSchema,craft} from './craft.mjs';
+import {walletSummary,taxiStatus,collectTaxi} from './taxi_bank.mjs';
 import {commonsSchema,commons} from './commons.mjs';
 import {residentSchema,activity,census,residents} from './residents.mjs';
 import {liveRace} from './live_race.mjs';
@@ -101,7 +102,9 @@ export async function play(sql,{id,name,username,botId},q){
   }
   if(op==='liveRace')return liveRace(sql,{id,name},q,check,nonce);
   if(op==='craft')return craft(sql,{id},q,check,nonce);
-  if(op==='commons')return commons(sql,{id},q,check,nonce);
+  if(op==='taxiStatus')return taxiStatus(sql,id,q,check);
+  if(op==='taxiCollect')return collectTaxi(sql,id,q,check,nonce);
+  if(op==='commons'||op==='taxiPay')return commons(sql,{id},q,check,nonce);
   if(op==='square')return square(sql,{id,name},q,check,nonce,publicName);
   if(op==='live'){
     const sync=()=>live(sql,{id,name,username},q,check,nonce);
@@ -174,7 +177,8 @@ export async function play(sql,{id,name,username,botId},q){
     const history=await sql`SELECT ref,amount,claimed,uid=${id} AS sent,CASE WHEN uid=${id} THEN recipient ELSE sender END AS nick
       FROM kb_silver WHERE uid=${id} OR target=${id}
       ORDER BY (target=${id} AND NOT claimed) DESC, created DESC LIMIT 20`;
-    return {history};
+    const [me]=await sql`SELECT doc->'users'->(${id}::text) AS wallet FROM kb_commons WHERE village=1`;
+    return {history,...walletSummary(me?.wallet)};
   }
   // The sender debits one saved profile. The recipient explicitly collects
   // into their own revision. A retry cannot debit or collect twice.

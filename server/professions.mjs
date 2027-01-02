@@ -20,6 +20,7 @@ export function payShift(user,role,amount,now=Date.now()){
   // The fare, fourth-job bonus and receipt commit in the same wallet revision.
   if(role==='taxi'&&w.cab){
     const cab=w.cab;
+    delete cab.deposited;
     cab.paid=job.total-previousTotal;cab.fare=amount;
     cab.total+=cab.paid;cab.rides++;cab.at=now;
     if(cab.last){cab.closed=true;w.role=''}
@@ -241,7 +242,7 @@ export function professions({doc,cabs,players,user,id,pose,q,now,check,nonce,nam
       check(w.cab&&!w.cab.closed,409,'shift');
       if(cmd==='nextFare'){
         check(w.cab.paid&&q.at===w.cab.at,409,'expired');
-        delete w.cab.paid;delete w.cab.fare;delete w.cab.at;
+        delete w.cab.deposited;delete w.cab.paid;delete w.cab.fare;delete w.cab.at;
       }else{
         check(!w.cab.paid&&(w.trip%2||cabs.has(id))&&!busy(id),409,'expired');
         w.cab.last=q.last===true;

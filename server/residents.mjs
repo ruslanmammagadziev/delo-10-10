@@ -1,6 +1,7 @@
 // Separate signed launches from public village visits. No session trail, launch
 // token, account id, Telegram photo or location is returned by the directory.
 import {VillageRules as R} from './village_rules.mjs';
+import {walletSummary} from './taxi_bank.mjs';
 import {publicName} from './live.mjs';
 const day=86400000,active=45000;
 export async function residentSchema(sql){
@@ -66,14 +67,14 @@ export async function residents(sql,id,q,check,nonce){
   // a private trip. Never use a client-provided seat or profile id here.
   if(action==='self'){
     const [me]=await sql`SELECT a.tag,a.duration,a.sessions,s.nick,l.portrait,l.driving,l.victories,l.equestrian,
-      (SELECT doc->'users'->(${id}::text)->'work' FROM kb_commons WHERE village=1) AS job
+      (SELECT doc->'users'->(${id}::text) FROM kb_commons WHERE village=1) AS wallet
       FROM kb_activity a LEFT JOIN kb_live l USING(uid) LEFT JOIN kb_social s USING(uid)
       WHERE a.uid=${id}`;
     check(me,409,'closed');
-    const car=Object.entries(me.driving||{}).sort((a,b)=>b[1]-a[1])[0],role=me.job?.role;
-    return {name:me.nick||'Житель',hero:me.portrait,minutes:Math.floor(Number(me.duration)/60000),sessions:me.sessions,
+    const car=Object.entries(me.driving||{}).sort((a,b)=>b[1]-a[1])[0],job=me.wallet?.work,role=job?.role;
+    return {...walletSummary(me.wallet),name:me.nick||'Житель',hero:me.portrait,minutes:Math.floor(Number(me.duration)/60000),sessions:me.sessions,
       wins:me.victories||0,horses:me.equestrian||0,owner:owner(me.tag),
-      ...(car?{car:+car[0]}:{}),...(Object.hasOwn(R.roles,role)?{role,level:R.career(role,me.job.record?.[role]).step+1}:{})};
+      ...(car?{car:+car[0]}:{}),...(Object.hasOwn(R.roles,role)?{role,level:R.career(role,job.record?.[role]).step+1}:{})};
   }
   check(valid(seat)&&Object.hasOwn(windows,period)&&['list','card','request','accept','cancel','chat','block'].includes(action));
   const list=action==='list',single=!list;

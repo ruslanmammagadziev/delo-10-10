@@ -39,11 +39,13 @@ window.KubachiProfessions=function(ui,desk){
     const wait=seconds(w.next),moving=Math.abs(p.speed||0)>=1.2;
     return act('fare',moving?'Остановись':wait?'Ещё '+wait+' с':riding?'Высадить':'Забрать',true,moving||!!wait);
   }
+  const bankMoney=n=>Number(n).toLocaleString('ru-RU')+' ✦';
   function cabReceipt(w,compact=false){
     const c=w.cab,bonus=c.paid-c.fare;
-    return '<div class="cab-result" role="status"><small>'+(c.closed?'Смена завершена':'Поездка оплачена')+'</small><strong>+'+money(c.paid)+'</strong>'+
+    const total=c.deposited?'В банке '+bankMoney(ui.data.silver):'Баланс RP '+money(view().balance);
+    return '<div class="cab-result" role="status"><small>'+(c.deposited?'Зачислено в банк':'Зачислено в RP')+'</small><strong>+'+(c.deposited?bankMoney:money)(c.paid)+'</strong>'+
       (bonus?'<span>Рейс '+c.fare+' · премия '+bonus+'</span>':'')+
-      (compact?'':'<span>За смену '+money(c.total)+' · баланс RP '+money(view().balance)+'</span>')+'</div>';
+      '<span>'+(compact?'':'За смену '+c.total+' · ')+total+'</span></div>';
   }
   const nextChoice=()=>act('end','Закончить смену',true)+act('nextFare','Ещё заказ');
   Object.assign(desk,{cabAction,cabReceipt,nextChoice});
@@ -52,7 +54,7 @@ window.KubachiProfessions=function(ui,desk){
     const {title,rep,next,left}=R.career(w.role,w.record[w.role]);
     const {salary}=R.career(w.role,{rep:Math.min(100,rep+4*left)});
     return '<section class="rp-career"><b>'+title+' · репутация '+rep+'/100</b><progress max="100" value="'+rep+'"></progress>'+
-      '<span>'+(next?'Повышение при '+next:'Высшая ступень')+' · '+(w.role==='taxi'?'премия '+money(salary)+' за 4 рейса':'зарплата '+money(salary)+' за 4 дела')+' · выполнено '+(4-left)+'/4</span></section>';
+      '<span>'+(next?'Повышение при '+next:'Высшая ступень')+' · '+(w.role==='taxi'?'премия '+bankMoney(salary)+' за 4 рейса':'зарплата '+money(salary)+' за 4 дела')+' · выполнено '+(4-left)+'/4</span></section>';
   }
   const player=v=>html(v.name)+(v.meters==null?'':' · '+v.meters+' м');
   const duty=()=>data()?.contacts.find(c=>!c.done);
@@ -63,7 +65,7 @@ window.KubachiProfessions=function(ui,desk){
     const tabs=[...(w.role?[['shift','Смена']]:[]),['choose','Профессии'],['people','Услуги'],['bag','Товары']];
     const top=w.role?roles(w.role):duty()?'Встреча с соседом':tab==='bag'?'Торговля':tab==='people'||tab==='cabs'?'Услуги соседей':'Выбери профессию';
     return '<div class="rp-head"><span>'+icon(R.roles[w.role]?.[2]||'jobs',26)+'</span><div><b><span class="rp-brand">Кубачи RP · </span>'+top+'</b><small>'+
-      (w.role==='taxi'&&w.cab?'За смену '+money(w.cab.total)+' · поездок '+w.cab.rides:w.role?'Дел '+j.count+' · заработано '+money(j.total):'Услуги и торговля между игроками')+'</small></div><strong>'+money(view().balance)+'</strong></div>'+
+      (w.role==='taxi'&&w.cab?'За смену '+w.cab.total+' · поездок '+w.cab.rides:w.role?'Дел '+j.count+' · заработано '+money(j.total):'Услуги и торговля между игроками')+'</small></div><strong>'+(w.role==='taxi'?bankMoney(ui.data.silver):money(view().balance))+'</strong></div>'+
       '<div class="rp-tabs">'+tabs.map(([k,t])=>act('tab:'+k,t,tab===k||tab==='cabs'&&k==='people')).join('')+'</div>';
   }
   function jobs(w){
@@ -107,8 +109,8 @@ window.KubachiProfessions=function(ui,desk){
     if(w.cab?.paid)return cabReceipt(w,true)+grid(nextChoice());
     const call=taxiCall(),car=p.car>=0?p:p.park;
     const vehicle=car?note(cars[car.car]+(car.hiredCab?' · служебная':!car.marketDemo&&!car.stolen?' · личная':'')):'';
-    const current=call?line('offers',call.name+' · 300 ◈','Открыть вызов','people'):
-      box(who+' · 260 ◈',note(names[from]+' → '+names[to])+vehicle+cabAction(w)+
+    const current=call?line('offers',call.name+' · 300 ✦','Открыть вызов','people'):
+      box(who+' · 260 ✦',note(names[from]+' → '+names[to])+vehicle+cabAction(w)+
         (n%2?note(p.car>=0&&p.car!==w.driver?'Пассажир ждёт в '+cars[w.driver]:'Остановись у метки для автоматической высадки'):''));
     return current+(!w.occupied?act('end','Закончить смену'):w.cab&&(n%2||call?.ok)?
       act('lastFare',w.cab.last?'Продолжить смену':'Завершить после поездки'):'')+
@@ -261,7 +263,7 @@ window.KubachiProfessions=function(ui,desk){
     if(!await request('rp',q))return;
     if(cmd==='forge'){pattern='';tab='bag'}
     if(q.cmd==='shift'){tab=data().role?'shift':'choose';if(!duty())ui.unmark()}
-    if(cmd==='end'){close();return toast('Смена завершена'+(w.cab?' · '+money(w.cab.total):''))}
+    if(cmd==='end'){close();return toast('Смена завершена'+(w.cab?' · '+w.cab.total:''))}
     if(cmd==='lastFare'){close();return toast(q.last?'После оплаты смена завершится':'Смена продолжится')}
     if(cmd==='nextFare'){close();navigateCab(data());return}
     if(cmd==='drop')ui.unmark();
@@ -299,7 +301,8 @@ window.KubachiProfessions=function(ui,desk){
     if(pay&&time()-pay.at<12000)once('pay'+pay.at,()=>{if(!w.cab?.paid)toast('Зарплата · +'+money(pay.amount))});
     if(w.cab?.paid)once('cab'+w.cab.at,()=>{
       ui.unmark();
-      if(w.cab.closed)toast('Смена завершена · +'+money(w.cab.paid)+'\nБаланс RP '+money(view().balance),6500);
+      if(w.cab.closed)toast('Смена завершена · +'+(w.cab.deposited?bankMoney:money)(w.cab.paid)+
+        (w.cab.deposited?'\nВ банке '+bankMoney(ui.data.silver):'\nБаланс RP '+money(view().balance)),6500);
     });
     const outcome=w.outcome;
     if(outcome)once('result'+outcome.at,()=>{

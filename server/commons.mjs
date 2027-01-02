@@ -1,5 +1,6 @@
 import {VillageRules as rules} from './village_rules.mjs';
 import {professions,payShift} from './professions.mjs';
+import {depositTaxi} from './taxi_bank.mjs';
 import {publicName} from './live.mjs';
 
 export async function commonsSchema(sql){
@@ -350,6 +351,8 @@ function readOnce(sql,now){
 // listing, both balances and the driver's accepted position before retrying.
 export async function commons(sql,{id},q,check,nonce){
   check(idOK(q.seat));
+  const bank=q.op==='taxiPay';
+  if(bank)check(q.action==='fare'||q.action==='rp'&&q.cmd==='fare'&&Number.isInteger(q.trip)&&q.trip%2===1);
   for(let n=0;n<9;n++){
     const now=Date.now();
     const read=q.action==='view'&&n===0;
@@ -357,8 +360,9 @@ export async function commons(sql,{id},q,check,nonce){
     const blocked=new Set();
     for(const [a,b] of row.blocks||[]){if(a===id)blocked.add(b);if(b===id)blocked.add(a)}
     const doc=read?structuredClone(row.doc):row.doc;
+    const before=bank?(doc.users?.[id]?.work?.record?.taxi?.total||0):0;
     const {view,save,repeat}=simulate(doc,row.people||[],id,q,now,check,nonce,blocked);
-    if(repeat){q={action:'view',seat:q.seat};continue}
+    if(repeat){check(!bank,409,'expired');q={action:'view',seat:q.seat};continue}
     if(!save)return view;
     if(q.action==='fare'){
       // A passenger in a different nearby car is not a paying customer.
@@ -367,6 +371,12 @@ export async function commons(sql,{id},q,check,nonce){
         WHERE owner=${id} AND village AND invite=${booking.invite} AND expires>now()
         AND players->${booking.a}::text->>'ride'=players->owner->>'pid'`;
       check(ticket?.seated,409,'passenger');
+    }
+    if(bank){
+      const amount=doc.users[id].work.record.taxi.total-before;
+      const payment=await depositTaxi(sql,id,q,check,nonce,doc,row.rev,amount);
+      if(payment)return {...payment,view:{...view,balance:doc.users[id].balance}};
+      continue;
     }
     const result=await sql`UPDATE kb_commons SET doc=${JSON.stringify(doc)}::jsonb,rev=rev+1
       WHERE village=1 AND rev=${row.rev} AND EXISTS(SELECT 1 FROM kb_live WHERE uid=${id} AND seat=${q.seat} AND slot IS NOT NULL)

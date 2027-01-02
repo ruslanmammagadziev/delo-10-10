@@ -137,7 +137,10 @@ window.KubachiCloud=(()=>{
       }catch(err){
         // A reply may be lost after the server committed the transfer.
         // Only reconcile the next revision with the expected exact debit.
-        if((op==='marketTrade'&&args.ref||op==='supply')&&err.message!=='declined'&&err.message!=='conflict'){
+        if(op==='taxiPay'||op==='taxiCollect'){
+          // Look up this exact transaction only. Never replay a fare on a new trip.
+          try{result=await api('taxiStatus',{opId:args.opId,rev})}catch{throw err}
+        }else if((op==='marketTrade'&&args.ref||op==='supply')&&err.message!=='declined'&&err.message!=='conflict'){
           // Replies are idempotent on the transaction reference and original revision.
           result=await api(op,{...args,rev});
         }else{
@@ -152,7 +155,17 @@ window.KubachiCloud=(()=>{
       queue(state);
     }finally{writing=false;if(pending)flush()}
   }
-  return {api,invite,invitation,transfer,boot:load(),queue,flush,resolve,
+  async function taxi(op,args,state){
+    if(!ready||conflict)throw Error('wait');
+    // Do not lose an automatic drop-off to a periodic profile save.
+    for(let i=0;writing&&i<50;i++)await new Promise(r=>setTimeout(r,80));
+    if(writing||conflict)throw Error('wait');
+    queue(state);
+    let response;
+    await transfer(op,args,state,r=>{response=r});
+    return response;
+  }
+  return {api,invite,invitation,transfer,taxi,boot:load(),queue,flush,resolve,
     get dealMail(){return account?.dealMail||[]},
     get trophies(){return account?.trophies||[]},
     async refreshTrophies(){

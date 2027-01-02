@@ -44,7 +44,7 @@ window.KubachiVillageClub=function(ui){
         (!v.ok&&v.incoming?grid(button('yes:'+v.ref,'Принять',true),button('no:'+v.ref,'Отклонить')):'')+
         (v.ok&&v.invite?button('joinCar:'+v.ref,v.kind==='home'?'Зайти в дом':'К машине',true):'')+
         (v.ok&&v.incoming&&v.kind==='keys'?button('borrow:'+v.ref,'Сесть за руль',true):'')+
-        (v.ok&&v.incoming&&v.kind==='taxi'&&!v.done?(v.seated?grid(button('nav:'+v.spot,'Маршрут'),button('fare:'+v.ref,'Получить 300 ◈',true,!v.arrived)):button('work:pickup:'+v.ref,'К пассажиру')):'')+
+        (v.ok&&v.incoming&&v.kind==='taxi'&&!v.done?(v.seated?grid(button('nav:'+v.spot,'Маршрут'),button('fare:'+v.ref,'Получить 300 ✦',true,!v.arrived)):button('work:pickup:'+v.ref,'К пассажиру')):'')+
         (v.ok&&v.incoming&&v.kind==='radio'?button('skip:'+v.ref,'Следующая песня'):'')+
         (v.ok&&v.kind==='photo'?b('phCamera','Снять фото'):'')+
         (v.ok&&['tow','keys','radio','taxi'].includes(v.kind)||!v.ok&&!v.incoming?button('stop:'+v.ref,'Отменить'):''));
@@ -198,7 +198,13 @@ window.KubachiVillageClub=function(ui){
         await new Promise(done=>setTimeout(done,writeAfter-performance.now()));
         if(session!==live.seat)return false;
       }
-      const data=await cloud.api('commons',{seat:session,action,opId,noEvents:true,...extra});
+      const args={seat:session,action,opId,noEvents:true,...extra};
+      const fare=action==='fare'||action==='rp'&&extra.cmd==='fare'&&extra.trip%2===1;
+      let data;
+      if(fare){
+        const result=await cloud.taxi('taxiPay',args,ui.data);
+        data=result.view||await cloud.api('commons',{seat:session,action:'view',noEvents:true});
+      }else data=await cloud.api('commons',args);
       if(!read)writeAfter=performance.now()+220;
       if(session!==live.seat||n<latest||!data?.links)return false;
       latest=n;view=data;react();redraw();return true;
@@ -208,7 +214,7 @@ window.KubachiVillageClub=function(ui){
         if(!quiet)toast('Запрос на поездку закрыт. Подойди к двери и нажми «Подсесть»');
         return false;
       }
-      const cabErrors={door:'Подойди к остановившейся машине',cabStop:'Останови такси и попробуй ещё раз',cabModel:'Вернись в машину, на которой забрал пассажира'};
+      const cabErrors={wait:'Дождись сохранения и повтори высадку',conflict:'Проверь сохранение профиля в настройках',door:'Подойди к остановившейся машине',cabStop:'Останови такси и попробуй ещё раз',cabModel:'Вернись в машину, на которой забрал пассажира'};
       if(!quiet&&(!read||!view&&opened()==='villageClub'))toast(cabErrors[err.message]||failures[err.message]||'Действие недоступно. Проверь связь и условия.');
       return false;
     }finally{
@@ -466,7 +472,7 @@ window.KubachiVillageClub=function(ui){
       close();
       toast(op==='team'?(a?'Команда выбрана':'Ты вышел из команды'):'Готово · +100 ◈');
     }
-    if(op==='fare'){ui.unmark();close();if(!view.rp.cab?.paid)toast('Поездка оплачена · +300 ◈')}
+    if(op==='fare'){ui.unmark();close();if(!view.rp.cab?.paid)toast('В банк · +300 ✦')}
     if(op==='skip'||op==='service')toast('Готово ✓');
   }
 

@@ -1,6 +1,6 @@
 // Uses the existing pause dialog and its input lock. Search, tab, scroll and
 // pagination survive a round trip through a card. Never cache another seat.
-window.KubachiResidents=function({box,live,cloud,social,cars,icon,html,p,h,leave,exit,initial='all',who}){
+window.KubachiResidents=function({box,data,live,cloud,social,cars,icon,html,p,h,leave,exit,initial='all',who}){
   const tabs={all:'Все жители',now:'Онлайн',day:'За сутки',week:'За неделю',month:'За месяц',friends:'Друзья'};
   const root=document.createElement('section');
   root.className='rd';box.append(root);
@@ -77,6 +77,10 @@ window.KubachiResidents=function({box,live,cloud,social,cars,icon,html,p,h,leave
       content.innerHTML='<div class="rd-profile">'+portrait({...v,hero:p.hero||v.hero})+
         '<span><strong dir="auto">'+html(v.name)+'</strong><small>Мой профиль</small></span></div>'+
         (v.owner?label('stats','Статистика села','people'):'')+
+        label('go:phBank','Банк')+
+        line('Основной счёт',Number(data.silver).toLocaleString('ru-RU')+' ✦')+
+        (v.rpBalance!=null?line('Кошелёк RP',v.rpBalance.toLocaleString('ru-RU')+' ◈'):'')+
+        (v.taxiTrips?line('Поездок в такси',v.taxiTrips):'')+
         line('В игре',duration(v.minutes))+line('Входов в игру',v.sessions)+
         line('Побед в гонках',v.wins)+line('Побед в скачках',v.horses)+
         line('Профессия',role?role+' · ур. '+v.level:'Житель')+line('Репутация',h.rep||0)+

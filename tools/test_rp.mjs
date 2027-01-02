@@ -147,10 +147,17 @@ test('Real taxi only pays for the actual host seat, never a different car or a r
   await reject(req(7,null,{ref},'fare'));
   await visit(7,2,4);
   assert.equal((await req(7)).links.find(o=>o.ref===ref).arrived,true);
-  const completed=await req(7,null,{ref},'fare');
+  await api(7,{op:'load'});
+  const {rev}=await api(7,{op:'save',rev:0,state:{silver:55,bought:[],wins:[]}});
+  const payout=await req(7,null,{op:'taxiPay',rev,ref},'fare');
+  const completed=payout.view;
+  assert.equal(payout.delta,300);
+  assert.equal((await api(7,{op:'load'})).state.silver,355);
+  assert.equal((await api(7,{op:'bank'})).taxiAvailable,0);
+  await reject(req(7,null,{op:'taxiPay',rev:payout.rev,ref},'fare'));
   assert.equal(completed.rp.cab.paid,300);
   assert.equal(completed.rp.role,'');
-  assert.equal(completed.balance,accepted.balance+300);
+  assert.equal(completed.balance,accepted.balance);
   assert.equal(completed.rp.record.taxi.total,300);assert.equal(completed.rp.occupied,false);
   await reject(req(7,null,{ref},'fare'));
   assert.equal((await req(8)).balance,order.balance-300);
@@ -359,4 +366,99 @@ test('Taxi receipt locks the next offer, rejects a stale tap and retains payouts
   const restart=await req(i,'shift',{role:'taxi',cashier:true});
   assert.equal(restart.rp.cab.total,0);assert.equal(restart.balance,start.balance+total);
   assert.equal((await shift(i,'')).rp.role,'');
+});
+
+test('Past fares transfer from RP once, capped by the balance and bound to this profile',async()=>{
+  const i=89,ref='q'.repeat(24);
+  await api(i,{op:'load'});
+  const state={silver:14,wins:[],bought:[]};
+  const {rev}=await api(i,{op:'save',rev:0,state});
+  const claim={op:'taxiCollect',opId:ref,rev,amount:260};
+  await reject(api(i,claim));
+  await visit(i,0);await shift(i,'taxi');await req(i,'fare');
+  now+=12000;await visit(i,0,9);await req(i,'fare');await shift(i,'');
+  const bank=()=>api(i,{op:'bank'});
+  assert.equal((await bank()).taxiAvailable,260);
+  await reject(api(i,{...claim,amount:261}));
+  await reject(api(i,{...claim,rev:0}));
+  assert.equal((await bank()).rpBalance,12260);
+  const claims=await Promise.allSettled([api(i,claim),api(i,{...claim,opId:'k'.repeat(24)})]);
+  assert.equal(claims.filter(v=>v.status==='fulfilled').length,1);
+  const {state:after,rev:r}=await api(i,{op:'load'});
+  assert.equal(r,rev+1);assert.equal(after.silver,274);
+  const result=await bank();
+  assert.equal(result.rpBalance,12000);assert.equal(result.taxiAvailable,0);
+  assert.equal(result.history.length,1);assert(result.history[0].claimed);
+  await reject(api(i,{...claim,rev:r}));
+  await reject(api(i,{op:'collect',ref:result.history[0].ref,rev:r}));
+  const me=await api(i,{op:'residents',action:'self'});
+  assert.equal(me.taxiTotal,260);assert.equal(me.rpBalance,12000);
+  assert.equal(me.taxiAvailable,0);
+  assert.equal((await api(1,{op:'bank'})).taxiAvailable,0);
+});
+test('Banked cab fares survive lost replies, stale saves, shift end and fourth-fare bonus',async()=>{
+  const i=88;
+  await api(i,{op:'load'});
+  const initial={silver:110,bought:[],wins:[],highland:{day:4}};
+  let {rev}=await api(i,{op:'save',rev:0,state:initial});
+  await visit(i,1);
+  const start=await req(i,'shift',{role:'taxi',cashier:true});
+  let total=0;
+  for(let n=0;n<4;n++){
+    const [from,to]=R.fares[n];
+    await visit(i,1,from);
+    await req(i,'fare',{trip:2*n});
+    if(n===3)await req(i,'lastFare',{last:true});
+    const q={op:'taxiPay',opId:String(n).repeat(24),trip:2*n+1,rev,amount:999999};
+    await reject(req(i,'fare',q));
+    now+=14000;await visit(i,1,to);
+    await reject(req(i,'fare',{...q,rev:0}));
+    assert.equal((await req(i)).rp.trip,2*n+1);
+    const result=await req(i,'fare',q);
+    const amount=n===3?440:260;
+    total+=amount;
+    assert.equal(result.delta,amount);assert.equal(result.rev,++rev);
+    const c=result.view.rp.cab;
+    assert.equal(result.view.balance,start.balance);
+    assert(c.deposited);assert.equal(c.paid,amount);assert.equal(c.total,total);
+    await reject(req(i,'fare',q));
+    const status={...q,op:'taxiStatus'};
+    assert.deepEqual(await api(i,status),{rev,delta:amount});
+    await reject(api(1,status));await reject(api(i,{...status,opId:'a'.repeat(24)}));
+    const restored=await api(i,{op:'load'});
+    assert.deepEqual(restored.state,{...initial,silver:110+total});
+    assert.equal(restored.rev,rev);
+    const bank=await api(i,{op:'bank'});
+    assert.equal(bank.taxiAvailable,0);assert.equal(bank.taxiTotal,total);
+    assert.equal(bank.history.length,n+1);
+    assert(bank.history.every(v=>v.claimed&&!v.sent));
+    if(n<3)await req(i,'nextFare',{at:c.at});
+    else assert(c.closed);
+  }
+  assert.equal((await req(i)).balance,start.balance);
+});
+
+test('Taxi settlement rolls back the wallet and profile together if the receipt cannot be stored',async()=>{
+  const i=90;
+  await api(i,{op:'load'});
+  const {rev}=await api(i,{op:'save',rev:0,state:{silver:0,bought:[],wins:[]}});
+  await visit(i,0);await shift(i,'taxi');await req(i,'fare');
+  now+=12000;await visit(i,0,9);
+  const old=await req(i,'fare');
+  const account='PrivateAccountNumber'+i;
+  // Simulate spending most RP coins before the upgrade.
+  const path=['users',account,'balance'];
+  await db.query("UPDATE kb_commons SET doc=jsonb_set(doc,$1::text[],'80') WHERE village=1",[path]);
+  assert.equal((await api(i,{op:'bank'})).taxiAvailable,80);
+  const claim={op:'taxiCollect',opId:'c'.repeat(24),rev,amount:80};
+  await reject(api(i,{...claim,amount:260}));
+  await db.exec("ALTER TABLE kb_silver ADD CONSTRAINT test_no_pay CHECK(amount<>80) NOT VALID");
+  try{await assert.rejects(api(i,claim),e=>e.code==='23514')}
+  finally{await db.exec("ALTER TABLE kb_silver DROP CONSTRAINT test_no_pay")}
+  assert.equal((await api(i,{op:'load'})).state.silver,0);
+  assert.equal((await api(i,{op:'bank'})).rpBalance,80);
+  const result=await api(i,claim);
+  assert.equal(result.delta,80);
+  assert.equal((await api(i,{op:'bank'})).rpBalance,0);
+  assert.equal((await api(i,{op:'bank'})).taxiTotal,old.rp.record.taxi.total);
 });

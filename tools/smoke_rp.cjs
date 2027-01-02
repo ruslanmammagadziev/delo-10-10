@@ -35,7 +35,7 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
  const key='  let last=0,savedAt=0,loaded=false;';
  assert(source?.includes(key));
  if(hotel||grades)source=source.replace('const interior=p.inside,stage=weddingNear','if(window.qa?.hour!=null)p.hour=qa.hour;const interior=p.inside,stage=weddingNear');
- const body=source.replace('return {startRole(role){firstRole=role}', 'return {get testView(){return view},startRole(role){firstRole=role}').replace(key,'window.qa={get live(){return live},get club(){return club},get trip(){return trip},p,h,place,travel,act,close,cam,world,radio,canvas,get pointer(){return {freeCursor,mouseCaptured,lockPending,lockRetry,can:mousePlay(),opened,hidden:play.hidden,pause:!!pauseState}},get paused(){return !!pauseState},get ready(){return loaded}};'+key);
+ const body=source.replace('return {startRole(role){firstRole=role}', 'return {get testView(){return view},startRole(role){firstRole=role}').replace(key,'window.qa={get live(){return live},get club(){return club},get trip(){return trip},p,h,data,cloud,place,travel,act,close,cam,world,radio,canvas,get pointer(){return {freeCursor,mouseCaptured,lockPending,lockRetry,can:mousePlay(),opened,hidden:play.hidden,pause:!!pauseState}},get paused(){return !!pauseState},get ready(){return loaded}};'+key);
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--disable-background-timer-throttling']});
  const [a,b]=await Promise.all((cab||air?[0]:[0,1]).map(async i=>{
    const page=await browser.newPage({viewport:mouse||resort?{width:1064,height:604}:i?{width:844,height:390}:{width:405,height:820},isMobile:!resort&&!mouse,hasTouch:!resort&&!mouse,deviceScaleFactor:1});
@@ -346,7 +346,21 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
      assert.deepEqual(overlaps,[],name+': '+overlaps);
    };
    const balance=()=>a.evaluate(()=>qa.club.testView.balance);
-   const start=await balance();
+   const start=await balance(),silver=await a.evaluate(()=>qa.data.silver);
+   const checkBank=async n=>{
+     assert.equal(await balance(),start);
+     await a.waitForFunction(()=>qa.cloud.saved);
+     const result=await a.evaluate(async()=>({
+       remote:(await qa.cloud.api('load')).state.silver,local:qa.data.silver,
+       bank:await qa.cloud.api('bank'),me:await qa.cloud.api('residents',{action:'self'})
+     }));
+     assert.equal(result.remote,silver+n*260);
+     assert.equal(result.local,result.remote);
+     for(const row of [result.bank,result.me]){
+       assert.equal(row.taxiAvailable,0);assert.equal(row.rpBalance,start);assert.equal(row.taxiTotal,n*260);
+     }
+     assert.equal(result.bank.history.filter(v=>v.claimed&&!v.sent&&v.amount===260).length,n);
+   };
    await card(a,'taxiCar').waitFor();await snap('choice');
    await card(a,'taxiCar').click();
    await a.waitForFunction(()=>qa.p.car===1&&qa.p.hiredCab&&qa.p.rpService===1&&qa.world.scene.getObjectByName('RP roof sign'));
@@ -362,8 +376,40 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await a.waitForFunction(()=>qa.p.park?.hiredCab);await snap('exit');
    await a.evaluate(()=>qa.act('auto'));
    await a.waitForFunction(()=>qa.p.car===1&&qa.p.hiredCab);await snap('return');
+   // Simulate the prior client on loopback to create a real legacy fare.
+   // Commit the first modern payment, but drop the response before the browser sees it.
+   const old=process.argv.includes('--old-fare');
+   let interrupted=false;
+   await a.route('**/api/kubachi',async route=>{
+     const q=route.request().postDataJSON();
+     if(!interrupted&&q.op===(old?'taxiCollect':'taxiPay')){
+       const r=await route.fetch();
+       if(r.ok()){interrupted=true;return route.abort()}
+       return route.fulfill({response:r});
+     }
+     return route.fallback();
+   });
+   if(old)await a.evaluate(()=>{
+     const pay=qa.cloud.taxi;
+     qa.cloud.taxi=async(op,args,state)=>op==='taxiPay'?{view:await qa.cloud.api('commons',args)}:pay(op,args,state);
+   });
    await driveTo(9);await card(a,'end').waitFor();
-   assert.equal(await balance(),start+260);
+   if(old){
+     assert.equal(await balance(),start+260);assert.equal(await a.evaluate(()=>qa.data.silver),silver);
+     await card(a,'end').click();await a.waitForFunction(()=>!qa.club.role());
+     await a.evaluate(()=>qa.act('phone'));await click(a,'phBank');
+     await a.waitForSelector('[data-go=phTaxiBank260]');await shot(a,'cab-past');
+     await a.evaluate(()=>{const b=document.querySelector('[data-go=phTaxiBank260]');b.click();b.click()});
+     await a.waitForFunction(()=>document.querySelector('.ph-body')?.innerText.includes('из кошелька RP'));
+     await a.waitForFunction(()=>qa.cloud.saved);await shot(a,'cab-restored');
+     assert.equal(await a.locator('[data-go^=phTaxiBank]').count(),0);
+     const {bank,local,remote}=await a.evaluate(async()=>({bank:await qa.cloud.api('bank'),local:qa.data.silver,remote:(await qa.cloud.api('load')).state.silver}));
+     assert.equal(local,silver+260);assert.equal(remote,local);assert.equal(bank.taxiAvailable,0);
+     assert.equal(bank.history.length,1);assert.equal(bank.rpBalance,start);assert(interrupted);
+     assert.deepEqual(errors,[]);console.log('Past RP fare, double tap, lost reply, bank and profile reload OK');return;
+   }
+   assert(interrupted);
+   await checkBank(1);await a.locator('#rp-street .cab-result').getByText('Зачислено в банк').waitFor();
    await snap('pay-wide',844,390);await snap('pay');
    await card(a,'end').click();await a.waitForFunction(()=>!qa.club.role()&&qa.p.car===-1&&!qa.p.park);
    assert.equal(await a.evaluate(()=>qa.h.auto),0);
@@ -374,8 +420,20 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await a.locator('#rp-street .rp-summary').click();await click(a,'nb:work:lastFare');
    await a.waitForFunction(()=>qa.club.testView.rp.cab.last);await snap('personal');
    await driveTo(6);await a.waitForFunction(()=>!qa.club.role()&&!qa.p.rpService);
-   assert.equal(await balance(),start+520);assert.equal(await a.evaluate(()=>qa.p.car),0);
+   await checkBank(2);assert.equal(await a.evaluate(()=>qa.p.car),0);
    await a.locator('#rp-street').waitFor({state:'hidden'});await shot(a,'cab-last');assert.deepEqual(errors,[]);
+   await a.evaluate(()=>qa.act('phone'));await click(a,'phBank');
+   await a.locator('[data-go="nb:wallet"]:visible').waitFor();
+   assert((await a.locator('.ph-body').innerText()).includes('Такси · поездка'));
+   await shot(a,'cab-bank');
+   await a.evaluate(()=>qa.close());await a.keyboard.press('Escape');
+   await a.locator('[data-pause=settings]').click();
+   await a.locator('[data-view=data]').click();
+   await click(a,'residents:self');
+   await a.locator('[data-rd="go:phBank"]').waitFor();await shot(a,'cab-profile');
+   await a.locator('[data-rd="go:phBank"]').click();
+   await a.locator('[data-go="nb:wallet"]:visible').waitFor();
+   assert.deepEqual(errors,[]);
    console.log('Service car, parked re-entry, HUD clearance, two payments, personal car and both ways of ending the shift OK');return;
  }
  if(menu){
