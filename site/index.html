@@ -3773,6 +3773,17 @@ body .lf-call small{color:var(--air-warm)}
  #play :is(:active,.held,[aria-pressed=true])>.pc-key{color:#a1ffe7;opacity:.94}
  #play [data-go=sprint]:has(>.pc-key) span{border:none;background:none;opacity:.82;text-shadow:0 1px 3px #031319}
  #play button:disabled>.pc-key{visibility:hidden}
+ /* Keep N beside the changing charge count, including on the starting grid. */
+ #play:has(#ride) #wheel#wheel button.rd-nitro:has(>.pc-key){
+  width:126px;min-width:126px;padding-inline:5px 34px
+ }
+ #play #wheel .rd-nitro:disabled:not(.rd-on,.rd-wait){opacity:.82}
+ #play #wheel .rd-nitro>.pc-key{
+  visibility:visible;opacity:1;top:50%;transform:translateY(-50%);right:0;
+  width:32px;border-left:1px solid #c3f3ff66;text-align:center;
+  color:#a4ffe6;font-size:16px;line-height:1.1;font-weight:900
+ }
+ #play #wheel .rd-nitro.rd-on>.pc-key{color:#072c36;border-color:#072c3666;text-shadow:none}
 }
 
 #pause-menu .pv-content .pv-quality{flex-wrap:wrap;gap:2px 14px}

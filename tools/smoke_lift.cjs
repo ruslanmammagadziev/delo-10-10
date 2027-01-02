@@ -161,6 +161,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
       await paired(page=>page.waitForFunction(()=>qa.live.festival.driving));
       assert.equal(await driver.evaluate(()=>!!qa.live.festival.race.horse),mode==='horses');
       assert.equal(await driver.evaluate(()=>!!qa.live.festival.race.night),mode==='moon');
+      if(mode!=='horses'){
+        await driver.waitForSelector('#wheel [data-go="lf:nitro"]:disabled .pc-key[data-label="N"]');
+        await shot(driver,'nitro-online');
+      }
       assert.deepEqual(errors,[]);
       console.log('Desktop Y/N, passenger K invitation and race start OK');
       return;

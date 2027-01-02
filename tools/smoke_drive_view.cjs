@@ -13,7 +13,8 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     const body=source.replace(key,'window.qa={cam,p,driveView,driveKeys,act,travel,place,world,get ready(){return loaded}};'+key)
       .replace('return {device,focusWindow,previewTrim','return {camera,device,focusWindow,previewTrim');
     browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--disable-background-timer-throttling']});
-    page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    const nitro=process.argv.includes('--nitro');
+    page=await browser.newPage({viewport:nitro?{width:1152,height:680}:{width:844,height:390},isMobile:!nitro,hasTouch:!nitro,deviceScaleFactor:1});
     const errors=[];
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,320))});
     await page.route('**/*',r=>{
@@ -24,11 +25,35 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     await page.goto(base+'/?smoke=1#tgWebAppData=test-a',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.qa?.ready,null,{timeout:70000});
     await page.locator('[data-go="heroGo"]').click();
-    const night=process.argv.includes('--night'),race=night||process.argv.includes('--race');
+    const night=process.argv.includes('--night'),race=nitro||night||process.argv.includes('--race');
     if(race){
       await page.evaluate(night=>qa.act(night?'duelOutlaw':'duelSolo'),night);
       await page.locator('[data-go="duelGo"]:visible').first().click({timeout:18000});
       await page.waitForSelector('#vs-top',{timeout:44000});
+      if(nitro){
+        const hint=async(state,name)=>{
+          const key=page.locator('#wheel .rd-nitro'+state+'[aria-keyshortcuts="N"] kbd.pc-key');
+          await key.waitFor({timeout:30000});
+          assert(await key.evaluate(k=>{
+            const b=k.parentElement,range=document.createRange();
+            range.selectNodeContents(b.firstChild);
+            const box=b.getBoundingClientRect(),tag=k.getBoundingClientRect();
+            return getComputedStyle(k,'::before').content==='"N"'&&range.getBoundingClientRect().right<=tag.left&&
+              tag.right<=box.right&&tag.top>=box.top&&tag.bottom<=box.bottom;
+          }),'Nitro shortcut must fit beside the timer');
+          await shot('nitro-'+name);
+        };
+        await hint(':disabled','grid');
+        await page.keyboard.down('KeyW');
+        await hint(':enabled','ready');
+        await page.keyboard.press('KeyN');
+        await hint('.rd-on','burst');
+        await page.keyboard.up('KeyW');
+        await hint('.rd-wait','refill');
+        assert.deepEqual(errors,[]);
+        console.log('Desktop nitro N visible at rest, ready, during boost and refill');return;
+      }
+      assert.equal(await page.locator('.rd-nitro kbd.pc-key').count(),0);
     }else await page.evaluate(()=>{qa.travel(15,true);qa.place(59.596,-17.549,-2.5823)});
     const camera=page.locator('#driving-views [data-go="face"]'),rear=page.locator('#driving-views [data-go="rear"]');
     await camera.waitFor();
