@@ -98,12 +98,15 @@ export const RaceSim=(()=>{
         let cap=[.67,.875,.998][skill]*(1-.009*i),straight=track.length-m;
         // No asphalt on the trophy stage. Leave room for loose ground under braking.
         if(track.offroad)cap*=.88;
-        let limit=Infinity;
+        let limit=Infinity,inside=0;
         for(const turn of track.turns){
           const dist=turn.s-m;
           if(dist< -6)continue;
           straight=min(straight,dist);
           if(dist>60)break;
+          // A lane change takes about 1.5 s. On a tight bend the inside
+          // car sweeps a wider path than its width on a straight.
+          if(night&&!inside&&abs(turn.delta)>1&&dist<max(12,speed*1.6))inside=Math.sign(turn.delta);
           const bend=(6.9+3.7/abs(turn.delta))*q.grip*(.78+skill*.118);
           limit=min(limit,sqrt(bend*bend+max(0,dist-6)*q.brakes*1.43));
         }
@@ -155,6 +158,8 @@ export const RaceSim=(()=>{
           const inner=sign*1.55;
           const leader=road.find(c=>c.gap>0&&c.gap<15&&blocksLane(c,side));
           const clear=x=>!road.some(c=>{
+            // Do not cut across a nearby rival on the way to the apex.
+            if(inside*x>0&&inside*side<=0&&inside*c.across>0&&abs(c.gap)<c.buffer)return true;
             // Reserve the entire crossing, not just the destination lane.
             if(abs(c.gap)<c.buffer&&blocksLane(c,x,side)){
               // Already bumper-to-bumper: allow pulling OUT of this queue.

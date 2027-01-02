@@ -98,8 +98,20 @@ for(const [route,track] of tracks.entries()){
         if(p.finish[id])continue;
         const [m0,v0,s0]=prev[i],[v,side]=p.ai[id],m=p.meters[id],[x,z,a]=track.at(m,side);
         assert(m>=m0&&m-m0<2.446&&abs(side-s0)<.216&&v-v0<.91&&v0-v<.966);
-        const body={x,z,a,car:p.grid[id][3]};
-        for(const other of bodies)assert(!overlap(body,other));
+        const body={x,z,a,car:p.grid[id][3],m,m0,side,s0};
+        for(const other of bodies){
+          assert(!overlap(body,other),`route ${route} model ${model} level ${level} tick ${p.tick}`);
+          // A lane change on the inside of a bend can clip the rival's
+          // corner between two authoritative 100 ms poses.
+          if(hypot(x-other.x,z-other.z)>13)continue;
+          for(const t of [.25,.5,.75]){
+            const pose=b=>{
+              const [x,z,a]=track.at(b.m0+(b.m-b.m0)*t,b.s0+(b.side-b.s0)*t);
+              return {x,z,a,car:b.car};
+            };
+            assert(!overlap(pose(body),pose(other)),`crossed between ticks on route ${route} at ${p.tick}`);
+          }
+        }
         bodies.push(body);
         const zone=zones.find(q=>m>=q.m-5&&m<=q.end+4);
         if(zone){

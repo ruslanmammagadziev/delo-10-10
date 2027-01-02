@@ -50,6 +50,25 @@ for(const fps of [15,30,60,120]){
     const hit=run(v,.52,0,fps);assert(hit.fall&&hit.events===1&&hit.peak>.08);
   }
 }
+// A crawling car covers the waypoint. With a wall on the near side the
+// resident must use the far side, including when the car reverses.
+for(const fps of [15,30,60,120])for(const direction of [1,-1])for(const a of [0,.83]){
+  const dt=1/fps,b=Math.sin(a),f=Math.cos(a),side=(x,z)=>z*f-x*b;
+  const road={...world,pass:(_,x,z)=>side(x,z)<.97};
+  const people=hooks.KubachiPedestrians(road,()=>assert.fail('penalty for a slow pass'));
+  const walker={pid:'yield',car:-1,x:-b*.12,z:f*.12,a};
+  const c={car:0,x:-4*f*direction,z:-4*b*direction,a,speed:.6*direction};
+  let u,clear=false;
+  for(let i=0;i<fps*11;i++){
+    c.sweepFrom={x:c.x,z:c.z,a};
+    c.x+=dt*c.speed*f;c.z+=dt*c.speed*b;
+    u=people.resident(walker,[c],dt);
+    assert(side(u.x,u.z)<.97,'crossed wall while yielding');
+    assert((people.contact(c,u,0)?.depth||0)<.002,'walked inside the car');
+    if(side(u.x,u.z)<-1.06&&Math.abs((u.x-c.x)*f+(u.z-c.z)*b)<.5)clear=true;
+  }
+  assert(clear&&Math.hypot(u.x-walker.x,u.z-walker.z)<.02,'missed open side or route');
+}
 // Catch a walking resident from behind. Include a slow initial tap, then
 // accelerate while the same bumper is still touching. No second penalty.
 for(const fps of [15,30,60,120])for(const direction of [1,-1]){

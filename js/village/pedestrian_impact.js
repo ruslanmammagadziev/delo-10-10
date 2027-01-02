@@ -452,6 +452,34 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     else v=(Math.sign(dz*a-dx*b)||1)*w;
     return {...walk,x:car.x+u*a-v*b,z:car.z+u*b+v*a,speed:0};
   }
+  // A creeping bumper can cover a resident's route for several seconds.
+  // Walk round the moving corners instead of aiming back through the car.
+  const detours=new WeakMap();
+  function startDetour(u,c,k){
+    const facing=k.a*k.nx+k.b*k.nz;
+    if(abs(facing)<=.7)return;
+    const [,length,width]=world.atlas.garage[c.car],dir=Math.sign(facing);
+    const l=length/2000+.217,w=width/2000+.27;
+    const x=c.x+dir*k.a*l,z=c.z+dir*k.b*l;
+    // Prefer the nearer corner unless a wall blocks the way.
+    for(const side of [k.side,-k.side]){
+      if(!world.pass(u,x-k.b*side*w,z+k.a*side*w))continue;
+      detours.set(u,{car:c,model:c.car,dir,side,l,w});
+      return;
+    }
+  }
+  function skirtBumper(walk,u,cars,{car:c,model,dir,side,l,w}){
+    if(!cars.includes(c)||c.car!==model||c.inside||c.stale||c.away||dir*c.speed<0)return walk;
+    const a=cos(c.a),b=sin(c.a),dx=walk.x-c.x,dz=walk.z-c.z;
+    const along=dir*(a*dx+b*dz),across=side*(a*dz-b*dx);
+    if(along< -l||along>l||across>=w)return walk;
+    const x=u.x-c.x,z=u.z-c.z;
+    // Keep the side chosen at first contact, even while passing the centre.
+    const rear=dir*(x*a+z*b)<=-l+.001;
+    const front=!rear&&side*(z*a-x*b)<w-.001;
+    const f=dir*(front?l:-l),s=side*(rear?clamp(across,-w,w):w);
+    return {...walk,x:c.x+f*a-s*b,z:c.z+f*b+s*a,speed:0};
+  }
   function resident(walk,cars,dt,live=false){
     let u=live?walk:memory.get(walk.pid);
     const parked=!live&&cars[0]?.car<0&&cars[0].park;
@@ -459,6 +487,12 @@ window.KubachiPedestrians=function(world,onHit,onFall){
     if(!u){u={...walk};memory.set(walk.pid,u)}
     if(dt<=0)return u;
     const ox=u.x,oz=u.z;
+    let detour=detours.get(u);
+    if(detour){
+      const target=u.hit||u.heard||u.bump?walk:skirtBumper(walk,u,cars,detour);
+      if(target===walk){detours.delete(u);detour=null}
+      else walk=target;
+    }
     if(u.hit)delete u.bump;
     if(u.hit||u.bump)delete u.heard;
     if(u.bump){
@@ -504,11 +538,11 @@ window.KubachiPedestrians=function(world,onHit,onFall){
         }
       }
       const dx=walk.x-u.x,dz=walk.z-u.z,r=hypot(dx,dz);
-      if(r>.09){
+      if(r>(detour?.001:.09)){
         const turn=atan2(dz,dx)-u.a;
         u.a+=atan2(sin(turn),cos(turn))*min(1,dt*8);move(u,dx*min(1,dt*1.45/r),dz*min(1,dt*1.45/r));
       }else Object.assign(u,walk);
-      u.speed=r>.09?hypot(u.x-ox,u.z-oz)/dt:walk.speed;
+      u.speed=detour||r>.09?hypot(u.x-ox,u.z-oz)/dt:walk.speed;
     }
     if(parked&&!u.hit&&contact(parked,u,dt,ox,oz)){
       u.x=ox;u.z=oz;u.speed=0;
@@ -524,10 +558,16 @@ window.KubachiPedestrians=function(world,onHit,onFall){
       if(k.power<.68){
         // Live actors (patrol, roadside drivers) already took their step.
         // A slow van may also have moved since the previous pose.
-        if(!live){u.x=ox;u.z=oz}
+        const passing=detour?.car===c;
+        if(!live&&!passing){u.x=ox;u.z=oz}
         const end=contact(c,u,0);
-        if(end)move(u,end.nx*(end.depth+.01),end.nz*(end.depth+.01));
-        u.speed=0;continue;
+        if(end){
+          const shift=end.depth+(passing?.002:.01);
+          move(u,end.nx*shift,end.nz*shift);
+          if(!live&&!detour&&!u.heard&&!u.bump&&c.car>=0&&k.power>0)startDetour(u,c,end);
+        }
+        if(!passing)u.speed=0;
+        continue;
       }
       strike(u,c,k);break;
     }
