@@ -14,7 +14,7 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
     for(let i=0;i<60&&!source;i++)try{source=await (await fetch(base)).text()}catch{await new Promise(r=>setTimeout(r,350))}
     const key='  let last=0,savedAt=0,loaded=false;';
     assert(source?.includes(key));
-    const body=source.replace(key,'window.qa={p,motion,get cattle(){return cattle},get club(){return club},get shuttle(){return shuttle},get live(){return live},law,act,travel,place,world,get ready(){return loaded}};'+key)
+    const body=source.replace(key,'window.qa={p,motion,get cattle(){return cattle},get club(){return club},get shuttle(){return shuttle},get live(){return live},law,act,travel,place,world,herdResult,toast,get ready(){return loaded}};'+key)
       .replace('    let time=now();','    let time=window.busTime||(window.rolling?lastTime+dt*1000:now());')
       .replace('    if((visible||aboard())&&Math.abs(time-expected)', '    if(!window.rolling&&!window.busTime&&(visible||aboard())&&Math.abs(time-expected)')
       .replace('    const continuing=visible||aboard();','    const continuing=!window.busTime&&(visible||aboard());')
@@ -126,6 +126,77 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8991,base='http://127.0.0.1:'+port,
       await shot('patrol');
       assert.deepEqual(errors,[]);
       console.log('Market UAZ entered from the HUD, four stars OK');
+      return;
+    }
+    if(process.argv.includes('--herd-hud')){
+      await page.evaluate(()=>{qa.travel(15,true);qa.place(-132,-681.6,Math.PI)});
+      await page.waitForFunction(()=>qa.world.ready(qa.p.x,qa.p.z)&&qa.p.cattle.length);
+      await page.evaluate(()=>{
+        const {p,cattle,world}=qa,src=KubachiCattle.sample(0,0,8),{x,z}=p;
+        Object.assign(p,{x:src.x,z:src.z,speed:10,cattle:[src],sweepFrom:null,roadY:world.ground(src.x,src.z)});
+        document.getElementById('notify').hidden=true;
+        cattle.chase.update(p,8,.02,0,true,qa.herdResult);
+        if(!document.getElementById('notify').hidden)throw Error('Duplicate chase notification');
+        Object.assign(p,{x,z,speed:0,roadY:world.ground(x,z)});
+        qa.motion.reset();
+        // Hold the real chase at the same instant across orientation changes.
+        cattle.chase.update=()=>{};
+        qa.law.rank=()=>window.stars||0;
+        qa.law.label=()=>'Патруль · 18 м';
+      });
+      await page.waitForSelector('#herd-alert:not([hidden])');
+      const check=async name=>{
+        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+        const layout=await page.evaluate(()=>{
+          const herd=document.querySelector('#herd-alert'),a=herd.getBoundingClientRect(),wanted=document.querySelector('#wanted').getBoundingClientRect();
+          const obstacles=document.querySelectorAll('#wanted,#look button,#driving-views button,#navigator,#route,#notify,#car-radio,#wheel button,#tamga');
+          const collisions=[];
+          for(const node of obstacles){
+            const b=node.getBoundingClientRect();
+            if(!b.width||!b.height||getComputedStyle(node).visibility==='hidden')continue;
+            const touches=r=>r.width&&r.left<b.right&&r.right>b.left&&r.top<b.bottom&&r.bottom>b.top;
+            if(touches(a)||node.id!=='wanted'&&touches(wanted))collisions.push(node.id||node.dataset.go);
+          }
+          return {collisions,x:a.x,y:a.y,right:a.right,width:innerWidth,label:herd.innerText,overflow:herd.scrollWidth-herd.clientWidth};
+        });
+        if(layout.collisions.length||layout.overflow>1)await shot('failed-'+name);
+        console.log(name,layout.label.replaceAll('\n',' · '),layout.collisions);
+        assert.deepEqual(layout.collisions,[],name);
+        assert(layout.x>=0&&layout.right<=layout.width&&layout.overflow<=1,name);
+        assert(!/undefined|NaN/.test(layout.label));
+      };
+      for(const [width,height,top,edge] of [[320,568,60,12],[568,320,36,12],[390,844,96,12],[844,390,51,53],[1280,720,13,16]]){
+        await page.setViewportSize({width,height});
+        await page.evaluate(([top,edge])=>{
+          document.documentElement.style.setProperty('--top',top+'px');
+          document.querySelector('#play').style.setProperty('--edge',edge+'px');
+          window.stars=0;qa.act('unmark');
+          Object.assign(qa.cattle.chase.active,{free:0,gap:12});
+          document.getElementById('notify').hidden=true;
+        },[top,edge]);
+        await page.waitForFunction(()=>document.querySelector('#wanted')?.hidden&&document.querySelector('#herd-alert small')?.textContent.includes('12/45'));
+        await check('chase-'+width);
+        if(width===390||width===844)await shot('chase-'+width);
+        await page.evaluate(()=>{qa.act('face');qa.cattle.chase.active.cornered=2});
+        await page.waitForSelector('#herd-alert[data-phase=danger]');
+        await check('danger-'+width);
+        await page.evaluate(()=>{qa.cattle.chase.active.cornered=0});
+        await page.evaluate(()=>{window.stars=3;Object.assign(qa.cattle.chase.active,{gap:48,free:2.1});qa.toast('Двигатель заглох · открой капот',6000)});
+        await page.waitForSelector('#wanted:not([hidden])');
+        await page.waitForSelector('#herd-alert[data-phase=away]');
+        await check('police-'+width);
+        await page.evaluate(()=>qa.act('mark0'));
+        await page.waitForSelector('#navigator:not([hidden])');
+        await check('dual-'+width);
+        if(width!==1280)await shot('dual-'+width);
+        await page.evaluate(()=>qa.act('radio'));
+        await page.waitForSelector('#car-radio:not([hidden])');
+        await check('radio-'+width);
+        await page.evaluate(()=>qa.act('radio'));
+        await page.waitForSelector('#car-radio',{state:'hidden'});
+      }
+      assert.deepEqual(errors,[]);
+      console.log('Chase, route, police, notifications and touch controls OK');
       return;
     }
     if(process.argv.includes('--herd')){

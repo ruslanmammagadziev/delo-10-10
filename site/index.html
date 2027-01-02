@@ -3605,12 +3605,63 @@ body .lf-call small{color:var(--air-warm)}
 #play.village-hud #herd-alert:not([hidden]){width:max-content;justify-content:flex-end;gap:7px;color:#ffda93}
 #play.village-hud #herd-alert svg{flex:none;width:24px;height:24px;filter:drop-shadow(0 1px 2px #061620)}
 #play.village-hud #herd-alert i{height:2px;border-radius:3px;transform-origin:right;box-shadow:0 1px 4px #031018}
-#play.village-hud:has(#wanted:not([hidden])) #herd-alert:not([hidden]){top:calc(var(--top) + 111px)}
+/* Keep both pursuits in normal flow together, below the entire controls row.
+   With no herd, the police button keeps its usual position. */
+#chase-status{display:contents}
+#play #chase-status:has(#herd-alert:not([hidden])){
+  position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:7px;
+  top:calc(var(--top) + 56px);right:var(--side,var(--edge));pointer-events:none
+}
+#game #play.village-hud #chase-status:has(#herd-alert:not([hidden])) :is(#herd-alert,#wanted):not([hidden]){
+  position:relative;inset:auto;transform:none;max-width:min(44vw,180px)
+}
+#chase-status #herd-alert small{white-space:nowrap}
+#play #chase-status #herd-alert[data-phase=danger]{color:#ff9878}
+#play #chase-status #herd-alert[data-phase=away]{color:var(--air-mint)}
+@media(orientation:portrait){
+  #game:has(#herd-alert:not([hidden])){--clear-chase:108px}
+  #game:has(#herd-alert:not([hidden])):has(#wanted:not([hidden])){--clear-chase:168px}
+  #game:has(#herd-alert:not([hidden])):has(#navigator:not([hidden])){--clear-chase:calc(62px + clamp(124px,36.5vw,167px))}
+  #game:has(#play.village-hud #herd-alert:not([hidden])) #notify{top:calc(var(--top) + var(--clear-chase))}
+  #game:has(#play #herd-alert:not([hidden])) #car-radio{--fm-y:var(--clear-chase)}
+}
+/* A temporary camera caption normally sits in the same slot. Keep it
+   available to screen readers without covering the chase countdown. */
+@media(orientation:landscape),(max-height:665px){
+  #play:has(#herd-alert:not([hidden])) #driving-views output{clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0}
+}
+@media(orientation:portrait) and (max-height:665px){
+  #game:has(#play.village-hud #herd-alert:not([hidden])) #notify{
+    left:var(--air-side);transform:none;max-width:calc(100% - 2 * var(--air-side) - 65px);padding:3px 0;font-size:13px
+  }
+}
+@media(max-width:360px){
+  #play.ringed:has(#herd-alert:not([hidden])) #wheel#wheel [data-go=exit]{position:static;margin-right:0}
+  #play.village-hud #herd-alert:not([hidden]){gap:4px;padding-inline:0}
+  #play.village-hud #herd-alert svg{width:20px}
+  #play #herd-alert strong{font-size:12px}
+  #play #herd-alert small{font-size:11px}
+}
 @media(orientation:landscape) and (max-height:520px){
-  #play.village-hud #wanted:not([hidden]),#play.village-hud #herd-alert:not([hidden]){
+  #play.village-hud #wanted:not([hidden]){
     top:var(--top);right:calc(var(--edge) + 154px);max-width:165px
   }
-  #play.village-hud:has(#wanted:not([hidden])) #herd-alert:not([hidden]){top:calc(var(--top) + 59px)}
+}
+@media(orientation:landscape){
+  #play.village-hud:has(#herd-alert:not([hidden])):has(#driving-views) header.v-top{right:calc(var(--side,var(--edge)) + 132px)}
+  #play.village-hud:has(#herd-alert:not([hidden])) #driving-views{right:var(--side,var(--edge));top:calc(var(--top) - 5px)}
+  #play.village-hud #chase-status:has(#herd-alert:not([hidden])){flex-direction:row-reverse;align-items:flex-start;gap:16px}
+  #game:has(#car-radio:not([hidden])) #play #chase-status:has(#herd-alert:not([hidden])){
+    right:calc(var(--air-side) + 290px);flex-direction:column;align-items:flex-end;gap:6px
+  }
+}
+@media(orientation:landscape) and (max-height:580px){
+  #game:has(#car-radio:not([hidden])) #play #chase-status:has(#herd-alert:not([hidden])){right:calc(var(--air-side) + 252px)}
+}
+@media(orientation:landscape) and (max-width:740px){
+  #game:has(#car-radio:not([hidden])) #play #chase-status:has(#herd-alert:not([hidden])){
+    top:var(--top);right:calc(var(--air-side) + 230px)
+  }
 }
 
 /* Bank and taxi receipts share the pause menu's open layout. */
@@ -10453,9 +10504,10 @@ window.KubachiServiceView=function(camera,cam,c,dt,actors,atlas,ground){
 // Distances come from the chassis solver, never differences between saved positions.
 window.KubachiFleet=function(h,p,save,toast){
   const records=h.motorLog||={};h.wear||={};
-  // Scale new mechanical damage only. Saved wear, odometer and bodywork
-  // keep their original units, including on borrowed vehicles.
-  const endurance=9,metersPerPoint=450*endurance,impactUnits=5*endurance;
+  // Only new damage changes. Keep the units of saved wear, bodywork,
+  // structural stress and the odometer, including on borrowed vehicles.
+  const resistance=5,scuffLimit=4.5;
+  const endurance=9*resistance,metersPerPoint=450*endurance,impactUnits=5*endurance;
   let dirty=0,last=null;
   const fresh=()=>({m:0,service:0,stress:0,scars:[],log:[],hits:0,repairs:0});
   const data=i=>records[i]||=fresh();
@@ -10488,12 +10540,12 @@ window.KubachiFleet=function(h,p,save,toast){
     toast('Двигатель заглох · открой капот');
   }
   // Retain the structural load even after small scuffs fall off the visual list.
-  function crush(r,zone,force,u){
-    if(zone==='landing'||force<4.5)return;
+  function crush(r,zone,force,u,scale=1){
+    if(zone==='landing'||force<scuffLimit)return;
     const d=r.damage||={},axis={front:'fx',rear:'bx',left:'lx',right:'rx'}[zone];
-    const load=Math.min(1,(force-3.8)/16);
+    const load=Math.min(1,(force-3.8)/16)**1.26*scale;
     if(load>(d[zone]||0)*.68||d[axis]==null)d[axis]=Math.round(u*1000)/1000;
-    d[zone]=Math.min(1,Math.round(((d[zone]||0)+load**1.26)*1000)/1000);
+    d[zone]=Math.min(1,Math.round(((d[zone]||0)+load)*1000)/1000);
   }
   function damage(r){
     if(r&&!r.damage&&r.scars.length)for(const [zone,power,j] of r.scars.slice().reverse())crush(r,zone,power,j/1000);
@@ -10505,17 +10557,20 @@ window.KubachiFleet=function(h,p,save,toast){
     damage(r);
     const zone=kind==='landing'?'landing':Math.abs(z)>Math.abs(x)?(z>0?'right':'left'):x<0?'rear':'front';
     const seed=Number.isFinite(at)?Math.min(.98,Math.max(.02,at)):.17+.66*Math.random();
-    crush(r,zone,force,seed);
+    crush(r,zone,force,seed,1/resistance);
     p.impact={zone,power:force,speed:p.speed,stamp:performance.now()};
-    r.scars.unshift([zone,Math.round(force),Math.round(seed*1000)]);
+    r.scars.unshift([zone,Math.round(force/Math.sqrt(resistance)),Math.round(seed*1000)]);
     r.scars.length=Math.min(6,r.scars.length);
     r.hits++;
-    r.stress+=.4*Math.max(2,force-1)*(kind==='landing'?1.15:1)/endurance;
-    // Keep old saves in fifths, but add hits in integer 45ths so a
-    // series of small impacts counts even across saves and reloads.
-    const units=Math.round((r.impactCarry||0)*endurance)+2*Math.max(1,Math.round(force*.65));
-    r.impactCarry=(units%impactUnits)/endurance;
-    setWear(i,r,wear(i,r)+Math.floor(units/impactUnits));
+    // Glancing contacts can scratch paint without wearing out the engine.
+    if(force>=scuffLimit){
+      r.stress+=.4*(force-1)*(kind==='landing'?1.15:1)/endurance;
+      // The persisted remainder is in fifths of a point. Use integer
+      // units for the calculation so a reload cannot round off a hit.
+      const units=Math.round((r.impactCarry||0)*endurance)+2*Math.round(force*.65);
+      r.impactCarry=(units%impactUnits)/endurance;
+      setWear(i,r,wear(i,r)+Math.floor(units/impactUnits));
+    }
     log(r,zone,Math.round(force*3.6));
     if(r.stress>=44-1e-9||wear(i,r)>=100)fail(i,r,zone);
   }
@@ -10544,6 +10599,12 @@ window.KubachiFleet=function(h,p,save,toast){
       if(dirty>=100){save();dirty=0}
     }
   }
+  function touchUp(i){
+    const r=data(i);
+    if(wear(i,r)||r.fault||(!r.scars.length&&!r.damage))return;
+    r.scars=[];delete r.damage;
+    log(r,'paint');
+  }
   function service(i,full,r=data(i)){
     if(!full&&!r.fault)return;
     if(last?.r===r)last=null;
@@ -10554,7 +10615,7 @@ window.KubachiFleet=function(h,p,save,toast){
     log(r,key);
   }
   const fmt=m=>(m/1000).toFixed(3).replace('.',',')+' км';
-  const titles={trip:'Поездка',body:'Обслуживание и кузов',mile:'Пройден километр',front:'Удар спереди',rear:'Удар сзади',right:'Удар справа',left:'Удар слева',landing:'Жёсткое приземление',stop:'Отказ запуска',fuse:'Ремонт цепи питания',coolant:'Ремонт охлаждения',belt:'Ремонт привода',battery:'Ремонт аккумулятора'};
+  const titles={trip:'Поездка',paint:'Косметический ремонт',body:'Обслуживание и кузов',mile:'Пройден километр',front:'Удар спереди',rear:'Удар сзади',right:'Удар справа',left:'Удар слева',landing:'Жёсткое приземление',stop:'Отказ запуска',fuse:'Ремонт цепи питания',coolant:'Ремонт охлаждения',belt:'Ремонт привода',battery:'Ремонт аккумулятора'};
   function history(i){
     const r=data(i);
     // Servicing changes the service interval, never ownership history.
@@ -10564,7 +10625,7 @@ window.KubachiFleet=function(h,p,save,toast){
       '<p>Износ '+(h.wear[i]||0)+'% · Удары '+r.hits+' · Ремонты '+r.repairs+'</p>'+
       (r.log.map(([m,k,v,day,hero,stamp])=>'<div class="odoEvent"><span>'+titles[k]+(k==='trip'?' · '+Number(v)+' м':'')+'<small>'+new Date(stamp).toLocaleDateString('ru-RU')+' · День '+Number(day)+' · '+(window.KubachiHeroes?.[hero]?.name||'Кубачи')+'</small></span><b>'+fmt(m)+'</b></div>').join('')||'<p>Здесь появятся записи о поездках, ударах и ремонтах.</p>');
   }
-  return {hit,data,history,service,step,fmt,borrow,
+  return {hit,data,history,service,touchUp,step,fmt,borrow,
     broken:()=>p.car>=0&&!p.ride&&(own()||!!p.stolen)&&!!current().fault,
     wear:()=>p.car<0||p.marketDemo?0:wear(p.car,current()),damage:i=>damage(i!=null?data(i):own()?data(p.car):p.stolen?p.loanDamage:null),scars:()=>own()?data(p.car).scars:p.stolen?p.loanDamage?.scars:null};
 };
@@ -71519,6 +71580,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     $('notify').hidden=true;
     const i=h.auto,k=shown=cars[look]?look:i,own=h.own.includes(k),here=k===i;
     const wear=h.wear[k]||0,level=h.tune[k]||0,book=fleet.data(k),lack=price[k]-data.silver;
+    const cosmetic=book.scars.length||book.damage;
     const left=opened==='garage'?el.querySelector('.gr-strip')?.scrollLeft:null,n=cars.length;
     const strip=cars.map((name,j)=>b('garageSee'+j,(trophy(j)?prizeImage(j):carImage(j))+(h.own.includes(j)?'':'<small>'+price[j]+' ✦</small>'),(j===k?'on':'')+(h.own.includes(j)?'':' shop')).replace('<button','<button aria-label="'+name+'"')).join('');
     const main=!own?b('select'+k,lack>0?'Не хватает '+lack+' ✦':'Купить за '+price[k]+' ✦','main'):
@@ -71529,7 +71591,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
       '<div class="gr-strip">'+strip+'</div>'+row(main,b('races','На гонку'))+b('um:home','Авторынок · с пробегом')+
       (cloud.ready?b('nightKeys',trophy(k)?'Трофей · '+html(trophy(k).rival):'Ночные трофеи · '+cloud.trophies.length,'nr-key'):'')+
       (here?'<div class="gr-tiles">'+tile('workshop','tune','Тюнинг','Цвет и обвес')+tile('boost','up','Мотор',level===3?'Максимум':level+'/3 · '+(level+1)*430+' ✦',level===3)+
-        tile('fix','rescue','Сервис',wear?wear*12+' ✦':'Всё в порядке',!wear||!!book.fault)+tile('logbook','book','История','Поездки и аварии')+'</div>'+
+        tile('fix','rescue','Сервис',wear?wear*12+' ✦':cosmetic?'Кузов · бесплатно':'Всё в порядке',!(wear||cosmetic)||!!book.fault)+tile('logbook','book','История','Поездки и аварии')+'</div>'+
         '<h3 class="quiet">Прокатиться</h3><div class="grid">'+b(trip.state?'convoy':'keysStory',trip.state?'Угон вместе':'Погоня')+b('towerDrive','К башне')+b('yardDrive','К свадьбе')+(trip.state?'':b('witness','Свидетель ДТП'))+'</div>':''),'garage');
     if(trophy(k))KubachiNightPreview(world,$('nr-garage'),trophy(k));
     const line=el.querySelector('.gr-strip'),pick=line.querySelector('.on');
@@ -71794,7 +71856,10 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
       case 'garageBonnet':return openHood(true);
       case 'bonnet':return openHood();
       case 'logbook':$('notify').hidden=true;return sheet(cars[i],fleet.history(i)+(h.loanLog?.length?'<div class="over">Последние угоны</div>'+h.loanLog.map(r=>para(cars[r.model]+' · '+fleet.fmt(r.m)+' · ударов '+r.hits+' · ремонтов '+r.repairs+(r.fault?' · не на ходу':''))).join(''):'')+row(b('garage','В гараж')),'logbook','Бортовой журнал');
-      case 'fix':if(fleet.data(i).fault)return openHood(true);return buy((h.wear[i]||0)*12,()=>{fleet.service(i,true);garage()});
+      case 'fix':
+        if(fleet.data(i).fault)return openHood(true);
+        if(!h.wear[i]){fleet.touchUp(i);return garage()}
+        return buy(h.wear[i]*12,()=>{fleet.service(i,true);garage()});
       case 'boost':if((h.tune[i]||0)<3)buy(((h.tune[i]||0)+1)*430,()=>{h.tune[i]=(h.tune[i]||0)+1;garage()});return;
       case 'workshop':{
         if(!h.own.includes(i))return garage();
@@ -72274,8 +72339,8 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
           panoramic?'':yard?inviteBar:spare&&!drive&&!keep.roof(p)&&p.inside===11?'<div id="quick">'+b('outside','Во двор')+'</div>':'')+
 
         (roadside.choosing?'<div id="road-talk" class="glass" role="group" aria-label="Что ответить водителям"><strong>Что ответить?</strong>'+KubachiRoadLines.choices.map(([label,line],i)=>b('replyDriver'+i,'<b>'+label+'</b><span>'+line+'</span>')).join('')+b('mediate','Не вмешиваться')+'</div>':'')+
-        '<div id="herd-alert" hidden><svg viewBox="0 0 32 32" width="31" height="31" aria-hidden="true"><path d="M11 9C5 10 3 6 3 3Q0 12 9 13M21 9C27 10 29 6 29 3Q32 12 23 13M10 15L4 13Q5 18 10 18M22 15L28 13Q27 18 22 18M9 12Q16 6 23 12L21 23Q16 30 11 23Z M11 22Q16 19 21 22M12 15L14 16M20 15L18 16" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><div><strong></strong><small></small></div><i></i></div>'+
-        '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button>'+
+        '<div id="chase-status"><div id="herd-alert" hidden><svg viewBox="0 0 32 32" width="31" height="31" aria-hidden="true"><path d="M11 9C5 10 3 6 3 3Q0 12 9 13M21 9C27 10 29 6 29 3Q32 12 23 13M10 15L4 13Q5 18 10 18M22 15L28 13Q27 18 22 18M9 12Q16 6 23 12L21 23Q16 30 11 23Z M11 22Q16 19 21 22M12 15L14 16M20 15L18 16" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><div><strong></strong><small></small></div><i></i></div>'+
+        '<button id="wanted" data-go="wanted" hidden><span></span><small></small></button></div>'+
         (drive&&!p.ride&&!convoy.guest()?KubachiPace.html+'<div id="wheel">'+
           (p.hover?'':convoy.member()&&convoy.open()?b('convoy','Экипаж'):round('exit','Выйти','quit'))+
           (p.car===11&&!p.ride?b('flight',p.descend?'Отмена':p.hover?'Посадка':'Взлёт','main'):'')+
@@ -72325,19 +72390,21 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     if(runner&&runner.getAttribute('aria-pressed')!==String(sprintActive()))runner.setAttribute('aria-pressed',String(sprintActive()));
     const alert=$('herd-alert'),pack=cattle.chase.active;
     if(alert){
-      alert.hidden=!pack;
+      if(alert.hidden===!!pack)alert.hidden=!pack;
       if(pack){
         const pressure=pack.cornered>0,away=pack.free>0;
         const name='Погоня стада · '+pack.members.length;
-        const target=pack.required||45;
-        const note=pack.foot&&p.hit?.gored?'Поднимайся…':
+        const target=pack.required,metres=Number.isFinite(pack.gap)?Math.min(target,Math.floor(pack.gap)):0;
+        const note=pack.foot&&p.hit?.gored?'Вставай и беги':
+          pack.foot&&pack.members.some(c=>c.attack)?'Уклоняйся!':
           !pack.foot&&pack.elapsed-pack.punch<.72?'Удар '+pack.panel:
           pressure?'Окружают · '+Math.ceil(6-pack.cornered)+' с':
-          away?'Удержи отрыв · '+Math.ceil(pack.hold-pack.free)+' с':
-          Number.isFinite(pack.gap)?'Отрыв · '+Math.min(target,Math.floor(pack.gap))+' / '+target+' м':'Оторвись на '+target+' м';
+          away?'Держи отрыв · '+Math.ceil(pack.hold-pack.free)+' с':
+          'Отрыв '+metres+'/'+target+' м · '+pack.hold+' с';
         if(alert.querySelector('strong').textContent!==name)alert.querySelector('strong').textContent=name;
         if(alert.querySelector('small').textContent!==note)alert.querySelector('small').textContent=note;
-        alert.dataset.phase=pressure?'danger':away?'away':'active';
+        const phase=pressure?'danger':away?'away':'active';
+        if(alert.dataset.phase!==phase)alert.dataset.phase=phase;
         alert.lastChild.style.transform='scaleX('+(pressure?pack.cornered/6:away?pack.free/pack.hold:Number.isFinite(pack.gap)?Math.min(1,pack.gap/target):0)+')';
       }
     }
@@ -72356,7 +72423,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
       cover.disabled=!convoy.started()||aimed||wait>0;const msg=!convoy.started()?'Ждём старта':aimed?'За мной':wait?'Сигнал · '+wait+' с':'На меня';
       if(cover.textContent!==msg)caps.rename(cover,msg);
     }
-    badge.hidden=!stars;
+    if(badge.hidden===!!stars)badge.hidden=!stars;
     if(stars){
       const text=rideStars?'Погоня за водителем':p.flatMask?'Прокол · '+(convoy.remote?convoy.label():law.label()):convoy.remote?convoy.label():law.label();
       if(+badge.dataset.rank!==stars){
@@ -74174,9 +74241,8 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
   }
   function herdResult(result,elapsed){
     live.wake();
-    if(result==='start')toast('За тобой стадо! Удержи отрыв 6 секунд',2350);
-    if(result==='foot')toast('Стадо за тобой! Уклоняйся, когда опускают голову',2600);
-    if(result==='gore')toast('Сбили с ног! Вставай и беги в сторону',2350);
+    // While the chase is live its single HUD readout owns every prompt.
+    // Only the result needs a toast, once that readout has gone away.
     if(result==='down')toast('Стадо сбило тебя с ног и уходит',2600);
     if(result==='caught')toast('Стадо окружило машину · уйти не удалось',3300);
     if(result==='left')toast('Погоня прервана',1700);

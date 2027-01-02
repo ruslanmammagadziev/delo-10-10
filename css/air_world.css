@@ -301,12 +301,63 @@
 #play.village-hud #herd-alert:not([hidden]){width:max-content;justify-content:flex-end;gap:7px;color:#ffda93}
 #play.village-hud #herd-alert svg{flex:none;width:24px;height:24px;filter:drop-shadow(0 1px 2px #061620)}
 #play.village-hud #herd-alert i{height:2px;border-radius:3px;transform-origin:right;box-shadow:0 1px 4px #031018}
-#play.village-hud:has(#wanted:not([hidden])) #herd-alert:not([hidden]){top:calc(var(--top) + 111px)}
+/* Keep both pursuits in normal flow together, below the entire controls row.
+   With no herd, the police button keeps its usual position. */
+#chase-status{display:contents}
+#play #chase-status:has(#herd-alert:not([hidden])){
+  position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:7px;
+  top:calc(var(--top) + 56px);right:var(--side,var(--edge));pointer-events:none
+}
+#game #play.village-hud #chase-status:has(#herd-alert:not([hidden])) :is(#herd-alert,#wanted):not([hidden]){
+  position:relative;inset:auto;transform:none;max-width:min(44vw,180px)
+}
+#chase-status #herd-alert small{white-space:nowrap}
+#play #chase-status #herd-alert[data-phase=danger]{color:#ff9878}
+#play #chase-status #herd-alert[data-phase=away]{color:var(--air-mint)}
+@media(orientation:portrait){
+  #game:has(#herd-alert:not([hidden])){--clear-chase:108px}
+  #game:has(#herd-alert:not([hidden])):has(#wanted:not([hidden])){--clear-chase:168px}
+  #game:has(#herd-alert:not([hidden])):has(#navigator:not([hidden])){--clear-chase:calc(62px + clamp(124px,36.5vw,167px))}
+  #game:has(#play.village-hud #herd-alert:not([hidden])) #notify{top:calc(var(--top) + var(--clear-chase))}
+  #game:has(#play #herd-alert:not([hidden])) #car-radio{--fm-y:var(--clear-chase)}
+}
+/* A temporary camera caption normally sits in the same slot. Keep it
+   available to screen readers without covering the chase countdown. */
+@media(orientation:landscape),(max-height:665px){
+  #play:has(#herd-alert:not([hidden])) #driving-views output{clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0}
+}
+@media(orientation:portrait) and (max-height:665px){
+  #game:has(#play.village-hud #herd-alert:not([hidden])) #notify{
+    left:var(--air-side);transform:none;max-width:calc(100% - 2 * var(--air-side) - 65px);padding:3px 0;font-size:13px
+  }
+}
+@media(max-width:360px){
+  #play.ringed:has(#herd-alert:not([hidden])) #wheel#wheel [data-go=exit]{position:static;margin-right:0}
+  #play.village-hud #herd-alert:not([hidden]){gap:4px;padding-inline:0}
+  #play.village-hud #herd-alert svg{width:20px}
+  #play #herd-alert strong{font-size:12px}
+  #play #herd-alert small{font-size:11px}
+}
 @media(orientation:landscape) and (max-height:520px){
-  #play.village-hud #wanted:not([hidden]),#play.village-hud #herd-alert:not([hidden]){
+  #play.village-hud #wanted:not([hidden]){
     top:var(--top);right:calc(var(--edge) + 154px);max-width:165px
   }
-  #play.village-hud:has(#wanted:not([hidden])) #herd-alert:not([hidden]){top:calc(var(--top) + 59px)}
+}
+@media(orientation:landscape){
+  #play.village-hud:has(#herd-alert:not([hidden])):has(#driving-views) header.v-top{right:calc(var(--side,var(--edge)) + 132px)}
+  #play.village-hud:has(#herd-alert:not([hidden])) #driving-views{right:var(--side,var(--edge));top:calc(var(--top) - 5px)}
+  #play.village-hud #chase-status:has(#herd-alert:not([hidden])){flex-direction:row-reverse;align-items:flex-start;gap:16px}
+  #game:has(#car-radio:not([hidden])) #play #chase-status:has(#herd-alert:not([hidden])){
+    right:calc(var(--air-side) + 290px);flex-direction:column;align-items:flex-end;gap:6px
+  }
+}
+@media(orientation:landscape) and (max-height:580px){
+  #game:has(#car-radio:not([hidden])) #play #chase-status:has(#herd-alert:not([hidden])){right:calc(var(--air-side) + 252px)}
+}
+@media(orientation:landscape) and (max-width:740px){
+  #game:has(#car-radio:not([hidden])) #play #chase-status:has(#herd-alert:not([hidden])){
+    top:var(--top);right:calc(var(--air-side) + 230px)
+  }
 }
 
 /* Bank and taxi receipts share the pause menu's open layout. */

@@ -17,13 +17,16 @@ for(let car=0;car<garage.length;car++){
   fleet.hit('car',15,0,-1,.71);
   for(let i=0;i<9;i++)fleet.hit('car',2.5,0,1,.6);
   const damage=fleet.damage();
-  assert(damage.front>.82&&damage.left>.5&&!damage.right);
+  assert(damage.front>.16&&damage.front<.2&&damage.left>.1&&damage.left<.15&&!damage.right);
+  assert(fleet.scars().every(([,force])=>force<3));
   assert.equal(damage.fx,.32);
   assert.equal(damage.lx,.71);
   assert.equal(fleet.scars().length,6);
   const saved=game.KubachiFleet(JSON.parse(JSON.stringify(h)),p,noop,noop);
   assert.deepEqual(saved.damage(),damage);
   p.stolen=true;fleet.hit('wall',26,-1,0,.7);
+  assert.equal(fleet.damage().rear,.2); // a single hit stays below the glass fracture threshold
+  for(let i=0;i<4;i++)fleet.hit('wall',26,-1,0,.7);
   assert.equal(fleet.damage().rear,1);p.stolen=false;
   assert(!fleet.damage().rear);
   let removed;
@@ -55,6 +58,6 @@ for(let car=0;car<garage.length;car++){
   assert(!c.scars.length&&!c.damage);
   park.forget();assert.equal(removed,c);assert(!p.park);
   fleet.data(car).scars=[['rear',17,230]];
-  assert.equal(fleet.damage(car).bx,.23);
+  assert.equal(fleet.damage(car).bx,.23);assert(fleet.damage(car).rear>.75);
 }
 console.log('12 vehicles: impacts, save, blocked door, hood, network pose, repairs, legacy saves');

@@ -1,9 +1,10 @@
 // Distances come from the chassis solver, never differences between saved positions.
 window.KubachiFleet=function(h,p,save,toast){
   const records=h.motorLog||={};h.wear||={};
-  // Scale new mechanical damage only. Saved wear, odometer and bodywork
-  // keep their original units, including on borrowed vehicles.
-  const endurance=9,metersPerPoint=450*endurance,impactUnits=5*endurance;
+  // Only new damage changes. Keep the units of saved wear, bodywork,
+  // structural stress and the odometer, including on borrowed vehicles.
+  const resistance=5,scuffLimit=4.5;
+  const endurance=9*resistance,metersPerPoint=450*endurance,impactUnits=5*endurance;
   let dirty=0,last=null;
   const fresh=()=>({m:0,service:0,stress:0,scars:[],log:[],hits:0,repairs:0});
   const data=i=>records[i]||=fresh();
@@ -36,12 +37,12 @@ window.KubachiFleet=function(h,p,save,toast){
     toast('Двигатель заглох · открой капот');
   }
   // Retain the structural load even after small scuffs fall off the visual list.
-  function crush(r,zone,force,u){
-    if(zone==='landing'||force<4.5)return;
+  function crush(r,zone,force,u,scale=1){
+    if(zone==='landing'||force<scuffLimit)return;
     const d=r.damage||={},axis={front:'fx',rear:'bx',left:'lx',right:'rx'}[zone];
-    const load=Math.min(1,(force-3.8)/16);
+    const load=Math.min(1,(force-3.8)/16)**1.26*scale;
     if(load>(d[zone]||0)*.68||d[axis]==null)d[axis]=Math.round(u*1000)/1000;
-    d[zone]=Math.min(1,Math.round(((d[zone]||0)+load**1.26)*1000)/1000);
+    d[zone]=Math.min(1,Math.round(((d[zone]||0)+load)*1000)/1000);
   }
   function damage(r){
     if(r&&!r.damage&&r.scars.length)for(const [zone,power,j] of r.scars.slice().reverse())crush(r,zone,power,j/1000);
@@ -53,17 +54,20 @@ window.KubachiFleet=function(h,p,save,toast){
     damage(r);
     const zone=kind==='landing'?'landing':Math.abs(z)>Math.abs(x)?(z>0?'right':'left'):x<0?'rear':'front';
     const seed=Number.isFinite(at)?Math.min(.98,Math.max(.02,at)):.17+.66*Math.random();
-    crush(r,zone,force,seed);
+    crush(r,zone,force,seed,1/resistance);
     p.impact={zone,power:force,speed:p.speed,stamp:performance.now()};
-    r.scars.unshift([zone,Math.round(force),Math.round(seed*1000)]);
+    r.scars.unshift([zone,Math.round(force/Math.sqrt(resistance)),Math.round(seed*1000)]);
     r.scars.length=Math.min(6,r.scars.length);
     r.hits++;
-    r.stress+=.4*Math.max(2,force-1)*(kind==='landing'?1.15:1)/endurance;
-    // Keep old saves in fifths, but add hits in integer 45ths so a
-    // series of small impacts counts even across saves and reloads.
-    const units=Math.round((r.impactCarry||0)*endurance)+2*Math.max(1,Math.round(force*.65));
-    r.impactCarry=(units%impactUnits)/endurance;
-    setWear(i,r,wear(i,r)+Math.floor(units/impactUnits));
+    // Glancing contacts can scratch paint without wearing out the engine.
+    if(force>=scuffLimit){
+      r.stress+=.4*(force-1)*(kind==='landing'?1.15:1)/endurance;
+      // The persisted remainder is in fifths of a point. Use integer
+      // units for the calculation so a reload cannot round off a hit.
+      const units=Math.round((r.impactCarry||0)*endurance)+2*Math.round(force*.65);
+      r.impactCarry=(units%impactUnits)/endurance;
+      setWear(i,r,wear(i,r)+Math.floor(units/impactUnits));
+    }
     log(r,zone,Math.round(force*3.6));
     if(r.stress>=44-1e-9||wear(i,r)>=100)fail(i,r,zone);
   }
@@ -92,6 +96,12 @@ window.KubachiFleet=function(h,p,save,toast){
       if(dirty>=100){save();dirty=0}
     }
   }
+  function touchUp(i){
+    const r=data(i);
+    if(wear(i,r)||r.fault||(!r.scars.length&&!r.damage))return;
+    r.scars=[];delete r.damage;
+    log(r,'paint');
+  }
   function service(i,full,r=data(i)){
     if(!full&&!r.fault)return;
     if(last?.r===r)last=null;
@@ -102,7 +112,7 @@ window.KubachiFleet=function(h,p,save,toast){
     log(r,key);
   }
   const fmt=m=>(m/1000).toFixed(3).replace('.',',')+' км';
-  const titles={trip:'Поездка',body:'Обслуживание и кузов',mile:'Пройден километр',front:'Удар спереди',rear:'Удар сзади',right:'Удар справа',left:'Удар слева',landing:'Жёсткое приземление',stop:'Отказ запуска',fuse:'Ремонт цепи питания',coolant:'Ремонт охлаждения',belt:'Ремонт привода',battery:'Ремонт аккумулятора'};
+  const titles={trip:'Поездка',paint:'Косметический ремонт',body:'Обслуживание и кузов',mile:'Пройден километр',front:'Удар спереди',rear:'Удар сзади',right:'Удар справа',left:'Удар слева',landing:'Жёсткое приземление',stop:'Отказ запуска',fuse:'Ремонт цепи питания',coolant:'Ремонт охлаждения',belt:'Ремонт привода',battery:'Ремонт аккумулятора'};
   function history(i){
     const r=data(i);
     // Servicing changes the service interval, never ownership history.
@@ -112,7 +122,7 @@ window.KubachiFleet=function(h,p,save,toast){
       '<p>Износ '+(h.wear[i]||0)+'% · Удары '+r.hits+' · Ремонты '+r.repairs+'</p>'+
       (r.log.map(([m,k,v,day,hero,stamp])=>'<div class="odoEvent"><span>'+titles[k]+(k==='trip'?' · '+Number(v)+' м':'')+'<small>'+new Date(stamp).toLocaleDateString('ru-RU')+' · День '+Number(day)+' · '+(window.KubachiHeroes?.[hero]?.name||'Кубачи')+'</small></span><b>'+fmt(m)+'</b></div>').join('')||'<p>Здесь появятся записи о поездках, ударах и ремонтах.</p>');
   }
-  return {hit,data,history,service,step,fmt,borrow,
+  return {hit,data,history,service,touchUp,step,fmt,borrow,
     broken:()=>p.car>=0&&!p.ride&&(own()||!!p.stolen)&&!!current().fault,
     wear:()=>p.car<0||p.marketDemo?0:wear(p.car,current()),damage:i=>damage(i!=null?data(i):own()?data(p.car):p.stolen?p.loanDamage:null),scars:()=>own()?data(p.car).scars:p.stolen?p.loanDamage?.scars:null};
 };
