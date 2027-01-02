@@ -1,0 +1,59 @@
+name: Обновить kubachi-rp.ru
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/kubachi/**
+      - site/highland/tour-v2-journey-*
+      - tools/deploy_beget.py
+      - .github/workflows/kubachi-rp-ru.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kubachi-rp-ru
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BEGET_FTP_HOST: ${{ secrets.BEGET_FTP_HOST }}
+      BEGET_FTP_USER: ${{ secrets.BEGET_FTP_USER }}
+      BEGET_FTP_PASSWORD: ${{ secrets.BEGET_FTP_PASSWORD }}
+    steps:
+      - id: ready
+        name: Проверить, что доступ задан
+        run: |
+          if [ -n "$BEGET_FTP_HOST" ] && [ -n "$BEGET_FTP_USER" ] && [ -n "$BEGET_FTP_PASSWORD" ]; then
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Сайт не обновлён: в Settings → Secrets and variables → Actions нужны BEGET_FTP_HOST, BEGET_FTP_USER и BEGET_FTP_PASSWORD"
+          fi
+      - if: steps.ready.outputs.ok
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /site/kubachi/
+            /site/highland/tour-v2-journey-*
+            /tools/deploy_beget.py
+      - if: steps.ready.outputs.ok
+        name: Загрузить изменения
+        run: python3 tools/deploy_beget.py
+      - if: steps.ready.outputs.ok
+        name: Сверить страницу на сайте
+        run: |
+          python3 tools/deploy_beget.py --build /tmp/site
+          for i in 1 2 3; do
+            if curl -fsS --max-time 30 "https://kubachi-rp.ru/?check=$GITHUB_RUN_ID-$i" | cmp - /tmp/site/index.html; then
+              echo "kubachi-rp.ru обновлён"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Файлы загружены, но сайт отдаёт другую страницу"; exit 1
