@@ -95,8 +95,8 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8952,base='http://127.0.0.1:'+port,
     for(const n of [0,1,2,3,4,5,6,7])await pose('gallop-'+n,side,12.75,n/8);
     await pose('trot',side,6.7,.28);await pose('walk',side,2.1,.64);
     for(const id of [2,3,4,5,6]){
-      await page.evaluate(()=>{qa.act('horse');qa.act('vd:home')});
-      await click('horse');await click('mount:'+id);await page.waitForFunction(n=>qa.p.horse===n,id,{timeout:5000});
+      await page.evaluate(()=>{qa.act('horse')});
+      await center('Лошадь');await click('mount:'+id);await page.waitForFunction(n=>qa.p.horse===n,id,{timeout:5000});
       await pose('coat-'+id,[3.49,1.68,3.56,36]);
     }
     await page.getByRole('button',{name:'Галоп',exact:true}).tap();

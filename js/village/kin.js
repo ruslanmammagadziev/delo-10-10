@@ -186,7 +186,7 @@ window.KubachiKin=function(ui){
       list(b('liveWorld','Позвать в гости'),b('friends','Компания'),b('kin:leave','Выйти во двор')),'kin','Мой дом');
     const proof=history[i];
     const at=r.filter(q=>q.guestSeat).length+Number(!!p.guestSeat);
-    sheet(f.name,familyInfo(i)+para(r.length?'С вами · '+r.map(q=>html(q.heroName||q.name)).join(', '):'Зови друзей через «Вместе».')+
+    sheet(f.name,familyInfo(i)+para(r.length?'С вами · '+r.map(q=>html(q.heroName||q.name)).join(', '):'Зови друзей через «Друзья».')+
       (proof?para('За прошлым чаем · '+gifts[proof[2]]):'')+
       visiting(i)+list(b('kin:tale','Семейная история'),b('friends','Вместе · за столом '+at+' / 4'),b('kin:leave','Выйти во двор')),'kin','В гостях · '+specialties[f.subject]);
   }

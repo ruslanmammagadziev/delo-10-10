@@ -156,7 +156,7 @@ window.KubachiFestival=function(ui){
           park:'Припаркуйся рядом с отелем',far:'Подойди к месту встречи'})[data.error]||'Обнови список');
       }
       if(op==='park'){
-        signal('show');if(current()==='meet')close();toast('Машина на показе · результаты во «Вместе»');
+        signal('show');if(current()==='meet')close();toast('Машина на показе · результаты в «Друзьях»');
       }
       if(op==='help'){
         watchUntil=performance.now()+8000;last=0;

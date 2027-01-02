@@ -47,7 +47,7 @@ window.KubachiStory=function(data,friend,commit){
     get count(){return steps().filter(a=>a[2]).length}};
 };
 
-window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,award,town,tg,goBack}){
+window.KubachiCircle=function({journal=true,ctx,voice,people,story,data,el,save,ping,panel,award,town,tg,goBack}){
   const {S}=ctx,{q,action}=story;
   const $=s=>el.querySelector(s);
   const b=(id,label,hot=false,off=false)=>'<button data-go="circle-'+id+'"'+(hot?' class="lead"':'')+(off?' disabled':'')+'>'+label+'</button>';
@@ -143,7 +143,13 @@ window.KubachiCircle=function({ctx,voice,people,story,data,el,save,ping,panel,aw
     $('#circle-bottom').innerHTML='<div class="circle-note"><strong>'+title+'</strong><p aria-live="polite">'+(message||body)+'</p></div><div class="circle-choices">'+buttons+'</div>';
     $('#circle-wallet').textContent=data.silver+' ✦';
     $('#circle-place').textContent=places[stage];
-    $('#circle-progress').textContent=story.count+' / 8';
+    if(journal)$('#circle-progress').textContent=story.count+' / 8';
+    else{
+      $('#circle-progress').hidden=true;
+      $('#circle-wallet').dataset.go='phBank';
+      $('#circle-wallet').setAttribute('aria-label','Серебро');
+      $('#circle-exit').dataset.go='close';
+    }
     $('#circle-foot').hidden=false;
     $('#circle-foot').ariaPressed='false';
     $('#circle-up').textContent='‹';

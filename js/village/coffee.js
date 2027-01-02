@@ -109,7 +109,7 @@ window.KubachiCoffee=(()=>{
         drink?para(drinks[drink][0]+' · '+(served?'готовим':'заказ готов')):b('cafeOrder','Заказать кофе','main'),
         tableButton(1),tableButton(2),
         table?b('cafeStand','Встать из-за стола'):'',
-        b('cafeTale','Истории за кофе'),b('speakCafe','Соседи в кафе'),b('friends','Друзья из Telegram'),b('business','Дела'),b('outside','На улицу')),'coffeeMenu');
+        b('cafeTale','Истории за кофе'),b('speakCafe','Соседи в кафе'),b('friends','Друзья из Telegram'),b('business','Мастерская'),b('outside','На улицу')),'coffeeMenu');
     }
     function order(){
       const gift=!h.coffeeFirst||h.cups>0;

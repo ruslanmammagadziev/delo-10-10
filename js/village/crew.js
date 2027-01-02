@@ -282,7 +282,7 @@ window.KubachiCrew=function({trip,p,h,data,q,html,para,list,row,b,card,badge,she
     if(old?.rev===g.rev&&screen()!=='crew')return;
     if(g.turn!==old?.turn||g.id!==old?.id)typed='';
     const mine=member(g);
-    if(g.id!==old?.id&&g.status==='invite')toast(title(g.kind)+' · открой «Вместе»');
+    if(g.id!==old?.id&&g.status==='invite')toast(title(g.kind)+' · открой «Друзья»');
     if(g.turn!==old?.turn||!mine||!open(g))resetLeg();
     if(g.status==='cancel'&&old?.status==='live')toast('Общее задание прервано. Личные решения сохранены.');
     if(g.kind==='family3'&&g.phase===1&&old?.phase===0&&mine)stopDance();
@@ -290,7 +290,7 @@ window.KubachiCrew=function({trip,p,h,data,q,html,para,list,row,b,card,badge,she
     if(old?.id===g.id&&g.phase!==old.phase&&mine){
       ping();
       if(g.kind==='story'&&g.phase===8)stopDance();
-      if(screen()!=='crew')toast(g.status==='done'?'Задание завершено · Вместе → Итог':'Вместе ✓ · '+goal().title);
+      if(screen()!=='crew')toast(g.status==='done'?'Задание завершено · Друзья → Итог':'Вместе ✓ · '+goal().title);
     }
     for(const e of g.ledger){
       if(!e.winners.includes(r().me)||h.teamPaid?.includes(e.id))continue;
@@ -325,7 +325,7 @@ window.KubachiCrew=function({trip,p,h,data,q,html,para,list,row,b,card,badge,she
         h.advice={i,id:e.id,values:Object.values(e.answers),lead:e.answers[e.lead],choice:e.choice};
       }
       data.silver+=pay;save();ping();
-      if(pay&&screen()!=='crew')toast('Дело завершено · +'+pay+' ✦ · Вместе → Итог',4500);
+      if(pay&&screen()!=='crew')toast('Дело завершено · +'+pay+' ✦ · Друзья → Итог',4500);
     }
     if(mine&&old?.id===g.id&&(old.status!==g.status||old.phase!==g.phase&&(g.kind==='story'&&g.phase===8||g.kind!=='story'&&g.phase>0))&&cut(g))return;
     if(screen()==='film'&&old&&played.startsWith(old.id+'/')&&(g.id!==old.id||g.status==='cancel'||!mine)){

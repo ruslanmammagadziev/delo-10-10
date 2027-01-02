@@ -2,9 +2,9 @@
 window.KubachiVillageClub=function(ui){
   const {p,live,world,T,cloud,trip,go,close,opened,sheet,toast,b,html,icon,names,cars,spots,radio,law,cam}=ui;
   const rules=VillageRules,time=live.clock,dist=(x,z)=>Math.hypot(x-p.x,z-p.z);
-  const title={rp:'Кубачи RP',bid:'Торг',pay:'Подарок',start:'Жизнь села',person:'Вместе',event:'Сегодня в селе',wallet:'Мой кошелёк',market:'Авторынок',garage:'Мой гараж',property:'Дома и дело',race:'Уличные гонки',manage:'За рулём',board:'Самый быстрый в Кубачи',offers:'Приглашения',news:'Сельские слухи',pitch:'Футбол',circle:'Знакомые',sale:'Моя машина',order:'Вызвать такси',sprint:'Вызов на гонку'};
+  const title={rp:'Кубачи RP',bid:'Торг',pay:'Подарок',person:'Действия рядом',event:'Сегодня в селе',wallet:'Мой кошелёк',market:'Авторынок',garage:'Мой гараж',property:'Дома и дело',race:'Уличные гонки',manage:'За рулём',board:'Самый быстрый в Кубачи',offers:'Приглашения',news:'Сельские слухи',pitch:'Футбол',circle:'Знакомые',sale:'Моя машина',order:'Вызвать такси',sprint:'Вызов на гонку'};
   const signs={hand:'Пожать руку',hug:'Обняться',five:'Дать пять',photo:'Фото вдвоём',home:'В гости',ride:'Подвезти',dance:'Лезгинка',keys:'Дать ключи',tow:'Взять на буксир',radio:'Доверить радио',taxi:'Такси',family:'Семейный бюджет',flowers:'Букет',money:'Перевод',rescue:'Помощь'};
-  let view,visit='',due=0,mode='start',target='',serial='',spot=5,price=500,busy=false,polling=false,latest=0,sequence=0;
+  let view,visit='',due=0,mode='rp',target='',serial='',spot=5,price=500,busy=false,polling=false,latest=0,sequence=0;
   let hornAt=0,switches=0,stance=0,until=0,autoCar,trial,area,animation,nearestTime=0;
   const seen=new Set(),stepId=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
   const car=()=>p.car>=0?p:p.park,find=id=>live.byId(id),near=u=>u&&!u.away&&!p.inside&&!u.inside?dist(u.x,u.z):Infinity;
@@ -33,15 +33,6 @@ window.KubachiVillageClub=function(ui){
   const work=window.KubachiProfessions(ui,{button,grid,note,line,box,money,request,once,redraw,
     view:()=>view,host,order(id){target=id;open('order')},loan(model){use({model,paint:0})},
     openShift(){work.enter();open('rp')},racing:()=>!!playing()});
-  function dashboard(){
-    const e=view.event,active=races().filter(r=>!r.ended).length;
-    return work.card()+line('offers','Приглашения',pending()?pending()+' ждут ответа':'Встречи, поездки и помощь','people')+
-      line('event',eventTitle(e),'Общее дело · '+Math.ceil(((e.cycle+1)*600000-time())/60000)+' мин','flag')+
-      grid(button('race','Гонки'+(active?' · '+active:'')),button('pitch','Футбол'),button('circle','Знакомые'),button('news','Слухи'))+
-      line('wallet','Мой кошелёк',money(view.balance)+' · букеты '+view.bouquets,'jobs')+
-      grid(button('market','Авторынок'),button('garage','Мой гараж'),button('property','Дома и дело'),button('manage','Управление авто'))+
-      b('liveWorld','‹ Живые Кубачи');
-  }
   function invitations(){
     return view.links.slice().reverse().map(v=>{
       if(v.kind==='lift')return box(html(v.name),
@@ -64,7 +55,6 @@ window.KubachiVillageClub=function(ui){
     if(!view)return note('Проверяем связь с селом…')+button('refresh','Обновить');
     const e=view.event,[i,name,task,action]=rules.events[e.kind],u=find(target),m=view.football;
     switch(mode){
-    case 'start':return dashboard();
     case 'rp':return work.render();
     case 'offers':return invitations();
     case 'person':return !u?note('Игрок вышел из села.'):
@@ -74,7 +64,7 @@ window.KubachiVillageClub=function(ui){
     case 'pay':return box('Для '+html(u?.name||'игрока'),note('Баланс · '+money(view.balance))+amount()+button('send','Перевести',true)+button('flowers','Подарить букет · '+view.bouquets));
     case 'wallet':return box(money(view.balance),note('Игровые монеты села. Их можно потратить на дом, машину, такси или ставку. Вывод денег недоступен.'))+
       (view.family?box('Общий бюджет · '+money(view.family.balance),note('Вместе с '+html(view.family.name)+'. У каждого есть доступ ко всему общему балансу.')+grid(button('pool','Внести 500'),button('take','Взять 500'))+button('split','Разделить остаток и выйти')):note('Найди близкого человека в селе и предложи ему общий бюджет. Каждый сможет снимать деньги из него.'))+
-      button('circle','Выбрать получателя');
+      button('circle','Выбрать получателя')+grid(button('property','Дома и дело'),button('garage','Мой гараж'));
     case 'circle':return note('Недавние встречи и друзья в сети')+live.people.filter(v=>view.recent.includes(v.pid)||v.relation==='friend'||near(v)<20).slice(0,40).map(v=>line('person:'+v.pid,v.name,locationText(v))).join('')+b('lv:people','Все игроки');
     case 'property':return note('Твои адреса и дела · '+money(view.balance))+rules.properties.map((n,j)=>box(n,view.house.includes(j)?
       button('address:'+j,j===6?'Посмотреть машины':j<3?'К дому':'К заведению'):button('estate:'+j,'Купить · '+money(rules.costs[j])))).join('')+
@@ -167,7 +157,7 @@ window.KubachiVillageClub=function(ui){
   }
   function open(next){
     confirmation=null;mode=next;screen='';held=false;
-    sheet(title[mode],'<div id="vc-body"></div>'+(mode==='start'?'':button('start','‹ Жизнь села')),'villageClub','Живые Кубачи');
+    sheet(title[mode],'<div id="vc-body"></div>','villageClub','Кубачи RP');
     const el=document.getElementById('vc-body');
     el.onpointerdown=()=>{held=true};el.onpointerup=el.onpointercancel=()=>{held=false};redraw();
     if(!view||time()>view.now+1200)due=0;
@@ -181,7 +171,7 @@ window.KubachiVillageClub=function(ui){
       if(!o.ok&&!o.incoming)continue;
       once(o.ref+(o.ok?'yes':'ask'),()=>{
         if(!o.ok&&o.kind==='taxi'&&!opened())return;
-        if(!o.ok)return toast(o.name+' · '+signs[o.kind]+'  /  Жизнь села → Приглашения',3900);
+        if(!o.ok)return toast(o.name+' · '+signs[o.kind]+'  /  Друзья → В селе → Приглашения',3900);
         if(time()-o.ok>10000)return;
         if(o.incoming||!['money','flowers'].includes(o.kind))toast(o.name+' · '+signs[o.kind]+(o.value?' · '+money(o.value):' ✓'));
         if(['dance','photo','hug','hand','five'].includes(o.kind)&&near(find(o.pid))<12&&p.car<0&&!p.ride){
@@ -195,7 +185,7 @@ window.KubachiVillageClub=function(ui){
       });
     }
     for(const r of races()){
-      if(!r.go&&!r.ended&&r.invited&&!r.joined)once('race'+r.ref,()=>toast('Тебя вызывают на гонку · Жизнь села → Гонки',4000));
+      if(!r.go&&!r.ended&&r.invited&&!r.joined)once('race'+r.ref,()=>toast('Тебя вызывают на гонку · Друзья → Игры → Уличные гонки',4000));
       if(r.joined&&r.go&&!r.ended&&!r.out)once('start'+r.ref,()=>ui.mark(...rules.places[r.spot],'Финиш · '+names[r.spot]));
       if(r.ended&&(r.joined||r.bet))once('end'+r.ref,()=>{ui.unmark();toast(r.winner?'На финише '+r.winner+' · банк '+money(r.pot):'Заезд отменён. Взносы возвращены.',4200)});
     }

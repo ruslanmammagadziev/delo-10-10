@@ -16,31 +16,16 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
   const active=()=>opened()==='villageDays',cmd=(k,s,cls='',off=false)=>b('vd:'+k,s,cls,off);
   let page='',busy=false,epoch=0,book,bench,stash,banquet,photo,photoAt=0,lastShot=0,member=false,ride,task,round,stall;
   let nextCue=0,announced,leader='',convoyStage=0;
-  const show=(key,name,view,over='Кубачи　/　Жизнь села')=>{
+  const show=(key,name,view,over='Кубачи RP')=>{
     page=key;dismissToast();sheet(name,'<div class="vd vd-'+key+'">'+view+'</div>','villageDays',over);
   };
   const nav=(id,title,sub,ico)=>cmd(id,icon(ico,23)+'<span><b>'+title+'</b><small>'+sub+'</small></span><i>›</i>','vd-link');
-  const startAt=e=>nextHour(e)*3600000+e[0]*60000;
-  const moon=()=>event()||events.slice().sort((a,b)=>startAt(a)-startAt(b))[0];
   const clockText=n=>new Date(n+10800000).toISOString().slice(11,16);
-  function home(){
-    const e=moon(),start=startAt(e);
-    const label=event()?'Сейчас · до '+clockText(cycle()*3600000+e[1]*60000):'Дальше · '+clockText(start);
-    show('home','Жизнь села',
-      cmd('calendar','<small>'+label+'　/　МСК</small><strong>'+e[2]+'</strong>'+e[3],'vd-banner')+
-      '<div class="vd-links">'+nav('wedding','Общая свадьба','Кортеж, лезгинка и снимок','people')+
-      nav('shop','Моя мастерская','Гравировка и торги','jobs')+
-      nav('horse',p.horse?'Спешиться':'Лошадь',p.horse?'Продолжить пешком':'Выбрать масть','horse')+
-      nav('horses','Скачки','С друзьями и ботами','flag')+
-      nav('rp','Маршрутка','Рейс на ГАЗели','auto')+
-      nav('race','Бездорожье','Гонки · Нива и УАЗ','flag')+
-      nav('calendar','Афиша','Ярмарка, туман и свет','map')+'</div>');
-  }
   function calendar(){
     show('calendar','События села',events.map(e=>{
       const [a,z,name,sub]=e,base=nextHour(e)*3600000;
       return '<div class="vd-call"><small>'+clockText(base+a*60000)+' – '+clockText(base+z*60000)+' МСК'+(event()===e?'　● Сейчас':'')+'</small><b>'+name+'</b>'+sub+'</div>';
-    }).join('')+row(cmd('fair','Лавки на площади','main'),cmd('home','К занятиям')));
+    }).join('')+row(cmd('fair','Лавки на площади','main'),b('close','В игру')));
   }
   const forms=['Подвеска','Брошь','Печатка','Медальон'],motifs=['Лоза','Звезда','Бутон'];
   const rank=n=>n>=24?'Мастер села':n>=12?'Ювелир':n>=4?'Подмастерье':'Ученик';
@@ -70,7 +55,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
       nav('make','Своё изделие','Расход серебра · 6 г','tune')+
       nav('mine','Шкатулка · '+mine.length,'Продать или подарить','house')+
       nav('market','Витрина · '+offers.length,'Изделия игроков','people')+'</div>'+
-      row(cmd('home','К занятиям'),cmd('shop','Обновить')));
+      row(b('close','В игру'),cmd('shop','Обновить')));
   }
   function shelf(offers){
     const all=offers?book.offers:book.mine;
@@ -133,7 +118,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
       nav('prank','Угнать у жениха',task?'Вернуть машину':'Розыгрыш · 3 минуты','flag')+'</div>'+
       row(cmd('square','На свадьбу','main'),cmd('gift',a.given?'Подарок вручён':'Подарить 4 г', '',!!a.given))+
       '<small class="vd-gifts">Молодым собрали '+(a.gifts||0)+' г серебра · Итоги в конце часа</small>'+
-      (top?'<h3>Лезгинка · сейчас в селе</h3>'+top:'')+row(cmd('home','К занятиям'),cmd('wedding','Обновить')));
+      (top?'<h3>Лезгинка · сейчас в селе</h3>'+top:'')+row(b('close','В игру'),cmd('wedding','Обновить')));
   }
   function lineUp(prank){
     // Leave room for the chase camera and the next arrival. Later cars join
@@ -250,7 +235,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
       '<div class="vd-master">'+jewel({form:3,motif:cycle()%3,stamp:'КУБ'})+'<div><small>Клеймо «КУБ»</small><strong>15 г</strong>Медальон дня</div></div>'+
       para('Гостевая серия «Кизил» · '+cars[idx]+'. Вишнёвая эмаль, особая ливрея. В продаже первые 15 минут каждого часа.')+
       (open&&here?list(cmd('fairPiece','Забрать медальон · 15 г'),cmd('car:'+idx,h.own.includes(idx)?'Уже в гараже':cars[idx]+' · '+value+' ✦','main',h.own.includes(idx)||data.silver<value)):open?cmd('bazaar','На ярмарку','main'):para('Лавки откроются в '+clockText((cycle()+1)*3600000)+' МСК.'))+
-      row(cmd('calendar','Афиша'),cmd('home','К занятиям')),data.silver+' ✦　/　'+(book?.smith.grams??'—')+' г');
+      row(cmd('calendar','Афиша'),b('close','В игру')),data.silver+' ✦　/　'+(book?.smith.grams??'—')+' г');
   }
   function stand(){
     const root=new T.Group();world.scene.add(root);
@@ -304,7 +289,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     }
     if(stall)stall.visible=visible;
   }
-  const messages={stock:'Проверь запас серебра и свободное место в шкатулке. Между работами нужна пауза.',changed:'Предложение изменилось. Обнови витрину.',offline:'Войди в общее село через «Вместе».',gift:'Подарок уже вручён или не хватает серебра.',closed:'Ярмарка закрылась.',late:'Время конкурса истекло.'};
+  const messages={stock:'Проверь запас серебра и свободное место в шкатулке. Между работами нужна пауза.',changed:'Предложение изменилось. Обнови витрину.',offline:'Войди в общее село через «Друзья» → «В селе».',gift:'Подарок уже вручён или не хватает серебра.',closed:'Ярмарка закрылась.',late:'Время конкурса истекло.'};
   async function request(action,args={},feast=false){
     if(busy)return false;
     if(!cloud.ready){toast('Для общего села войди через Telegram и дождись подключения.');return false}
@@ -321,14 +306,13 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     const valid=()=>token===epoch&&active();
     const need=()=>allowed()&&!p.marketDemo;
     const load=async(action='view',args={},feast=false)=>{
-      if(!active())show('wait','Жизнь села',para('Сверяемся с селом…'));
+      if(!active())show('wait','Кубачи RP',para('Сверяемся с селом…'));
       const ok=await request(action,args,feast);
       if(!ok&&page==='wait'&&valid())close();
       return ok&&valid();
     };
     if(busy){epoch--;return toast('Дождись ответа села')}
     switch(op){
-      case 'home':return home();
       case 'calendar':return calendar();
       case 'shop':if(await load())workshop();return;
       case 'backShop':return workshop();

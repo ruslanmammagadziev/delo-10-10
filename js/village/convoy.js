@@ -75,7 +75,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
       return '<p data-seat="'+id+'">'+name+' · '+role(id)+' <b>'+(waiting?'':mate?.disabled?'Заглох':'')+'</b></p>';
     }).join('');
     const message=waiting?(!member()?'Выбери роль. Пассажир раз в 35 секунд сбивает патруль со следа на 3 секунды. Прикрытие отвлекает УАЗ на себя.':
-      leader()?(g.members.length>1?'Дождись всех у машины и нажми «Угнать вместе».':'Позови друга. Он увидит «Угон вместе» в меню «Вместе».'):
+      leader()?(g.members.length>1?'Дождись всех у машины и нажми «Угнать вместе».':'Позови друга. Он увидит «Угон вместе» в меню «Друзья».'):
       'Ты в экипаже. Водитель даст старт, когда все будут на месте.'):
       (guest()?'Нажми «Ложный след», когда патруль почти догнал водителя. Экипаж может повторить приём через 35 секунд.':
         mixed()?'Подрежь УАЗ или нажми «На меня» ближе 35 м от него. Не дай задержать напарника.':'Сверни за дома и продержись до конца отсчёта без свидетелей.');
@@ -116,7 +116,7 @@ window.KubachiConvoy=function(trip,p,world,law,motion,ui){
   }
   function receive(r,prev){
     const g=r?.chase,old=prev?.chase;
-    if(g?.phase==='invite'&&g.id!==old?.id&&!member(g))toast('Тебя зовут на угон · Вместе → Угон вместе',4800);
+    if(g?.phase==='invite'&&g.id!==old?.id&&!member(g))toast('Тебя зовут на угон · Друзья → Угон вместе',4800);
     if(!g||!member(g)||!open(g)){
       const joined=!!current;
       const victim=g?.target||g?.driver;

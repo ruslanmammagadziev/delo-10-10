@@ -6,6 +6,7 @@ window.KubachiPhone=function(ui){
     phCamera:['Камера','M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0'],
     phAuto:['Авто','M3 11l2-6h14l2 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2'],
     phCab:['Такси','M12 22S4 14 4 10a8 8 0 0 1 16 0c0 4-8 12-8 12zm3-12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
+    'nb:wallet':['Кошелёк','M3 6h16v14H3zM3 6l14-4v4M21 11h-7v5h7z'],
     deal:['Есть дело','M4 3h4l2 5-2 2c1 3 3 5 6 6l2-2 5 2v4C12 23 1 12 4 3zm10 0a7 7 0 0 1 7 7m-7-3a3 3 0 0 1 3 3'],
     phRank:['Репутация','M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
     friends:['Друзья','M2 20v-2a6 5 0 0 1 12 0v2M12 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0m4-4a4 4 0 0 1 0 8m1 2q5 1 5 7']
@@ -37,7 +38,7 @@ window.KubachiPhone=function(ui){
     const clock='<span class="ph-clock">'+(ui.timeText?.()||time(h.hour))+' · День '+h.day+
       (ui.weather?'<small data-weather>'+html(ui.weather.label(true))+'</small>':'')+'</span>';
     page('phone','','<div class="ph-desk">'+(ui.liveButton?.()||'')+
-      '<div class="ph-fast">'+tile('friends')+tile('deal',ui.dealInvite?.()?1:0)+(ui.clanButton?.()||'')+'</div>'+
+      '<div class="ph-fast">'+tile('friends')+(ui.dealInvite?.()?tile('deal',1):tile('nb:wallet'))+(ui.clanButton?.()||'')+'</div>'+
       '<div class="ph-threads">'+thread('phMessages',unread)+thread('phFeed',count,first?news.describe(first).line:'Новости и слухи')+'</div>'+
       '<div class="ph-tools">'+['phCamera','phAuto','phCab','phRank'].map(id=>tile(id)).join('')+'</div></div>','phone',clock+balance);
     el.querySelector('.ph-balance').ariaLabel='Банк · '+data.silver+' серебра';
@@ -381,7 +382,7 @@ window.KubachiPhone=function(ui){
     }
     if(id.startsWith('phCollect'))return pay('collect',{ref:id.slice(9)});
     if(id==='phAuto')return page(id,'Кубачи Авто',label('Автосалон　/　'+data.silver+' ✦')+
-      b('um:home','Авторынок · с пробегом')+'<div class="ph-cars">'+cars.map((name,i)=>b(h.own.includes(i)?'garage':'select'+i,carImage(i)+name+'<small>'+(h.own.includes(i)?'В гараже':price[i]+' ✦')+'</small>')).join('')+'</div>');
+      b('um:home','Авторынок · с пробегом')+b('nb:market','Авторынок RP')+'<div class="ph-cars">'+cars.map((name,i)=>b(h.own.includes(i)?'garage':'select'+i,carImage(i)+name+'<small>'+(h.own.includes(i)?'В гараже':price[i]+' ✦')+'</small>')).join('')+'</div>');
     if(id==='phJobs')return page(id,'Работа',(cloud.ready?b('nb:rp:choose','Кубачи RP · Выбрать профессию'):'')+board()+label('Сегодня в селе')+list(...ui.jobs.map((j,i)=>b('jobInfo'+i,j.name+'<b>от '+j.reward+' ✦</b>')),b('jobs','Все поручения'),b('business','Своё дело'),b('phCab','Такси')));
     if(id==='phCab')return page(id,'Такси',(cloud.ready?label('Живые Кубачи')+list(b('nb:rp:cabs','Вызвать такси · 300 ◈'),b('nb:rp:choose','Выбрать профессию')):'')+label('За рулём')+list(b('jobInfo2','Развезти команду · от 230 ✦'),b('jobInfo3','Заказ из школы · от 940 ✦'))+
       '<article><h3>Куда едем?</h3>'+para('Быстрая поездка · 15 ✦')+list(...[0,1,2,3,4,5,6].map(i=>b('phRide'+i,names[i], '',ui.distance(i)<8)))+'</article>');

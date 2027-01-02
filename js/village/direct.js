@@ -54,7 +54,7 @@ window.KubachiDirect=function(cloud,toast,receive){
     }
     for(const v of roster)if(v.direct&&!peers.has(v.pid)&&!invited.has(v.pid)){
       invited.add(v.pid);
-      toast(v.name+' предлагает прямую связь · '+(v.ride===me?'нажми на молнию':'открой «Вместе»'));
+      toast(v.name+' предлагает прямую связь · '+(v.ride===me?'нажми на молнию':'открой «Друзья»'));
     }
   }
   function start(u,other){

@@ -1,6 +1,6 @@
 // Membership is server-owned. Poll invitations out of band so a slow inbox
 // never blocks movement packets, the passenger clock or direct connections.
-window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,opened,show,place,arrival,scene,back,close,names=[],go}){
+window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,opened,show,place,arrival,scene,back,close,names=[],go,nearby,findFriend}){
   let book,waiting,watch,loading,busy=false,error='',profile,token='',view='',serial=0,held=false,muted='',previous='';
   let lastTick=0,lastMark='',recorded='';
   const notices=new Set();let nextNotice=0;
@@ -57,7 +57,12 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
     }
     return '<div class="so-view" aria-hidden="true"><svg viewBox="0 0 330 105" preserveAspectRatio="xMidYMid slice"><circle cx="266" cy="35" r="24" fill="#ffe7ad"/><path fill="#7e6a66" d="M0 48L42 31L66 41L130 12L203 53L239 37L257 44L296 18L330 28V105H0Z"/><path fill="#455e63" d="M0 34L56 52L103 43L150 61L210 49L255 60L300 32L330 26V110H0Z"/><path fill="#29444a" d="M0 55L47 73L114 66L200 62L261 70L330 49V110H0Z"/><path fill="#d5aa72" d="M79 80L81 24h4v4h4v-4h4v4h4v-4h4l2 56Z"/><path fill="#4a4741" d="M96 28h1v-4h4l2 56h-7ZM88 34h2v5h-2ZM88 46h2v5h-2Z"/><path fill="none" stroke="#26282a" stroke-width="1.7" d="M174 21q4 0 7 3q2 -5 7 -5m9 -5q4 0 6 3q2 -4 5 -4"/>'+houses+'<path fill="#1e292a" d="M0 85L57 97L101 88L170 99L221 86L272 92L330 85V110H0Z"/></svg></div>';
   })();
-  const empty=()=>'<div class="so-zero">'+village+'<strong>С кем встречаемся?</strong><small>Добавь друга один раз. В следующий раз вы сможете встретиться прямо здесь.</small></div>';
+  function empty(){
+    const locals=nearby?.()||[];
+    if(!locals.length)return '<div class="so-zero">'+village+'<strong>Здесь появятся друзья</strong><small>Пригласи друга в Telegram или познакомься с игроком во вкладке «В селе».</small></div>';
+    return '<h4>Сейчас рядом</h4><div class="list">'+locals.map(u=>b('lv:person:'+u.pid,
+      icon(u.car>=0?'auto':'hero',19)+html(u.name)+'　›')).join('')+'</div>';
+  }
   const loadFail=()=>'<div class="so-warning">Нет связи со списком друзей'+btn('refresh','Повторить')+'</div>';
   function card(u){
     const c=u.code,out=book.calls.find(x=>x.out&&x.code===c),full=u.count>=10,here=trip.state;
@@ -84,11 +89,11 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
     const r=trip.state,v=visibleResume(),people=book.people;
     const calls=book.calls.filter(x=>!x.out&&x.kind!=='auto'&&!(x.kind==='queue'&&activeRace()));
     const exclude=u=>!u.together&&!r?.peers.some(p=>p.pid===u.pid)&&!calls.some(x=>x.code===u.code);
-    const friends=people.filter(u=>exclude(u)&&u.relation==='friend');
+    const friends=people.filter(u=>exclude(u)&&u.relation==='friend').sort((a,b)=>Number(!!b.online)-Number(!!a.online));
     const known=people.filter(u=>u.relation==='known'||u.relation==='sent');
     const compact=r?.peers.length&&view!=='invite';
     const sent=book.calls.filter(x=>x.out&&(compact||!friends.some(u=>u.code===x.code)));
-    const controls='<div class="so-controls">'+btn('privacy',icon('tune',16)+policy[book.policy])+btn('share',icon('people',17)+'Добавить')+'</div>';
+    const controls='<div class="so-controls">'+btn('privacy',icon('tune',16)+policy[book.policy])+btn('share',icon('people',17)+'Позвать в Telegram')+'</div>';
     const fallback=!r&&!v&&trip.remembered();
     if(book.policy==='solo')return controls+'<div class="so-wait">Ты играешь один. Приглашения выключены. Чтобы увидеть друзей, измени доступ.</div>';
     return (error?loadFail():'')+(view==='invite'&&r?actions(btn('open','К компании','so-back')):'')+
@@ -96,7 +101,7 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
       controls+sent.map(x=>'<div class="so-card">'+line(x,'Ждём ответа',btn('no:'+x.ref,'Отменить'))+'</div>').join('')+calls.map(x=>entry(x,summ(x))).join('')+people.filter(u=>u.relation==='incoming').map(ask).join('')+
       people.filter(u=>u.meeting).map(u=>appointment(u)).join('')+
       (privateMode()?'<div class="so-wait">Статус скрыт. Чтобы встречаться, измени доступ.</div>':'')+
-      (r?.peers.length&&view!=='invite'?'':!friends.length&&(!r||view==='invite')&&!pending()&&!calls.length&&!sent.length&&!v?(r?'':empty())+actions(main('share','Позвать из Telegram')):'')+
+      (r?.peers.length&&view!=='invite'?'':!friends.length&&(!r||view==='invite')&&!pending()&&!calls.length&&!sent.length&&!v?(r?'':empty()):'')+
       (!compact&&friends.length?friends.map(card).join(''):'')+
       (!compact&&known.length?actions(btn('known','Играли вместе · '+known.length+'　›')):'')+
       (compact&&r.peers.length<3?actions(btn('inviteList','Позвать ещё')):'')+
@@ -166,7 +171,7 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
     if(!busy)poll();
   }
   function page(title,body){
-    sheet(title,'<div class="so-page">'+body+actions(btn('open','К друзьям','so-back'))+'</div>','social','Кубачи　/　Вместе');
+    sheet(title,'<div class="so-page">'+body+actions(btn('open','К друзьям','so-back'))+'</div>','social','Кубачи　/　Друзья');
     tg.back(()=>open());alert.hidden=true;
   }
   function privacy(){
@@ -212,7 +217,10 @@ window.KubachiTogether=function({cloud,tg,trip,p,el,html,b,icon,sheet,toast,open
   }
   function info(u){
     if(!u)return open();
+    const player=findFriend?.(u.code);
     page('Друг',line(u,u.online?spots[u.scene]:'Не в сети')+
+      (player?actions(b('lf:quick:'+player.pid,'На гонку','main'),b('lf:horses:'+player.pid,'На скачки','main'))+
+        actions(b('lv:chat:'+player.pid,'Написать'),b('lv:person:'+player.pid,'К игроку')):'')+
       (appointment(u,true)||actions(main('plan:'+u.code,'Договориться о встрече')))+
       actions(btn('journal:'+u.code,'Наши поездки'),btn('share','Позвать в Telegram'))+
       actions(btn('removeAsk:'+u.code,'Убрать из друзей','so-back')));

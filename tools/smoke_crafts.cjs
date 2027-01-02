@@ -31,29 +31,29 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8995,base='http://127.0.0.1:'+port,
       return p;
     }
     const click=(key,p=page)=>p.locator('[data-go="vd:'+key+'"]').first().click({timeout:20000});
-    const open=(p=page)=>p.evaluate(()=>qa.act('vd:home'));
-    page=await client('a');await open();await shot('home');
-    await click('shop');await click('make');await page.fill('#vd-stamp','КР');await click('motif:1');await click('trace');
+    const open=(key,p=page)=>p.evaluate(key=>qa.act('vd:'+key),key);
+    page=await client('a');await open('shop');await shot('shop-first');
+    await click('make');await page.fill('#vd-stamp','КР');await click('motif:1');await click('trace');
     for(let i=0;i<8;i++){
       await page.locator('.vd-dial .gold').click();
       if(i===3)await shot('etch');
     }
     await click('finish');await click('list:12');await page.waitForSelector('.vd-tile');await shot('mine');
     const other=await client('b');
-    await open(other);await click('shop',other);await click('market',other);await other.locator('.vd-tile').first().click();
+    await open('shop',other);await click('market',other);await other.locator('.vd-tile').first().click();
     await click('buy',other);await other.locator('.vd-tile').first().click();
     await click('give',other);await other.locator('[data-go^="vd:peer:"]').first().click({timeout:10000});
     await other.locator('[data-go^="vd:send:"]').click();
     await other.waitForSelector('[data-go="vd:make"]');
-    await open();await click('shop');await page.waitForSelector('.vd-master');await shot('shop');
+    await open('shop');await page.waitForSelector('.vd-master');await shot('shop');
     assert.match(await page.locator('.vd-master').innerText(),/54 г/);
     await click('mine');await page.waitForSelector('.vd-tile');assert.match(await page.locator('.vd-tile').innerText(),/Подарок/);
     console.log('Engraved, sold, gifted and verified 54 g');
-    await open();await click('wedding');await page.waitForSelector('[data-go="vd:gift"]');
+    await open('wedding');await page.waitForSelector('[data-go="vd:gift"]');
     await page.waitForTimeout(500);await shot('feast');await click('gift');
     await page.waitForFunction(()=>document.querySelector('[data-go="vd:gift"]')?.disabled);
     await page.setViewportSize({width:844,height:390});await shot('feast-wide');
-    await other.evaluate(()=>qa.travel(13));await page.evaluate(()=>qa.travel(13));await open();await click('wedding');
+    await other.evaluate(()=>qa.travel(13));await page.evaluate(()=>qa.travel(13));await open('wedding');
     await page.waitForTimeout(600);await click('photo');await click('snap');
     await other.waitForFunction(()=>document.querySelector('.vd-cue')?.innerText.includes('Общее'),null,{timeout:10000});
     await page.waitForSelector('img.vd-photo',{timeout:14000});await page.waitForTimeout(700);assert(await page.locator('.vd-save').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));await shot('photo');
@@ -66,17 +66,17 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8995,base='http://127.0.0.1:'+port,
     await click('convoy');await click('join');await page.waitForFunction(()=>qa.p.fest===1);
     await page.waitForTimeout(3300);assert(await page.evaluate(()=>qa.live.people.some(u=>u.fest&&Math.hypot(u.x-qa.p.x,u.z-qa.p.z)>5&&Math.hypot(u.x-qa.p.x,u.z-qa.p.z)<25)));await shot('convoy');
     console.log('Line-up',await page.evaluate(()=>[qa.p.x,qa.p.z,qa.live.people.map(q=>[q.fest,q.x,q.z])]));
-    await open();await click('wedding');await page.waitForTimeout(500);await click('prank');await click('borrow');
+    await open('wedding');await page.waitForTimeout(500);await click('prank');await click('borrow');
     await page.waitForFunction(()=>qa.p.fest===2&&qa.p.car===9);
     await page.waitForTimeout(1400);await shot('prank');
-    await open();await click('wedding');await page.waitForTimeout(500);await click('prank');await click('return');
+    await open('wedding');await page.waitForTimeout(500);await click('prank');await click('return');
     await page.waitForFunction(()=>!qa.p.fest&&qa.p.car<0);
     await page.evaluate(()=>{window.fakePhase=120000;qa.travel(0);qa.act('vd:calendar')});
     await click('fair');await page.waitForSelector('[data-go="vd:fairPiece"]');await shot('fair');
     await page.evaluate(()=>{qa.act('close');qa.place(-3.2,15,-.8)});await page.waitForTimeout(1300);await shot('market');
     await page.evaluate(()=>window.fakePhase=1600000);await page.waitForFunction(()=>qa.p.blackout);
     await page.evaluate(()=>window.fakePhase=2800000);await page.waitForFunction(()=>qa.p.nightFog&&!qa.p.blackout);
-    await page.evaluate(()=>qa.travel(0));await open();await click('horse');await click('mount:6');await page.waitForFunction(()=>qa.p.horse===6);
+    await page.evaluate(()=>qa.travel(0));await open('horse');await click('mount:6');await page.waitForFunction(()=>qa.p.horse===6);
     assert.deepEqual(errors,[]);console.log('Public camera, dance, convoy, prank, market, blackout, fog, horse OK');
   }catch(e){
     if(page){await shot('error').catch(()=>{});console.error(await page.evaluate(()=>[window.qa?.live?.active,window.qa?.p.action,window.qa?.p.fest,window.qa?.p.car,document.body.innerText.slice(0,400)]).catch(()=>''))}

@@ -1,5 +1,5 @@
 // Семейная линия связана с карточками жителей, лавкой, башней и танцем во дворе.
-window.KubachiFamily=function({data,voice,town,btn,row,panel,wallet,save,ping,craft,dance,walk,toast}){
+window.KubachiFamily=function({journal=true,data,voice,town,btn,row,panel,wallet,save,ping,craft,dance,walk,toast}){
   const f=data.family||={orders:0,history:[],generation:1};
   const person=key=>town.visits.all.find(r=>r.key===key);
   const dancers=town.visits.all.filter(r=>/^dancer[0-5]$/.test(r.key)&&!r.child);
@@ -13,7 +13,7 @@ window.KubachiFamily=function({data,voice,town,btn,row,panel,wallet,save,ping,cr
   ];
   const log=line=>{f.history.unshift(line);f.history.length=Math.min(5,f.history.length)};
   const ticket=(id,label,off=false)=>btn('family-'+id,label,'sub',off);
-  const card=(name,content)=>panel('family',row(btn('board','‹ Дневник','tag'),wallet())+
+  const card=(name,content)=>panel('family',row(journal?btn('board','‹ Дневник','tag'):btn('home','‹ Дом','tag'),wallet())+
     '<article class="board"><small>Родной дом · Поколение '+f.generation+'</small><h2>'+name+'</h2>'+
     content+'</article>','wedding');
   const contact=r=>btn('town-person'+r.i,r.name+' · '+town.memory.status(r.i),'item');

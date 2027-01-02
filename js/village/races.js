@@ -60,7 +60,7 @@ window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo})=>{
       '<button class="rc-full" aria-label="На весь экран" hidden><svg width="20" height="20" viewBox="0 0 24 24"><path/></svg></button>'+
       '<button class="rc-skip" aria-label="Скрыть до следующего входа">×</button>'+
       (cloud.ready?b('nb:rp',icon('jobs',19)+'<span>Кубачи RP</span><small>Выбрать профессию　›</small>','rp-welcome'):'')+
-      '<div class="rc-links">'+link('liveWorld','Живые Кубачи','people')+link('deal','Есть дело','jobs')+link('cl:home','Дворы Кубачи','house')+'</div>';
+      '<div class="rc-links">'+link('friends','Друзья','people')+link('lf:horses','Скачки','horse')+link('cl:home','Дворы Кубачи','house')+'</div>';
     welcome.onclick=e=>{
       const button=e.target.closest('button');
       if(!button)return;

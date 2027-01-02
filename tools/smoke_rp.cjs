@@ -272,7 +272,9 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    };
    await Promise.all([a,b].map(async(page,i)=>{
      await openWheel(page);
-     assert.equal(await page.locator('#ring [data-sector]').count(),8);
+     assert.deepEqual(await page.locator('#ring [data-sector]').allTextContents(),
+       ['Гонки','Карта','Гараж','Дом','Кубачи RP','Друзья','Телефон','Настройки']);
+     assert.equal(await page.locator('#ring [data-extra="vd:home"],#ring [data-extra="settings"]').count(),0);
      await shot(page,i?'rp-wheel-wide':'rp-wheel');
      await tapSector(page,'Кубачи RP');
      await choices(page);
@@ -284,13 +286,35 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await openWheel(a);await tapSector(a,'Кубачи RP');
    await click(a,'nb:work:tab:choose');await click(a,'nb:work:shift:mechanic');
    await a.waitForFunction(()=>qa.club.role()==='mechanic');
-   await b.evaluate(()=>qa.close());await openWheel(b);await tapSector(b,'Вместе');
-   await b.locator('#lv-pane [data-go="nb:rp"]').click();await choices(b);
+   await b.evaluate(()=>qa.close());await openWheel(b);await tapSector(b,'Друзья');
+   await b.waitForSelector('#so-book [data-go="so:share"]');
+   assert.equal(await b.locator('.company [data-go="company2"]').count(),0);
+   await shot(b,'friends-wide');
+   await click(b,'company1');
+   await b.waitForSelector('.company [data-go="lf:horses"]');
+   await b.waitForSelector('.company [data-go="lf:race"]');
+   await click(b,'liveWorld');
+   await b.waitForSelector('#lv-pane [data-go="residents"]');
+   await click(b,'lv:plus');
+   assert.equal(await b.locator('[data-go="nb:start"]').count(),0);
+   await b.evaluate(()=>qa.close());await openWheel(b);await tapSector(b,'Настройки');
+   await b.waitForSelector('#day:not([hidden])');
+   await a.evaluate(()=>qa.close());await openWheel(a);await tapSector(a,'Друзья');
+   await a.waitForSelector('#so-book [data-go="so:share"]');
+   await shot(a,'friends-tall');
+   await a.locator('#so-book [data-go^="lv:person:"]').first().click();
+   await a.waitForSelector('#lv-pane [data-go^="lf:quick:"]');
+   await a.waitForSelector('#lv-pane [data-go^="lf:horses:"]');
+   await a.evaluate(()=>qa.close());await openWheel(a);await tapSector(a,'Друзья');
+   await click(a,'liveWorld');await a.waitForSelector('#lv-pane [data-go="residents"]');
+   await shot(a,'friends-village');
+   await click(a,'friends');await click(a,'company1');await a.waitForSelector('.company [data-go="lf:horses"]');
+   await shot(a,'friends-games');
    await b.evaluate(()=>{qa.close();qa.live.leave()});
    await openWheel(b);await tapSector(b,'Кубачи RP');
    await click(b,'lv:enter');await choices(b);
    assert.deepEqual(errors,[]);
-   console.log('Role change, Together and public re-entry OK');return;
+   console.log('Role change, Friends, village, games, settings and public re-entry OK');return;
  }
  console.log('Two shifts on entry');
  const visitor=async action=>{
@@ -480,11 +504,11 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await a.evaluate(()=>qa.act('nb:rp'));
    await a.waitForFunction(()=>document.body.innerText.includes('За смену 300'));
    console.log('Pickup only nearby, boarded, passenger ride confirmed and fare received');
-   await b.evaluate(()=>qa.close());await openWheel(b);await tapSector(b,'Вместе');
-   await b.locator('.company [data-go="nb:rp"]').waitFor();await shot(b,'rp-company');
-   await b.locator('.company [data-go="nb:rp"]').click();
+   await b.evaluate(()=>qa.close());await openWheel(b);await tapSector(b,'Друзья');
+   await b.locator('.company [data-go="askLeave"]').waitFor();await shot(b,'rp-company');
+   await b.evaluate(()=>qa.close());await openWheel(b);await tapSector(b,'Кубачи RP');
    await b.locator('#vc-body [data-go="nb:work:tab:choose"]').waitFor();
-   console.log('RP in the company menu OK');
+   console.log('Company, separate RP shortcut OK');
    assert.deepEqual(errors,[]);return;
  }
  await a.locator('#rp-street [data-go^="nb:no:"]').click();await card(a,'fare').waitFor();
