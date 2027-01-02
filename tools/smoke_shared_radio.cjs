@@ -110,6 +110,9 @@ function installMeter(){
     await go(passenger,'radio');
     await tap(passenger,'toggle');await silent('Local mute');
     await tap(passenger,'toggle');await together('Unmuted','music');
+    await tap(driver,'library');
+    await driver.locator('#car-radio .fm-songs').getByText('Нежность',{exact:true}).tap();
+    await together('HOLLYFLAME in both seats','music',id=>id==='nezhnost');
     await tap(driver,'news');
     const story=id=>/^fm\d+$/.test(id)&&Number(id.slice(2))<=100;
     const first=await together('First bulletin','news',story);
@@ -117,7 +120,7 @@ function installMeter(){
     await tap(driver,'toggle');await together('Resumed','news',story);
     await tap(driver,'next');await together('Next bulletin','news',id=>story(id)&&id!==first);
     await tap(driver,'air');await together('Mixed programme','air',story);
-    await tap(driver,'music');await together('Music again','music',id=>id==='ridge');
+    await tap(driver,'music');await together('Music again','music',id=>id==='nezhnost');
     await tap(passenger,'close');await go(passenger,'exit');
     await passenger.waitForFunction(()=>!qa.p.ride&&!fmSample().remote);
     await silent('After exit');

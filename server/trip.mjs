@@ -7,7 +7,7 @@ import {VillageRules} from './village_rules.mjs';
 import {readDistrict} from './shared_street.mjs';
 // Stable built-in station identifiers and upper bounds in milliseconds.
 const songs=new Map([['glaza',338901],['ridge',71769],['vkus',178784],
-  ['valley',77727],['night',80952],['dargin2',169019]]);
+  ['valley',77727],['night',80952],['dargin2',169019],['nezhnost',157440]]);
 bulletins.forEach(([,ms],i)=>songs.set('fm'+(i+1),ms));
 // Public presence is independent of the timestamp used to adjudicate
 // missions. Receiving pulses cannot extend a wager or advance a checkpoint.

@@ -6092,7 +6092,8 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     ['vkus','Горький вкус','Султан Лагучев'],
     ['valley','Утро в долине','Кубачи · Инструментал'],
     ['night','Ночной серпантин','Кубачи · Инструментал'],
-    ['dargin2','Древний Даргинский танец','Часть 2']
+    ['dargin2','Древний Даргинский танец','Часть 2'],
+    ['nezhnost','Нежность','HOLLYFLAME']
   ].map(([key,name,artist])=>({key,name,artist,url:'audio/road/'+key+'.mp3'}));
   const musicCount=tracks.length;
   const broadcast=window.KubachiBroadcast(profile);
@@ -64207,7 +64208,7 @@ window.KubachiVillageClub=function(ui){
   function spatial(){
     const u=live.people.filter(v=>v.car>=0&&!v.together&&v.instrument?.fm&&near(v)<17).sort((a,b)=>near(a)-near(b))[0];
     const fm=u?.instrument.fm;
-    if(!fm||ui.muted()||p.ride||radio.audible||!['ridge','valley','night','glaza','vkus','dargin2'].includes(fm.id)){
+    if(!fm||ui.muted()||p.ride||radio.audible||!['ridge','valley','night','glaza','vkus','dargin2','nezhnost'].includes(fm.id)){
       sound?.el.pause();return;
     }
     const ac=EngineSound.context();if(!ac||ac.state!=='running'||!EngineSound.radioBus())return;

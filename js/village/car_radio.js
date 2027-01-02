@@ -90,7 +90,8 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     ['vkus','Горький вкус','Султан Лагучев'],
     ['valley','Утро в долине','Кубачи · Инструментал'],
     ['night','Ночной серпантин','Кубачи · Инструментал'],
-    ['dargin2','Древний Даргинский танец','Часть 2']
+    ['dargin2','Древний Даргинский танец','Часть 2'],
+    ['nezhnost','Нежность','HOLLYFLAME']
   ].map(([key,name,artist])=>({key,name,artist,url:'audio/road/'+key+'.mp3'}));
   const musicCount=tracks.length;
   const broadcast=window.KubachiBroadcast(profile);

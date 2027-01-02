@@ -101,6 +101,11 @@ if(!live){
     await send(a,{...car,fm:{...fm,id:key}});
     assert.equal((await heard()).id,key);
   }
+  const lastFrame={...paused,id:'nezhnost',ms:157440,at:Date.now()};
+  await send(a,{...car,fm:lastFrame});
+  assert.deepEqual(await heard(),lastFrame);
+  await send(a,{...car,fm:{...lastFrame,ms:lastFrame.ms+1}});
+  assert.equal(await heard(),undefined);
   await send(a,{...car,car:-1,fm});
   assert.equal(await heard(),undefined);
   await send(a,{...car,ride:join.me,fm});
