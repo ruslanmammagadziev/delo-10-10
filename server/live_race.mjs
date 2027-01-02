@@ -13,6 +13,7 @@ const pathFor=r=>(r.horse?trails:courses)[r.route];
 const capacity=r=>r.horse?6:12;
 const handle=v=>typeof v==='string'&&/^[\w-]{24}$/.test(v);
 const idle=20000,countdown=8000,display=45000;
+const rideWindow=r=>r.horse&&(r.phase==='grid'||r.phase==='live');
 const gridM=i=>3+Math.floor(i/2)*7.2;
 const gridSide=i=>i%2?1.48:-1.48;
 const {max,min,abs,hypot}=Math;
@@ -106,7 +107,7 @@ function settle(ctx,now){
   r.members=r.members.filter(p=>{
     const u=getLap(ctx,p);
     return u?.pid===p.pid&&ctx.active.has(p.pid)&&!gone.has(p.pid)&&
-      (r.phase==='done'||u.finish||u.at>now-idle);
+      (r.phase==='done'||u.finish||u.at>now-(rideWindow(r)?RaceSpec.rideGrace:idle));
   });
   if((!r.members.length&&!r.results?.length)||(['done','lobby'].includes(r.phase)&&now>=r.until)){
     ctx.race=null;return;
@@ -279,10 +280,10 @@ function update(ctx,q,now,check,nonce){
       const s=u.rider=previous.rider?{...previous.rider}:RaceSpec.saddle(member.slot);
       if(!s.time&&q.reins){
         const {from,keys}=q.reins;
-        check(Number.isSafeInteger(from)&&from>=0&&typeof keys==='string'&&/^[0-8]{0,120}$/.test(keys));
+        check(Number.isSafeInteger(from)&&from>=0&&typeof keys==='string'&&keys.length<=RaceSpec.rideBuffer&&!/[^0-8]/.test(keys));
         const elapsed=Math.floor((now-r.startAt)/50);
         // Ignore retransmitted steps and bound the catch-up after backgrounding.
-        s.tick=max(s.tick,elapsed-120);
+        s.tick=max(s.tick,elapsed-RaceSpec.rideBuffer);
         while(!s.time&&s.tick<elapsed&&s.tick>=from&&s.tick<from+keys.length)
           RaceSpec.stride(pathFor(r),s,Number(keys[s.tick-from]));
         u.m=s.m;
@@ -358,13 +359,23 @@ export async function liveRace(sql,{id},q,check,nonce){
   // finish must not cost a driver a trip to PostgreSQL on the stopwatch.
   const now=Date.now();
   for(let retry=0;retry<16;retry++){
-    const [rec]=await sql`WITH me AS (
+    // A slow village poll must not evict a rider before their race inputs
+    // arrive. Extend only an existing seat in this heat. Leaving, changing
+    // privacy or blocking another player still takes effect immediately.
+    const [rec]=await sql`WITH riding AS (
+        SELECT r.race->>'id' AS heat, m->>'pid' AS seat FROM kb_live_race r,
+          jsonb_array_elements(r.race->'members') m
+        WHERE r.pool=0 AND r.race->>'horse'='true' AND r.race->>'phase' IN ('grid','live')
+      ), me AS (
         SELECT l.slot FROM kb_live l JOIN kb_social s ON l.uid=s.uid
-        WHERE l.uid=${id} AND l.seat=${seat} AND l.slot IS NOT NULL AND l.seen>${now-12000}
+        WHERE l.uid=${id} AND l.seat=${seat} AND l.slot IS NOT NULL
+          AND (l.seen>${now-12000} OR (l.seen>${now-RaceSpec.rideGrace}
+            AND EXISTS(SELECT 1 FROM riding WHERE seat=l.seat AND heat=${action==='sync'||action==='leave'?q.id:''})))
           AND s.policy IN ('ask','open')
       ), people AS (
         SELECT l.uid,l.seat,l.slot,CASE WHEN l.named THEN s.nick END AS first FROM me JOIN kb_live l ON l.slot IS NOT NULL
-          JOIN kb_social s ON s.uid=l.uid WHERE l.seen>${now-idle} AND s.policy IN ('ask','open')
+          JOIN kb_social s ON s.uid=l.uid WHERE s.policy IN ('ask','open') AND (l.seen>${now-idle} OR
+            (l.seen>${now-RaceSpec.rideGrace} AND EXISTS(SELECT 1 FROM riding WHERE seat=l.seat)))
       ) SELECT me.slot,r.rev,r.race,r.laps,(SELECT jsonb_object_agg(seat,first) FROM people) AS active,
         (SELECT jsonb_object_agg(seat,slot) FROM people) AS slots,
         (SELECT jsonb_agg(jsonb_build_array(x.seat,y.seat)) FROM people x

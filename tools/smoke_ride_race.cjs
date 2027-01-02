@@ -32,6 +32,49 @@ const port=process.env.KUBACHI_PREVIEW_PORT||8795,base='http://127.0.0.1:'+port,
     const click=(key,p=page)=>p.locator('[data-go="'+key+'"]:visible').first().click({timeout:15000});
     page=await client('a');
     const other=await client('b');
+    if(process.argv.includes('--trio')){
+      const group=[page,other,await client('c')];
+      const all=fn=>Promise.all(group.map(fn));
+      const invite=await page.evaluate(async()=>(await qa.trip.enter(null,null,null,true)).invite);
+      for(const friend of group.slice(1))await friend.evaluate(code=>qa.trip.enter(code),invite);
+      await all(p=>p.waitForFunction(()=>qa.trip.state?.peers.length===2));
+      await page.evaluate(()=>qa.act('lf:horses'));
+      await click('lf:create');
+      for(const friend of group.slice(1)){
+        await friend.evaluate(()=>qa.act('lf:horses'));
+        await click('lf:join',friend);
+      }
+      await all(p=>p.waitForFunction(()=>qa.live.festival.race?.members.length===3));
+      await click('lf:start');
+      await all(p=>p.waitForFunction(()=>qa.live.festival.race?.phase==='live'&&qa.p.speed>4,null,{timeout:60000}));
+      const positions=()=>all(p=>p.evaluate(()=>[qa.p.x,qa.p.z,qa.p.speed,qa.live.festival.race?.id]));
+      const before=await positions(),counts={},drops=[0,0,0],start=Date.now();
+      console.log('Three friends mounted',before);
+      await all((p,i)=>p.route('**/api/kubachi',route=>{
+        const q=route.request().postDataJSON();
+        counts[q.op]=(counts[q.op]||0)+1;
+        if(Date.now()-start<10000&&['liveRace','live','tripSync','tripPulse'].includes(q.op)){
+          if(q.op==='liveRace')drops[i]++;
+          return route.abort('internetdisconnected');
+        }
+        return route.continue();
+      }));
+      await page.waitForTimeout(8500);
+      const during=await positions();
+      for(const [i,[x,z,speed,id]] of during.entries()){
+        assert.equal(id,before[i][3]);assert(speed>4&&Math.hypot(x-before[i][0],z-before[i][1])>25);
+        assert(drops[i]>0);
+      }
+      console.log('Still riding offline',during,'dropped',drops);
+      await all(p=>p.waitForFunction(()=>qa.live.festival.race?.members.every(m=>m.rider.tick>240)&&
+        qa.trip.state?.peers.length===2&&qa.live.festival.driving,null,{timeout:20000}));
+      console.log('Recovered',await positions(),counts);
+      await all(p=>p.waitForFunction(()=>qa.live.festival.race?.phase==='done'&&!qa.live.festival.driving&&!qa.p.horse,null,{timeout:95000}));
+      const finishes=await all(p=>p.evaluate(()=>qa.live.festival.race.members.map(m=>m.finish)));
+      assert.deepEqual(finishes[0],finishes[1]);assert.deepEqual(finishes[1],finishes[2]);
+      assert.equal(finishes[0].length,3);assert(finishes[0].every(Boolean));assert.deepEqual(errors,[]);
+      console.log('Three shared finishes',finishes[0],counts);return;
+    }
     if(process.argv.includes('--street')){
       const x=-18.8,z=7.58,a=3.596;
       const lineup=async car=>{

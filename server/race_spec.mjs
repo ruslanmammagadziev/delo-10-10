@@ -62,6 +62,8 @@ export const RaceSpec={
   },
   // A riding heat is simulated in identical 50 ms steps on both peers and
   // the server. Inputs contain direction and gait, never a claimed position.
+  rideBuffer:600, // 30 seconds, including the input still in flight
+  rideGrace:35000, // allow time for the last batch to arrive
   bridle(base){
     const grass=this.trophy(base).points.slice(7);
     return [grass.slice(0,128),grass.slice().reverse()].map((points,i)=>{

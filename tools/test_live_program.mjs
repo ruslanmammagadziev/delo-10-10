@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {FestivalRules} from '../server/festival_rules.mjs';
 import {RaceSpec} from '../server/race_spec.mjs';
+import {RaceGarage} from '../server/race_garage.mjs';
+import T from '../js/vendor/three.min.js';
 import {CupRoutes} from '../server/cup_routes.mjs';
 import {MayakTrack} from '../server/mayak_track.mjs';
 
@@ -16,7 +18,7 @@ function client(){
   const window={addEventListener:noop};
   const now=()=>origin+time;
   const context={window,document:{addEventListener:noop,getElementById:()=>notify},FestivalRules,MayakTrack,CupRoutes,RaceSpec,queueMicrotask,
-    Date:{now},performance:{now:()=>time},RaceGarage:{setup:()=>({})},EngineSound:{stop:noop,preload:noop}};
+    Date:{now},performance:{now:()=>time},RaceGarage,EngineSound:{stop:noop,preload:noop}};
   for(const file of ['horses','riding_race','live_run','festival','live_world']){
     runInNewContext(readFileSync(new URL('../js/village/'+file+'.js',import.meta.url),'utf8'),context);
     Object.assign(context,window);
@@ -31,8 +33,8 @@ function client(){
     }
     return {seat:'me',seq:q.seq,slot:0,peers:[],event,now:now(),name:'Искра 10'};
   }};
-  const cam={},world={ready:()=>true,orderCar:noop};
-  const live=window.KubachiLiveWorld({ui:{world,h:{auto:3},canMove:()=>true,cam,drive:{reset:noop},carPhoto:i=>'show'+i+'.webp',
+  const cam={yaw:0},world={ready:()=>true,orderCar:noop,ground:()=>0,scene:new T.Scene()};
+  const live=window.KubachiLiveWorld({ui:{world,T,styling:{look:()=>[0,0,0]},h:{auto:3},canMove:()=>true,cam,drive:{reset:noop},carPhoto:i=>'show'+i+'.webp',
     road:{pack:{reset:noop},begin:noop,clear:noop},clearHUD:noop,clearTraffic:noop,travel:noop,drag:()=>false},
     cloud,p,trip,social:{policy:'ask'},el:{addEventListener:noop,querySelector:()=>box},html:String,icon:()=>'',tg:{back:noop},
     b:(k,t)=>k+' '+t,sheet:(t,m,id)=>{opened=id},opened:()=>opened,close:()=>{opened=''},go:noop,blocked:()=>false,
@@ -86,6 +88,51 @@ test('A race server outage restores the original position and a delayed response
   await a.f.act('lf:create');await a.f.act('lf:start');await a.tick(19000);
   assert.equal(a.f.driving,false);assert.equal(a.p.car,3);assert.equal(a.p.x,-245);
   done(heat('live'));await flush();assert.equal(a.f.driving,false);assert.equal(a.f.race,null);
+});
+
+test('Mounted input crosses the countdown offline, then quit and timeout both ignore a late reply',async()=>{
+  for(const manual of [true,false]){
+    const a=client();await a.enter();await a.f.act('lf:horses');
+    const r={...heat('grid'),startAt:origin+2000,horse:true,route:0};
+    r.members=r.members.map(m=>({...m,car:-1,coat:1,rider:RaceSpec.saddle(m.slot)}));
+    let reply;
+    const outage=new Promise(res=>reply=res);
+    a.replies.push({...r,phase:'lobby'},r,outage,outage,outage,null);
+    await a.f.act('lf:create');await a.f.act('lf:start');assert(a.f.driving);
+    await a.tick(500);
+    for(let i=0;i<410;i++){
+      await a.tick(50);a.f.step(.05,1,0,false);
+    }
+    assert(a.p.speed>7&&a.p.horse);assert.equal(a.f.driving,true);
+    if(manual){
+      await a.f.act('lf:quit');assert(a.f.driving);await a.f.act('lf:quit');
+    }else await a.tick(10000);
+    assert.equal(a.f.driving,false);assert.equal(a.p.car,3);assert.equal(a.p.x,-12.31);
+    assert.equal(a.calls.at(-1).action,'leave');
+    reply({...r,phase:'live'});await flush();
+    a.f.receive({race:{id:r.id,joined:true,horse:true,phase:'live',route:0}});
+    assert.equal(a.f.driving,false);assert.equal(a.f.race,null);
+    assert.equal(a.calls.at(-1).action,'leave');
+  }
+});
+
+test('A stuck mounted sync is replaced, its late result cannot rewind the rider',async()=>{
+  const a=client();await a.enter();await a.f.act('lf:horses');
+  const r={...heat('live'),startAt:origin+1000,horse:true,route:0};
+  r.members=r.members.map(m=>({...m,car:-1,coat:1,rider:RaceSpec.saddle(m.slot)}));
+  let resume;
+  const current=structuredClone(r);
+  current.members[0].rider.tick=1;
+  a.replies.push({...r,phase:'lobby'},r,new Promise(resolve=>resume=resolve),current);
+  await a.f.act('lf:create');await a.f.act('lf:start');await a.tick(300);
+  a.f.step(.05,1,0,false);
+  await a.tick(7100);
+  const polls=a.calls.filter(q=>q.op==='liveRace'&&q.action==='sync');
+  assert.equal(polls.length,2);assert(polls[1].seq>polls[0].seq);
+  assert.equal(polls[1].reins.keys,'444444');
+  resume(null);await flush();
+  assert(a.f.driving);assert.equal(a.f.race.members[0].rider.tick,1);
+  a.f.clear();
 });
 
 test('Horse shortcut opens only after village consent, both trails and all six coats are selectable',async()=>{

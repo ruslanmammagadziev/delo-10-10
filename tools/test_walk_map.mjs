@@ -92,11 +92,13 @@ function pack(rows){
 }
 function sector(g){
   const mesh=index(g,true,true),grid=pack(mesh);
+  grid.surface=mesh.surface;
   grid.tops=pack(mesh.tops);
   g.clear();
   return {g,grid};
 }
 const bounds=[];
+let fastGround=0;
 for(let i=0;i<12;i++)for(let j=0;j<12;j++){
   const key=i+'_'+j,g=group(i*300-2050,0,j*300-2050);
   const shapes=geometry('d'+key);
@@ -116,7 +118,10 @@ for(let i=0;i<12;i++)for(let j=0;j<12;j++){
   mountCafe(g);
   if(key==='7_7')assert(g.getObjectByName('MarkharaiSign'),'Missing cafe on the bazaar tile');
   tiles.set(key,sector(g));
+  if(tiles.get(key).grid.surface)fastGround++;
 }
+console.log('Regular ground meshes using compact lookup:',fastGround);
+assert(tiles.get('7_7').grid.surface,'Compact terrain lookup at the bazaar');
 const house=hooks.KubachiEstate(T,scene,{...plot,terrain,rooms:geometry('rooms'),loader});
 helpers.estate(house);
 {

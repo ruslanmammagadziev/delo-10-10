@@ -86,12 +86,16 @@ function villageBulletin(report){
 window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>{},profile,dispatch=()=>null){
   const tracks=[
     ['glaza','Чёрные глаза','Айдамир Мугу'],
-    ['ridge','Над перевалом','Кубачи · Инструментал'],
+    ['osen','Осень','Гусейн Манапов'],
     ['vkus','Горький вкус','Султан Лагучев'],
-    ['valley','Утро в долине','Кубачи · Инструментал'],
-    ['night','Ночной серпантин','Кубачи · Инструментал'],
+    ['druzey','Друзей и денег','Тимур Темиров'],
+    ['makhachkala','Махачкала','Гусейн Манапов'],
     ['dargin2','Древний Даргинский танец','Часть 2'],
-    ['nezhnost','Нежность','HOLLYFLAME']
+    ['nezhnost','Нежность','HOLLYFLAME'],
+    ['postoy','Осень, постой','Гусейн Манапов'],
+    ['dym','В сигаретном дыму','Ислам Идигов'],
+    ['sax','Саксофон','Гусейн Манапов'],
+    ['nebo','Небо над землёй','Тимур Темиров']
   ].map(([key,name,artist])=>({key,name,artist,url:'audio/road/'+key+'.mp3'}));
   const musicCount=tracks.length;
   const broadcast=window.KubachiBroadcast(profile);
@@ -527,7 +531,7 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     return {index,currentTime:stream?.currentTime||0,paused:!stream||stream.paused,remote,
       mode:stationMode(),drift:signal&&stream?position()-stream.currentTime:null,playing,blocked,track:tracks[index]?.key};
   }
-  return {sync,close,snapshot,debug,board(pid){sync(true,false,pid);prepare()},
+  return {sync,close,snapshot,debug,hasSong:key=>byKey.get(key)<musicCount,board(pid){sync(true,false,pid);prepare()},
     nextSong(){if(inCar&&!remote)choose(shiftSong(index,1))},get bulletin(){return !!tracks[index]?.id&&playing},get audible(){return playing&&stream&&!stream.paused&&stream.readyState>=2&&engine.volume('radio')>0},get visible(){return !pane.hidden},toggle(){
     if(!inCar)return;
     if(!pane.hidden)return close();

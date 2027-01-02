@@ -63,9 +63,10 @@ ride(air());
 assert.equal(air().id,'nezhnost');
 assert.equal(p.radio.debug().track,'nezhnost');
 assert.equal(p.player.src,'audio/road/nezhnost.mp3');
-d.click('next');
-ride(air());
-assert.equal(p.radio.debug().track,'glaza');
+for(const id of ['postoy','dym','sax','nebo','glaza']){
+  d.click('next');ride(air());
+  assert.equal(p.radio.debug().track,id);
+}
 assert.equal(p.radio.debug().playing,true);
 ride(air(),clock-4800);
 assert.equal(p.radio.debug().playing,false);
@@ -81,7 +82,7 @@ console.log('Cabin radio boarding, passenger privacy, mute, pause, next, loss of
 {
   const policy={block:true,gesture:true},passenger=client({},policy);
   const feed=(q,fields={})=>q.radio.sync(true,true,'d',{pid:'d',car:7,at:clock,
-    fm:{id:'valley',ms:13400,on:true,at:clock,mode:'music',...fields}});
+    fm:{id:'druzey',ms:13400,on:true,at:clock,mode:'music',...fields}});
   passenger.radio.board('d');
   await Promise.resolve();
   assert.match(passenger.player.src,/^data:audio\/wav/);
@@ -185,8 +186,14 @@ station.end();assert.ok(segment(station)>=117);
 station.end();assert.equal(id(station),'glaza');
 station.end();assert.ok(segment(station)>100);
 station.click('music');
-assert.equal(id(station),'ridge');
-for(let i=0;i<12;i++){station.end();assert.ok(!id(station).startsWith('fm'))}
+assert.equal(id(station),'osen');
+for(const key of ['osen','vkus','druzey','makhachkala','dargin2','nezhnost','postoy','dym','sax','nebo','glaza']){
+  assert.equal(id(station),key);assert.ok(station.radio.hasSong(key));
+  assert.ok(readFileSync('site/audio/road/'+key+'.mp3').length>1000000);
+  station.end();
+}
+assert.equal(id(station),'osen');
+for(const key of ['ridge','valley','night','fm1','__proto__'])assert.equal(station.radio.hasSong(key),false);
 station.click('news');station.click('next');
 const current=id(station);station.click('back');assert.equal(id(station),current);
 ride(station.radio.snapshot(clock));
@@ -198,7 +205,7 @@ assert.notEqual(id(station),current);
 station.click('song',4);station.end();
 assert.equal(id(station),'dargin2');
 station.end();assert.equal(id(station),'nezhnost');
-station.end();assert.equal(id(station),'glaza');
+station.end();assert.equal(id(station),'postoy');
 for(const k of store.keys())store.set(k,'{invalid');
 const restart=fresh();restart.click('toggle');
 assert.ok(segment(restart)>100);

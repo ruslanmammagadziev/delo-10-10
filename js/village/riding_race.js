@@ -8,21 +8,39 @@ window.KubachiRideRace=function(ui){
   const clamp=(n,lo,hi)=>min(hi,max(lo,n));
   const remote=new Map(),parts=new Map();
   let track,s,from,keys,material,lastHint,award,prev,atTick;
-  function pose(m,side){
+  function center(m){
     const [x,z]=track.at(m),[ax,az]=track.at(m-1.6),[bx,bz]=track.at(m+1.6);
-    const a=atan2(bz-az,bx-ax);
+    return [x,z,atan2(bz-az,bx-ax)];
+  }
+  function pose(m,side){
+    const [x,z,a]=center(m);
     return [x-sin(a)*side,z+cos(a)*side,a];
   }
   function section(i){
     const start=i*32,end=min(track.length,start+32);
+    const [cx,cz]=track.at((start+end)/2);
+    if(world.ground(cx,cz)==null)return;
     const vertices=[],colors=[];
     const jade=0x165b54,gold=0xffc33e,white=0xfff6d2,ink=0x18202a;
     const tint=new T.Color();
     let ready=true;
+    // Vertices of a post, ribbon or finish tile share a ground sample.
+    // Keep only this section's samples, never reuse them across tile loads.
+    const stations=new Map();
     function pt(m,d,y){
-      const [x,z]=pose(m,d),h=world.ground(x,z);
-      if(h==null)ready=false;
-      return [x,h+y,z];
+      let row=stations.get(m);
+      if(!row){
+        const [x,z,a]=center(m);
+        row={x,z,dx:-sin(a),dz:cos(a),points:new Map()};
+        stations.set(m,row);
+      }
+      let pt=row.points.get(d);
+      if(!pt){
+        const x=row.x+row.dx*d,z=row.z+row.dz*d,h=world.ground(x,z);
+        if(h==null)ready=false;
+        row.points.set(d,pt=[x,h,z]);
+      }
+      return [pt[0],pt[1]+y,pt[2]];
     }
     function quad(c,a,b,d,e){
       vertices.push(...a,...b,...d,...d,...e,...a);
@@ -146,53 +164,68 @@ window.KubachiRideRace=function(ui){
     }
     return riders;
   }
-  function step(r,me,t,dt,gas,steer,boost,pause){
-    const ms=r.phase==='live'?max(0,t-r.startAt):0,tick=floor(ms/50);
+  function step(r,me,t,dt,gas,steer,boost){
+    // Once the server has scheduled the grid, a dropped reply on "go"
+    // must not stall the rider. Only acknowledged steps leave the queue.
+    const ms=r.startAt?max(0,t-r.startAt):0,tick=floor(ms/50);
     const key=1+(abs(steer)>.15?Math.sign(steer):0)+(gas<-.1?6:gas>.1||boost?3:0);
-    if(!pause&&t<r.until&&!me.finish&&!s.time){
-      while(s.tick<tick&&keys.length<120&&!s.time){
+    if(t<r.until&&!me.finish&&!s.time){
+      while(s.tick<tick&&keys.length<RaceSpec.rideBuffer&&!s.time){
         prev={...s};keys+=key;RaceSpec.stride(track,s,key);
         if(s.hits!==prev.hits){award=t+1050;ui.tg.pulse?.()}
       }
     }
-    const f=s.time||pause?1:clamp(ms/50-s.tick,0,1);
+    const f=s.time?1:clamp(ms/50-s.tick,0,1);
     const m=prev.m+(s.m-prev.m)*f,d=prev.side+(s.side-prev.side)*f;
-    const a=setPose(p,m,d,pause||keys.length>=120?0:s.speed,s.lean,dt);
+    const a=setPose(p,m,d,t>=r.until||keys.length>=RaceSpec.rideBuffer?0:s.speed,s.lean,dt);
     if(!ui.drag())cam.yaw+=atan2(sin(a-cam.yaw),cos(a-cam.yaw))*min(1,dt*6.8);
     const first=max(0,floor(m/32)-1);
     for(const [i,mesh] of parts)if(i<first){world.scene.remove(mesh);mesh.geometry.dispose();parts.delete(i)}
-    if(performance.now()>=atTick){
+    const frame=performance.now();
+    if(frame>=atTick){
       const [x,z]=pose(min(track.length,m+125),0);
       if(!world.ready(x,z))world.request(x,z);
-      for(let i=first;i<first+6&&i*32<track.length;i++)if(!parts.has(i))section(i);
-      atTick=performance.now()+350;
+      // Build nearest first. Spread the initial six sections across frames.
+      atTick=frame+350;
+      let built=0;
+      for(let i=first;i<first+6&&i*32<track.length;i++)if(!parts.has(i)){
+        if(built===2){atTick=frame;break}
+        section(i);
+        if(parts.has(i))built++;
+      }
     }
     return field(r,me,ms,dt);
   }
   function drawNames(r){
     const labels=$('tags'),used=[];
-    for(const node of [...labels.children])if(!remote.has(node.dataset.rider))node.remove();
+    for(let i=labels.children.length-1;i>=0;i--){
+      const node=labels.children[i];
+      if(!remote.has(node.dataset.rider))node.remove();
+    }
     for(const [id,v] of remote){
-      const pos=world.label(v),maxWidth=86;
+      const maxWidth=86;
       let node=$('eq-'+id);
+      const pos=abs(v.m-s.m)<=42&&v.m+3>=s.m&&world.label(v);
+      if(!pos){if(node&&!node.hidden)node.hidden=true;continue}
+      const x=clamp(pos[0],maxWidth/2,innerWidth-maxWidth/2);
+      let y=pos[1]-10;
+      while(used.some(([u,w])=>abs(u-x)<maxWidth&&abs(w-y)<23))y-=24;
+      if(abs(x-pos[0])>maxWidth/2||pos[1]-10>innerHeight-115||y<55||
+        innerWidth>600&&y<124&&abs(x-innerWidth/2)<150||
+        r.phase!=='live'&&innerHeight>460&&abs(x-innerWidth/2)<74&&y<innerHeight*.44){
+        if(node&&!node.hidden)node.hidden=true;
+        continue;
+      }
       if(!node){
         node=document.createElement('span');node.dataset.rider=id;node.id='eq-'+id;
         node.className='eq-name'+(v.pid.startsWith('pace')?' eq-bot':'');
         node.textContent=v.name.replace(' · Бот','');labels.append(node);
       }
-      node.hidden=true;
-      if(!pos||abs(v.m-s.m)>42||v.m+3<s.m)continue;
-      const x=clamp(pos[0],maxWidth/2,innerWidth-maxWidth/2);
-      let y=pos[1]-10;
-      if(abs(x-pos[0])>maxWidth/2||y>innerHeight-115)continue;
-      while(used.some(([u,w])=>abs(u-x)<maxWidth&&abs(w-y)<23))y-=24;
-      if(y<55||innerWidth>600&&y<124&&abs(x-innerWidth/2)<150||
-        r.phase!=='live'&&innerHeight>460&&abs(x-innerWidth/2)<74&&y<innerHeight*.44)continue;
-      used.push([x,y]);node.hidden=false;
-      node.style.left=x+'px';node.style.top=y+'px';
+      used.push([x,y]);if(node.hidden)node.hidden=false;
+      node.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-100%)';
     }
   }
-  function hud(r,me,t,confirm,pause,rank,time){
+  function hud(r,me,t,confirm,reconnecting,rank,time){
     if(!$('eq-force')){
       play.className='circuit riding-heat';
       play.innerHTML='<div id="vs-top"><div class="vs-card"><strong id="lf-position"></strong><span id="lf-time"></span><div id="vs-line"><i></i></div></div>'+
@@ -205,18 +238,18 @@ window.KubachiRideRace=function(ui){
     const fill=(id,val)=>{if($(id).textContent!==val)$(id).textContent=val};
     drawNames(r);
     const wait=r.startAt-t,left=max(0,ceil(track.length-s.m)),gate=track.flags[s.passed];
-    const message=t<confirm?'Ещё раз для выхода':pause?'Ждём связь':me.finish?'Финиш · '+time(me.finish-r.startAt):
-      s.time?'Финиш!':!r.startAt?'На старте '+r.members.filter(m=>m.ready).length+' / '+r.members.length:
-      wait>0?String(ceil(wait/1000)):r.phase==='grid'?'На старт':wait> -850?'Марш!':'';
+    const message=t<confirm?'Ещё раз для выхода':me.finish?'Финиш · '+time(me.finish-r.startAt):
+      s.time?'Ждём подтверждения финиша':!r.startAt?'На старте '+r.members.filter(m=>m.ready).length+' / '+r.members.length:
+      wait>0?String(ceil(wait/1000)):wait> -850?'Марш!':'';
     if(lastHint!==message&&/^(Марш!|[123])$/.test(message))ui.tg.pulse?.();
     lastHint=message;
-    fill('lf-count',message);$('vs-count').hidden=!message;
+    fill('lf-count',message);if($('vs-count').hidden!==!message)$('vs-count').hidden=!message;
     $('vs-count').classList.toggle('lf-notice',message.length>4);
     fill('lf-position',(rank(r).indexOf(me)+1)+' / '+r.members.length+'　·　'+left+' м');
-    fill('lf-time',me.finish?'Ждём остальных · '+max(0,ceil((r.until-t)/1000))+' с':
+    fill('lf-time',reconnecting?'Восстанавливаем связь…':me.finish?'Ждём остальных · '+max(0,ceil((r.until-t)/1000))+' с':
       time(r.startAt?max(0,t-r.startAt):0)+'　'+track.name);
     $('vs-line').firstChild.style.width=(100*s.m/track.length)+'%';
-    $('eq-panel').hidden=!!s.time;
+    if($('eq-panel').hidden!==!!s.time)$('eq-panel').hidden=!!s.time;
     fill('eq-force',s.tired?'Переведи дух':(award>t?'Рывок!':'Силы')+' · '+round(s.energy)+'%');
     fill('eq-pace',round(p.speed*3.6)+' км/ч');
     $('eq-power').firstChild.style.width=s.energy+'%';

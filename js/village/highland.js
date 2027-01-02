@@ -62,6 +62,10 @@ window.KubachiHighland=async function(canvas){
   // uses the triangle actually rendered beneath each wheel, including irregular LOD cells.
   function index(parent,terrain,wall,site){
     const buckets=new Map();buckets.tops=new Map();
+    // Extra ground polygons (e.g. the café entrance) precede the main
+    // surface and must keep priority at points where they overlap it.
+    let lastGround;
+    if(terrain&&!site)for(const m of parent.children)if(m.material===mats[4]&&m.geometry?.index)lastGround=m;
     parent.updateMatrixWorld(true);
     for(const child of parent.children){
       if(!child.isMesh||child.isInstancedMesh||child.userData.lanternTrim||child.userData.visualOnly||!child.geometry.index)continue;
@@ -70,6 +74,13 @@ window.KubachiHighland=async function(canvas){
       const soil=child.material===mats[4],ox=parent.position.x+child.position.x,
         oy=parent.position.y+child.position.y,oz=parent.position.z+child.position.z;
       if(soil&&!terrain||!soil&&!wall)continue;
+      // Regular districts have up to 180,000 ground triangles. Keep one
+      // offset per square into the actual mesh instead of duplicating every
+      // face in the collision buckets. Irregular meshes use the original path.
+      if(soil&&child===lastGround){
+        const surface=regularSurface(pos,I,ox,oy,oz);
+        if(surface){buckets.surface=surface;continue}
+      }
       for(let j=0;j<I.length;j+=3){
         const a=I[j]*3,b=I[j+1]*3,c=I[j+2]*3;
         const x=pos[a]+ox,z=pos[a+2]+oz,y=pos[a+1]+oy;
@@ -87,7 +98,7 @@ window.KubachiHighland=async function(canvas){
         const top=!soil&&abs(det)>.003&&det*det>=1.12*((h*s-k*w)**2+(u*k-r*h)**2);
         if(!top&&(soil?abs(det)<.00001:rise<.06||Math.max(abs(u),abs(w),abs(r),abs(s))<.009))continue;
         const cells=top?buckets.tops:buckets;
-        const face=[x,z,y,u,w,r,s,h,k,det,!soil];
+        const face=[x,z,y,u,w,r,s,h,k,det,soil?0:1];
         for(let i=floor((x+Math.min(0,u,r))/4);i<=floor((x+Math.max(0,u,r))/4);i++)
         for(let j=floor((z+Math.min(0,w,s))/4);j<=floor((z+Math.max(0,w,s))/4);j++){
           const key=i*4096+j;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(face);
@@ -95,6 +106,47 @@ window.KubachiHighland=async function(canvas){
       }
     }
     return buckets;
+  }
+  function regularSurface(pos,I,ox,oy,oz){
+    const n=Math.sqrt(I.length/6);
+    if(n!==150&&n!==300)return null;
+    const step=300/n,offsets=new Uint32Array(n*n);
+    for(let j=0;j<I.length;j+=6){
+      const a=3*I[j],b=3*I[j+1],c=3*I[j+2],d=3*I[j+4];
+      const x=pos[a],z=pos[a+2],i=(x+150)/step,k=(z+150)/step;
+      if(!Number.isInteger(i)||!Number.isInteger(k)||i<0||k<0||i>=n||k>=n||offsets[i*n+k]||
+        I[j+1]!==I[j+3]||I[j+2]!==I[j+5]||pos[b]!==x||pos[b+2]!==z+step||
+        pos[c]!==x+step||pos[c+2]!==z||pos[d]!==x+step||pos[d+2]!==z+step)return null;
+      offsets[i*n+k]=j+1;
+    }
+    return {pos,I,ox,oy,oz,n,step,offsets};
+  }
+  function surfaceHeight(surface,x,z){
+    const {pos,I,ox,oy,oz,n,step,offsets}=surface;
+    const col=(x-ox+150)/step,row=(z-oz+150)/step;
+    // At a seam, preserve the original bucket, triangle order and tolerance.
+    // The common case visits just the one cell under the wheel.
+    const lastX=Math.min(n-1,floor(col+.00021)),lastZ=Math.min(n-1,floor(row+.00021));
+    let best=Infinity,height=null;
+    for(let i=Math.max(0,floor(col-.00021));i<=lastX;i++)
+    for(let k=Math.max(0,floor(row-.00021));k<=lastZ;k++){
+      const j=offsets[i*n+k]-1;
+      if(j>=best)continue;
+      const a=3*I[j],b=3*I[j+1],c=3*I[j+2];
+      const X=pos[a]+ox,Z=pos[a+2]+oz;
+      if(floor(X/4)>floor(x/4)||floor(Z/4)>floor(z/4)||
+        floor((X+step)/4)<floor(x/4)||floor((Z+step)/4)<floor(z/4))continue;
+      const u=(z-Z)/step,v=(x-X)/step;
+      if(u>=-.0001&&v>=-.0001&&u+v<1.0001){
+        height=pos[a+1]+oy+(pos[b+1]-pos[a+1])*u+(pos[c+1]-pos[a+1])*v;
+      }else{
+        const right=(Z+step-z)/step,left=v-right;
+        if(left<-.0001||right<-.0001||left+right>=1.0001)continue;
+        height=pos[b+1]+oy+(pos[3*I[j+4]+1]-pos[b+1])*left+(pos[c+1]-pos[b+1])*right;
+      }
+      best=j;
+    }
+    return height;
   }
   // Use the same side of an exact seam as bucket(). Adding 2200 first can
   // round e.g. 199.99999999999994 across the tile edge and drop the floor.
@@ -117,13 +169,14 @@ window.KubachiHighland=async function(canvas){
     return y==null?null:y+scenery.tyreRise(x,z,ground,true);
   }
   function terrain(x,z){
-    const list=tiles.get(keyAt(x,z))?.grid.get(bucket(x,z));
+    const grid=tiles.get(keyAt(x,z))?.grid;
+    const list=grid?.get(bucket(x,z));
     if(list)for(const f of list){
       if(f[10]||!f[9])continue;
       const u=((x-f[0])*f[6]-(z-f[1])*f[5])/f[9],v=((z-f[1])*f[3]-(x-f[0])*f[4])/f[9];
       if(u>=-.0001&&v>=-.0001&&u+v<1.0001)return f[2]+f[7]*u+f[8]*v;
     }
-    return null;
+    return grid?.surface?surfaceHeight(grid.surface,x,z):null;
   }
   const focus=[],decor=new Map();
   const mountCafe=KubachiCafe.create(T,mats);

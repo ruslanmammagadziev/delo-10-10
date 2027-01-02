@@ -16,6 +16,7 @@ window.KubachiLiveRun=function(ui){
   const time=n=>floor(n/60000)+':'+String(floor(n/1000)%60).padStart(2,'0')+','+String(floor(n/10)%100).padStart(2,'0');
   let race=null,summary=null,following=null,lastInvite='',finishedId='',route=1,selected=0,busy=false,pending=false,next=0,sequence=0,request=0,session=0,lastReply=0;
   const protectedUntil=new Map();
+  let sentAt=0;
   let original=null,track,progress=0,warning=false,wake=0,recovery=0,back=0,confirm=0,previous=0,ended=false,failed=0;
   const member=()=>race?.members.find(u=>u.pid===seat()&&!u.left),watch=()=>current()==='race';
   const rank=r=>r.members.slice().sort((a,b)=>(a.finish||Infinity)-(b.finish||Infinity)||b.m-a.m||a.slot-b.slot);
@@ -285,7 +286,7 @@ window.KubachiLiveRun=function(ui){
     const id=race?.id||summary?.id;
     if(!id&&action!=='create')return;
     const token=++request,epoch=session,at=performance.now();
-    const cmd=action!=='sync';pending=true;busy=cmd;
+    const cmd=action!=='sync';pending=true;busy=cmd;sentAt=at;
     if(cmd&&watch())draw();
     sequence=max(Date.now(),sequence+1);
     const ready=!!original&&world.ready(p.x,p.z);
@@ -324,7 +325,11 @@ window.KubachiLiveRun=function(ui){
     }finally{
       if(epoch===session&&token===request){
         pending=busy=false;
-        next=at+(failed?min(3000,failed*500):original?260:watch()?780:1200);
+        // Back off from completion, so a slow, failed fetch cannot trigger
+        // an immediate retry by every rider on the same frame.
+        next=failed&&original&&track.horse?
+          performance.now()+min(1500,failed*240)+Math.random()*150:
+          at+(failed?min(3000,failed*500):original?260:watch()?780:1200);
         if(watch()&&cmd)draw(true);
       }
     }
@@ -364,14 +369,29 @@ window.KubachiLiveRun=function(ui){
       if(cloud.notifyVillage?.(host)??true)toast((host?host.name+' собирает участников на ':'Сбор на ')+(item.horse?'скачки':'гонку')+' · '+pathFor(item).name,3000);
     }
   }
+  function leaveRide(message){
+    // Leaving is local even while a sync is stalled. The higher sequence
+    // supersedes in-flight input. Ignore stale summaries for this heat.
+    const id=race.id,who=seat();
+    sequence=max(Date.now(),sequence+1);
+    clear();finishedId=id;
+    if(who)cloud.api('liveRace',{action:'leave',seat:who,id,seq:sequence},true).catch(()=>{});
+    toast(message);
+  }
   function tick(t){
     if(notice){
       positionCall();
       if(performance.now()>notice.until){ignored=notice.ref;calledAt=performance.now()+8000;dismiss()}
     }
     if(outgoing&&outgoing.until<=now()&&!pending)leaveWait('Игрок не успел ответить');
+    if(original&&track.horse){
+      if(t-lastReply>=RaceSpec.rideBuffer*50)return leaveRide('Связь не восстановилась. Ты снова в селе');
+      // Some suspended WebViews leave a fetch pending past its abort.
+      // Retire only movement polls. A late result cannot rewind the rider.
+      if(pending&&!busy&&t-sentAt>7000){request++;pending=false;next=0}
+    }
     if(!outgoing&&race?.phase!=='done'&&(member()||watch()&&(race||summary))&&t>=next&&!pending)send('sync');
-    if(original&&t-lastReply>17500){clear();toast('Связь с заездом потеряна. Ты снова в селе')}
+    if(original&&!track.horse&&t-lastReply>17500){clear();toast('Связь с заездом потеряна. Ты снова в селе')}
   }
   function clear(){dismiss();outgoing=null;custom=more=false;opening=dismissed=target=ignored='';mounted=night=expanded=false;bots=calledAt=0;session++;pending=busy=false;race=summary=following=null;failed=next=0;lastInvite=finishedId='';restore()}
   function act(op,arg){
@@ -456,6 +476,7 @@ window.KubachiLiveRun=function(ui){
     }
     if(op==='quit'){
       if(now()>confirm){confirm=now()+2600;return}
+      if(original&&track.horse)return leaveRide('Ты вышел из скачек');
       return send('leave');
     }
     if(op==='refresh')return send('sync');
@@ -484,7 +505,7 @@ window.KubachiLiveRun=function(ui){
   function step(dt,gas,steer,brake){
     const u=member(),t=now();
     if(track.horse){
-      botCars=ride.step(race,u,t,dt,gas,steer,brake,performance.now()-lastReply>2300);
+      botCars=ride.step(race,u,t,dt,gas,steer,brake);
       return;
     }
     botCars=traffic(t);

@@ -1,6 +1,7 @@
 // Game actions and room membership always go through the signed game endpoint.
 window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
   const storage='kubachi.trip.v1.'+cloud.profile;
+  const inSaddleRace=()=>player.duelling&&player.horse&&player.car<0;
   function remembered(){
     try{return cloud.ready?JSON.parse(localStorage.getItem(storage)):null}catch{return null}
   }
@@ -101,6 +102,9 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     const run=serial;
     const tick=()=>{
       if(run!==serial||!room||!state?.peers.length||document.hidden)return;
+      // The public race already has a dedicated input/position stream.
+      // Keep regular room sync (including voice) but skip extra car probes.
+      if(inSaddleRace()){probeTimer=setTimeout(tick,350);return}
       const now=Date.now(),racing=player.duelling||player.ride;
       if(racing||player.speed||player.hit||state.peers.some(u=>u.run))movingUntil=now+640;
       const moving=now<movingUntil;
@@ -556,7 +560,7 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
         const inAir=player.hit||player.lift>.02||player.action==='jump'||state?.peers.some(p=>p.flight||p.reaction||p.walk?.[1]>.02);
         const close=state?.peers.some(u=>Math.hypot(u.x-player.x,u.z-player.z)<14);
         const driving=player.car>=0||state?.peers.some(u=>u.car>=0);
-        const interval=['grid','live'].includes(state?.duel?.phase)||state?.deal?.status==='live'||state?.chase?.phase==='live'||inAir||driving&&motion?110:
+        const interval=inSaddleRace()?650:['grid','live'].includes(state?.duel?.phase)||state?.deal?.status==='live'||state?.chase?.phase==='live'||inAir||driving&&motion?110:
           motion||close?145:state?.chase?.phase==='invite'?240:460;
         schedule(errors?Math.min(2200,100*2**Math.min(5,errors-1)):pending.length||kick?0:
           (state?.peers.length||state?.deal?.status==='live'||['grid','live'].includes(state?.duel?.phase))?Math.max(16,interval-(Date.now()-t)):1100);

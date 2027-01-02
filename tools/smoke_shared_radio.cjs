@@ -106,7 +106,7 @@ function installMeter(){
     await driver.waitForFunction(()=>fmSample().currentTime>2&&fmSample().rms>.001);
     await silent('Before boarding');
     await go(passenger,'passenger');
-    await together('Joined in progress','music',id=>id==='ridge');
+    await together('Joined in progress','music',id=>id==='osen');
     await go(passenger,'radio');
     await tap(passenger,'toggle');await silent('Local mute');
     await tap(passenger,'toggle');await together('Unmuted','music');

@@ -363,6 +363,46 @@ test('mounted heats use a shared clock, directions and gates, never a client fin
   }
 });
 
+test('three friends survive 24s without either poll, replay only missing controls and agree at finish',async()=>{
+  now+=500000;
+  const path=RaceSpec.bridle(MayakTrack)[0],users=[await enter(),await enter(),await enter()];
+  const [a,b,c]=users,options={route:0,horse:true,coat:2};
+  let r=await race(a,'create',null,options);
+  for(const p of [b,c])r=await race(p,'join',r.id,options);
+  r=await race(a,'start',r.id);
+  for(const p of users)r=await sync(p,r,{ready:true});
+  await advance(8000,...users);
+  const expected=users.map(p=>RaceSpec.saddle(member(r,p).slot));
+  const moves=users.map((_,i)=>String(i+3).repeat(200)+'1'.repeat(900));
+  now+=800;
+  // A committed packet with a lost response will be sent again.
+  await sync(a,r,{reins:{from:0,keys:moves[0].slice(0,16)}});
+  now+=24000;
+  await reject(sync(a,{id:'Z'.repeat(24)}),'closed');
+  const frames=await Promise.all(users.map((p,i)=>sync(p,r,{reins:{from:0,keys:moves[i].slice(0,500)}})));
+  for(const [i,p] of users.entries()){
+    assert.equal(frames[i].members.length,3);
+    const s=expected[i];
+    for(let k=0;k<496;k++)RaceSpec.stride(path,s,+moves[i][k]);
+    assert.deepEqual(member(frames[i],p).rider,s);
+    await village(p);
+  }
+  for(let k=496;k<1100&&r.phase!=='done';k+=40){
+    await advance(2000,...users);
+    for(const [i,p] of users.entries()){
+      const s=expected[i];
+      for(const key of moves[i].slice(k,k+40))RaceSpec.stride(path,s,+key);
+      r=await sync(p,r,{reins:{from:k,keys:moves[i].slice(k,k+40)}});
+    }
+  }
+  assert.equal(r.phase,'done');
+  for(const p of users){
+    const result=await sync(p,r);
+    assert.deepEqual(result.members.map(m=>m.finish-r.startAt),expected.map(s=>s.time));
+    assert(expected.every(s=>s.time>0));
+  }
+});
+
 test('six horse lanes, human priority, host migration and a delayed rider',async()=>{
   now+=500000;
   const riders=[];
@@ -382,12 +422,14 @@ test('six horse lanes, human priority, host migration and a delayed rider',async
   r=await sync(c,r,{reins:{from:0,keys:'4'.repeat(120)}});
   let s=member(r,c).rider;
   assert.equal(s.tick,120);
-  assert(s.m<66);
+  const expected=RaceSpec.saddle(member(r,c).slot),path=RaceSpec.bridle(MayakTrack)[r.route];
+  for(let i=0;i<120;i++)RaceSpec.stride(path,expected,4);
+  assert.equal(s.m,expected.m);
   r=await sync(c,r,{reins:{from:120,keys:'4'.repeat(80)}});
   assert.equal(member(r,c).rider.tick,144);
   r=await race(b,'leave',r.id);
   assert(!member(r,b));assert.equal(r.host,c.seat);
-  await assert.rejects(sync(c,r,{reins:{from:144,keys:'0'.repeat(121)}}));
+  await assert.rejects(sync(c,r,{reins:{from:144,keys:'0'.repeat(RaceSpec.rideBuffer+1)}}));
 });
 
 test('a direct challenge is private until both consent, then either can see the same grid',async()=>{

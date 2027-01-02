@@ -27,7 +27,7 @@ function world(){
 const {land,scene}=world(),skyline=hooks.KubachiSkyline(T,scene,new Map(),land.ridge);
 const high=source('highland');
 const init=compileFunction('const {hypot,PI}=Math;'+high.slice(high.indexOf('  let lastDecorX='),high.indexOf('  const crowdContacts='))+
-  'return {dress,batches,skipPlant};',['decor','decorMeshes','scenery','T','scene','plot','skyline','ground','KubachiLantern','KubachiMarketRow']);
+  'return {dress,batches,skipPlant};',['decor','decorMeshes','scenery','T','scene','plot','skyline','ground','KubachiLantern','KubachiMarketRow','window']);
 const decor=new Map();
 for(const name of ['7_7','7_6','6_7','6_6']){
   const [i,j]=name.split('_').map(Number),x=i*300-2050,z=j*300-2050;
@@ -36,7 +36,7 @@ for(const name of ['7_7','7_6','6_7','6_6']){
   land.prepareTile(g,x,z);land.decorate(g,x,z);
   decor.set(name,data('p'+name));
 }
-const context=()=>init(decor,unpack('detail'),land,T,scene,{clear:()=>false},skyline,()=>0,hooks.KubachiLantern,hooks.KubachiMarketRow);
+const context=()=>init(decor,unpack('detail'),land,T,scene,{clear:()=>false},skyline,()=>0,hooks.KubachiLantern,hooks.KubachiMarketRow,hooks);
 const {dress,batches,skipPlant}=context();
 skyline.build(bytes('skyline'),atlas,skipPlant);
 const trees=m=>{

@@ -97,8 +97,12 @@ if(!live){
     await send(a,{...car,fm:Object.keys(fields).length?{...fm,...fields}:undefined});
     assert.equal(await heard(),undefined);
   }
-  for(const key of ['ridge','glaza','vkus','valley','night']){
-    await send(a,{...car,fm:{...fm,id:key}});
+  for(const key of ['ridge','valley','night']){
+    await send(a,{...car,fm:{...fm,id:key,at:Date.now()}});
+    assert.equal(await heard(),undefined);
+  }
+  for(const key of ['glaza','vkus','osen','druzey','makhachkala','postoy','dym','sax','nebo']){
+    await send(a,{...car,fm:{...fm,id:key,at:Date.now()}});
     assert.equal((await heard()).id,key);
   }
   const lastFrame={...paused,id:'nezhnost',ms:157440,at:Date.now()};

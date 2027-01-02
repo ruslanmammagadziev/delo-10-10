@@ -203,7 +203,10 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
       if(gen===run){
         inflight=false;
         const fast=!offMap&&(moving||roster.some(u=>!u.away&&!u.far&&Math.abs(u.net.speed)>.2));
-        due=order!==operation?0:misses?performance.now()+Math.min(4500,450*misses):t+(festival?.driving?185:!roster.length?1300:fast?235:590);
+        // Mounted racers get positions from liveRace. Keep the separate
+        // village heartbeat for presence, messages and voice only.
+        const interval=festival?.driving?(festival.race?.horse?850:185):!roster.length?1300:fast?235:590;
+        due=order!==operation?0:misses?performance.now()+Math.min(4500,450*misses):t+interval;
       }
     }
   }

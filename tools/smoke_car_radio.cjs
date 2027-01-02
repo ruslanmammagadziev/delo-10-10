@@ -73,7 +73,8 @@ const fs=require('node:fs');
       return sample;
     };
     await page.waitForTimeout(180);
-    for(const [id,mode,ms] of [['valley','music',12500],['fm20','news',1260],['fm104','air',540]]){
+    const songs=['glaza','osen','vkus','druzey','makhachkala','dargin2','nezhnost','postoy','dym','sax','nebo'];
+    for(const [id,mode,ms] of [...songs.map(id=>[id,'music',12500]),['fm20','news',1260],['fm104','air',540]]){
       await tune(id,mode,ms);
       const sample=await listening();
       assert.equal(sample.track,id);assert.equal(sample.mode,mode);
@@ -81,7 +82,7 @@ const fs=require('node:fs');
     await tune('fm104','air',1350,false);
     await page.waitForFunction(()=>!radio.audible&&rms()<.00001);
     await page.evaluate(()=>{window.rejectNext=true});
-    await tune('ridge','music',30500);
+    await tune('osen','music',30500);
     await page.waitForFunction(()=>radio.debug().blocked);
     await page.locator('#view').tap();
     await listening();
