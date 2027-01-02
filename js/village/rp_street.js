@@ -75,8 +75,10 @@ window.KubachiStreetDesk=function(ui,desk){
     if(lift){
       const {ref,incoming,name}=lift;
       const take=active()&&p.car===lift.model&&!p.lineVan;
-      return {...show(ref,html(name),incoming?'Просится в машину и компанию':'Ждём ответа водителя',
-        incoming?button('yes:'+ref,'Подвезти',true,!take)+button('no:'+ref,'Отказать'):
+      const reply=(yes,key,text)=>button((yes?'yes:':'no:')+ref,text+(ui.world.device.phone?'':'<kbd aria-hidden="true">'+key+'</kbd>'),yes,yes&&!take)
+        .replace('<button','<button aria-keyshortcuts="'+key+'"');
+      return {...show(ref,html(name),incoming?take?'Просится в машину':'Остановись, чтобы взять пассажира':'Ждём ответа водителя',
+        incoming?reply(true,'Y','Подвезти')+reply(false,'N','Отказать'):
           button('stop:'+ref,'Отменить запрос'),'auto'),layout:'lift'};
     }
     const calls=view().links.filter(v=>v.kind==='taxi'&&!v.done);

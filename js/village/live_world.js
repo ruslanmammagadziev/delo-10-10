@@ -484,7 +484,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     arrival='';
     const title=to==='work'?'Кубачи RP':festival?.handles(to)?festival.title(to):to==='talk'?'Голос рядом':to==='rooms'?'Переписки':to==='commons'?'Чат села':to==='chat'||to==='thread'?'Личные сообщения':to==='options'?'Доступ к профилю':to==='people'?'Все игроки':to==='person'?'Игрок':to==='extras'?'Действия':to==='gestures'?'Сигналы':to==='muted'?'Скрытые игроки':to==='plus'?'Общение':'Друзья';
     const tabs=to==='list'||to==='start'?ui?.friendTabs?.('liveWorld')||'':'';
-    sheet(to==='person'?'':title,tabs+'<div id="lv-pane"></div>',liveId,tabs?'Кубачи RP':'Кубачи　/　Друзья');
+    sheet(to==='person'?'':title,tabs+'<div id="lv-pane"></div>',liveId,tabs?'Кубачи RP':to==='players'||to==='race'?'Кубачи　/　Гонки':'Кубачи　/　Друзья');
     if(to!=='start'&&to!=='list')tg.back(()=>to==='chat'||to==='extras'?show('person',id):show());
     draw(true);
   }

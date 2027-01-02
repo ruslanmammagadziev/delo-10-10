@@ -6,7 +6,7 @@ window.KubachiFestival=function(ui){
   const rules=FestivalRules,run=KubachiLiveRun(ui);
   const cycle=()=>rules.round(now());
   const empty=()=>({cars:[],helpers:[],score:0,helped:false,model:null});
-  const titles={race:'Гонки села',meet:'Автосходка'};
+  const titles={players:'Кого позвать',race:'Гонки села',meet:'Автосходка'};
   let displayCar=false,slot=0,board=empty(),last=0,pending=false,redirect='',seen=-1,props=null;
   const handles=k=>Object.hasOwn(titles,k);
   const button=(id,label,primary=false,off=false)=>b('lf:'+id,label,primary?'main':'',off||pending);
@@ -62,7 +62,7 @@ window.KubachiFestival=function(ui){
   async function act(id){
     const [,op,arg]=id.split(':');
     if(!seat()){
-      if(op==='race'||op==='horses')redirect=op;
+      if(op==='race'||op==='horses'||op==='players')redirect=op;
       return show('start');
     }
     if(run.driving)return (op==='quit'||!run.race.horse&&['reset','nitro'].includes(op))?run.act(op):undefined;
@@ -178,7 +178,7 @@ window.KubachiFestival=function(ui){
   }
   return {cancelRedirect(){redirect=''},act,receive,poll,clear,tick,handles,cards,prompt,entered(){
     if(redirect){const to=redirect;redirect='';run.act(to)}
-  },page:k=>k==='race'?run.page():meetPage(),title:k=>titles[k],
+  },page:k=>k==='players'?run.players():k==='race'?run.page():meetPage(),title:k=>titles[k],
     render:people=>run.driving?run.race.horse?run.traffic:people.filter(u=>run.race.members.some(m=>m.pid===u.pid)).concat(run.traffic):people,
     step:run.step,hud:run.hud,get driving(){return run.driving},get course(){return run.course},get race(){return run.race},get board(){return board}};
 };

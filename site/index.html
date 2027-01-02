@@ -975,6 +975,9 @@ body:has(#play.village-hud :is(#wanted:not([hidden]),#quick,.test-links,#jest)) 
 #pause-menu .pv-content .list{display:block}
 #pause-menu .pv-content .list>:first-child,#pause-menu .pv-content :is([data-go=liveWorld],[data-go^="lv:track"],[data-view=self]){color:var(--mint)}
 #pause-menu .pv-content .pv-link{text-align:left;justify-content:flex-start;gap:12px;padding-block:9px}
+#pause-menu .pv-visit{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:6px 0;font-size:clamp(14px,1vw,17px);font-weight:700}
+#pause-menu .pv-visit bdi{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pause-menu .pv-visit small{white-space:nowrap;opacity:.8}
 #pause-menu .pv-link span{flex:1;min-width:0}
 #pause-menu .pv-link em{font-size:.84em;font-style:normal;white-space:nowrap;font-weight:700;opacity:.89}
 #pause-menu .pv-link>svg:last-child{opacity:.64}
@@ -3784,6 +3787,13 @@ body .lf-call small{color:var(--air-warm)}
  color:#c3fff1;opacity:.83;text-shadow:0 1px 2px #031319,0 0 4px #04171e
 }
 body:has(#pause-menu[open]) #kb-meter{display:none}
+
+#rp-street[data-layout=lift] kbd,.lf-call button kbd,#rc-root .rc-quick kbd{
+  display:inline-block;margin-inline-start:8px;font:900 12px/1 Nunito,system-ui,sans-serif;
+  color:inherit;opacity:.77;background:none;border:none;padding:0;box-shadow:none
+}
+#rp-street[data-layout=lift] .rp-actions button{white-space:nowrap}
+.lf-call button kbd{vertical-align:middle;margin-inline-start:4px}
 </style></head><body><div id="game" inert><canvas id="land"></canvas>
 <section id="arrival" hidden><div><span class="over">Кубачи</span><h2></h2><progress max="100"></progress><p></p><button hidden>На площадь</button></div></section>
 <div id="tags"></div><main id="play" hidden></main><div id="day" hidden></div><div id="notify" hidden role="status"></div>
@@ -7339,7 +7349,7 @@ window.KubachiNitro={
   }
 };
 // A single welcome per launch. A challenge from a friend is independent of it.
-window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo})=>{
+window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo,keyboard})=>{
   let refused,shown,welcome,pending=true;
   const root=document.createElement('aside');
   root.id='race-call';root.className='rc-challenge';root.hidden=true;
@@ -7411,7 +7421,8 @@ window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo})=>{
       entry('duelSlide','Дрифт у школы','Минута на ВАЗ-2107',photo(0));
     const cargo=entry('jobs','Заезды с грузом','Без соперников'+(wins?' · пройдено '+wins:''),photo(1));
     sheet('','<div id="rc-root"><div class="rc-hero"><small>Гонки Кубачи</small><h2>Отель → Маяк</h2><p>3,1 км через базар и родник</p></div>'+
-      (cloud.ready&&!busy&&(!trip.state||trip.state.village)?b('lf:race','Быстрая гонка · Игроки онлайн　›','rc-quick')+b('lf:horses','Скачки · Друзья и боты　›','rc-quick'):'')+
+      (cloud.ready&&!busy?b('lf:players',icon('people',19)+' Позвать игрока онлайн'+(keyboard?'<kbd>K</kbd>':'')+'　›','rc-quick'):'')+
+      (cloud.ready&&!busy&&(!trip.state||trip.state.village)?b('lf:race','Открытый заезд · Все игроки　›','rc-quick')+b('lf:horses','Скачки · Игроки и боты　›','rc-quick'):'')+
       '<div class="rc-start'+(!cloud.ready?' rc-guest':'')+'">'+start+(!cloud.ready?cargo:'')+'</div>'+
       '<details><summary>Все режимы</summary><div class="rc-main">'+main+'</div>'+
       '<h3>С соперниками</h3>'+more+
@@ -64017,8 +64028,10 @@ window.KubachiStreetDesk=function(ui,desk){
     if(lift){
       const {ref,incoming,name}=lift;
       const take=active()&&p.car===lift.model&&!p.lineVan;
-      return {...show(ref,html(name),incoming?'Просится в машину и компанию':'Ждём ответа водителя',
-        incoming?button('yes:'+ref,'Подвезти',true,!take)+button('no:'+ref,'Отказать'):
+      const reply=(yes,key,text)=>button((yes?'yes:':'no:')+ref,text+(ui.world.device.phone?'':'<kbd aria-hidden="true">'+key+'</kbd>'),yes,yes&&!take)
+        .replace('<button','<button aria-keyshortcuts="'+key+'"');
+      return {...show(ref,html(name),incoming?take?'Просится в машину':'Остановись, чтобы взять пассажира':'Ждём ответа водителя',
+        incoming?reply(true,'Y','Подвезти')+reply(false,'N','Отказать'):
           button('stop:'+ref,'Отменить запрос'),'auto'),layout:'lift'};
     }
     const calls=view().links.filter(v=>v.kind==='taxi'&&!v.done);
@@ -66343,11 +66356,32 @@ window.KubachiLiveRun=function(ui){
   function fillGrid(n){
     return '<div class="lf-bots"><strong>Боты</strong>'+switcher([0,1,2,3].map(i=>['bots:'+i,i?'+ '+i:'Нет',i]),n)+'</div>';
   }
+  const passenger=u=>u.together&&u.partyPid&&p.passengers?.some(v=>v?.pid===u.partyPid);
+  let invitationMode='quick';
+  function players(){
+    const heat=race||summary,waiting=heat?.phase==='lobby';
+    if(outgoing)return waitingForFriend();
+    if(heat&&!waiting&&heat.phase!=='done')return desc('Заезд уже начался. Новый можно собрать после финиша.')+button('race','К заезду');
+    const priority=u=>passenger(u)?0:u.together?1:2;
+    const choices=roster().filter(u=>!waiting||!heat.members?.some(v=>v.pid===u.pid))
+      .sort((a,b)=>priority(a)-priority(b)||Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
+    const mode=waiting?(heat.horse?'horses':heat.night?'moon':'quick'):invitationMode;
+    const options=[['quick','Спринт'],['moon','Ночной'],['horses','Скачки']];
+    const list=choices.map(u=>{
+      const sent=waiting&&heat.called?.includes(u.pid);
+      const hint=passenger(u)?'Пассажир':u.together?'В компании':u.relation==='friend'?'Друг':'';
+      return button(mode+':'+u.pid,'<span>'+html(u.name)+(hint?' · '+hint:'')+'</span><b>'+(sent?'Позвали':'Позвать')+'</b>',false,sent);
+    }).join('');
+    return (waiting?desc('Идёт сбор · '+pathFor(heat).name):switcher(options.map(([key,label])=>['mode:'+key,label,key]),mode))+
+      (list?'<div class="lf-guests"><strong>В сети · '+choices.length+'</strong>'+list+'</div>':
+        desc(waiting?'Все доступные игроки уже в заезде.':'Пока других игроков в селе нет. Можно начать с ботами.'))+
+      button(waiting?'race':'setup:'+mode,waiting?'К заезду':'Открытый заезд и боты');
+  }
   function neighbours(r){
     const choices=roster().filter(u=>!r.members.some(m=>m.pid===u.pid));
     if(r.members.filter(m=>!m.bot).length>=capacity(r))return desc('Все места заняты.');
     if(!choices.length)return desc('Новые игроки смогут присоединиться до старта.');
-    const priority=u=>u.pid===target?-1:u.relation==='friend'?0:1;
+    const priority=u=>u.pid===target?-1:passenger(u)?0:1;
     choices.sort((a,b)=>priority(a)-priority(b)||Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
     return '<div class="lf-guests"><strong>Позвать ещё · '+choices.length+'</strong>'+
       choices.slice(0,expanded?choices.length:4).map(u=>{
@@ -66364,7 +66398,7 @@ window.KubachiLiveRun=function(ui){
   function leaveWait(message){
     if(!outgoing)return;
     outgoing=null;
-    if(watch())close();
+    if(watch()||current()==='players')close();
     if(message)toast(message);
   }
   // After suspension the village may still hold the seat while the race
@@ -66380,7 +66414,7 @@ window.KubachiLiveRun=function(ui){
   }
   async function challenge(action,item){
     if(!seat()||busy||original||!item)return;
-    if(['invite','accept'].includes(action)&&(!canMove()||p.inside))return toast(p.ride?'Сначала выйди из машины':'Выйди на улицу и заверши текущее занятие');
+    if(['invite','accept'].includes(action)&&(!canMove(true)||p.ride||p.inside))return toast(p.ride?'Сначала выйди из машины':'Выйди на улицу и заверши текущее занятие');
     const token=++request,epoch=session;
     busy=pending=true;
     if(watch())draw(true);
@@ -66422,24 +66456,39 @@ window.KubachiLiveRun=function(ui){
   function positionCall(){
     const parent=$('pause-menu')||document.body;
     if(notice.parentNode!==parent)parent.append(notice);
-    notice.hidden=!!(busy||document.hidden||original||p.inside||!canMove()||(!notice.direct&&ui.opened()));
+    notice.hidden=!!(busy||document.hidden||original||p.inside||!canMove(true)||(!notice.direct&&ui.opened()));
+    const hint=notice.hint;
+    const label=p.ride?'Выйти из машины и принять':notice.routeLabel;
+    if(!(p.ride&&notice.waitDoor>performance.now())&&hint.textContent!==label)hint.textContent=label;
   }
   function offer(item){
     if(notice&&(!item||item.id!==notice.ref||item.phase!=='lobby'||item.joined||!item.from||!byId(item.from)))dismiss();
     if(!item?.from||item.phase!=='lobby'||item.joined||original||notice||ignored===item.id||busy||!document.body||!byId(item.from))return;
-    if(!item.direct&&(ui.opened()||performance.now()<calledAt)||document.hidden||!canMove()||p.inside)return;
+    if(!item.direct&&(ui.opened()||performance.now()<calledAt)||document.hidden||!canMove(true)||p.inside)return;
     const source=byId(item.from);
     const el=notice=document.createElement('section');
     el.className='lf-call'+(item.night?' lf-moon':'');el.ref=item.id;el.direct=item.direct;
     el.setAttribute('role','status');
     el.setAttribute('aria-label',item.horse?'Приглашение на скачки':'Приглашение на гонку');
     el.innerHTML='<div><strong>'+html(source.name)+(item.horse?' зовёт на скачки':' зовёт на гонку')+'</strong><small>'+(item.horse?'Верхом':item.night?'Ночь':'Спринт')+' · '+pathFor(item).name+'</small></div>'+
-      '<button class="lf-go" aria-label="Принять">✓</button><button aria-label="Отклонить">×</button>';
+      '<button class="lf-go" aria-keyshortcuts="Y" aria-label="Принять">✓</button><button aria-keyshortcuts="N" aria-label="Отклонить">×</button>';
+    el.hint=el.querySelector('small');el.routeLabel=el.hint.textContent;
+    if(!world.device?.phone)for(const btn of el.querySelectorAll('button')){
+      const tag=document.createElement('kbd');tag.textContent=btn.getAttribute('aria-keyshortcuts');btn.append(tag);
+    }
     el.addEventListener('click',e=>{
       const btn=e.target.closest('button');
       if(!btn||notice!==el||busy)return;
       e.stopPropagation();
       const yes=btn.classList.contains('lf-go');
+      if(yes&&p.ride){
+        if(!ui.exitForRace()){
+          el.hint.textContent='Дождись остановки и свободной двери';
+          el.waitDoor=performance.now()+2200;
+          return;
+        }
+        ui.wake();
+      }
       if(item.direct)return challenge(yes?'accept':'decline',item);
       ignored=item.id;dismiss();
       if(!yes)calledAt=performance.now()+30000;
@@ -66499,7 +66548,7 @@ window.KubachiLiveRun=function(ui){
       (wait&&host?gridTools(r)+button('start',tuning?'Ждём настройки авто':r.members.length>1?r.horse?'Начать скачки':'Начать гонку':'Ждём соперника',true,tuning||r.members.length<2):'')+
       (wait&&me&&r.horse?button('coat','Сменить масть · '+color(me.coat)):'')+
       (wait&&me?desc(host?'Сбор виден всему селу.':'Организатор даст старт после сбора.'):!wait&&!done?desc('Места закрыты. Следи за заездом в таблице.'):'' )+
-      '<div class="lf-list">'+rows+'</div>'+(wait&&me?button('more',more?'Скрыть список':'Позвать ещё')+(more?neighbours(r):''):'')+
+      '<div class="lf-list">'+rows+'</div>'+(wait&&me?button('more',more?'Скрыть список':'Позвать игроков онлайн')+(more?neighbours(r):''):'')+
       (done?button('again',following?'К следующему заезду':'Собрать новый заезд',true)+button('return','В село'):me&&wait?button('leave','Снять заявку'):button('return','В село'));
   }
   function move(m,offset){
@@ -66678,6 +66727,12 @@ window.KubachiLiveRun=function(ui){
   }
   function clear(){dismiss();outgoing=null;custom=more=false;opening=dismissed=target=ignored='';mounted=night=expanded=false;bots=calledAt=0;session++;pending=busy=false;race=summary=following=null;failed=next=0;lastInvite=finishedId='';restore()}
   function act(op,arg){
+    if(op==='players'){invitationMode='quick';show('players');ui.wake();return}
+    if(op==='setup'){
+      night=arg==='moon';route=night?2:1;
+      return act(arg==='horses'?'horses':'race');
+    }
+    if(op==='mode'&&['quick','moon','horses'].includes(arg)){invitationMode=arg;return draw(true)}
     if(op==='build'||op==='look')return configure(op);
     if(op==='custom'){custom=!custom;return draw(true)}
     if(op==='more'){more=!more;expanded=false;return draw(true)}
@@ -66685,7 +66740,7 @@ window.KubachiLiveRun=function(ui){
     if(arg&&['quick','horses','moon'].includes(op)){
       if(busy)return;
       if(outgoing)return show('race');
-      if(!canMove()||p.inside)return toast(p.ride?'Сначала выйди из машины':'Выйди на улицу и заверши текущее занятие');
+      if(!canMove(true)||p.ride||p.inside)return toast(p.ride?'Сначала выйди из машины':'Выйди на улицу и заверши текущее занятие');
       const horse=op==='horses',heat=race||summary;
       if(heat&&heat.phase!=='done'){
         if(heat.phase!=='lobby'||!!heat.horse!==horse||op==='moon'&&!heat.night){
@@ -66763,6 +66818,7 @@ window.KubachiLiveRun=function(ui){
       return send('leave');
     }
     if(op==='refresh')return send('sync');
+    if(op==='start'&&ui.trip?.state?.peers.some(v=>v.ride===ui.trip.state.me))return toast('Дождись, пока пассажиры выйдут из машины');
     if(['join','create','start'].includes(op)&&(!canMove()||p.inside))return toast('Выйди на улицу и заверши текущее занятие');
     return send(op);
   }
@@ -66849,7 +66905,7 @@ window.KubachiLiveRun=function(ui){
     if(previous!==message&&(message==='Марш!'||/^[123]$/.test(message)))ui.tg.pulse?.();
     previous=message;KubachiPace.set(p,{path:track,progress,world,drivers:r.members,me:me.pid});pack.hud($('pack'),!message&&!me.finish);
   }
-  return {act,page,card,receive,clear,tick,step,hud,get traffic(){return botCars},get driving(){return !!original},get course(){return original?track:null},get race(){return race},get summary(){return summary}};
+  return {act,page,players,card,receive,clear,tick,step,hud,get traffic(){return botCars},get driving(){return !!original},get course(){return original?track:null},get race(){return race},get summary(){return summary}};
 };
 
 </script>
@@ -66862,7 +66918,7 @@ window.KubachiFestival=function(ui){
   const rules=FestivalRules,run=KubachiLiveRun(ui);
   const cycle=()=>rules.round(now());
   const empty=()=>({cars:[],helpers:[],score:0,helped:false,model:null});
-  const titles={race:'Гонки села',meet:'Автосходка'};
+  const titles={players:'Кого позвать',race:'Гонки села',meet:'Автосходка'};
   let displayCar=false,slot=0,board=empty(),last=0,pending=false,redirect='',seen=-1,props=null;
   const handles=k=>Object.hasOwn(titles,k);
   const button=(id,label,primary=false,off=false)=>b('lf:'+id,label,primary?'main':'',off||pending);
@@ -66918,7 +66974,7 @@ window.KubachiFestival=function(ui){
   async function act(id){
     const [,op,arg]=id.split(':');
     if(!seat()){
-      if(op==='race'||op==='horses')redirect=op;
+      if(op==='race'||op==='horses'||op==='players')redirect=op;
       return show('start');
     }
     if(run.driving)return (op==='quit'||!run.race.horse&&['reset','nitro'].includes(op))?run.act(op):undefined;
@@ -67034,7 +67090,7 @@ window.KubachiFestival=function(ui){
   }
   return {cancelRedirect(){redirect=''},act,receive,poll,clear,tick,handles,cards,prompt,entered(){
     if(redirect){const to=redirect;redirect='';run.act(to)}
-  },page:k=>k==='race'?run.page():meetPage(),title:k=>titles[k],
+  },page:k=>k==='players'?run.players():k==='race'?run.page():meetPage(),title:k=>titles[k],
     render:people=>run.driving?run.race.horse?run.traffic:people.filter(u=>run.race.members.some(m=>m.pid===u.pid)).concat(run.traffic):people,
     step:run.step,hud:run.hud,get driving(){return run.driving},get course(){return run.course},get race(){return run.race},get board(){return board}};
 };
@@ -67527,7 +67583,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     arrival='';
     const title=to==='work'?'Кубачи RP':festival?.handles(to)?festival.title(to):to==='talk'?'Голос рядом':to==='rooms'?'Переписки':to==='commons'?'Чат села':to==='chat'||to==='thread'?'Личные сообщения':to==='options'?'Доступ к профилю':to==='people'?'Все игроки':to==='person'?'Игрок':to==='extras'?'Действия':to==='gestures'?'Сигналы':to==='muted'?'Скрытые игроки':to==='plus'?'Общение':'Друзья';
     const tabs=to==='list'||to==='start'?ui?.friendTabs?.('liveWorld')||'':'';
-    sheet(to==='person'?'':title,tabs+'<div id="lv-pane"></div>',liveId,tabs?'Кубачи RP':'Кубачи　/　Друзья');
+    sheet(to==='person'?'':title,tabs+'<div id="lv-pane"></div>',liveId,tabs?'Кубачи RP':to==='players'||to==='race'?'Кубачи　/　Гонки':'Кубачи　/　Друзья');
     if(to!=='start'&&to!=='list')tg.back(()=>to==='chat'||to==='extras'?show('person',id):show());
     draw(true);
   }
@@ -68087,12 +68143,13 @@ window.KubachiResidents=function({box,data,live,cloud,social,cars,icon,html,p,h,
     '<div class="rd-main"><div class="rd-search"><svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input aria-label="Поиск по имени" type="search" maxlength="40" placeholder="Найти по имени" autocomplete="off">'+
     '<output></output></div><div class="pv-content rd-body" tabindex="-1"></div></div>';
   const get=s=>root.querySelector(s),content=get('.rd-body'),input=get('input'),total=get('output');
-  const seat=live.seat;
+  const activeSeat=()=>live.connected?live.seat:'';
+  let seat=activeSeat();
   let period=initial,page=0,mode='list',version=0,debounce,ref='',busy=false,scroll=0,last='',lastCount=0,readAt=0;
-  const api=(action,props={})=>cloud.api('residents',{seat,action,...props});
-  const valid=n=>root.isConnected&&version===n&&seat===live.seat;
+  const api=(action,props={})=>cloud.api('residents',{seat,action:action==='list'&&!seat?'history':action,...props});
+  const valid=n=>root.isConnected&&version===n&&(seat===activeSeat()||mode==='self'||mode==='stats');
   const portrait=v=>'<i class="rd-face">'+(v.hero>0&&v.hero<=5?'<img src="highland/studio/hero'+v.hero+'.webp?v=2" alt="">':sym('hero',24))+(v.online?'<i></i>':'')+'</i>';
-  const when=v=>v.online?'Онлайн':v.ago<1?'Только что':v.ago<60?v.ago+' мин назад':v.ago<1440?Math.floor(v.ago/60)+' ч назад':Math.floor(v.ago/1440)+' дн. назад';
+  const when=KubachiResidents.when;
   const duration=m=>m<1?'Меньше минуты':m<60?m+' мин':Math.floor(m/60)+' ч '+m%60+' мин';
   const line=(title,value)=>'<div class="rd-metric"><span>'+title+'</span><strong>'+html(String(value))+'</strong></div>';
   const label=(key,title,symbol)=>btn(key,(symbol?sym(symbol):'')+'<span>'+title+'</span>'+sym('right',15),'rd-link');
@@ -68105,7 +68162,7 @@ window.KubachiResidents=function({box,data,live,cloud,social,cars,icon,html,p,h,
     input.blur();
   }
   const error=e=>e.message==='later'?'Не удалось отправить заявку. Повтори позже.':e.message==='expired'||e.message==='closed'?'Карточка больше недоступна.':'Не удалось обновить данные.';
-  const foot=()=>'<p>'+(period==='now'?'Все, кто сейчас в общем селе.':period==='friends'?'Друзья в селе и с открытой историей визитов.':'Открытые визиты в общее село. Время указано примерно.')+'</p>'+btn('access','Кто видит мои визиты','rd-small').replace('data-rd','data-go="lv:options" data-rd');
+  const foot=()=>!seat?'<p>Здесь видны открытые визиты. Для общения и приглашений перейди в общее село.</p>': '<p>'+(period==='now'?'Все, кто сейчас в общем селе.':period==='friends'?'Друзья в селе и с открытой историей визитов.':'Открытые визиты в общее село. Время указано примерно.')+'</p>'+btn('access','Кто видит мои визиты','rd-small').replace('data-rd','data-go="lv:options" data-rd');
   async function list(reset=false){
     if(reset){page=0;content.scrollTop=scroll=0;last=''}
     const n=++version;busy=true;readAt=performance.now();lastCount=live.count;
@@ -68127,7 +68184,16 @@ window.KubachiResidents=function({box,data,live,cloud,social,cars,icon,html,p,h,
       content.innerHTML=last=markup;content.scrollTop=y;
       if(key&&key.startsWith('card:'))get('[data-rd="'+key+'"]')?.focus({preventScroll:true});
     }catch(e){
-      if(valid(n)){last='';content.innerHTML='<p>'+error(e)+'</p>'+btn('retry','Обновить')}
+      if(valid(n)){
+        if(last&&e.message!=='closed'){
+          total.textContent='Нет связи · повторяем';
+          return;
+        }
+        last='';total.textContent='';
+        content.innerHTML=!seat&&e.message==='closed'?
+          '<p>История доступна участникам общего села. Проверь видимость профиля.</p>'+btn('go:so:privacy','Настроить доступ'):
+          '<p>'+error(e)+'</p>'+btn('retry','Обновить');
+      }
     }finally{if(n===version)busy=false}
   }
   function directory(key,reset=true){
@@ -68228,13 +68294,18 @@ window.KubachiResidents=function({box,data,live,cloud,social,cars,icon,html,p,h,
   };
   const interval=setInterval(()=>{
     if(!root.isConnected)return;
-    if(live.seat!==seat&&mode!=='stats'&&mode!=='self')return exit();
+    if(activeSeat()!==seat){
+      seat=activeSeat();
+      if(mode==='list'||mode==='card')return directory(period,false);
+    }
     if(mode==='list'&&!busy&&(lastCount!==live.count||performance.now()-readAt>(period==='now'?5000:16000)))list();
   },1200);
   if(who==='self')self();else if(who==='stats'&&cloud.village?.owner)stats();else if(who)card(who);else directory(period);
   get('[data-rd=back]').focus({preventScroll:true});
   return {back,dispose(){version++;clearInterval(interval);clearTimeout(debounce);root.remove()}};
 };
+
+KubachiResidents.when=v=>v.online?'Онлайн':v.ago<1?'Только что':v.ago<60?v.ago+' мин назад':v.ago<1440?Math.floor(v.ago/60)+' ч назад':Math.floor(v.ago/1440)+' дн. назад';
 
 </script>
 <script>
@@ -68277,7 +68348,7 @@ window.KubachiPauseViews=function({box,chart,p,h,data,live,party,trip,cloud,soci
     if(next==='map'){
       chart.browse(place,group);
       nav.innerHTML=btn('now','Онлайн <b></b>')+btn('places','Места')+btn('past','Жители');
-      show(live.active||trip.state?'now':'places');
+      show(live.active||trip.state||cloud.ready?'now':'places');
       poll=setInterval(refresh,800);
     }else{
       nav.innerHTML=btn('options',icon('tune',20)+'Звук и экран')+btn('controls',icon('book',20)+'Управление')+
@@ -68287,7 +68358,7 @@ window.KubachiPauseViews=function({box,chart,p,h,data,live,party,trip,cloud,soci
     find('[data-view=back]').focus({preventScroll:true});
   }
   function hide(){
-    clearInterval(poll);
+    clearInterval(poll);recent=null;
     if(screen==='map'){chart.browse(null,null);chart.people([]);chart.fit()}
     box.removeAttribute('data-screen');box.setAttribute('aria-labelledby','pause-title');box.setAttribute('aria-describedby','pause-note');
     root.hidden=true;root.replaceChildren();map.hidden=false;
@@ -68341,7 +68412,7 @@ window.KubachiPauseViews=function({box,chart,p,h,data,live,party,trip,cloud,soci
         hint('Круговое меню','Q')+hint('Выбрать в круге','← → Enter')+hint('Свободный курсор','L')+hint('Друзья','J')+hint('Игроки онлайн','U')+
         hint('Телефон','P')+hint('Угнать','G')+hint('Спешиться','F')+
         heading('За рулём')+hint('Сесть или выйти','E')+hint('Смена камеры','V')+hint('Взгляд назад','B')+
-        hint('Сигнал','H')+hint('Радио','T')+hint('Ручник','Shift')+hint('Нитро в гонке','N')+hint('Вернуться на дорогу','R')+
+        hint('Сигнал','H')+hint('Радио','T')+hint('Ручник','Shift')+hint('Принять запрос','Y')+hint('Отклонить запрос','N')+hint('Позвать игрока на гонку','K')+hint('Нитро в гонке','N')+hint('Вернуться на дорогу','R')+
         heading('На телефоне')+'<p>Для шага слегка сдвинь джойстик, для бега веди до упора. Кнопка ×2 ускоряет бег. Для обзора проведи пальцем по экрану. В гонке веди от газа вверх до нитро.</p>';
     }else{
       content.innerHTML=heading('В селе')+(cloud.ready?b('residents:self','Мой профиль и статистика'+icon('right',17)):'')+(cloud.village?.owner?b('residents:stats','Статистика села'+icon('right',17)):'')+b('rescueNow','Вернуть на дорогу'+icon('right',17))+
@@ -68407,12 +68478,38 @@ window.KubachiPauseViews=function({box,chart,p,h,data,live,party,trip,cloud,soci
         b('lv:chat:'+pid,'Написать'))+
       (u?btn('profile','Карточка жителя')+b('lv:extras:'+pid,'Ещё'+icon('right',16)):'');
   }
+  // Read only while the player list is open. Invalidate a slow reply
+  // when switching between party and public mode or closing the map.
+  let recent=null;
+  function recentVisits(){
+    if(!cloud.ready||!['open','ask'].includes(social.policy)){recent=null;return ''}
+    const preview=live.connected?'departures':'all',now=performance.now();
+    if(!recent||recent.preview!==preview)recent={preview,next:0};
+    const page=recent;
+    if(!page.loading&&(now>=page.next||page.count!==live.count&&now>=page.changed)){
+      page.loading=true;page.count=live.count;page.changed=now+2500;
+      cloud.api('residents',{action:'history',period:'day',preview}).then(data=>{
+        page.data=data;page.failed=false;
+      }).catch(()=>{page.failed=true}).finally(()=>{
+        page.loading=false;page.next=performance.now()+(page.failed?6000:20000);
+        if(page===recent&&screen==='map'&&tab==='now'&&!detail)refresh();
+      });
+    }
+    const d=page.data;
+    const title='Все за последние сутки'+(d?' · '+d.total:'');
+    const visits=d?.people.map(v=>'<div class="pv-visit"><bdi>'+html(v.name)+'</bdi><small>'+KubachiResidents.when(v)+'</small></div>').join('')||'';
+    return btn('day',title+icon('right',16))+visits+
+      (page.failed?'<p>Обновляем визиты…</p>':!d?'<p>Загружаем визиты…</p>':'');
+  }
   function refresh(){
     if(screen!=='map')return;
-    if(tab==='now'&&!live.active&&!trip.state)return show('places');
-    nav.children[0].hidden=!live.active&&!trip.state;
-    nav.children[0].querySelector('b').textContent=live.active?live.count:party().length+1;
-    nav.children[2].hidden=!live.active;
+    const available=live.active||trip.state||cloud.ready;
+    if(tab==='now'&&!available)return show('places');
+    nav.children[0].hidden=!available;
+    const privateParty=trip.state&&!trip.state.village;
+    nav.children[0].firstChild.textContent=privateParty?'Компания ':live.connected?'Онлайн ':'Игроки ';
+    nav.children[0].querySelector('b').textContent=privateParty?party().length+1:live.connected?live.count:'';
+    nav.children[2].hidden=!cloud.ready;
     find('[data-view=back] span').textContent=detail?(detail==='place'?'Все места':'К игрокам'):backLabel;
     rows=tab==='now'?roster().slice(1):[];
     chart.people(rows,detail==='player'?who:null);
@@ -68441,10 +68538,12 @@ window.KubachiPauseViews=function({box,chart,p,h,data,live,party,trip,cloud,soci
       return;
     }
     const rally=social.rally();
-    const status=live.active&&!live.connected?'<p>Восстанавливаем связь…</p>':'';
+    const status=privateParty?'<p>На карте только твоя компания.</p>':
+      live.connected?'':social.policy&&!['open','ask'].includes(social.policy)?'<p>Общее село отключено в настройках доступа.</p>':'<p>Подключаемся к селу…</p>';
     paint(status+(rally?b('mark'+rally.spot,'Сбор · '+names[rally.spot]):'')+
       link('self','Ты',p.car>=0?cars[p.car]:'На карте','',icon('hero',19))+
-      (rows.length?playerList(rows):'<p>Пока ты здесь один. Когда кто-нибудь зайдёт, ты увидишь его на карте.</p>')+
+      (rows.length?playerList(rows):status?'':'<p>Сейчас в селе больше никого нет.</p>')+
+      recentVisits()+
       (cloud.ready&&(!trip.state||trip.state.village)?b('liveWorld','Живые Кубачи'+icon('right',16)):''));
   }
   root.onclick=e=>{
@@ -68460,7 +68559,7 @@ window.KubachiPauseViews=function({box,chart,p,h,data,live,party,trip,cloud,soci
     }
     if(view?.startsWith('person:'))return player(rows.find(v=>String(v.key)===view.slice(7)));
     if(view?.startsWith('place:'))return place(+view.slice(6));
-    if(view==='past')return people('all');
+    if(view==='past'||view==='day')return people(view==='day'?'day':'all');
     if(view==='profile')return people('now',vCard);
     if(view){show(view);if(screen==='map')chart.fit();return}
     if(!go)return;
@@ -68479,7 +68578,7 @@ window.KubachiPauseViews=function({box,chart,p,h,data,live,party,trip,cloud,soci
     }
     leave(go);
   };
-  return {open,back,dispose(){directory?.dispose();clearInterval(poll)}};
+  return {open,back,dispose(){recent=null;directory?.dispose();clearInterval(poll)}};
 };
 
 </script>
@@ -72239,7 +72338,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     },
     sectors(){
       const r=trip.state,away=Math.round(distance(3));
-      return [['races','Гонки','flag','Один или с другом'],['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
+      return [['races','Гонки','flag','Игроки и боты'],['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
         ['home','Дом','house',p.inside===21||away<16?'Ты дома':away<1000?away+' м':(away/1000).toFixed(1).replace('.',',')+' км'],
         ['nb:rp','Кубачи RP','idCard',VillageRules.roles[club?.role()]?.[0]||'Выбор профессии'],
         ['friends','Друзья','people',r?'Компания · '+(r.peers.length+1)+'/10':live.active?'Онлайн · '+live.count:'Село и друзья',live.requests],
@@ -72258,7 +72357,7 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
       out.push(['heroes','Сменить героя','hero']);
       return out;
     }});
-  const races=KubachiRaces({play,b,icon,html,sheet,trip,cloud,data,go:id=>act(id),photo:i=>carPhoto(i)});
+  const races=KubachiRaces({play,b,icon,html,sheet,trip,cloud,data,keyboard:!world.device.phone,go:id=>act(id),photo:i=>carPhoto(i)});
   const dismiss=()=>ring.hide();
   // One round button speaks for whoever or whatever is closest. The caption is
   // a name or a short verb, the icon tells people, doors and cars apart.
@@ -72830,6 +72929,21 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     }
     const escape=e.key==='Escape'||e.code==='Escape';
     if(escape&&e.repeat){e.preventDefault();return}
+    const shortcut=!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&!e.target.closest?.('input,textarea,[contenteditable]');
+    if(shortcut&&opened==='races'&&e.code==='KeyK'){
+      const invite=el.querySelector('#rc-root [data-go="lf:players"]');
+      if(invite){e.preventDefault();if(!e.repeat)invite.click();return}
+    }
+    // Route replies to the displayed request, including a direct invitation
+    // above a menu. Ignore key repeat, text input and hidden controls.
+    if(shortcut&&(e.code==='KeyY'||e.code==='KeyN')&&!duel.active()&&!live.festival.driving){
+      const key='[aria-keyshortcuts="'+e.code[3]+'"]';
+      const reply=document.querySelector('.lf-call:not([hidden]) '+key)||
+        (!opened&&!pauseState&&!radio.visible&&!ring.open&&document.querySelector('#rp-street[data-layout=lift]:not([hidden]) '+key));
+      if(reply&&reply.getClientRects().length){
+        e.preventDefault();if(!e.repeat&&!reply.disabled)reply.click();return;
+      }
+    }
     if(pauseState){
       if(escape){e.preventDefault();pauseState.views.back()}
       else if(e.target.tagName==='INPUT')return;
@@ -72867,6 +72981,9 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     if(opened||e.ctrlKey||e.metaKey)return;
     if(escape){e.preventDefault();pauseGame();return}
     if(!e.altKey&&!radio.visible&&!live.festival.driving){
+      if(shortcut&&e.code==='KeyK'&&cloud.ready&&!duel.active()&&!testDrive&&!chaseDemo){
+        e.preventDefault();if(!e.repeat)act('lf:players');return;
+      }
       const extra=caps.action(e.code,!!duel.active());
       if(extra){e.preventDefault();if(!e.repeat)act(extra);return}
     }
@@ -73516,6 +73633,17 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
     if(id?.startsWith('vd:'))return days.act(id);
     if(['bus','busExit','busBoard','busTake'].includes(id))return shuttle.act(id);
     if(id==='rear'){const now=performance.now();driveView.press('click',now);driveView.release('click',now);return}
+    if(id==='lf:players'&&trip.state&&!trip.state.village){
+      if(duel.active()||trip.state.duel&&trip.state.duel.phase!=='done')return act('duelLobby');
+      if(p.ride||trip.state.peers.some(v=>v.ride===trip.state.me))return toast('Сначала завершите совместную поездку');
+      return sheet('Перейти в общее село?',para('Сейчас ты в закрытой компании. Чтобы позвать любого игрока онлайн, нужно выйти из неё. Остальные останутся вместе.')+
+        list(b('publicRacers','Выйти и выбрать игрока','main'),b('races','Остаться в компании')),'publicRacers');
+    }
+    if(id==='publicRacers'&&opened==='publicRacers'){
+      close();
+      const leaving=trip.leave();
+      return Promise.resolve(leaving).then(()=>{social.refresh();if(!opened&&!trip.state&&!pauseState)live.festival.act('lf:players')});
+    }
     if(id?.startsWith('lf:'))return live.festival.act(id);
     if(id==='stopclub')return club?.act('nb:race');
     if(id?.startsWith('nb:')&&!live.festival.driving)return club?.act(id);
@@ -73961,6 +74089,9 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     if(pauseState&&!live.active&&!trip.state&&!linkedMotion()){
+      // A dropped connection must be able to rejoin while the map is open.
+      // Keep the local simulation paused and respect live's retry timer.
+      if(loaded&&!minimized&&!document.hidden&&cloud.ready)live.tick(t,0);
       last=t;requestAnimationFrame(frame);return;
     }
     const menu=!!opened&&!p.ride&&!convoy.active()&&!(pauseState&&sharedRace())&&!['film','chat','heroes','fitting','circle'].includes(opened);
@@ -74217,7 +74348,10 @@ window.KubachiVillageDays=function({p,world,T,h,data,cloud,live,trip,toast,save,
   const live=KubachiLiveWorld({ui:{world,T,h,cam,meetGuest,carPhoto,rideButton,friendTabs,styling,raceDesk,drive:motion,road:duel.publicRoad,travel,play,hold,round,
       clearHUD(){lastHUD='';checkParking=false;play.className='';play.innerHTML='';$('tags').replaceChildren();dismiss();reset()},
       clearTraffic(){for(const c of motion.traffic().slice())motion.remove(c);street=[]},
-      canMove:()=>!p.stolen&&!law.rank()&&!p.ride&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&(!trip.state||trip.state.village&&!p.court&&!crew.open()&&!convoy.open()&&!trip.state.peers.some(v=>v.ride===trip.state.me)),
+      // Sending an invitation does not move anyone. Only the passenger
+      // can choose to leave, through the usual door and speed checks.
+      exitForRace(){leavePassenger();return !p.ride},
+      canMove:(inviting=false)=>!p.stolen&&!law.rank()&&(!p.ride||inviting&&p.rideConfirmed&&p.ride!=='@bus')&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&(!trip.state||trip.state.village&&!p.court&&!crew.open()&&!convoy.open()&&(inviting||!trip.state.peers.some(v=>v.ride===trip.state.me))),
       drag:looking,playHorn},cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
     blocked:()=>testDrive||!!(duel.active()||run||custody.active||p.court||S.circle)});
   const hotel=KubachiHotel.service({p,cam,b,sheet,list,toast,trip,live,close,reset,walk});

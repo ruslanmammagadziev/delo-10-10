@@ -76,10 +76,14 @@ export async function residents(sql,id,q,check,nonce){
       wins:me.victories||0,horses:me.equestrian||0,owner:owner(me.tag),
       ...(car?{car:+car[0]}:{}),...(Object.hasOwn(R.roles,role)?{role,level:R.career(role,job.record?.[role]).step+1}:{})};
   }
-  check(valid(seat)&&Object.hasOwn(windows,period)&&['list','card','request','accept','cancel','chat','block'].includes(action));
-  const list=action==='list',single=!list;
+  // A private party has no village seat. Its read-only history may
+  // include published visits only, without session or contact handles.
+  const history=action==='history';
+  check((history||valid(seat))&&Object.hasOwn(windows,period)&&['list','history','card','request','accept','cancel','chat','block'].includes(action));
+  const list=history||action==='list',single=!list;
   check(list||valid(ref));
-  const [me]=await sql`SELECT 1 FROM kb_live l JOIN kb_social s USING(uid)
+  const [me]=history?await sql`SELECT 1 FROM kb_social WHERE uid=${id} AND policy IN ('ask','open')`:
+    await sql`SELECT 1 FROM kb_live l JOIN kb_social s USING(uid)
     WHERE l.uid=${id} AND l.slot IS NOT NULL AND l.seat=${seat} AND l.seen>${now-12000} AND s.policy IN ('ask','open')`;
   check(me,409,'closed');
   const floor=Number.isFinite(windows[period])?now-day*windows[period]:0;
@@ -92,6 +96,7 @@ export async function residents(sql,id,q,check,nonce){
     FROM kb_live l JOIN kb_social s USING(uid)
     LEFT JOIN kb_pals f ON f.a=least(${id}::text,l.uid) AND f.b=greatest(${id}::text,l.uid)
     WHERE l.uid<>${id} AND s.policy IN ('ask','open') AND coalesce(l.slot,l.recent_slot) IS NOT NULL
+      AND (NOT ${history} OR l.list_visit)
       AND NOT EXISTS(SELECT 1 FROM kb_live_blocks b WHERE
         (b.actor=${id} AND b.subject=l.uid) OR (b.actor=l.uid AND b.subject=${id}))
   ) SELECT * FROM population WHERE CASE WHEN ${single} THEN
@@ -104,10 +109,16 @@ export async function residents(sql,id,q,check,nonce){
     AND (${single||period!=='friends'} OR status='friend')
     ORDER BY online DESC,seen DESC,seat`;
   const present=r=>({
-    ref:r.list_visit&&r.resident||(r.online?r.seat:''),name:publicName(r.seat,r.slot,r.first),hero:r.hero,
-    ...(r.online?{online:true,peer:r.seat}:{ago:Math.floor((now-r.seen)/60000)}),
+    ref:history?'':r.list_visit&&r.resident||(r.online?r.seat:''),name:publicName(r.seat,r.slot,r.first),hero:r.hero,
+    ...(r.online?{online:true,...(history?{}:{peer:r.seat})}:{ago:Math.floor((now-r.seen)/60000)}),
     relation:r.status==='friend'?'friend':r.status==='request'?r.sent?'sent':'incoming':''
   });
+  if(history&&period==='day'&&q.preview){
+    // Pick recent departures before pagination, even if 32+ people are
+    // still playing. The map already lists live players separately.
+    const recent=q.preview==='departures'?rows.filter(r=>!r.online):rows;
+    return {people:recent.slice(0,4).map(present),total:rows.length};
+  }
   if(list){
     const search=String(q.search||'').trim().toLowerCase().slice(0,40);
     const items=rows.map(present).filter(v=>!search||v.name.toLowerCase().includes(search));

@@ -511,7 +511,13 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await visitor({action:'leave',seat:guest.seat});
    await a.waitForFunction(()=>qa.live.count===2);
    const pick=(page,key)=>page.locator('[data-rd="'+key+'"]').click();
-   const open=async page=>{await page.evaluate(()=>{qa.close();qa.act('map')});await page.locator('[data-view=past]').click();await page.waitForSelector('.rd-row')};
+   const open=async page=>{
+     await page.evaluate(()=>{qa.close();qa.act('map')});
+     await page.locator('.pv-visit').filter({hasText:guest.name}).waitFor();
+     await shot(page,page===a?'recent':'recent-wide');
+     await page.locator('[data-view=past]').click();
+     await page.waitForSelector('.rd-row');
+   };
    await open(a);await open(b);
    await a.waitForSelector('[data-rd=all][aria-pressed=true]');
    await pick(a,'self');

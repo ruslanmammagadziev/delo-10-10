@@ -2517,7 +2517,7 @@
     },
     sectors(){
       const r=trip.state,away=Math.round(distance(3));
-      return [['races','Гонки','flag','Один или с другом'],['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
+      return [['races','Гонки','flag','Игроки и боты'],['map','Карта','map','Куда поедем?'],['garage','Гараж','garage',cars[h.auto]||'Мои машины'],
         ['home','Дом','house',p.inside===21||away<16?'Ты дома':away<1000?away+' м':(away/1000).toFixed(1).replace('.',',')+' км'],
         ['nb:rp','Кубачи RP','idCard',VillageRules.roles[club?.role()]?.[0]||'Выбор профессии'],
         ['friends','Друзья','people',r?'Компания · '+(r.peers.length+1)+'/10':live.active?'Онлайн · '+live.count:'Село и друзья',live.requests],
@@ -2536,7 +2536,7 @@
       out.push(['heroes','Сменить героя','hero']);
       return out;
     }});
-  const races=KubachiRaces({play,b,icon,html,sheet,trip,cloud,data,go:id=>act(id),photo:i=>carPhoto(i)});
+  const races=KubachiRaces({play,b,icon,html,sheet,trip,cloud,data,keyboard:!world.device.phone,go:id=>act(id),photo:i=>carPhoto(i)});
   const dismiss=()=>ring.hide();
   // One round button speaks for whoever or whatever is closest. The caption is
   // a name or a short verb, the icon tells people, doors and cars apart.
@@ -3108,6 +3108,21 @@
     }
     const escape=e.key==='Escape'||e.code==='Escape';
     if(escape&&e.repeat){e.preventDefault();return}
+    const shortcut=!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&!e.target.closest?.('input,textarea,[contenteditable]');
+    if(shortcut&&opened==='races'&&e.code==='KeyK'){
+      const invite=el.querySelector('#rc-root [data-go="lf:players"]');
+      if(invite){e.preventDefault();if(!e.repeat)invite.click();return}
+    }
+    // Route replies to the displayed request, including a direct invitation
+    // above a menu. Ignore key repeat, text input and hidden controls.
+    if(shortcut&&(e.code==='KeyY'||e.code==='KeyN')&&!duel.active()&&!live.festival.driving){
+      const key='[aria-keyshortcuts="'+e.code[3]+'"]';
+      const reply=document.querySelector('.lf-call:not([hidden]) '+key)||
+        (!opened&&!pauseState&&!radio.visible&&!ring.open&&document.querySelector('#rp-street[data-layout=lift]:not([hidden]) '+key));
+      if(reply&&reply.getClientRects().length){
+        e.preventDefault();if(!e.repeat&&!reply.disabled)reply.click();return;
+      }
+    }
     if(pauseState){
       if(escape){e.preventDefault();pauseState.views.back()}
       else if(e.target.tagName==='INPUT')return;
@@ -3145,6 +3160,9 @@
     if(opened||e.ctrlKey||e.metaKey)return;
     if(escape){e.preventDefault();pauseGame();return}
     if(!e.altKey&&!radio.visible&&!live.festival.driving){
+      if(shortcut&&e.code==='KeyK'&&cloud.ready&&!duel.active()&&!testDrive&&!chaseDemo){
+        e.preventDefault();if(!e.repeat)act('lf:players');return;
+      }
       const extra=caps.action(e.code,!!duel.active());
       if(extra){e.preventDefault();if(!e.repeat)act(extra);return}
     }
@@ -3794,6 +3812,17 @@
     if(id?.startsWith('vd:'))return days.act(id);
     if(['bus','busExit','busBoard','busTake'].includes(id))return shuttle.act(id);
     if(id==='rear'){const now=performance.now();driveView.press('click',now);driveView.release('click',now);return}
+    if(id==='lf:players'&&trip.state&&!trip.state.village){
+      if(duel.active()||trip.state.duel&&trip.state.duel.phase!=='done')return act('duelLobby');
+      if(p.ride||trip.state.peers.some(v=>v.ride===trip.state.me))return toast('Сначала завершите совместную поездку');
+      return sheet('Перейти в общее село?',para('Сейчас ты в закрытой компании. Чтобы позвать любого игрока онлайн, нужно выйти из неё. Остальные останутся вместе.')+
+        list(b('publicRacers','Выйти и выбрать игрока','main'),b('races','Остаться в компании')),'publicRacers');
+    }
+    if(id==='publicRacers'&&opened==='publicRacers'){
+      close();
+      const leaving=trip.leave();
+      return Promise.resolve(leaving).then(()=>{social.refresh();if(!opened&&!trip.state&&!pauseState)live.festival.act('lf:players')});
+    }
     if(id?.startsWith('lf:'))return live.festival.act(id);
     if(id==='stopclub')return club?.act('nb:race');
     if(id?.startsWith('nb:')&&!live.festival.driving)return club?.act(id);
@@ -4239,6 +4268,9 @@
   let last=0,savedAt=0,loaded=false;
   function frame(t){
     if(pauseState&&!live.active&&!trip.state&&!linkedMotion()){
+      // A dropped connection must be able to rejoin while the map is open.
+      // Keep the local simulation paused and respect live's retry timer.
+      if(loaded&&!minimized&&!document.hidden&&cloud.ready)live.tick(t,0);
       last=t;requestAnimationFrame(frame);return;
     }
     const menu=!!opened&&!p.ride&&!convoy.active()&&!(pauseState&&sharedRace())&&!['film','chat','heroes','fitting','circle'].includes(opened);
@@ -4495,7 +4527,10 @@
   const live=KubachiLiveWorld({ui:{world,T,h,cam,meetGuest,carPhoto,rideButton,friendTabs,styling,raceDesk,drive:motion,road:duel.publicRoad,travel,play,hold,round,
       clearHUD(){lastHUD='';checkParking=false;play.className='';play.innerHTML='';$('tags').replaceChildren();dismiss();reset()},
       clearTraffic(){for(const c of motion.traffic().slice())motion.remove(c);street=[]},
-      canMove:()=>!p.stolen&&!law.rank()&&!p.ride&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&(!trip.state||trip.state.village&&!p.court&&!crew.open()&&!convoy.open()&&!trip.state.peers.some(v=>v.ride===trip.state.me)),
+      // Sending an invitation does not move anyone. Only the passenger
+      // can choose to leave, through the usual door and speed checks.
+      exitForRace(){leavePassenger();return !p.ride},
+      canMove:(inviting=false)=>!p.stolen&&!law.rank()&&(!p.ride||inviting&&p.rideConfirmed&&p.ride!=='@bus')&&!p.climb&&!p.hover&&!p.hit&&!p.drawStep&&!duel.active()&&!deals.playing()&&!run&&!cam.survey&&(!trip.state||trip.state.village&&!p.court&&!crew.open()&&!convoy.open()&&(inviting||!trip.state.peers.some(v=>v.ride===trip.state.me))),
       drag:looking,playHorn},cloud,trip,p,social,el,b,html,icon,sheet,toast,opened:()=>opened,close,go:act,spots,names,cars,place,tg,
     blocked:()=>testDrive||!!(duel.active()||run||custody.active||p.court||S.circle)});
   const hotel=KubachiHotel.service({p,cam,b,sheet,list,toast,trip,live,close,reset,walk});

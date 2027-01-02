@@ -327,6 +327,9 @@ body:has(#play.village-hud :is(#wanted:not([hidden]),#quick,.test-links,#jest)) 
 #pause-menu .pv-content .list{display:block}
 #pause-menu .pv-content .list>:first-child,#pause-menu .pv-content :is([data-go=liveWorld],[data-go^="lv:track"],[data-view=self]){color:var(--mint)}
 #pause-menu .pv-content .pv-link{text-align:left;justify-content:flex-start;gap:12px;padding-block:9px}
+#pause-menu .pv-visit{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:6px 0;font-size:clamp(14px,1vw,17px);font-weight:700}
+#pause-menu .pv-visit bdi{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pause-menu .pv-visit small{white-space:nowrap;opacity:.8}
 #pause-menu .pv-link span{flex:1;min-width:0}
 #pause-menu .pv-link em{font-size:.84em;font-style:normal;white-space:nowrap;font-weight:700;opacity:.89}
 #pause-menu .pv-link>svg:last-child{opacity:.64}

@@ -36,7 +36,7 @@ window.KubachiNitro={
   }
 };
 // A single welcome per launch. A challenge from a friend is independent of it.
-window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo})=>{
+window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo,keyboard})=>{
   let refused,shown,welcome,pending=true;
   const root=document.createElement('aside');
   root.id='race-call';root.className='rc-challenge';root.hidden=true;
@@ -108,7 +108,8 @@ window.KubachiRaces=({play,b,icon,sheet,trip,cloud,data,go,photo})=>{
       entry('duelSlide','Дрифт у школы','Минута на ВАЗ-2107',photo(0));
     const cargo=entry('jobs','Заезды с грузом','Без соперников'+(wins?' · пройдено '+wins:''),photo(1));
     sheet('','<div id="rc-root"><div class="rc-hero"><small>Гонки Кубачи</small><h2>Отель → Маяк</h2><p>3,1 км через базар и родник</p></div>'+
-      (cloud.ready&&!busy&&(!trip.state||trip.state.village)?b('lf:race','Быстрая гонка · Игроки онлайн　›','rc-quick')+b('lf:horses','Скачки · Друзья и боты　›','rc-quick'):'')+
+      (cloud.ready&&!busy?b('lf:players',icon('people',19)+' Позвать игрока онлайн'+(keyboard?'<kbd>K</kbd>':'')+'　›','rc-quick'):'')+
+      (cloud.ready&&!busy&&(!trip.state||trip.state.village)?b('lf:race','Открытый заезд · Все игроки　›','rc-quick')+b('lf:horses','Скачки · Игроки и боты　›','rc-quick'):'')+
       '<div class="rc-start'+(!cloud.ready?' rc-guest':'')+'">'+start+(!cloud.ready?cargo:'')+'</div>'+
       '<details><summary>Все режимы</summary><div class="rc-main">'+main+'</div>'+
       '<h3>С соперниками</h3>'+more+

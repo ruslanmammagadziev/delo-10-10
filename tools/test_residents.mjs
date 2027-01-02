@@ -107,3 +107,32 @@ test('Self statistics never resolve a different player from a supplied ref',asyn
   now+=61000;await call(818,'activity');
   assert.equal((await call(818,'residents',{action:'self'})).sessions,2);
 });
+
+test('The private map can read recent public visits, without contact handles or private activity',async()=>{
+  now+=3*day;
+  await live(111,'leave',await enter(111));
+  now+=2*day;
+  const mine=await enter(110),blocked=await enter(114);
+  await dir(110,mine,'block',blocked);
+  await live(110,'leave',mine);
+  await live(113,'listing',await enter(113),{show:false});
+  await live(115,'leave',await enter(115),{forget:true});
+  await live(116,'leave',await enter(116));
+  now+=60000;
+  await live(117,'leave',await enter(117));
+  await enter(112);
+  const history=(extra={})=>call(110,'residents',{action:'history',period:'day',...extra});
+  const today=await history();
+  assert.deepEqual(today.people.map(p=>p.name),['Player 112','Player 117','Player 116']);
+  assert(today.people[0].online);
+  assert(today.people.every(p=>!p.ref&&!p.peer&&!p.uid&&!p.seat));
+  assert.equal((await history({period:'all',search:'Player 111'})).people[0].ago,2881);
+  await denied(dir(110,mine,'card',blocked),'closed');
+  for(let i=120;i<154;i++)await enter(i);
+  const preview=await history({preview:'departures'});
+  assert.equal(preview.total,37);
+  assert.deepEqual(preview.people.map(p=>p.ago),[0,1]);
+  assert.equal((await history({page:1})).people.length,5);
+  await call(110,'social',{action:'policy',policy:'solo'});
+  await denied(history(),'closed');
+});

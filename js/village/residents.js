@@ -13,12 +13,13 @@ window.KubachiResidents=function({box,data,live,cloud,social,cars,icon,html,p,h,
     '<div class="rd-main"><div class="rd-search"><svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input aria-label="Поиск по имени" type="search" maxlength="40" placeholder="Найти по имени" autocomplete="off">'+
     '<output></output></div><div class="pv-content rd-body" tabindex="-1"></div></div>';
   const get=s=>root.querySelector(s),content=get('.rd-body'),input=get('input'),total=get('output');
-  const seat=live.seat;
+  const activeSeat=()=>live.connected?live.seat:'';
+  let seat=activeSeat();
   let period=initial,page=0,mode='list',version=0,debounce,ref='',busy=false,scroll=0,last='',lastCount=0,readAt=0;
-  const api=(action,props={})=>cloud.api('residents',{seat,action,...props});
-  const valid=n=>root.isConnected&&version===n&&seat===live.seat;
+  const api=(action,props={})=>cloud.api('residents',{seat,action:action==='list'&&!seat?'history':action,...props});
+  const valid=n=>root.isConnected&&version===n&&(seat===activeSeat()||mode==='self'||mode==='stats');
   const portrait=v=>'<i class="rd-face">'+(v.hero>0&&v.hero<=5?'<img src="highland/studio/hero'+v.hero+'.webp?v=2" alt="">':sym('hero',24))+(v.online?'<i></i>':'')+'</i>';
-  const when=v=>v.online?'Онлайн':v.ago<1?'Только что':v.ago<60?v.ago+' мин назад':v.ago<1440?Math.floor(v.ago/60)+' ч назад':Math.floor(v.ago/1440)+' дн. назад';
+  const when=KubachiResidents.when;
   const duration=m=>m<1?'Меньше минуты':m<60?m+' мин':Math.floor(m/60)+' ч '+m%60+' мин';
   const line=(title,value)=>'<div class="rd-metric"><span>'+title+'</span><strong>'+html(String(value))+'</strong></div>';
   const label=(key,title,symbol)=>btn(key,(symbol?sym(symbol):'')+'<span>'+title+'</span>'+sym('right',15),'rd-link');
@@ -31,7 +32,7 @@ window.KubachiResidents=function({box,data,live,cloud,social,cars,icon,html,p,h,
     input.blur();
   }
   const error=e=>e.message==='later'?'Не удалось отправить заявку. Повтори позже.':e.message==='expired'||e.message==='closed'?'Карточка больше недоступна.':'Не удалось обновить данные.';
-  const foot=()=>'<p>'+(period==='now'?'Все, кто сейчас в общем селе.':period==='friends'?'Друзья в селе и с открытой историей визитов.':'Открытые визиты в общее село. Время указано примерно.')+'</p>'+btn('access','Кто видит мои визиты','rd-small').replace('data-rd','data-go="lv:options" data-rd');
+  const foot=()=>!seat?'<p>Здесь видны открытые визиты. Для общения и приглашений перейди в общее село.</p>': '<p>'+(period==='now'?'Все, кто сейчас в общем селе.':period==='friends'?'Друзья в селе и с открытой историей визитов.':'Открытые визиты в общее село. Время указано примерно.')+'</p>'+btn('access','Кто видит мои визиты','rd-small').replace('data-rd','data-go="lv:options" data-rd');
   async function list(reset=false){
     if(reset){page=0;content.scrollTop=scroll=0;last=''}
     const n=++version;busy=true;readAt=performance.now();lastCount=live.count;
@@ -53,7 +54,16 @@ window.KubachiResidents=function({box,data,live,cloud,social,cars,icon,html,p,h,
       content.innerHTML=last=markup;content.scrollTop=y;
       if(key&&key.startsWith('card:'))get('[data-rd="'+key+'"]')?.focus({preventScroll:true});
     }catch(e){
-      if(valid(n)){last='';content.innerHTML='<p>'+error(e)+'</p>'+btn('retry','Обновить')}
+      if(valid(n)){
+        if(last&&e.message!=='closed'){
+          total.textContent='Нет связи · повторяем';
+          return;
+        }
+        last='';total.textContent='';
+        content.innerHTML=!seat&&e.message==='closed'?
+          '<p>История доступна участникам общего села. Проверь видимость профиля.</p>'+btn('go:so:privacy','Настроить доступ'):
+          '<p>'+error(e)+'</p>'+btn('retry','Обновить');
+      }
     }finally{if(n===version)busy=false}
   }
   function directory(key,reset=true){
@@ -154,10 +164,15 @@ window.KubachiResidents=function({box,data,live,cloud,social,cars,icon,html,p,h,
   };
   const interval=setInterval(()=>{
     if(!root.isConnected)return;
-    if(live.seat!==seat&&mode!=='stats'&&mode!=='self')return exit();
+    if(activeSeat()!==seat){
+      seat=activeSeat();
+      if(mode==='list'||mode==='card')return directory(period,false);
+    }
     if(mode==='list'&&!busy&&(lastCount!==live.count||performance.now()-readAt>(period==='now'?5000:16000)))list();
   },1200);
   if(who==='self')self();else if(who==='stats'&&cloud.village?.owner)stats();else if(who)card(who);else directory(period);
   get('[data-rd=back]').focus({preventScroll:true});
   return {back,dispose(){version++;clearInterval(interval);clearTimeout(debounce);root.remove()}};
 };
+
+KubachiResidents.when=v=>v.online?'Онлайн':v.ago<1?'Только что':v.ago<60?v.ago+' мин назад':v.ago<1440?Math.floor(v.ago/60)+' ч назад':Math.floor(v.ago/1440)+' дн. назад';
