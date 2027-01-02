@@ -2143,14 +2143,16 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             const travel=p.onStone&&p.chassis?(h-point.y)/Math.max(.5,root.matrixWorld.elements[5]):
               (gap+r*(1-alignment)+crown)/alignment;
             const reach=p.chassis?.travel;
-            offset=Math.max(p.lift?-.058:reach?-reach-.063:-.122,travel);
-            // Compression beyond the bump stop supports the sprung mass.
-            // Clipping a tyre's travel here buries it below the surface.
+            // A steep bank can be above the roof at just one probe.
+            // Even there the hub cannot leave its strut, nor should a
+            // parked car lift its whole shell independently of the axles.
+            const stop=reach||.115;
+            offset=clamp(travel,p.lift?-.058:reach?-reach-.063:-.122,stop);
             if(!reach)bumpStop=Math.max(bumpStop,offset-.071);
             point.y=h;point.applyMatrix4(inv);
             shadow.position.copy(point).addScaledVector(normal,bus?.04:.012);
             shadow.quaternion.setFromUnitVectors(up,normal);
-            shadow.rotateY(axle.rotation.y);shadow.visible=travel>offset-.017;
+            shadow.rotateY(axle.rotation.y);shadow.visible=abs(travel-offset)<.017;
           }else shadow.visible=false;
         }else shadow.visible=false;
         const puncture=!!((p.flatMask||0)&(1<<(wh.j*2+(wh.side>0?1:0))));

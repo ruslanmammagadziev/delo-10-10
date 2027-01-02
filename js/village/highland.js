@@ -1754,7 +1754,9 @@ window.KubachiHighland=async function(canvas){
     if(!interior)weather.outside(camera,!!(car&&cam.driver&&!cam.rear));
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(fair)window.KubachiFestivalYard.watch(clock,camera);
-    if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
+    // The hotel has its own soft contact shadows. Wide screen-space taps
+    // project several copies of the crockery and rails onto the walls.
+    if(!lighting?.(scene,camera,day,dt,interior!==8))renderer.render(scene,camera);
   }
   function label(p){
     if((p.inside===10||p.inside===21)&&actors.get(p.pid)?.o.visible===false)return null;

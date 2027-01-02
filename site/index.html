@@ -6159,7 +6159,13 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     ['gory','Там ревели горы','Miyagi & Andy Panda'],
     ['lezginka','Лезгинка','Kavkaz'],
     ['cvetok','Горный цветок','Кристина'],
-    ['malboro','Мальборо','SAYAN']
+    ['malboro','Мальборо','SAYAN'],
+    ['milashka','Милашка','Эльдар Далгатов'],
+    ['noch','Нас укроет ночь','MACAN, Kiliana'],
+    ['dila','Дила Дарганти, Дила','Патимат Кагирова'],
+    ['brodyaga','Бродяга','Эльбрус Джанмирзоев, Alexandros Tsopozidis'],
+    ['akushinka','Акушинка','Патимат Кагирова'],
+    ['maymun','Маймун','Патимат Кагирова']
   ].map(([key,name,artist])=>({key,name,artist,url:'audio/road/'+key+'.mp3'}));
   const musicCount=tracks.length;
   const broadcast=window.KubachiBroadcast(profile);
@@ -14845,14 +14851,16 @@ window.KubachiCoachwork=function(T,atlas,cars,{ground,renderer,scene,camera,pers
             const travel=p.onStone&&p.chassis?(h-point.y)/Math.max(.5,root.matrixWorld.elements[5]):
               (gap+r*(1-alignment)+crown)/alignment;
             const reach=p.chassis?.travel;
-            offset=Math.max(p.lift?-.058:reach?-reach-.063:-.122,travel);
-            // Compression beyond the bump stop supports the sprung mass.
-            // Clipping a tyre's travel here buries it below the surface.
+            // A steep bank can be above the roof at just one probe.
+            // Even there the hub cannot leave its strut, nor should a
+            // parked car lift its whole shell independently of the axles.
+            const stop=reach||.115;
+            offset=clamp(travel,p.lift?-.058:reach?-reach-.063:-.122,stop);
             if(!reach)bumpStop=Math.max(bumpStop,offset-.071);
             point.y=h;point.applyMatrix4(inv);
             shadow.position.copy(point).addScaledVector(normal,bus?.04:.012);
             shadow.quaternion.setFromUnitVectors(up,normal);
-            shadow.rotateY(axle.rotation.y);shadow.visible=travel>offset-.017;
+            shadow.rotateY(axle.rotation.y);shadow.visible=abs(travel-offset)<.017;
           }else shadow.visible=false;
         }else shadow.visible=false;
         const puncture=!!((p.flatMask||0)&(1<<(wh.j*2+(wh.side>0?1:0))));
@@ -15769,7 +15777,9 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
         const lateral=abs(tyreNormal.z*cos(angle)+tyreNormal.x*sin(angle));
         const travel=p.onStone?(h-y)/max(.5,root.matrixWorld.elements[5]):
           (gap+D*(1-alignment)+(ev?.0896:.0798)*lateral)/alignment;
-        hub.position.y+=max(p.lift?-.058:-reach-.063,travel);
+        // A bank sampled above the wheel arch is a wall, not additional
+        // suspension stroke. Bound compression as well as rebound.
+        hub.position.y+=min(reach,max(p.lift?-.058:-reach-.063,travel));
       }
       spin.rotation.z-=speed*dt/D;
     }
@@ -26209,10 +26219,13 @@ window.KubachiResort=(()=>{
     parts.push(site);return site;
   }
   // Facing the common lawns. The three western plots follow the descent.
-  for(const a of [[201,381,107.4,-20],[154,445,101.2,-19],[138,535,91.8,9],
-    [677,122,130.3,-7],[721,120,131.6,-4],[767,118,131.3,-1],[811,119,128.8,3],[852,121,125.5,11],
-    [835,353,123.4,90],[835,422,121,90],[836,468,120.8,90],[838,515,123.5,90],
-    [842,564,126.5,89],[845,612,129.8,89],[847,659,132.7,91]])plot('villa',...a,11.8,14.4,1.35);
+  // The door is on the uphill side. Set thresholds from the adjoining
+  // drive instead of the original hillside, which the road cut away.
+  for(const a of [[201,381,108.67,-20],[154,445,101.61,-19],[145,535,93.4,9],
+    [677,122,128.15,-7],[721,120,127.43,-4],[767,118,126.5,-1],[811,119,125.38,3],[852,121,124.29,11],
+    [835,353,125.1,90],[835,422,125.15,90],[836,468,125.91,90],[838,515,127.35,90],
+    [842,564,128.88,89],[845,612,130.44,89],[847,659,131.85,91]])plot('villa',...a,11.8,14.4,1.35);
+  const villas=parts.filter(q=>q.type==='villa');
   plot('field',300,138,117.7,20,24,15);
   plot('padel',447,131,123.8,45,20,10);
   plot('club',387,153,120.5,33,23,17);
@@ -26333,30 +26346,53 @@ window.KubachiResort=(()=>{
     [10,[578,47],[580,96],[657,98],[866,92],[913,111]],
     [7,[914,340],[885,342],[878,426],[880,645],[898,666]],
     [5,[195,280],[241,241],[331,201],[368,180],[411,186],[480,156],[535,101],[586,96]],
-    [5,[325,302],[358,199],[365,183],[332,154],[346,107],[361,91],[364,54],[426,51],[504,77],[527,100]],
+    [5,[325,302],[341,214],[365,183],[332,154],[346,107],[361,91],[364,54],[426,51],[504,77],[527,100]],
     [5,[217,118],[275,84],[365,55],[445,137],[477,164]],
     [4,[258,150],[275,101],[344,124],[337,158],[366,185],[424,181],[469,155],[510,110],[476,71],[431,91],[382,118],[344,124]],
-    [5,[322,310],[279,330],[162,371],[118,404],[171,378],[209,398]],
-    [5,[122,422],[147,418],[162,427]], [5,[111,474],[155,479],[148,515]],
+    [5,[322,310],[279,324],[209,344],[168,361],[115,401]],
+    [5,[122,422],[147,418],[162,427]], [5,[111,474],[155,479],[147,518]],
     [5,[466,392],[493,368],[527,351],[545,337]],
     [4,[594,152],[632,96]],
     [5,[899,697],[875,722],[899,776],[928,797]],
-    [4,[223,279],[224,352]], [4,[677,160],[676,137]],[4,[723,161],[721,137]],
-    [4,[767,163],[767,136]],[4,[811,209],[811,132]],[4,[845,265],[853,142]]
+    [4,[223,279],[224,352]], [4,[677,160],[676,137]],[4,[723,161],[722,154],[721,142]],
+    [4,[767,163],[767,136]],[4,[811,209],[811,141]],[4,[845,265],[853,142]]
   ];
-  for(const p of parts)if(p.type==='villa'&&p.u>825&&p.v>290)lanes.push([4,[p.u+15,p.v],[881,p.v]]);
+  const drives=villas.filter(p=>p.u>825&&p.v>290);
+  for(const p of drives)lanes.push([4,[p.u+15,p.v],[881,p.v]]);
   lanes.push([12,...approach.map(q=>pixel(...q)),pixel(-1598,119),pixel(-1607,129)],
     [12,...west.map(q=>pixel(...q))]);
   const asphalt=lanes.filter(([width])=>width>=8);
+  const paved=lanes.filter(([width])=>width<8);
   // Control heights follow the same quadratic curves as paint(). Smooth the
   // crossfall across both tyre tracks and blend back into the hillside.
   const grades=[
     [110,111.4,113,113.8,114.7,115.2,119,125,126,122,121,122,126,126,127,132.6,132.6,132.6],
     [121.4,117.7,111.6],[91.6,99,108.5,110.5,112,113.8,115.8,117.6,top,top,top],
     [119,113.4,108,105.8,105.4,105],[125.6,126.6,129,124,122],
-    [126,125,123,132,132.3]
+    // Brick promenades and links to the lodge entrances. Each height
+    // corresponds to a control point of the same curve as the path texture.
+    [126,125.45,124.78,131.5,131.98],
+    [113.55,115.76,119.35,120.5,121.6,124.6,126.4,127.55],
+    [117.02,119.09,120.25,118.6,119.05,119.37,119.8,121.95,125,126.15],
+    [114.77,116.5,119.8,123.8,124.6],
+    [116.18,116.83,118.8,118.82,120.3,122.25,124.54,126,124.28,122.84,120.51,118.8],
+    [117.06,114.56,109.64,107.17,104.12],
+    [102.35,101.75,101.4],[98,96.06,93.4],[top,top,top,top],
+    [127.65,128.02],[132.53,132.6,132.6,132.6],[114.18,110.88],
+    [128.15,128.15],[128,128,127.43],[128.8,126.5],[129.23,125.38],[128.7,124.29],
+    ...drives.map(q=>[q.y,q.y])
   ];
-  const grid=new Map();
+  // Limit subdivision and lot checks to the occupied neighbourhoods.
+  const grid=new Map(),lots=new Map(),empty=[];
+  const cell=(x,z)=>floor(x/16)*512+floor(z/16);
+  for(const q of villas){
+    for(let i=floor((q.x-18)/16);i<=floor((q.x+18)/16);i++)
+    for(let j=floor((q.z-18)/16);j<=floor((q.z+18)/16);j++){
+      const id=i*512+j;
+      if(!lots.has(id))lots.set(id,[]);
+      lots.get(id).push(q);
+    }
+  }
   function profile(points,width,asphalt=true){
     let a=points[0];
     for(let i=1;i<points.length;i++){
@@ -26383,9 +26419,9 @@ window.KubachiResort=(()=>{
   profile([[-1719.5,133.7,111.5],[-1688,125.7,114],[-1672,121.6,116.8],[-1642.7,114.2,118.6],[-1623,119,118],[-1607,129,top]],5);
   profile([[-1607,129,top],[-1598,119,top],[-1570,119,top]],5);
   function level(x,z,h){
-    const list=grid.get(floor(x/16)*512+floor(z/16));
+    const list=grid.get(cell(x,z));
     if(!list)return h;
-    let influence=0,total=0,weight=0,path=0,walk=0,foot=0;
+    let total=0,weight=0,path=0,walk=0,foot=0,rim=-3.3;
     for(const q of list){
       const dx=x-q.x,dz=z-q.z,d2=dx*dx+dz*dz;
       if(d2>=16*16)continue;
@@ -26393,42 +26429,62 @@ window.KubachiResort=(()=>{
       // ascent every sample predicts exactly the same road height.
       const along=dx*q.u+dz*q.v,side=dx*q.v-dz*q.u;
       const k=q.len*Math.exp(-along*along/47-side*side/24)*(1-d2/256)**2;
-      const y=q.y+along*q.r,w=ease((q.width+7-Math.sqrt(d2))/7);
-      if(q.asphalt){influence=max(influence,w);total+=y*k;weight+=k}
-      else{foot=max(foot,w);path+=y*k;walk+=k}
+      const y=q.y+along*q.r,edge=q.width+7-Math.sqrt(d2);
+      if(q.asphalt){rim=max(rim,edge);total+=y*k;weight+=k}
+      else{foot=max(foot,edge);path+=y*k;walk+=k}
     }
-    if(walk)h+=(path/walk-h)*foot;
+    let influence=ease(rim/7);
+    if(walk&&foot){
+      foot=ease(foot/7);
+      h+=(path/walk-h)*foot;
+      // Ease into the verge before a crossing instead of following the
+      // abrupt boundary of the road cut across a narrow walking path.
+      influence+=foot*(ease((rim+3.3)/10.3)-influence);
+    }
     return weight?h+(total/weight-h)*influence:h;
   }
   // The exported hillside has triangles up to 7 m across. Split long edges
   // only near the drive, before grading and indexing the shared tyre mesh.
   function refine(geo,ox,oz){
     const {position:p,color:c,normal}=geo.attributes;
-    const pos=Array.from(p.array),colors=Array.from(c.array),edges=new Map(),out=[];
+    const pos=Array.from(p.array),colors=Array.from(c.array),edges=new Map();
     function midpoint(a,b){
       const i=3*a,j=3*b;
-      if((pos[i]-pos[j])**2+(pos[i+2]-pos[j+2])**2<=8.01)return -1;
+      const span=(pos[i]-pos[j])**2+(pos[i+2]-pos[j+2])**2;
+      if(span<=.95)return -1;
+      const x=(pos[i]+pos[j])/2+ox,z=(pos[i+2]+pos[j+2])/2+oz,id=cell(x,z);
+      const near=lots.get(id),paths=span>4.51&&grid.get(id);
+      if(!near&&!paths)return -1;
       const key=min(a,b)*1048576+max(a,b);
       if(edges.has(key))return edges.get(key);
-      const x=(pos[i]+pos[j])/2+ox,z=(pos[i+2]+pos[j+2])/2+oz;
-      const road=grid.get(floor(x/16)*512+floor(z/16))?.some(q=>q.asphalt&&(q.x-x)**2+(q.z-z)**2<100);
+      const road=paths&&paths.some(q=>(q.x-x)**2+(q.z-z)**2<100)||
+        near?.some(q=>dist(q,x,z)<(span>4.51?8:3.05));
       const m=road?pos.length/3:-1;
       if(road)for(let k=0;k<3;k++){
         pos.push((pos[i+k]+pos[j+k])/2);colors.push((colors[i+k]+colors[j+k]+1)>>1);
       }
       edges.set(key,m);return m;
     }
-    function face(a,b,c){
-      const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
-      if(ab>=0&&bc>=0&&ca>=0){
-        face(a,ab,ca);face(ab,b,bc);face(ca,bc,c);face(ab,bc,ca);
-      }else if(ab>=0){face(a,ab,c);face(ab,b,c)}
-      else if(bc>=0){face(b,bc,a);face(bc,c,a)}
-      else if(ca>=0){face(c,ca,b);face(ca,a,b)}
-      else out.push(a,b,c);
+    // Split all edges of a generation together, including the two-edge
+    // case at the border. Every adjacent triangle sees the same midpoints.
+    let out=geo.index.array;
+    for(let pass=0;pass<3;pass++){
+      const idx=out,count=pos.length;
+      out=[];
+      for(let i=0;i<idx.length;i+=3){
+        const a=idx[i],b=idx[i+1],c=idx[i+2];
+        const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+        if(ab>=0&&bc>=0&&ca>=0)out.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+        else if(ab>=0&&bc>=0)out.push(ab,b,bc,a,ab,bc,a,bc,c);
+        else if(bc>=0&&ca>=0)out.push(bc,c,ca,b,bc,ca,b,ca,a);
+        else if(ca>=0&&ab>=0)out.push(ca,a,ab,c,ca,ab,c,ab,b);
+        else if(ab>=0)out.push(a,ab,c,ab,b,c);
+        else if(bc>=0)out.push(b,bc,a,bc,c,a);
+        else if(ca>=0)out.push(c,ca,b,ca,a,b);
+        else out.push(a,b,c);
+      }
+      if(pos.length===count)break;
     }
-    const idx=geo.index.array;
-    for(let i=0;i<idx.length;i+=3)face(idx[i],idx[i+1],idx[i+2]);
     if(pos.length===p.array.length)return;
     for(const [name,attr,values] of [['position',p,pos],['color',c,colors],['normal',normal,pos.length]])
       geo.setAttribute(name,new attr.constructor(new attr.array.constructor(values),3,attr.normalized));
@@ -26477,7 +26533,31 @@ window.KubachiResort=(()=>{
       }
       const base=p.getY(i);
       const h=level(x,z,base+(target-base)*ease(blend));
-      p.setY(i,valley(x,z,h));
+      let y=valley(x,z,h);
+      // Keep the landing flush with the far edge of the pavers.
+      if(abs(x-crest[0])<7&&abs(z-crest[1])<7){
+        const along=(x-crest[0])*dx+(z-crest[1])*dz;
+        y+=(top-y)*ease((2-along)/2)*ease((7-hypot(x-crest[0],z-crest[1]))/3);
+      }
+      // Terrace the very edge of each plot, especially the western plots
+      // between the switchbacks. Keep the centre of the asphalt untouched.
+      for(const q of lots.get(cell(x,z))||empty){
+        const side=abs(q.c*(x-q.x)+q.s*(z-q.z))-q.w/2;
+        const front=q.c*(z-q.z)-q.s*(x-q.x);
+        const d=max(side,abs(front)-q.d/2);
+        if(d>=5)continue;
+        // Front gardens on the downhill side need a level apron, while
+        // thresholds must follow the adjoining pavement on the uphill side.
+        const patio=ease((front+4)/4);
+        const reach=q.v<150?.85:3.5;
+        const k=ease((reach-d)/reach);
+        const terrace=ease((3.45-d)/1.69);
+        const cut=y-q.y;
+        const slope=q.v<150?.36:.12;
+        y+=(1-patio)*(max(-.65,min(.12,cut))-cut)*k+
+          patio*(max(-slope,min(slope,cut))-cut)*terrace;
+      }
+      p.setY(i,y);
       // Remove the old gravel stripe under the grass, including its diagonal approach.
       if(c&&(garden(x,z)||x> -1638&&x< -1547&&abs(z-114.2+(x+1642.7)*.55)<6))
         c.array.set([96,121,69],3*i);
@@ -26514,12 +26594,12 @@ window.KubachiResort=(()=>{
       g.save();g.translate(p.u,p.v);g.rotate(Math.atan2(p.s,p.c)-theta);
       const car=p.type==='parking';
       g.fillStyle=car?'#777270':'#c8bda8';
-      const w=car?42:19,d=car?42:23;
+      const w=car?42:16.5,d=car?42:20;
       g.fillRect(-w,-d,2*w,2*d);
       if(car){
         for(const x of [-39,-6,25])for(let i=-38;i<=38;i+=6)g.fillStyle='#efe4cf',g.fillRect(x,i,13,.44);
       }else{
-        g.fillStyle='#716c65';g.fillRect(-17,-20,2.4,39);g.fillRect(14.6,-20,2.4,39);
+        g.fillStyle='#716c65';g.fillRect(-16,-19,1.3,38);g.fillRect(14.7,-19,1.3,38);
       }
       g.restore();
     }
@@ -27019,7 +27099,7 @@ window.KubachiResort=(()=>{
     const result={8:grid,9:water,7:glow,27:lamp};surfaces.set(mats,result);return result;
   }
   const walks={pond:[...world(603,289),Math.atan2(lake.z-toe[1],lake.x-toe[0])],stairs:[...crest,Math.atan2(dz,dx)],tower:[...tower.p(0,-25),Math.atan2(tower.c,-tower.s)]};
-  return {keys,world,parts,walks,asphalt,hotelStairs,ridgeStairs,grade,clear,pave,build,finish,valley,inPond,fishView,registerRoads,garden};
+  return {keys,world,parts,walks,asphalt,paved,hotelStairs,ridgeStairs,grade,clear,pave,build,finish,valley,inPond,fishView,registerRoads,garden};
 })();
 
 </script>
@@ -30209,7 +30289,7 @@ window.KubachiLight=function(T,renderer){
   const uniforms={
     picture:{value:target.texture},depthMap:{value:target.depthTexture},
     pixel:{value:new T.Vector2()},nearFar:{value:nearFar},projection:{value:projection},
-    sun:{value:1}
+    sun:{value:1},contact:{value:true}
   };
   const shader=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,
     vertexShader:`varying vec2 coord;
@@ -30218,6 +30298,7 @@ window.KubachiLight=function(T,renderer){
       uniform sampler2D picture,depthMap;
       uniform vec2 pixel,nearFar,projection;
       uniform float sun;
+      uniform bool contact;
       float depth(vec2 uv){
         float z=texture2D(depthMap,uv).r;
         return nearFar.x/(1.-z*(1.-nearFar.x/nearFar.y));
@@ -30233,7 +30314,7 @@ window.KubachiLight=function(T,renderer){
       void main(){
         vec3 c=texture2D(picture,coord).rgb;
         float z=depth(coord);
-        if(z<42.){
+        if(contact&&z<42.){
           float radius=clamp(.016*z+.017,.019,.29);
           float r=radius*.43;
           float ao=pairAt(vec2(1.,0.),z,r)+pairAt(vec2(0.,1.),z,r);
@@ -30264,7 +30345,7 @@ window.KubachiLight=function(T,renderer){
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),shader);
   screen.frustumCulled=false;scene.add(screen);
   let frames=0,seconds=0,bypass=false,check=true;
-  return (world,camera,day,dt)=>{
+  return (world,camera,day,dt,contact=true)=>{
     if(bypass)return false;
     renderer.getDrawingBufferSize(size);
     if(size.x*size.y>(touch?1430000:2300000))return false;
@@ -30280,6 +30361,7 @@ window.KubachiLight=function(T,renderer){
     nearFar.set(camera.near,camera.far);
     projection.set(.5*camera.projectionMatrix.elements[0],.5*camera.projectionMatrix.elements[5]);
     uniforms.sun.value=day;
+    uniforms.contact.value=contact;
     renderer.setRenderTarget(target);
     if(check&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
       renderer.setRenderTarget(null);bypass=true;target.dispose();return false;
@@ -39230,7 +39312,9 @@ window.KubachiHighland=async function(canvas){
     if(!interior)weather.outside(camera,!!(car&&cam.driver&&!cam.rear));
     if(!interior&&hypot(x+6,z+1)<48)watchGuests?.(danceClock,f);
     if(fair)window.KubachiFestivalYard.watch(clock,camera);
-    if(!lighting?.(scene,camera,day,dt))renderer.render(scene,camera);
+    // The hotel has its own soft contact shadows. Wide screen-space taps
+    // project several copies of the crockery and rails onto the walls.
+    if(!lighting?.(scene,camera,day,dt,interior!==8))renderer.render(scene,camera);
   }
   function label(p){
     if((p.inside===10||p.inside===21)&&actors.get(p.pid)?.o.visible===false)return null;

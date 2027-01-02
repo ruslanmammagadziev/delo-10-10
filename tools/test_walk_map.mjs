@@ -335,7 +335,19 @@ function clear(a,b){
   const resort=hooks.KubachiResort,pond=resort.parts.find(t=>t.type==='pond');
   // Follow the same quadratic paths as the paving texture. Check actual
   // triangle heights at the centre and near both shoulders, across tile seams.
-  for(const [width,...pts] of resort.asphalt){
+  const villas=resort.parts.filter(q=>q.type==='villa');
+  assert.equal(villas.length,15);
+  for(const q of villas){
+    // Test all four edges of the foundation, including the downhill side.
+    for(let i=-20;i<=20;i++)for(const s of [-1,1])for(const [u,v] of [[s,i/20],[i/20,s]]){
+      const [x,z]=q.p(u*q.w/2,v*q.d/2),gap=q.y-ground(x,z);
+      assert(gap>-.25&&gap<1,'Unsupported or buried villa '+[q.u,q.v,x,z,gap]);
+    }
+    const door=ground(...q.p(0,-q.d/2));
+    assert(Math.abs(door-q.y)<.31,'Villa threshold '+[q.u,q.v,door,q.y]);
+  }
+  assert.equal(resort.paved.length,24);
+  for(const [width,...pts] of [...resort.asphalt,...resort.paved]){
     const length=hypot(.378,.193),centre=[];
     let a=pts[0];
     for(let i=1;i<pts.length;i++){
@@ -355,7 +367,7 @@ function clear(a,b){
         assert(Number.isFinite(y),'Missing road at '+[px,pz]);
         if(prev){
           const next=(y-prev.y)/hypot(px-prev.px,pz-prev.pz);
-          assert(Math.abs(next)<.265,'Steep asphalt at '+[px,pz,next]);
+          assert(Math.abs(next)<.265,'Steep paving at '+[px,pz,next]);
           if(grade!=null)assert(Math.abs(grade-next)<.08,'Road ripple at '+[px,pz,grade,next]);
           grade=next;
         }

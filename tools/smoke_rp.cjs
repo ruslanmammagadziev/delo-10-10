@@ -7,7 +7,8 @@ const click=(page,id)=>page.locator('[data-go="'+id+'"]:visible').first().click(
 const menu=process.argv.includes('--menu');
 const spa=process.argv.includes('--spa');
 const cab=process.argv.includes('--cab');
-const hotel=process.argv.includes('--hotel');
+const resort=process.argv.includes('--resort');
+const hotel=resort||process.argv.includes('--hotel');
 const grades=process.argv.includes('--grades');
 const school=process.argv.includes('--school')||hotel||grades;
 const air=school||process.argv.includes('--air');
@@ -36,7 +37,7 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
  const body=source.replace('return {startRole(role){firstRole=role}', 'return {get testView(){return view},startRole(role){firstRole=role}').replace(key,'window.qa={get live(){return live},get club(){return club},get trip(){return trip},p,h,place,travel,act,close,cam,world,get ready(){return loaded}};'+key);
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--disable-background-timer-throttling']});
  const [a,b]=await Promise.all((cab||air?[0]:[0,1]).map(async i=>{
-   const page=await browser.newPage({viewport:i?{width:844,height:390}:{width:405,height:820},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+   const page=await browser.newPage({viewport:resort?{width:1064,height:604}:i?{width:844,height:390}:{width:405,height:820},isMobile:!resort,hasTouch:!resort,deviceScaleFactor:1});
    pages[i]=page;page.setDefaultTimeout(26000);
    await page.addInitScript(()=>{
      const RTC=window.RTCPeerConnection;
@@ -119,6 +120,22 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
  if(hotel){
    await a.setViewportSize({width:1064,height:604});
    const snap=async(name,delay=600)=>{await a.waitForTimeout(delay);await shot(a,name)};
+   if(resort){
+     const welcome=a.locator('#rc-welcome .rc-skip');
+     await welcome.waitFor({state:'visible',timeout:12000});
+     await welcome.click();
+     assert(await a.evaluate(()=>!KubachiMobile().phone));
+     for(const [name,u,v,angle,pitch] of [
+       ['north-villas',641,93,.03,.015],['east-villas',892,465,1.95,.08],
+       ['pavers',846,232,-1.1,.20],['path-bend',149,487,1.17,.23]
+     ]){
+       await a.evaluate(([u,v,angle,pitch])=>{
+         qa.hour=12;qa.place(...KubachiResort.world(u,v),angle);qa.cam.pitch=pitch;
+       },[u,v,angle,pitch]);
+       await a.waitForFunction(()=>qa.world.ready(qa.p.x,qa.p.z));
+       await snap(name,name==='north-villas'?3500:1800);
+     }
+   }
    await a.evaluate(()=>{qa.hour=12;qa.travel(5)});
    await snap('arrival',2900);
    await a.evaluate(()=>qa.place(-1571,160,1.57));
@@ -128,6 +145,11 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    const visit=(x,z,r,lower=false,hero=1)=>a.evaluate(([x,z,r,lower,hero])=>{
      Object.assign(qa.p,{ix:x,iz:z,lower,a:r,hero,sitting:false,dish:0});qa.cam.yaw=r;
    },[x,z,r,lower,hero]);
+   if(resort){
+     await visit(5.2,-6.5,-1.45);await snap('shelves',1600);
+     await visit(8.6,-6.9,-1.94);await snap('stair-hall',1200);
+     assert.deepEqual(errors,[]);return;
+   }
    await visit(9,5,2.978);await snap('dining',1400);
    await visit(-2.5,2.9,Math.PI/2);await snap('facade');
    await a.evaluate(()=>qa.act('ht:balcony'));

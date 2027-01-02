@@ -105,7 +105,8 @@ if(!live){
     await send(a,{...car,fm:{...fm,id:key,at:Date.now()}});
     assert.equal((await heard()).id,key);
   }
-  for(const [id,ms] of Object.entries({nezhnost:157440,disco:288287,gory:176875,lezginka:226508,cvetok:228180,malboro:122776})){
+  for(const [id,ms] of Object.entries({nezhnost:157440,disco:288287,gory:176875,lezginka:226508,cvetok:228180,malboro:122776,
+    milashka:220343,noch:168750,dila:255884,brodyaga:245368,akushinka:272945,maymun:271830})){
     const lastFrame={...paused,id,ms,at:Date.now()};
     await send(a,{...car,fm:lastFrame});
     assert.deepEqual(await heard(),lastFrame);

@@ -124,7 +124,7 @@ function installMeter(){
     await tap(driver,'library');
     await driver.locator('#car-radio .fm-songs').getByText('На дискотеку!',{exact:true}).tap();
     await together('New songs in both seats','music',id=>id==='disco');
-    for(const key of ['gory','lezginka','cvetok','malboro','glaza']){
+    for(const key of ['gory','lezginka','cvetok','malboro','milashka','noch','dila','brodyaga','akushinka','maymun','glaza']){
       await tap(driver,'next');
       await together('Shared rotation','music',id=>id===key);
     }

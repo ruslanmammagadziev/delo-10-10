@@ -100,7 +100,13 @@ window.KubachiRadio=function(engine,isMuted,unmute,roomNow=Date.now,changed=()=>
     ['gory','Там ревели горы','Miyagi & Andy Panda'],
     ['lezginka','Лезгинка','Kavkaz'],
     ['cvetok','Горный цветок','Кристина'],
-    ['malboro','Мальборо','SAYAN']
+    ['malboro','Мальборо','SAYAN'],
+    ['milashka','Милашка','Эльдар Далгатов'],
+    ['noch','Нас укроет ночь','MACAN, Kiliana'],
+    ['dila','Дила Дарганти, Дила','Патимат Кагирова'],
+    ['brodyaga','Бродяга','Эльбрус Джанмирзоев, Alexandros Tsopozidis'],
+    ['akushinka','Акушинка','Патимат Кагирова'],
+    ['maymun','Маймун','Патимат Кагирова']
   ].map(([key,name,artist])=>({key,name,artist,url:'audio/road/'+key+'.mp3'}));
   const musicCount=tracks.length;
   const broadcast=window.KubachiBroadcast(profile);

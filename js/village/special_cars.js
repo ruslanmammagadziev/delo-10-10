@@ -799,7 +799,9 @@ window.KubachiSport=function(T,n,paint=0,driver,fitDriver,scene,ground){
         const lateral=abs(tyreNormal.z*cos(angle)+tyreNormal.x*sin(angle));
         const travel=p.onStone?(h-y)/max(.5,root.matrixWorld.elements[5]):
           (gap+D*(1-alignment)+(ev?.0896:.0798)*lateral)/alignment;
-        hub.position.y+=max(p.lift?-.058:-reach-.063,travel);
+        // A bank sampled above the wheel arch is a wall, not additional
+        // suspension stroke. Bound compression as well as rebound.
+        hub.position.y+=min(reach,max(p.lift?-.058:-reach-.063,travel));
       }
       spin.rotation.z-=speed*dt/D;
     }

@@ -12,7 +12,7 @@ window.KubachiLight=function(T,renderer){
   const uniforms={
     picture:{value:target.texture},depthMap:{value:target.depthTexture},
     pixel:{value:new T.Vector2()},nearFar:{value:nearFar},projection:{value:projection},
-    sun:{value:1}
+    sun:{value:1},contact:{value:true}
   };
   const shader=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,
     vertexShader:`varying vec2 coord;
@@ -21,6 +21,7 @@ window.KubachiLight=function(T,renderer){
       uniform sampler2D picture,depthMap;
       uniform vec2 pixel,nearFar,projection;
       uniform float sun;
+      uniform bool contact;
       float depth(vec2 uv){
         float z=texture2D(depthMap,uv).r;
         return nearFar.x/(1.-z*(1.-nearFar.x/nearFar.y));
@@ -36,7 +37,7 @@ window.KubachiLight=function(T,renderer){
       void main(){
         vec3 c=texture2D(picture,coord).rgb;
         float z=depth(coord);
-        if(z<42.){
+        if(contact&&z<42.){
           float radius=clamp(.016*z+.017,.019,.29);
           float r=radius*.43;
           float ao=pairAt(vec2(1.,0.),z,r)+pairAt(vec2(0.,1.),z,r);
@@ -67,7 +68,7 @@ window.KubachiLight=function(T,renderer){
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),shader);
   screen.frustumCulled=false;scene.add(screen);
   let frames=0,seconds=0,bypass=false,check=true;
-  return (world,camera,day,dt)=>{
+  return (world,camera,day,dt,contact=true)=>{
     if(bypass)return false;
     renderer.getDrawingBufferSize(size);
     if(size.x*size.y>(touch?1430000:2300000))return false;
@@ -83,6 +84,7 @@ window.KubachiLight=function(T,renderer){
     nearFar.set(camera.near,camera.far);
     projection.set(.5*camera.projectionMatrix.elements[0],.5*camera.projectionMatrix.elements[5]);
     uniforms.sun.value=day;
+    uniforms.contact.value=contact;
     renderer.setRenderTarget(target);
     if(check&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
       renderer.setRenderTarget(null);bypass=true;target.dispose();return false;

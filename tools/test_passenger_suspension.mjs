@@ -19,13 +19,14 @@ for(const name of ['circle_scene','market_row','landscape','panel_damage','crash
 const packed=name=>gunzipSync(read('site/highland/'+name+'.kz'));
 const atlas=JSON.parse(packed('atlas')),garage=atlas.garage;
 garage.push(...KubachiSport.specs);
-const X=53,Z=72,slope=.131,ground=x=>slope*(x-X);
+let bank=null;
+const X=53,Z=72,slope=.131,ground=(x,z)=>bank?bank(x,z):slope*(x-X);
 const scene=new T.Scene(),cars=new Map();
 const scenery=KubachiLandscape(T,scene,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),{load(){}});
 const rock=new T.Matrix4().makeRotationZ(Math.atan(slope));
 rock.scale(new T.Vector3(3.3,3.3,3.3)).setPosition(X,0,Z);
 scenery.screeAt(rock);
-const tyre=(x,z)=>ground(x)+scenery.tyreRise(x,z,ground,true);
+const tyre=(x,z)=>ground(x,z)+scenery.tyreRise(x,z,ground,true);
 const world={atlas:{garage,routes:[]},ground,scenery,pass:()=>true,ready:()=>true};
 const coach=KubachiCoachwork(T,atlas,cars,{ground:tyre,scene});
 const {abs,max,min}=Math;
@@ -151,3 +152,31 @@ console.table(results);
   model.dispose();
   console.log('PASS boarding before the first packet, stable rest, true lift and dismount');
 }
+
+// Approach a road cut at an angle: one front wheel is on the steep face
+// while the other three can still be on the road. Test actual hub matrices.
+for(let car=0;car<garage.length;car++){
+  const model=rig(car),p={car,x:0,z:0,a:0,speed:0},drive=KubachiDriveMotion(world,p);
+  let peak=0,low=0;
+  for(const side of [-1,1]){
+    bank=(x,z)=>max(0,side*z+.52*x)*1.94;
+    for(const a of [-.54,0,.54]){
+      for(let j=0;j<=60;j++){
+        Object.assign(p,{z:side*(j/15-2),a,speed:0,x:0});
+        if(!j)drive.reset();
+        drive.step(1/30,0,side);
+        const frame=[{car,x:p.x,z:p.z,a:p.a,speed:p.speed,wheelAngle:.47*side,peer:true,pid:'bank',vehicle:'slope'}];
+        drive.presentCars(frame,1/30);
+        const u=frame[0],reach=u.chassis.travel;
+        const offsets=[...model.draw(p,1/30,j/30),...model.draw(u,1/30,j/30)];
+        assert(offsets.every(Number.isFinite));
+        peak=max(peak,...offsets);low=min(low,...offsets);
+        assert(peak<=reach+.0001&&low>=-reach-.0631,
+          'Detached wheel '+JSON.stringify({car,side,a,j,peak,low,reach}));
+      }
+    }
+  }
+  assert(peak>.02&&low<-.02,'Suspension frozen '+car);
+  model.dispose();
+}
+console.log('PASS all models on both banks, angled approaches and full steering lock');

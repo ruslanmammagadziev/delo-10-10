@@ -63,7 +63,7 @@ ride(air());
 assert.equal(air().id,'nezhnost');
 assert.equal(p.radio.debug().track,'nezhnost');
 assert.equal(p.player.src,'audio/road/nezhnost.mp3');
-const afterHollyflame=['postoy','dym','sax','nebo','disco','gory','lezginka','cvetok','malboro','glaza'];
+const afterHollyflame=['postoy','dym','sax','nebo','disco','gory','lezginka','cvetok','malboro','milashka','noch','dila','brodyaga','akushinka','maymun','glaza'];
 for(const id of afterHollyflame){
   d.click('next');ride(air());
   assert.equal(p.radio.debug().track,id);
