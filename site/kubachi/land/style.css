@@ -78,6 +78,17 @@ h2{font:800 clamp(46px,7vw,104px)/.92 var(--show);text-wrap:balance}
 .cast img{cursor:pointer}
 
 
+/* three things to do after looking around: whole rows are the buttons */
+.rows{background:var(--sun);color:var(--niello);padding:clamp(28px,4vw,60px) var(--edge)}
+.rows a{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:clamp(16px,3vw,44px);max-width:1280px;margin:auto;padding:clamp(20px,2vw,28px) 0;border-bottom:4px solid var(--niello);text-decoration:none;font-weight:700;line-height:1.35}
+.rows a:last-child{border:0}
+.rows b{display:block;font:800 clamp(38px,6vw,88px)/.95 var(--show);margin-bottom:8px}
+.rows svg{width:clamp(38px,4.6vw,66px);fill:currentColor}
+.rows .to{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.rows a:hover .to{transform:translateX(10px)}
+.rows a:active{opacity:.7}
+.rows :focus-visible{outline-color:var(--niello)}
+
 footer{position:relative;isolation:isolate;overflow:hidden;min-height:86svh;display:flex;flex-direction:column}
 footer .sky img{object-position:38% 60%}
 footer::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#0a101500 40%,#0a1015e6)}
@@ -85,8 +96,6 @@ footer::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-
 .end h2{font-size:clamp(70px,13vw,190px);margin-bottom:34px;text-shadow:0 4px 34px #0009}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 34px;padding:22px var(--edge) max(26px,env(safe-area-inset-bottom));font-weight:800}
 .foot img{margin-right:auto}
-.foot a{min-height:44px;display:inline-flex;align-items:center;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:#ffffff66}
-.foot a:hover{text-decoration-color:var(--sun)}
 
 dialog{margin:auto;border:0;padding:0;background:#000;border-radius:18px;overflow:hidden;width:min(1180px,94vw);max-height:94svh}
 dialog::backdrop{background:#0a1015e0}
@@ -114,7 +123,8 @@ dialog video{width:100%;max-height:94svh;aspect-ratio:16/9;background:#000}
   .cast img{height:400px}
   .cast canvas{--tall:min(350px,86vw);top:calc(400px - var(--tall))}
   .cast li:nth-child(n) canvas{--lean:0px}
-  .foot img{width:150px;margin:0 100% 8px 0}
+  .rows a{font-size:16px;column-gap:12px}.rows b{font-size:clamp(32px,10vw,60px)}.rows .to{width:28px}
+  .foot img{width:150px}
   dialog video{aspect-ratio:9/16;width:auto;margin:auto}
   dialog{width:fit-content;max-width:94vw}
 }
