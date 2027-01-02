@@ -191,6 +191,15 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     if(inflight)return heartbeat;
     return heartbeat=updatePresence(t);
   }
+  // Far roster replies can reuse coordinates for several polls. A meeting
+  // needs a current pose even when the roster itself has not changed.
+  async function refreshMeeting(){
+    const visit=seat;
+    if(inflight)await heartbeat;
+    if(!visit||seat!==visit)return;
+    farCache=null;
+    await sync(performance.now());
+  }
   async function updatePresence(t){
     const run=gen,order=operation;inflight=true;lastSync=t;
     try{
@@ -588,7 +597,7 @@ window.KubachiLiveWorld=function({ui,cloud,p,trip,social,el,b,html,icon,sheet,to
     now,submit,byId,show,draw,refreshSeat:()=>sync(performance.now()),seat:()=>seat,self:()=>self,roster:()=>roster.filter(u=>!u.away),
     current:()=>opened()===liveId?page:'',wake:()=>{due=0},signal:key=>{gesture=key;gestureAt=Math.round(now());due=0}}):null;
   return {festival,get pendingWork(){return opened()===liveId&&page==='work'?focus||'auto':''},start(hideName=false){started=true;anonymous=hideName;retryAt=0},cancelEntry(){festival?.cancelRedirect();if(!seat&&busy&&!joining)reset()},act,tick,phone,leave,prompt,nearby,caption:label,list:()=>show(),get active(){return active()},
-    arrivalPoint,byId,area,get connected(){return active()&&performance.now()-seen<12000},
+    arrivalPoint,byId,area,refreshMeeting,get connected(){return active()&&performance.now()-seen<12000},
     get busLag(){return seat&&now()-busStamp<2300?busLag:0},
     get shuttle(){return seat&&shuttle?.[1]>now()?shuttle:null},
     dispatch:mode=>visit({action:'shuttle',seat,mode}),

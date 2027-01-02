@@ -62,6 +62,66 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
     }
     await passenger.locator('#pad [data-go="nb:lift:'+a+'"]').waitFor({state:'visible'});
     console.log('PUBLIC',await info());
+    async function meetMoving(party){
+      await passenger.evaluate(()=>qa.travel(0));
+      const pid=party?await passenger.evaluate(()=>qa.trip.state.peers[0].pid):a;
+      const action=party?'meet'+pid:'lv:meet:'+pid;
+      await passenger.waitForFunction(({party,pid})=>{
+        const u=party?qa.trip.state.peers[0]:qa.live.byId(pid);
+        return u&&Math.hypot(qa.p.x-u.x,qa.p.z-u.z)>300;
+      },{party,pid});
+      if(party){
+        await passenger.evaluate(()=>qa.act('friends'));
+      }else{
+        await passenger.keyboard.press('KeyM');
+        await passenger.locator('[data-view="person:'+pid+'"]').click();
+      }
+      await driver.keyboard.down('KeyW');
+      if(party)await passenger.locator('[data-go="'+action+'"]').filter({hasText:'Подойти'}).waitFor();
+      else await passenger.waitForFunction(id=>Math.abs(qa.live.byId(id).net.speed)>1.9,pid);
+      console.log('On the move',await info());
+      await click(passenger,action);
+      await passenger.waitForFunction(()=>qa.p.x< -300,null,{timeout:10500});
+      await driver.keyboard.up('KeyW');
+      const landed=await passenger.evaluate(()=>{
+        const {x,z,car,ride}=qa.p;
+        return {x,z,car,ride,ready:qa.world.ready(x,z),opened:qa.opened};
+      });
+      console.log('Approached',landed);
+      assert(landed.ready&&landed.car<0&&!landed.ride&&!landed.opened);
+      assert.deepEqual(errors,[]);
+    }
+    if(process.argv.includes('--meet')){
+      await driver.evaluate(id=>qa.act('lv:meet:'+id),b);
+      assert(await driver.evaluate(()=>qa.p.car>=0));
+      await passenger.evaluate(()=>qa.travel(2));
+      await passenger.waitForFunction(()=>qa.p.x>0&&qa.world.ready(qa.p.x,qa.p.z));
+      // Keep the original street pending until the other person has relocated.
+      await passenger.evaluate(id=>{
+        const ready=qa.world.ready;
+        qa.world.ready=(x,z)=>x>=-300&&ready(x,z);
+        qa.releaseStreet=()=>{qa.world.ready=ready};
+        qa.pendingMeeting=qa.act('lv:meet:'+id);
+      },a);
+      await driver.evaluate(()=>qa.travel(0,true));
+      await passenger.evaluate(()=>qa.pendingMeeting);
+      console.log('Reroute',await passenger.evaluate(id=>[qa.p.x,qa.p.z,qa.live.byId(id)?.net.x],a));
+      assert(await passenger.evaluate(()=>Math.hypot(qa.p.x+18.8,qa.p.z-7.58)<7));
+      await driver.evaluate(()=>qa.travel(3,true));
+      await passenger.waitForFunction(id=>qa.live.byId(id)?.x< -300,a);
+      // Starting to drive while the street loads must invalidate the old request.
+      await passenger.evaluate(async id=>{
+        const pending=qa.act('lv:meet:'+id);
+        qa.travel(0,true);
+        qa.releaseStreet();
+        await pending;
+      },a);
+      assert(await passenger.evaluate(()=>qa.p.car>=0&&qa.p.x> -100));
+      console.log('Target moved while loading, late teleport cancelled on driving OK');
+      await meetMoving(false);
+      console.log('Public map to moving driver OK');
+      return;
+    }
     if(process.argv.includes('--reconnect')){
       await driver.keyboard.press('KeyM');
       await driver.locator('[data-view=day]').click();
@@ -144,6 +204,17 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
     await passenger.waitForFunction(()=>qa.p.rideConfirmed);
     console.log('BOARDING confirmed',await info());
     await driver.waitForFunction(()=>qa.p.passengers?.some(Boolean));
+    if(process.argv.includes('--party-meet')){
+      await paired(page=>page.evaluate(()=>qa.act('meet'+qa.trip.state.peers[0].pid)));
+      assert(await passenger.evaluate(()=>qa.p.rideConfirmed&&!!qa.p.ride));
+      assert(await driver.evaluate(()=>qa.p.car>=0));
+      await go(passenger,'exit');
+      await passenger.waitForFunction(()=>!qa.p.ride);
+      await driver.waitForFunction(()=>!qa.p.passengers?.some(Boolean));
+      await meetMoving(true);
+      console.log('Driver and passenger stay seated, pedestrian meets moving party OK');
+      return;
+    }
     if(keyboard){
       await driver.keyboard.press('KeyK');
       await driver.waitForSelector('[data-go="lf:quick:'+b+'"]');

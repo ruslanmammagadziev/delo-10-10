@@ -130,7 +130,7 @@ body:has(#play.village-hud :is(#wanted:not([hidden]),#quick,.test-links,#jest)) 
 .co-peer[data-signal=slow] small,.co-peer[data-signal=lost] small{color:#ffd593}
 .co-peer button{background:none;box-shadow:none;font-size:13px;border:1px solid #ffffff2b;padding:5px 8px;min-height:44px}
 .co-peer>button{height:44px;border-radius:50%;color:#fff}
-.co-tools{grid-column:1/-1}
+.co-tools{grid-column:1/-1;flex-wrap:wrap}
 .co-tools .co-meet{min-width:86px;color:#ffe1a5;background:#ffda9415;border-color:#ffde9655;flex:auto}
 .co-tools .co-link{gap:5px;flex:1 0 auto;color:#d2e1e1}
 .co-tools [data-link=live]{color:#9bead8;background:#44cfad19;border-color:#46d6b568}

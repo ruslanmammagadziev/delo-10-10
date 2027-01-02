@@ -52,6 +52,7 @@
   const dist=(x,z)=>hypot(p.x-x,p.z-z),distance=i=>dist(...spots[i]);
   const closest=()=>spots.reduce((best,a,i)=>distance(i)<distance(best)?i:best,0);
   const S={},ctx={S,T,weather:world.weather,scenery:world.scenery,studio:world.studio,renderer:world.renderer,hero:world.person(p.look,0,p.hero),V:{}};
+  let meetingRequest=0;
   let opened='',cleanup,marker=null,run,partner,peers=[],touchX=0,touchY=0,drag,keys=new Set(),driveKeys=new Set(),touches=new Map(),boostSlides=new Set(),lastHUD='',lastMove=0;
   let sprint=false,guided=false;
   const icons={
@@ -143,6 +144,7 @@
   const nearestSpot=()=>spots.reduce((i,_,j)=>((j<=11||j===17)&&distance(j)<distance(i))?j:i,0);
   function pauseGame(direct=''){
     if(!loaded||opened||custody.active||play.hidden||document.hidden)return;
+    meetingRequest++;
     radio.close();ring.hide();releaseInputs();paneTap=null;
     window.dispatchEvent(new Event('kubachi-menu-pause'));
     const racing=sharedRace(),online=!!(live.active||trip.state);
@@ -226,6 +228,7 @@
     tg.back(back);
   }
   function close(next){
+    meetingRequest++;
     if(pauseState)resumeGame();
     const wasChat=opened==='chat';
     if(opened==='liveWorld'&&!live.active)live.cancelEntry();
@@ -519,6 +522,7 @@
     if(fresh&&!drag){cam.yaw=driver.a;cam.carArm=null}
   }
   function place(x,z,a,surface,keepPark=false){
+    meetingRequest++;
     p.horse=0;
     lastDriver=p.rideOrigin=p.rideVehicle=null;p.rideConfirmed=p.rideInstant=false;p.pedal=0;
     if(p.inside===8)hotel.clear();
@@ -831,7 +835,7 @@
   const remotePeer=pid=>peers.find(u=>u.pid===pid&&u.remote)||trip.state?.peers.find(u=>u.pid===pid);
   const directLabels={none:'Прямая связь',offer:'Подключиться',request:'Ждём ответа',pairing:'Соединяем…',live:'Напрямую',backup:'Через сервер'};
   const directState=pid=>trip.direct?.(pid)??'unavailable';
-  const peerActions={board:'Сесть',ask:'Подвези',car:'К авто',guest:'В гости',home:'В дом',cafe:'В кафе',meet:'К другу'};
+  const peerActions={board:'Сесть',approach:'Подойти',car:'К авто',guest:'В гости',home:'В дом',cafe:'В кафе',meet:'К другу'};
   const inVehicle=u=>u.pid===p.ride||u.ride===trip.state.me||u.ride&&u.ride===p.ride;
   const drivingPeer=u=>u.ride?remotePeer(u.ride):u;
   const peerReady=u=>u&&linkState(u.pid)!=='lost'&&!u.stale;
@@ -843,13 +847,13 @@
     const v=drivingPeer(u);
     if(!peerReady(v))return ['Ждём водителя',''];
     const d=dist(v.x,v.z),away=d<4?'рядом':d<1000?Math.round(d)+' м':(d/1000).toFixed(1).replace('.',',')+' км';
-    if(p.ride)return [away,''];
+    if(p.ride||p.car>=0)return [away,''];
     if(v.car>=0){
       if(trip.state.chase?.phase==='live'&&trip.state.chase.members.includes(v.pid))return ['В погоне',''];
       if(trip.state.duel?.members.includes(v.pid)&&['live','grid'].includes(trip.state.duel.phase))return ['На заезде',''];
-      if(!seatFree(v))return [cars[v.car]+' · мест нет',''];
+      if(!seatFree(v))return [cars[v.car]+' · мест нет','approach'];
       const info=v.disabled?'Машина заглохла':inFlight(v)?'В воздухе':u.ride?'Пассажир · '+v.name:cars[v.car];
-      if(inFlight(v)||movingCar(v))return [info+' · '+away,'ask'];
+      if(inFlight(v)||movingCar(v)||abs(v.speed||0)>.15||v.run||v.to?.run)return [info+' · '+away,'approach'];
       return [info+' · '+away,nearCar(v.pid)?'board':'car'];
     }
     return v.inside===22?[v.residence!=null?VillageRules.properties[v.residence]:'В гостях · '+kin.family(v.visit).host.name,'guest']:
@@ -859,7 +863,7 @@
   function peerRow(u){
     return '<article class="co-peer" data-seat="'+u.pid+'"><div class="co-info"><strong></strong><small></small></div>'+
       '<button data-go="whisper'+u.pid+'" aria-label="Написать лично">'+icon('chat',20)+'</button>'+
-      '<div class="co-tools">'+b('directPeer'+u.pid,icon('link',16)+'<span></span>','co-link')+b('meet'+u.pid,'','co-meet')+'</div></article>';
+      '<div class="co-tools">'+b('directPeer'+u.pid,icon('link',16)+'<span></span>','co-link')+b('meet'+u.pid,'','co-meet')+b('askStop'+u.pid,'Подвези')+'</div></article>';
   }
   function refreshCompany(){
     const r=trip.state,net=$('co-net');
@@ -879,7 +883,8 @@
       const key=[identity,summary,action,direct,signal].join('|');
       if(card.dataset.render===key)continue;
       card.dataset.render=key;card.dataset.signal=signal;
-      const [chat,quick,go]=card.querySelectorAll('button');
+      const [chat,quick,go,ask]=card.querySelectorAll('button');
+      ask.hidden=action!=='approach'||!seatFree(drivingPeer(u));
       chat.setAttribute('aria-label','Написать лично · '+identity);
       card.querySelector('strong').textContent=identity;
       card.querySelector('small').textContent=summary;
@@ -988,7 +993,7 @@
         if(host?.inside===22)return kin.meet(host);
         if(host?.inside===21&&!crew.open()&&!convoy.open())return meet(host);
         if((host?.court||yardInvite)&&!crew.open()&&!convoy.open())return court.open();
-        if(host&&peerReady(host)&&!(host.car>=0&&(inFlight(host)||movingCar(host))))meet(host,true);
+        if(host&&peerReady(host)&&p.car<0&&!p.ride)meet(host,true);
         else if(host)return friends();
         else close();
         if(crew.open())return crew.page();
@@ -998,23 +1003,24 @@
     }catch(e){sheet('Не удалось войти',para(e.message==='closed'?'Все места заняты или поездка уже закончилась.':'Проверь связь и попробуй ещё раз.')+b(invite?'accept':'host','Повторить'))}
   }
   function meet(u,arriving=false,taxi=false){
-    if(!peerReady(u)||inVehicle(u)||p.ride)return friends();
+    if(p.car>=0||p.ride)return toast('Сначала выйди из машины');
+    if(!peerReady(u)||inVehicle(u))return friends();
+    const pid=u.pid;
     u=drivingPeer(u);
     if(!peerReady(u))return friends();
     if(u.car>=0){
       const [,action]=peerAction(u);
       if(!action)return friends();
-      if(action==='ask')return arriving?friends():phone.openChat(u.pid,'Остановись, пожалуйста, я подсяду');
+      if(action==='approach'||!world.ready(u.x,u.z))return taxi?false:approachPlayer(pid,true);
       if(action==='board'&&!arriving)return boardPassenger(u.pid);
       if(p.hover){close();return toast('Сначала посади машину')}
-      if(p.car>=0){inCar(false);if(p.car>=0){close();return}}
       const spot=doorSpot(u);
-      if(!spot&&world.ready(u.x,u.z)){close();return toast('У дверей тесно. Попроси остановиться на открытом месте.')}
-      const off=world.atlas.garage[u.car][2]/2000+.82;
-      close();place(spot?.x??u.x-sin(u.a)*off,spot?.z??u.z+cos(u.a)*off,u.a,spot?.y,true);
+      if(!spot){close();return toast('У дверей тесно. Попроси остановиться на открытом месте.')}
+      close();place(spot.x,spot.z,u.a,spot.y,true);
       if(taxi)return true;
       return toast('У машины · нажми «Сесть»',2300);
     }
+    if(!u.inside&&(u.run||u.to?.run||u.horse||abs(u.speed||0)>.15))return approachPlayer(pid,true);
     if(u.inside===22)return kin.meet(u);
     if(u.inside===21)return enterFamily(false,u);
     if(u.inside===10){
@@ -1257,38 +1263,56 @@
     names.guest=u.name;
     if(marker==='guest'&&distance('guest')<3){marker=null;lastHUD='';toast(u.name+' рядом')}
   }
-  async function meetGuest(u,track){
-    if(!u||u.away||run||live.festival.driving||duel.active()||custody.active||deals.playing()||p.ride||p.climb||p.hover||p.carriedHandle||law.rank())
-      return toast('Сначала заверши текущее занятие');
+  function meetingBlocked(){
+    return run||live.festival.driving||duel.active()||custody.active||deals.playing()||
+      p.hit||p.climb||p.hover||p.carriedHandle||law.rank();
+  }
+  function meetGuest(u,track){
+    if(!track&&(p.car>=0||p.ride))return toast('Сначала выйди из машины или выбери «Показать путь»');
+    if(!u||u.away||meetingBlocked())return toast('Сначала заверши текущее занятие');
     if(track){
       guestTarget=u.pid;marker='guest';close();trackGuest(u);lastHUD='';return;
     }
-    if(p.car>=0)return toast('Сначала выйди из машины или выбери «Показать путь»');
     if(u.inside===10){close();travel(1);return}
-    if(u.riding||u.stale||Math.abs(u.net.speed)>1.9||u.lift>.3)return toast('Игрок в пути. Выбери «Показать путь»');
-    const who=u.pid;
-    if(!world.ready(u.x,u.z)){
-      world.preloadMeeting(u.x,u.z);
-      toast('Загружаем улицу…');
-      for(let i=0;i<75&&!world.ready(u.x,u.z);i++){
-        if(opened!=='liveWorld'||!live.byId(who))return;
-        if(i===40)world.preloadMeeting(u.x,u.z);
-        await new Promise(resolve=>setTimeout(resolve,90));
+    return approachPlayer(u.pid,false);
+  }
+  async function approachPlayer(pid,party){
+    // The atlas resumes play before dispatching its button. A profile may
+    // stay open instead. Cancel only if the user leaves that context.
+    const request=++meetingRequest,menu=opened,session=party?trip.state?.room:live.seat;
+    const current=()=>request===meetingRequest&&opened===menu&&!document.hidden&&
+      session===(party?trip.state?.room:live.seat);
+    const target=()=>{
+      if(!party)return live.byId(pid);
+      const peer=remotePeer(pid);
+      return peerReady(peer)?drivingPeer(peer):null;
+    };
+    const start=performance.now();
+    let loading=false,refreshed=false;
+    while(current()){
+      if(p.car>=0||p.ride)return toast('Сначала выйди из машины');
+      if(meetingBlocked())return toast('Сначала заверши текущее занятие');
+      const u=target(),elapsed=performance.now()-start;
+      if(!u||u.away||u.inside||party&&!peerReady(u))return toast('Игрок уже не здесь');
+      if(elapsed>7000)return toast('Не удалось загрузить место встречи. Попробуй ещё раз');
+      const pose=party?u:u.net;
+      if(!world.ready(pose.x,pose.z)){
+        if(!loading)toast('Загружаем улицу…');
+        loading=true;
+        world.preloadMeeting(pose.x,pose.z);
+        await new Promise(resolve=>setTimeout(resolve,100));
+        continue;
       }
-    }
-    u=live.byId(who);
-    if(opened!=='liveWorld'||!u||u.away||u.inside||u.riding||Math.abs(u.net.speed)>1.9||!world.ready(u.x,u.z)||
-       p.car>=0||p.ride||run||law.rank()||p.hit||p.climb||p.carriedHandle||u.stale)return toast('Место изменилось. Выбери «Показать путь»');
-    const walkBody={x:u.x,z:u.z,car:-1,inside:0,a:u.a||0};
-    for(const radius of (u.car>=0?[2.35,3.8,5]:[1.65,2.6,3.8])){
-      for(let i=0;i<12;i++){
-        const angle=(u.a||0)+PI/2+i*PI/6,x=u.x+cos(angle)*radius,z=u.z+sin(angle)*radius;
-        if((u.car>=0&&radius<3&&i%6!==0)||!world.pass(walkBody,x,z)||abs(world.ground(x,z)-world.ground(u.x,u.z))>1.1)continue;
-        if(live.people.some(q=>q!==u&&!q.inside&&!q.away&&hypot(q.x-x,q.z-z)<(q.car>=0?3:.93)))continue;
-        close();marker=null;place(x,z,angle+PI-.37,undefined,true);live.wake();return;
+      if(!party&&!refreshed&&(u.far||u.stale||live.clock()-u.at>900)){
+        refreshed=true;
+        await live.refreshMeeting();
+        continue;
       }
+      if(!party&&(!live.connected||live.clock()-u.at>2600))return toast('Ждём свежие координаты игрока. Попробуй ещё раз');
+      const spot=meetingSpot(pose);
+      if(!spot)return toast('Нет свободного места рядом. Попробуй ещё раз');
+      close();marker=null;place(spot.x,spot.z,spot.a,spot.y,true);live.wake();return;
     }
-    toast('Здесь тесно. Выбери «Показать путь»');
   }
   const targetOf=g=>run?.finish??marker??g?.at;
   function within(g){
@@ -2319,12 +2343,34 @@
   // against the current terrain and nearby cars, including on a forced exit.
   function doorSpot(c){
     if(!c||c.car<0)return;
-    const {x,z,a}=c,s=world.atlas.garage[c.car],w=s[2]/2000+.73,l=s[1]/2000+.73;
+    const s=world.atlas.garage[c.car],w=s[2]/2000+.73,l=s[1]/2000+.73;
+    const spots=c===shuttle.bus?
+      [[.2,w],[-.86,w],[1.14,w],[-1.88,w],[.2,-w],[-.86,-w],[1.14,-w],[-1.88,-w],[-l,.64],[-l,-.64]]:
+      [[.2,w],[-.86,w],[.2,-w],[-.86,-w],[1.14,w],[1.14,-w],[-l,0],[l,0]];
+    return standingSpot(c,spots);
+  }
+  function meetingSpot(c){
+    // Stay beside the vehicle or behind its direction of travel, including
+    // when reversing. A passenger's public pose may omit the vehicle model.
+    const vehicle=c.car>=0||c.riding,size=world.atlas.garage[c.car];
+    const side=vehicle?(size?size[2]/2000:1.25)+1.55:c.horse?2.1:1.65;
+    const back=vehicle?(size?size[1]/2000:3.1)+1.35:c.horse?2.6:1.85;
+    const speed=c.velocity?.[0]??c.speed??c.travelSpeed??0,dir=speed<0?-1:1;
+    const spots=[];
+    for(const depth of [.35,back*.55,back]){
+      for(const width of [side,side+1.1])spots.push([-dir*depth,width],[-dir*depth,-width]);
+    }
+    spots.push([-dir*back,1],[-dir*back,-1],[-dir*back,0]);
+    if(!c.riding&&!c.run&&!c.to?.run&&abs(speed)<.15)spots.push([dir*back,0],[dir*back,side],[dir*back,-side]);
+    return standingSpot(c,spots,true);
+  }
+  function standingSpot(c,spots,meeting=false){
+    const {x,z,a=0}=c;
     const base=world.ground(x,z);
     if(base==null)return;
     const walker={x,z,a,car:-1,inside:0};
     const crowd=[...peers,...sharedStreet.traffic(motion.traffic()),...street];
-    if(live.active)crowd.push(...live.nearby());
+    if(live.active)crowd.push(...(meeting?live.people:live.nearby()));
     for(const q of [...crowd,p])if(q.park&&q.car<0)crowd.push(q.park);
     const blocked=(q,X,Z)=>{
       if(q===c||q.pid&&q.pid===c.pid||q.inside||q.ride||q.riding||q.busSeat||q.stale||q.away||abs(X-q.x)>14||abs(Z-q.z)>14)return false;
@@ -2335,11 +2381,9 @@
       const along=dx*cos(q.a)+dz*sin(q.a),reach=(q.speed||0)*.62;
       return along>Math.min(0,reach)-size[1]/2000-.46&&along<Math.max(0,reach)+size[1]/2000+.46;
     };
-    const spots=c===shuttle.bus?
-      [[.2,w],[-.86,w],[1.14,w],[-1.88,w],[.2,-w],[-.86,-w],[1.14,-w],[-1.88,-w],[-l,.64],[-l,-.64]]:
-      [[.2,w],[-.86,w],[.2,-w],[-.86,-w],[1.14,w],[1.14,-w],[-l,0],[l,0]];
     for(const [u,v] of spots){
       const X=x+cos(a)*u-sin(a)*v,Z=z+sin(a)*u+cos(a)*v;
+      if(meeting&&!world.ready(X,Z))continue;
       const y=world.walkFloor(X,Z,base+.85);
       if(y==null||abs(y-base)>1.05||!world.footPass(walker,X,Z,y))continue;
       if(crowd.some(q=>blocked(q,X,Z))||p.cattle?.some(q=>hypot(X-q.x,Z-q.z)<1.42))continue;
@@ -3853,6 +3897,11 @@
     if(id==='openChat'){radio.close();return phone.openChat()}
     if(id==='companyChat')return phone.openChat('');
     if(id?.startsWith('whisper'))return phone.openChat(id.slice(7));
+    if(id?.startsWith('askStop')){
+      const peer=remotePeer(id.slice(7)),driver=peer&&drivingPeer(peer);
+      if(peerReady(driver)&&driver.car>=0)return phone.openChat(driver.pid,'Остановись, пожалуйста, я подсяду');
+      return refreshCompany();
+    }
     if(id?.startsWith('directPeer'))return directContact(id.slice(10));
     if(id?.startsWith('allowPeer'))return directContact(id.slice(9),true);
     if(id==='tripRetry'){trip.send();$('co-net').textContent='Проверяем связь…';companyTick=performance.now()+1000;return}
@@ -4518,10 +4567,13 @@
       if(crew.open())return crew.page();
       if(r.chase?.phase==='invite')return convoy.panel();
       const friend=r.peers.find(u=>u.pid===seat);
-      if(r.village&&friend&&!friend.inside&&dist(friend.x,friend.z)<12){close();toast('Вы вместе · можно садиться в машину');return}
+      if(r.village&&friend&&!friend.inside&&dist(friend.x,friend.z)<12){
+        close();
+        toast(nearCar(friend.pid)?'Вы вместе · можно садиться в машину':'Вы рядом');
+        return;
+      }
       if(friend?.court)return court.open();
-      if(friend&&peerReady(friend)&&!p.ride&&!p.wanted&&!p.carriedHandle&&
-        !(friend.car>=0&&(inFlight(friend)||movingCar(friend))))return meet(friend,true);
+      if(friend&&peerReady(friend)&&p.car<0&&!p.ride&&!p.wanted&&!p.carriedHandle)return meet(friend,true);
       friends();toast('Вы вместе · выбери, где встретиться');
     }});
   const live=KubachiLiveWorld({ui:{world,T,h,cam,meetGuest,carPhoto,rideButton,friendTabs,styling,raceDesk,drive:motion,road:duel.publicRoad,travel,play,hold,round,
