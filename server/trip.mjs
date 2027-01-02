@@ -8,7 +8,8 @@ import {readDistrict} from './shared_street.mjs';
 // Stable built-in station identifiers and upper bounds in milliseconds.
 const songs=new Map([['glaza',338901],['osen',233987],['vkus',178784],
   ['druzey',228963],['makhachkala',341008],['dargin2',169019],['nezhnost',157440],
-  ['postoy',293500],['dym',179357],['sax',281078],['nebo',339513]]);
+  ['postoy',293500],['dym',179357],['sax',281078],['nebo',339513],
+  ['disco',288287],['gory',176875],['lezginka',226508],['cvetok',228180],['malboro',122776]]);
 bulletins.forEach(([,ms],i)=>songs.set('fm'+(i+1),ms));
 // Public presence is independent of the timestamp used to adjudicate
 // missions. Receiving pulses cannot extend a wager or advance a checkpoint.

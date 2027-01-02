@@ -63,7 +63,8 @@ ride(air());
 assert.equal(air().id,'nezhnost');
 assert.equal(p.radio.debug().track,'nezhnost');
 assert.equal(p.player.src,'audio/road/nezhnost.mp3');
-for(const id of ['postoy','dym','sax','nebo','glaza']){
+const afterHollyflame=['postoy','dym','sax','nebo','disco','gory','lezginka','cvetok','malboro','glaza'];
+for(const id of afterHollyflame){
   d.click('next');ride(air());
   assert.equal(p.radio.debug().track,id);
 }
@@ -187,7 +188,7 @@ station.end();assert.equal(id(station),'glaza');
 station.end();assert.ok(segment(station)>100);
 station.click('music');
 assert.equal(id(station),'osen');
-for(const key of ['osen','vkus','druzey','makhachkala','dargin2','nezhnost','postoy','dym','sax','nebo','glaza']){
+for(const key of ['osen','vkus','druzey','makhachkala','dargin2','nezhnost',...afterHollyflame]){
   assert.equal(id(station),key);assert.ok(station.radio.hasSong(key));
   assert.ok(readFileSync('site/audio/road/'+key+'.mp3').length>1000000);
   station.end();

@@ -105,11 +105,13 @@ if(!live){
     await send(a,{...car,fm:{...fm,id:key,at:Date.now()}});
     assert.equal((await heard()).id,key);
   }
-  const lastFrame={...paused,id:'nezhnost',ms:157440,at:Date.now()};
-  await send(a,{...car,fm:lastFrame});
-  assert.deepEqual(await heard(),lastFrame);
-  await send(a,{...car,fm:{...lastFrame,ms:lastFrame.ms+1}});
-  assert.equal(await heard(),undefined);
+  for(const [id,ms] of Object.entries({nezhnost:157440,disco:288287,gory:176875,lezginka:226508,cvetok:228180,malboro:122776})){
+    const lastFrame={...paused,id,ms,at:Date.now()};
+    await send(a,{...car,fm:lastFrame});
+    assert.deepEqual(await heard(),lastFrame);
+    await send(a,{...car,fm:{...lastFrame,ms:ms+1}});
+    assert.equal(await heard(),undefined);
+  }
   await send(a,{...car,car:-1,fm});
   assert.equal(await heard(),undefined);
   await send(a,{...car,ride:join.me,fm});

@@ -73,7 +73,8 @@ const fs=require('node:fs');
       return sample;
     };
     await page.waitForTimeout(180);
-    const songs=['glaza','osen','vkus','druzey','makhachkala','dargin2','nezhnost','postoy','dym','sax','nebo'];
+    const songs=['glaza','osen','vkus','druzey','makhachkala','dargin2','nezhnost','postoy','dym','sax','nebo',
+      'disco','gory','lezginka','cvetok','malboro'];
     for(const [id,mode,ms] of [...songs.map(id=>[id,'music',12500]),['fm20','news',1260],['fm104','air',540]]){
       await tune(id,mode,ms);
       const sample=await listening();

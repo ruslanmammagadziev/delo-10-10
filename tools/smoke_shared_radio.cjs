@@ -121,6 +121,13 @@ function installMeter(){
     await tap(driver,'next');await together('Next bulletin','news',id=>story(id)&&id!==first);
     await tap(driver,'air');await together('Mixed programme','air',story);
     await tap(driver,'music');await together('Music again','music',id=>id==='nezhnost');
+    await tap(driver,'library');
+    await driver.locator('#car-radio .fm-songs').getByText('На дискотеку!',{exact:true}).tap();
+    await together('New songs in both seats','music',id=>id==='disco');
+    for(const key of ['gory','lezginka','cvetok','malboro','glaza']){
+      await tap(driver,'next');
+      await together('Shared rotation','music',id=>id===key);
+    }
     await tap(passenger,'close');await go(passenger,'exit');
     await passenger.waitForFunction(()=>!qa.p.ride&&!fmSample().remote);
     await silent('After exit');
