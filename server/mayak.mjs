@@ -1,3 +1,4 @@
+import {racePath} from './race_path.mjs';
 import {RaceGarage as R} from './race_garage.mjs';
 import {NightRoad} from './night_road.mjs';
 import {MayakTrack as road} from './mayak_track.mjs';
@@ -172,28 +173,23 @@ export function sprintStep(d,player,cmd,now,done,track=road){
   };
   if(cmd==='reset'&&now-lastReset>3000)return reset();
   const [X,Z,stamp]=d.samples[me],dt=max(0,now-(stamp||d.start));
-  const {x,z}=player,{m,gap}=track.project(x,z,prev);
-  const chord=hypot(x-X,z-Z),delta=m-prev;
-  // An ordinary bump or a brief brush with the verge simply freezes progress.
-  // Interpolate gaps in sparse packets too. Never accept a chord across a bend.
-  let blocked=gap>track.edge||m< -12||abs(delta)>min(48,dt*.025+1.8)||chord>dt*.027+2.7;
-  for(let k=3;!blocked&&k<chord;k+=3){
-    const f=k/chord,q=track.project(X+(x-X)*f,Z+(z-Z)*f,prev+delta*f,25);
-    if(q.gap>track.edge||abs(q.m-prev-delta*f)>8)blocked=true;
-  }
-  // Interpolate sparse samples across the same police barrier that the
-  // local chassis sweeps. Never award checkpoints on the far side of it.
-  if(!blocked&&d.mode==='Outlaw'&&delta>0&&NightRoad.crossing(d,track,prev,[X,Z],m,[x,z]))return reset();
-  if(d.off[me]&&now-d.off[me]>1050)return reset();
-  if(blocked){
+  const {x,z}=player;
+  const path=racePath(track,d.samples[me],prev,player,dt,{
+    credit:d.samples[me][4],bends:player.bends,
+    barrier:d.mode==='Outlaw'?(...segment)=>NightRoad.crossing(d,track,...segment):null
+  });
+  if(path?.blocked)return reset();
+  if(!path){
+    if(d.off[me]&&now-d.off[me]>1050)return reset();
     if(!d.off[me]){d.off[me]=now;return d}
     return;
   }
+  const {m}=path,delta=m-prev;
   if(!d.off[me]&&x===X&&z===Z&&stamp&&dt<450)return;
   if(stamp)bumpBot(d,me,track,now,m,X,Z,x,z,dt);
   delete d.off[me];
-  d.samples[me]=[x,z,now];
-  if(d.bots?.length)d.samples[me].push(max(0,min(25,player.velocity?.[0]??(delta*1000/max(1,dt)))));
+  const speed=max(0,min(25,player.velocity?.[0]??(delta*1000/max(1,dt))));
+  d.samples[me]=[x,z,now,speed,path.credit];
   d.meters[me]=m;
   if(d.mode==='Outlaw')NightRoad.trigger(d,track,m,now);
   d.points[me]=track.gates.filter(g=>g<=m).length;

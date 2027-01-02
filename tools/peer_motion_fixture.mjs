@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 import vm from 'node:vm';
+import {RaceSpec} from '../server/race_spec.mjs';
 
 const source=readFileSync(process.argv[2]||'js/village/trip.js','utf8');
 const directSrc=readFileSync('js/village/direct.js','utf8');
@@ -33,7 +34,7 @@ export function network(mode,race=false,direct=false){
   const wire=direct?fakeRTC(post,records,mode,outage):null;
   function add(initial,cabinScene){
     const index=clients.length,pid='abcd'[index].repeat(24),skew=[-121345,1489,700,2143][index];
-    const window={addEventListener(){}},p={x:0,z:0,a:0,look:index,hero:index+1,car:-1,speed:0,inside:0,ride:'',action:'',...initial};
+    const window={RaceSpec,addEventListener(){}},p={x:0,z:0,a:0,look:index,hero:index+1,car:-1,speed:0,inside:0,ride:'',action:'',...initial};
     const local=Array.isArray(mode)?mode[index]:mode;
     const trace=local==='wifi'?[44,60,45,70,35,56]:links[local];
     let n=index*4,pulses=0,syncs=0;
@@ -75,7 +76,7 @@ export function network(mode,race=false,direct=false){
             if(keys&&!pulse)q.direct=Object.fromEntries(keys)[pid];
             peers.push(q);
           }
-          const duel=race?{mode:'Mayak',id:1,phase:'live',members:[...records.keys()],meters:Object.fromEntries(clients.map(c=>[c.pid,c.p.m||0]))}:undefined;
+          const duel=outage.race&&sync?outage.race(u,at,args.racePath):race?{mode:'Mayak',id:1,phase:'live',members:[...records.keys()],meters:Object.fromEntries(clients.map(c=>[c.pid,c.p.m||0]))}:undefined;
           const reply=JSON.stringify({room,me:pid,now:at,...(outage.vehicle?{ride:u.ride,rideVehicle,vehicle:u.vehicle}:{}),sent:at+work,started:1,duel,[pulse?'poses':'peers']:peers});
           post(()=>resolve(JSON.parse(reply)),work+rtt-up);
         },up);
@@ -94,7 +95,7 @@ export function network(mode,race=false,direct=false){
       start=now;
     }
   }
-  return {add,advance,clients,join,outage};
+  return {add,advance,clients,join,outage,wall};
 }
 
 // Artificial datagram delivery for the unmodified direct.js. No actual STUN, internet or SDP exchange.

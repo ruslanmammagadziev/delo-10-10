@@ -19,7 +19,7 @@ window.KubachiLiveRun=function(ui){
   let sentAt=0;
   // Keep just the unacknowledged bends. The server checks every segment
   // with the same track and speed constraints used during ordinary play.
-  const pathSamples=[];
+  const pathSamples=RaceSpec.driveTrace();
   const graceMs=6200;
   let original=null,track,progress=0,warning=false,wake=0,recovery=0,back=0,confirm=0,previous=0,ended=false,failed=0;
   const member=()=>race?.members.find(u=>u.pid===seat()&&!u.left),watch=()=>current()==='race';
@@ -280,7 +280,7 @@ window.KubachiLiveRun=function(ui){
     original=Object.fromEntries('nightRound horse supportY run x z a car paint kit livery park stolen patrolRide damage scars disabled engineDead flatMask loanDamage footY marketDemo raceSetup nitro'.split(' ').map(k=>[k,p[k]]));
     close();clearTraffic();clearHUD();track=pathFor(race);
     protectedUntil.clear();
-    pathSamples.length=0;back=0;warning=false;confirm=previous=recovery=0;ended=false;
+    pathSamples.clear();back=0;warning=false;confirm=previous=recovery=0;ended=false;
     if(track.horse){
       EngineSound.stop();
       Object.assign(p,{duelling:true,car:-1,nightRound:false,patrolRide:false,raceSetup:null,marketDemo:false,nitro:false});
@@ -310,7 +310,7 @@ window.KubachiLiveRun=function(ui){
       if(!playing)begin();
       if(original&&track.horse)ride.read(me);
       else if(original&&me.back>back){
-        pathSamples.length=0;back=me.back;recovery=now()+1000;move(me.m,0);
+        pathSamples.clear();back=me.back;recovery=now()+1000;move(me.m,0);
       }
     }else if(playing){
       restore();
@@ -337,14 +337,11 @@ window.KubachiLiveRun=function(ui){
       if(action==='sync'&&id===editing&&['engineering','styling'].includes(ui.opened()))options.tuning=true;
       const horse=action==='create'?mounted:!!(race||summary)?.horse;
       if(horse)Object.assign(options,{horse,coat,route:action==='create'?trail:(race||summary).route,reins:original?ride.packet():undefined});
-      if(pose&&action==='sync'&&at-lastReply>800){
-        const bends=pathSamples.filter(([t])=>at-t>=100&&at-t<=graceMs);
-        if(bends.length)options.bends=bends.map(([t,x,z])=>[Math.round(at-t),x,z]);
-      }
+      if(pose&&(action==='sync'||action==='nitro'))options.bends=pathSamples.packet(at);
       const data=await raceRequest({action,id,seat:seat(),seq:sequence,route,car:selected,pose,ready,...options,
         shot:action==='nitro'?(member()?.fuel?.used||0)+1:undefined},token);
       if(epoch!==session||token!==request)return;
-      while(pathSamples.length&&pathSamples[0][0]<=at)pathSamples.shift();
+      if(pose)pathSamples.ack(at);
       lastReply=performance.now();failed=0;
       read(data.race);
       if(action==='sync'&&opening&&race?.id===opening&&member()&&!original){
@@ -562,7 +559,9 @@ window.KubachiLiveRun=function(ui){
     }
     botCars=traffic(t);
     p.nitro=!!u.fuel&&t-u.fuel.at<RaceGarage.duration;
-    const meter=track.project(p.x,p.z,u.m);
+    // Use the last local frame for the HUD. An unacknowledged stretch can
+    // be longer than the projection window while a slow reply is in flight.
+    const meter=track.project(p.x,p.z,progress);
     warning=meter.gap>track.edge||meter.m<0;
     progress=warning?u.m:meter.m;road.draw(progress);
     if(!race.startAt||race.phase!=='live'||t<race.startAt||t>=race.until||t<recovery||u.finish||performance.now()-lastReply>graceMs){
@@ -584,11 +583,7 @@ window.KubachiLiveRun=function(ui){
       return !v.far&&!v.riding&&!rival.finish&&v.sampleAge<.85&&t>=(protectedUntil.get(v.pid)||0);
     });
     drive.step(dt,gas,steer,wake,0,brake,field);
-    const stamp=performance.now();
-    if(!pathSamples.length||stamp-pathSamples.at(-1)[0]>=250){
-      pathSamples.push([stamp,p.x,p.z]);
-      if(pathSamples.length>25)pathSamples.shift();
-    }
+    pathSamples.record(performance.now(),p);
     pack.after(dt);
     EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:RaceGarage.top(p.raceSetup,wake,p.nitro,p.passRush),throttle:abs(gas),braking:brake||gas*p.speed<0},dt);
     if(!ui.drag())cam.yaw+=atan2(sin(p.a-cam.yaw),cos(p.a-cam.yaw))*min(1,dt*5);

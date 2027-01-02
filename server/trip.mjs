@@ -567,7 +567,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
     const deal=row.players[row.owner].deal;
     if(q.deal||['live','invite'].includes(deal?.status)){
       if(q.deal||deal?.status==='live')row=await playDeal(sql,row,id,q.deal,now,nonce,q.deal?actionSeq:0);
-    }else if(q.duel||busy(row.players[row.owner].duel))row=await contest(sql,row,id,q.duel,now,nonce,q.duel?actionSeq:0);
+    }else if(q.duel||busy(row.players[row.owner].duel))row=await contest(sql,row,id,q.duel,now,nonce,q.duel?actionSeq:0,q.racePath);
     else if(q.chase)row=await convoy(sql,row,id,q.chase,now,nonce,actionSeq);
     else if(q.team&&!ongoing(visibleChase(row,now)))row=await coordinate(sql,row,id,q.team,now,nonce,actionSeq);
   }

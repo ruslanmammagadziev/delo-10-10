@@ -1,3 +1,4 @@
+import {RaceSpec} from '../server/race_spec.mjs';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {play,schema} from '../server/kubachi.mjs';
@@ -62,6 +63,26 @@ for(const [ahead,winner] of [[1,'b'],[2,'a']]){
   assert.equal(sprintView(d).places[winner],1);
   assert.equal(sprintView(d).places[winner==='a'?'b':'a'],2);
 }
+// Same centre line, same 24 m/s. One late receipt used to make the guest
+// appear off course for over a second and send them back to metre 16.8.
+{
+  const d=race(1);d.grid=sprintGrid(d);
+  for(let i=1;i<=24;i++){
+    for(const pid of d.members){
+      step(d,driver(pid,at(i*4.8,1)),i*200+(pid==='b'&&i===4?185:0));
+      assert.equal(d.off[pid],undefined);
+      assert.equal(d.rescues[pid],undefined);
+      assert.ok(Math.abs(d.meters[pid]-i*4.8)<.02);
+    }
+  }
+  // A correct position after a long poll clears a single invalid sample.
+  step(d,driver('b',at(120,1,7)),5000);
+  assert.ok(d.off.b);
+  step(d,driver('b',at(141,1)),6200);
+  assert.equal(d.off.b,undefined);
+  assert.equal(d.rescues.b,undefined);
+  assert.ok(Math.abs(d.meters.b-141)<.02);
+}
 // A following car gets a gradual tow, carried briefly into an overtake.
 const wake=(rival,power=0)=>track.slipstream({...at(0,1),speed:16},[rival],{b:10},0,.2,power);
 const leader={...at(10,1),pid:'b',speed:17};
@@ -113,6 +134,17 @@ try{
   assert.ok(d.recovery[me]);assert.ok(d.meters[me]<18);assert.equal(d.first,undefined);
   assert.ok(d.restarts[me]);assert.equal(d.rescues[me],1);
   now+=500;d=await send('a',null,at(22,1));assert.ok(d.meters[me]<18);
+  // The second driver has rounded the hotel during a slow server reply.
+  // A single chord through that bend is invalid, the sampled drive is not.
+  const trace=RaceSpec.driveTrace(),t=now-d.start;
+  for(let i=250;i<t;i+=250)trace.record(i,at(i*.021,11));
+  const bends=trace.packet(t);
+  assert(bends.length>=12);
+  const path={id,start:d.start,reset:0,bends};
+  d=(await call('b','tripSync',{room,pose:at(t*.021,11),racePath:path})).duel;
+  assert.ok(Math.abs(d.meters[pid.b]-t*.021)<.02);
+  assert(!d.off[pid.b]&&!d.samples&&!d.bends);
+  trace.ack(t);assert.equal(trace.packet(t+500),undefined);
   d=await send('b','quit',at(1,11));assert.equal(d.members.length,3);
   await send('c','quit',at(1,7));await send('d','quit',at(1,0));
   d=await send('a','again');id=d.id;

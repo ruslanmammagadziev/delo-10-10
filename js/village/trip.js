@@ -520,9 +520,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     lastSend=t;
     if(entry)entry.sent=true;
     try{
-      const packet=pose();
-      const r=await cloud.api('tripSync',{room,seat:state?.me||savedSeat,pose:packet,actionSeq:entry?.id,...sent});
+      const packet=pose(),trace=raceSamples(),at=trace&&performance.now(),bends=trace?.packet(at);
+      const racePath=bends?{id:state.duel.id,start:traceStart,reset:traceReset,bends}:undefined;
+      const r=await cloud.api('tripSync',{room,seat:state?.me||savedSeat,pose:packet,actionSeq:entry?.id,racePath,...sent});
       if(run!==serial)return;
+      if(!r.stale&&!r.dedup)trace?.ack(at);
       errors=0;
       if(entry&&(!r.stale||r.dedup))pending.shift();
       if(!packet.ride||packet.ride!==player.ride||r.stale||
@@ -903,7 +905,21 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
       [u.heave,u.roadPitch,u.roadRoll,u.nod,u.lean,u.dip,u.bank,u.pitchKick]=pose;
     }
   }
+  let raceTrace,traceStart,traceReset;
+  function raceSamples(){
+    const d=state?.duel;
+    if(!track||!player.duelling||player.car<0||d?.phase!=='live'||!d.meters||d.finish?.[state.me]){
+      raceTrace=null;return;
+    }
+    const reset=d.recovery?.[state.me]||0;
+    if(!raceTrace||traceStart!==d.start||traceReset!==reset){
+      traceStart=d.start;traceReset=reset;
+      raceTrace=window.RaceSpec.driveTrace();
+    }
+    if(Date.now()+offset>=Math.max(d.start,reset+track.freeze))return raceTrace;
+  }
   function frame(dt){
+    if(track)raceSamples()?.record(performance.now(),player);
     observe(dt);traceCar();
     const cab=player.passengers?.length&&player.car>=0;
     if(!cab)braking=false;

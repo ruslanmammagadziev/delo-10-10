@@ -2,6 +2,7 @@
 // trip, wallet, prize, social invitation or radio protocols.
 import {RaceGarage} from './race_garage.mjs';
 import {validTrim} from './mayak.mjs';
+import {racePath} from './race_path.mjs';
 import {RaceSpec} from './race_spec.mjs';
 import {CupRoutes} from './cup_routes.mjs';
 import {MayakTrack} from './mayak_track.mjs';
@@ -16,7 +17,7 @@ const idle=20000,countdown=8000,display=45000;
 const rideWindow=r=>r.horse&&(r.phase==='grid'||r.phase==='live');
 const gridM=i=>3+Math.floor(i/2)*7.2;
 const gridSide=i=>i%2?1.48:-1.48;
-const {max,min,abs,hypot}=Math;
+const {max,min}=Math;
 
 export async function liveRaceSchema(sql){
   // One bounded record per pool. Each driver writes only their own one of
@@ -139,35 +140,27 @@ function settle(ctx,now){
   }
 }
 
-function progress(r,p,u,pose,manual,now,check){
+function progress(r,p,u,pose,manual,now,check,bends){
   if(u.finish||now<(u.freeze||0))return;
   const road=pathFor(r),prev=u.m??gridM(p.slot);
   const [X,Z,at]=u.sample||[...road.at(prev,gridSide(p.slot)).slice(0,2),r.startAt];
   const reset=()=>{
     u.back=(u.back||0)+1;u.m=prev;u.freeze=now+1000;
-    u.sample=[...road.at(prev).slice(0,2),u.freeze];delete u.off;
+    u.sample=[...road.at(prev).slice(0,2),u.freeze];delete u.off;delete u.credit;
   };
   if(manual)return reset();
   if(!pose)return;
   check([pose.x,pose.z,pose.a,pose.speed].every(Number.isFinite));
   check(pose.car===p.car,409,'car');
-  const {x,z}=pose,{m,gap}=road.project(x,z,prev);
-  const dt=max(0,now-at),delta=m-prev,distance=hypot(x-X,z-Z);
-  // Interpolate the entire reported chord, not just the two endpoints. A
-  // nearby switchback can be well within the width of another road.
-  // Same physical envelope as the private cup (24.45 m/s maximum).
-  // Carry unused tolerance across packets instead of granting 3 m per tick.
-  const allowance=min(48,(u.credit??3)+dt*.025);
-  let bad=gap>road.edge||m<0||abs(delta)>allowance||distance>dt*.027+3;
-  for(let k=2;!bad&&k<distance;k+=2){
-    const f=k/distance,expected=prev+delta*f;
-    const q=road.project(X+(x-X)*f,Z+(z-Z)*f,expected,18);
-    if(q.gap>road.edge||abs(q.m-expected)>7)bad=true;
+  const {x,z}=pose,dt=max(0,now-at);
+  const path=racePath(road,[X,Z],prev,pose,dt,{publicHeat:true,credit:u.credit,bends});
+  if(!path){
+    if(u.off&&now-u.off>=900)return reset();
+    u.off||=now;return;
   }
-  if(u.off&&now-u.off>=900)return reset();
-  if(bad){u.off||=now;return}
   delete u.off;
-  u.sample=[x,z,now];u.m=m;u.credit=min(3,allowance-abs(delta));
+  const {m}=path,delta=m-prev;
+  u.sample=[x,z,now];u.m=m;u.credit=path.credit;
   if(delta>0&&m>=road.length-.01){
     const offset=min(250,dt*max(0,m-road.length)/delta);
     u.finish=Math.round(now-offset);u.m=road.length;
@@ -292,17 +285,8 @@ function update(ctx,q,now,check,nonce){
       save(u);return;
     }
     if(q.bends!=null)check(Array.isArray(q.bends)&&q.bends.length<=25);
-    if(action==='sync'&&q.pose&&q.bends&&now-(u.sample?.[2]??r.startAt)>700){
-      for(const row of q.bends){
-        check(Array.isArray(row)&&row.length===3&&row.every(Number.isFinite));
-        const [age,x,z]=row,stamp=now-age;
-        if(age<100||age>6200||stamp<=(u.sample?.[2]??r.startAt))continue;
-        progress(r,member,u,{...q.pose,x,z},false,stamp,check);
-        if(u.finish){u.finish=now;break}
-        if(u.off||u.freeze>stamp)break;
-      }
-    }
-    progress(r,member,u,q.pose,action==='reset',now,check);
+    if(q.bends)for(const row of q.bends)check(Array.isArray(row)&&row.length===3&&row.every(Number.isFinite));
+    progress(r,member,u,q.pose,action==='reset',now,check,q.bends);
     if(action==='nitro'&&!u.off&&!u.finish&&now>=(u.freeze||0)&&q.pose?.speed>2&&q.pose.car===member.car){
       const fired=RaceGarage.fire(u.fuel,member.build?.[3]??1,now,q.shot);
       if(fired)u.fuel=fired;

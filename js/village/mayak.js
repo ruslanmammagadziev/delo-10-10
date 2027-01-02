@@ -180,7 +180,9 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
       p.car=-1;place(x,z,a);p.car=d.grid[me][3];motion.reset();
       progress=d.meters[me];trip.send();
     }
-    const q=path.project(p.x,p.z,d.meters[me]||0);
+    // Follow consecutive frames through hairpins even if the last server
+    // position is several bends behind. Only the server awards gates.
+    const q=path.project(p.x,p.z,progress);
     warning=q.gap>path.edge||q.m< -12||!!d.off[me];
     progress=warning?d.meters[me]:q.m;
     signs(progress,mark,d);

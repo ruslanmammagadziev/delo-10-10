@@ -1,6 +1,29 @@
 // Pure rules shared with the Telegram client. Inputs are metre / millisecond units.
 export const RaceSpec={
   maxTracks:24,
+  // Keep a small rolling trace while a sync is in flight. A long reply can
+  // leave the next send just milliseconds after it, even on a hairpin.
+  driveTrace(){
+    const points=[];
+    return {
+      record(t,p){
+        if(points.length&&t-points.at(-1)[0]<240)return;
+        points.push([t,p.x,p.z]);
+        if(points.length>25)points.shift();
+      },
+      packet(t){
+        if(!points.length||t-points[0][0]<100)return;
+        const rows=[];
+        for(const [stamp,x,z] of points){
+          const age=Math.round(t-stamp);
+          if(age>=100&&age<=6200)rows.push([age,x,z]);
+        }
+        return rows.length?rows:undefined;
+      },
+      ack(t){while(points.length&&points[0][0]<=t)points.shift()},
+      clear(){points.length=0}
+    };
+  },
   trackName(s){
     if(typeof s!=='string'||s.length>180)return '';
     return s.normalize('NFC').replace(/[\p{Cc}\p{Cf}<>]/gu,' ').trim().replace(/\s+/g,' ');

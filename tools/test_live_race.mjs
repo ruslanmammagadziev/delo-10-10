@@ -491,3 +491,35 @@ test('Cars retain validated bends through a four second gap and reject a shortcu
   assert(member(bad,b).m<10);
   await reject(sync(a,r,{pose:end,bends:Array(26).fill([200,0,0])}),'invalid');
 });
+
+test('A late guest update on the centre line does not trigger a return or penalize the host',async()=>{
+  const {a,b,r}=await started(2);
+  for(let i=1;i<=18;i++){
+    await advance(200-(i===5?185:0),a,b);
+    const pose=poseAt(r,3+i*4.8);
+    const host=member(await sync(a,r,{pose}),a);
+    if(i===4)await advance(185);
+    const guest=member(await sync(b,r,{pose}),b);
+    assert.equal(guest.back,0);
+    assert(Math.abs(guest.m-host.m)<.02);
+    assert(Math.abs(guest.m-(3+i*4.8))<.02);
+  }
+  await advance(200);
+  const outside=await sync(b,r,{pose:poseAt(r,95,8)});
+  assert(member(outside,b).m<91);
+  await advance(1100);
+  const recovered=member(await sync(b,r,{pose:poseAt(r,113)}),b);
+  assert.equal(recovered.back,0);
+  assert(Math.abs(recovered.m-113)<.02);
+});
+test('Extra samples cannot mint time or hide an excursion across the verge',async()=>{
+  const {a,b,r}=await started(2);
+  const bends=Array.from({length:8},(_,k)=>[900-100*k,...roads[2].at(3+(k+1)*4).slice(0,2)]);
+  await advance(1000);
+  const fast=member(await sync(a,r,{pose:poseAt(r,39),bends}),a);
+  assert.equal(fast.m,3);
+  const verge=[500,...roads[2].at(12,8).slice(0,2)];
+  assert.equal(member(await sync(b,r,{pose:poseAt(r,20),bends:[verge]}),b).m,3);
+  await advance(1000);
+  assert.equal(member(await sync(b,r,{pose:poseAt(r,160)}),b).back,1);
+});

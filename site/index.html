@@ -5458,6 +5458,29 @@ window.CupRoutes=[
 // Pure rules shared with the Telegram client. Inputs are metre / millisecond units.
 window.RaceSpec={
   maxTracks:24,
+  // Keep a small rolling trace while a sync is in flight. A long reply can
+  // leave the next send just milliseconds after it, even on a hairpin.
+  driveTrace(){
+    const points=[];
+    return {
+      record(t,p){
+        if(points.length&&t-points.at(-1)[0]<240)return;
+        points.push([t,p.x,p.z]);
+        if(points.length>25)points.shift();
+      },
+      packet(t){
+        if(!points.length||t-points[0][0]<100)return;
+        const rows=[];
+        for(const [stamp,x,z] of points){
+          const age=Math.round(t-stamp);
+          if(age>=100&&age<=6200)rows.push([age,x,z]);
+        }
+        return rows.length?rows:undefined;
+      },
+      ack(t){while(points.length&&points[0][0]<=t)points.shift()},
+      clear(){points.length=0}
+    };
+  },
   trackName(s){
     if(typeof s!=='string'||s.length>180)return '';
     return s.normalize('NFC').replace(/[\p{Cc}\p{Cf}<>]/gu,' ').trim().replace(/\s+/g,' ');
@@ -40953,9 +40976,11 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
     lastSend=t;
     if(entry)entry.sent=true;
     try{
-      const packet=pose();
-      const r=await cloud.api('tripSync',{room,seat:state?.me||savedSeat,pose:packet,actionSeq:entry?.id,...sent});
+      const packet=pose(),trace=raceSamples(),at=trace&&performance.now(),bends=trace?.packet(at);
+      const racePath=bends?{id:state.duel.id,start:traceStart,reset:traceReset,bends}:undefined;
+      const r=await cloud.api('tripSync',{room,seat:state?.me||savedSeat,pose:packet,actionSeq:entry?.id,racePath,...sent});
       if(run!==serial)return;
+      if(!r.stale&&!r.dedup)trace?.ack(at);
       errors=0;
       if(entry&&(!r.stale||r.dedup))pending.shift();
       if(!packet.ride||packet.ride!==player.ride||r.stale||
@@ -41336,7 +41361,21 @@ window.KubachiTrip=function(cloud,player,onChange,toast,radio,cabinScene){
       [u.heave,u.roadPitch,u.roadRoll,u.nod,u.lean,u.dip,u.bank,u.pitchKick]=pose;
     }
   }
+  let raceTrace,traceStart,traceReset;
+  function raceSamples(){
+    const d=state?.duel;
+    if(!track||!player.duelling||player.car<0||d?.phase!=='live'||!d.meters||d.finish?.[state.me]){
+      raceTrace=null;return;
+    }
+    const reset=d.recovery?.[state.me]||0;
+    if(!raceTrace||traceStart!==d.start||traceReset!==reset){
+      traceStart=d.start;traceReset=reset;
+      raceTrace=window.RaceSpec.driveTrace();
+    }
+    if(Date.now()+offset>=Math.max(d.start,reset+track.freeze))return raceTrace;
+  }
   function frame(dt){
+    if(track)raceSamples()?.record(performance.now(),player);
     observe(dt);traceCar();
     const cab=player.passengers?.length&&player.car>=0;
     if(!cab)braking=false;
@@ -52662,7 +52701,9 @@ window.KubachiMayak=function(T,world,p,cam,trip,motion,ui,pack){
       p.car=-1;place(x,z,a);p.car=d.grid[me][3];motion.reset();
       progress=d.meters[me];trip.send();
     }
-    const q=path.project(p.x,p.z,d.meters[me]||0);
+    // Follow consecutive frames through hairpins even if the last server
+    // position is several bends behind. Only the server awards gates.
+    const q=path.project(p.x,p.z,progress);
     warning=q.gap>path.edge||q.m< -12||!!d.off[me];
     progress=warning?d.meters[me]:q.m;
     signs(progress,mark,d);
@@ -66317,7 +66358,7 @@ window.KubachiLiveRun=function(ui){
   let sentAt=0;
   // Keep just the unacknowledged bends. The server checks every segment
   // with the same track and speed constraints used during ordinary play.
-  const pathSamples=[];
+  const pathSamples=RaceSpec.driveTrace();
   const graceMs=6200;
   let original=null,track,progress=0,warning=false,wake=0,recovery=0,back=0,confirm=0,previous=0,ended=false,failed=0;
   const member=()=>race?.members.find(u=>u.pid===seat()&&!u.left),watch=()=>current()==='race';
@@ -66578,7 +66619,7 @@ window.KubachiLiveRun=function(ui){
     original=Object.fromEntries('nightRound horse supportY run x z a car paint kit livery park stolen patrolRide damage scars disabled engineDead flatMask loanDamage footY marketDemo raceSetup nitro'.split(' ').map(k=>[k,p[k]]));
     close();clearTraffic();clearHUD();track=pathFor(race);
     protectedUntil.clear();
-    pathSamples.length=0;back=0;warning=false;confirm=previous=recovery=0;ended=false;
+    pathSamples.clear();back=0;warning=false;confirm=previous=recovery=0;ended=false;
     if(track.horse){
       EngineSound.stop();
       Object.assign(p,{duelling:true,car:-1,nightRound:false,patrolRide:false,raceSetup:null,marketDemo:false,nitro:false});
@@ -66608,7 +66649,7 @@ window.KubachiLiveRun=function(ui){
       if(!playing)begin();
       if(original&&track.horse)ride.read(me);
       else if(original&&me.back>back){
-        pathSamples.length=0;back=me.back;recovery=now()+1000;move(me.m,0);
+        pathSamples.clear();back=me.back;recovery=now()+1000;move(me.m,0);
       }
     }else if(playing){
       restore();
@@ -66635,14 +66676,11 @@ window.KubachiLiveRun=function(ui){
       if(action==='sync'&&id===editing&&['engineering','styling'].includes(ui.opened()))options.tuning=true;
       const horse=action==='create'?mounted:!!(race||summary)?.horse;
       if(horse)Object.assign(options,{horse,coat,route:action==='create'?trail:(race||summary).route,reins:original?ride.packet():undefined});
-      if(pose&&action==='sync'&&at-lastReply>800){
-        const bends=pathSamples.filter(([t])=>at-t>=100&&at-t<=graceMs);
-        if(bends.length)options.bends=bends.map(([t,x,z])=>[Math.round(at-t),x,z]);
-      }
+      if(pose&&(action==='sync'||action==='nitro'))options.bends=pathSamples.packet(at);
       const data=await raceRequest({action,id,seat:seat(),seq:sequence,route,car:selected,pose,ready,...options,
         shot:action==='nitro'?(member()?.fuel?.used||0)+1:undefined},token);
       if(epoch!==session||token!==request)return;
-      while(pathSamples.length&&pathSamples[0][0]<=at)pathSamples.shift();
+      if(pose)pathSamples.ack(at);
       lastReply=performance.now();failed=0;
       read(data.race);
       if(action==='sync'&&opening&&race?.id===opening&&member()&&!original){
@@ -66860,7 +66898,9 @@ window.KubachiLiveRun=function(ui){
     }
     botCars=traffic(t);
     p.nitro=!!u.fuel&&t-u.fuel.at<RaceGarage.duration;
-    const meter=track.project(p.x,p.z,u.m);
+    // Use the last local frame for the HUD. An unacknowledged stretch can
+    // be longer than the projection window while a slow reply is in flight.
+    const meter=track.project(p.x,p.z,progress);
     warning=meter.gap>track.edge||meter.m<0;
     progress=warning?u.m:meter.m;road.draw(progress);
     if(!race.startAt||race.phase!=='live'||t<race.startAt||t>=race.until||t<recovery||u.finish||performance.now()-lastReply>graceMs){
@@ -66882,11 +66922,7 @@ window.KubachiLiveRun=function(ui){
       return !v.far&&!v.riding&&!rival.finish&&v.sampleAge<.85&&t>=(protectedUntil.get(v.pid)||0);
     });
     drive.step(dt,gas,steer,wake,0,brake,field);
-    const stamp=performance.now();
-    if(!pathSamples.length||stamp-pathSamples.at(-1)[0]>=250){
-      pathSamples.push([stamp,p.x,p.z]);
-      if(pathSamples.length>25)pathSamples.shift();
-    }
+    pathSamples.record(performance.now(),p);
     pack.after(dt);
     EngineSound.update({driving:true,car:p.car,onGround:p.airY==null||p.supported,speed:p.speed,vmax:RaceGarage.top(p.raceSetup,wake,p.nitro,p.passRush),throttle:abs(gas),braking:brake||gas*p.speed<0},dt);
     if(!ui.drag())cam.yaw+=atan2(sin(p.a-cam.yaw),cos(p.a-cam.yaw))*min(1,dt*5);

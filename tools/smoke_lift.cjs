@@ -25,14 +25,28 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
     const body=source.replace(key,'window.qa={p,world,radio,travel,place,nearCar,act,close,nextAction,trip,cloud,get live(){return live},get ready(){return loaded},get opened(){return opened}};'+key);
     browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio',
       '--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+    const raceLag=process.argv.includes('--race-lag');
+    let delayed=false,samples=0;
     async function client(user){
       const page=await browser.newPage({viewport:keyboard?{width:1100,height:670}:{width:390,height:844},isMobile:!keyboard,hasTouch:!keyboard,deviceScaleFactor:1});
       pages.push(page);
       page.setDefaultTimeout(24000);
       page.on('pageerror',e=>errors.push(user+' '+e.message));
-      await page.route('**/*',r=>{
+      await page.route('**/*',async r=>{
         const url=new URL(r.request().url());
         if(url.origin!==base||url.pathname.endsWith('.mp4')||url.pathname==='/api/weather')return r.abort();
+        if(raceLag&&user==='b'&&r.request().postData()?.includes('"liveRace"')){
+          const q=r.request().postDataJSON();
+          if(q.action==='sync'&&q.pose){
+            if(!delayed&&q.pose.speed>13){
+              delayed=true;
+              const response=await r.fetch();
+              await wait(2400);
+              return r.fulfill({response});
+            }
+            if(delayed)samples=Math.max(samples,q.bends?.length||0);
+          }
+        }
         return url.pathname==='/'?r.fulfill({body,contentType:'text/html; charset=utf-8'}):r.continue();
       });
       await page.goto(base+'/?smoke=1#tgWebAppData=test-'+user,{waitUntil:'domcontentloaded'});
@@ -219,7 +233,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
       await driver.keyboard.press('KeyK');
       await driver.waitForSelector('[data-go="lf:quick:'+b+'"]');
       await shot(driver,'invite');
-      const mode=process.argv.includes('--horse')?'horses':process.argv.includes('--night')?'moon':'quick';
+      const mode=process.argv.includes('--horse')?'horses':raceLag||process.argv.includes('--night')?'moon':'quick';
       await click(driver,'lf:mode:'+mode);
       await click(driver,'lf:'+mode+':'+b);
       await passenger.waitForSelector('.lf-call:not([hidden])');
@@ -237,6 +251,23 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
         await shot(driver,'nitro-online');
       }
       assert.deepEqual(errors,[]);
+      if(raceLag){
+        await passenger.waitForFunction(()=>qa.live.festival.race?.phase==='live',null,{timeout:45000});
+        await passenger.keyboard.down('KeyW');
+        try{
+          await driver.waitForFunction(id=>qa.live.festival.race?.members.find(u=>u.pid===id)?.m>105,b,{timeout:40000});
+          assert(delayed&&samples>=3,'Guest did not report the delayed drive');
+          for(const page of [driver,passenger]){
+            const guest=await page.evaluate(id=>qa.live.festival.race.members.find(u=>u.pid===id),b);
+            assert.equal(guest.back,0);
+            assert(guest.m>80);
+          }
+          const speed=await passenger.evaluate(()=>qa.p.speed);
+          assert(speed>10);
+          console.log('Guest continued after a delayed race reply',{samples,speed});
+        }finally{await passenger.keyboard.up('KeyW')}
+        assert.deepEqual(errors,[]);
+      }
       console.log('Desktop Y/N, passenger K invitation and race start OK');
       return;
     }

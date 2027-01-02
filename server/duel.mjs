@@ -23,8 +23,12 @@ function grid(d){
     return [pid,[x-back*u-side*v,z-back*v+side*u,a,police?7:d.cop?0:2]];
   }));
 }
-function step(row,id,req,now,nonce,snapshot){
-  const seats=Object.values(row.players),player=row.players[id],me=player.pid,old=get(row);
+function step(row,id,req,now,nonce,snapshot,trace){
+  const seats=Object.values(row.players),actor=row.players[id],me=actor.pid,old=get(row);
+  // Use the extra samples for this turn only. Do not store them in the
+  // shared player record or replay them across a restart or cup stage.
+  const player=trace&&old?.phase==='live'&&trace.id===old.id&&trace.start===old.start&&
+    trace.reset===(old.recovery?.[me]||0)?{...actor,bends:trace.bends}:actor;
   const lookup=pid=>seats.find(p=>p.pid===pid);
   const fresh=p=>p&&now-p.at<16000;
   // A command for a different contest must never count as a driving sample.
@@ -198,7 +202,7 @@ export async function standings(sql,room,id){
     GROUP BY pid,nick ORDER BY points DESC,nick,pid`;
   return {scores,until:(k+1)*604800000+345600000-10800000};
 }
-export async function contest(sql,row,id,req,now,nonce,actionSeq=0){
+export async function contest(sql,row,id,req,now,nonce,actionSeq=0,trace){
   const actor=row.players[id],initial=get(row);
   const snapshot=req?.action==='open'&&req.mode==='Custom'?await forRace(sql,id,req.track):null;
   for(let k=0;row&&k<4;k++){
@@ -207,7 +211,7 @@ export async function contest(sql,row,id,req,now,nonce,actionSeq=0){
     // replacement seat, a newer pose or a new stage of the championship.
     if(row.players[id].pid!==actor.pid||row.players[id].seq!==actor.seq||
        prev?.id!==initial?.id||prev?.stage!==initial?.stage)return row;
-    const result=step(row,id,req,now,nonce,snapshot);
+    const result=step(row,id,req,now,nonce,snapshot,trace);
     if(!result)return row;
     // Existing rooms from before the weekly cup only carried the cop flag.
     result.mode||=result.cop?'cop':'race';
