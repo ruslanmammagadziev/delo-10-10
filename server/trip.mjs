@@ -116,7 +116,7 @@ export async function trip(sql,{id,name},q,check,nonce,other,ref){
   if(state.inside===8&&state.car<0&&!state.ride&&pair(p.roomPos)){
     state.lower=p.lower===true;state.sitting=p.sitting===true;
     state.dish=state.sitting&&!state.lower&&Number.isInteger(p.dish)&&p.dish>0&&p.dish<=5?p.dish:0;
-    state.roomPos=[round(Math.max(-19,Math.min(19,p.roomPos[0]))),round(Math.max(-9.65,Math.min(9.65,p.roomPos[1])))];
+    state.roomPos=[round(Math.max(-19,Math.min(19,p.roomPos[0]))),round(Math.max(-9.65,Math.min(state.lower?9.65:13.1,p.roomPos[1])))];
   }else if(p.inside===22&&state.car<0&&!state.ride&&Number.isInteger(p.visit)&&p.visit>=0&&p.visit<1005&&pair(p.roomPos)){
     state.inside=22;state.visit=p.visit;
     if(Number.isInteger(p.residence)&&VillageRules.homes[p.residence]===p.visit)state.residence=p.residence;

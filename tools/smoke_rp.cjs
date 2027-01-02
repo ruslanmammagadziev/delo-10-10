@@ -5,6 +5,7 @@ const output=process.env.KUBACHI_RP_SHOTS;
 const shot=(page,name)=>output?page.screenshot({path:output+'/'+name+'.png'}):null;
 const click=(page,id)=>page.locator('[data-go="'+id+'"]:visible').first().click();
 const menu=process.argv.includes('--menu');
+const spa=process.argv.includes('--spa');
 const cab=process.argv.includes('--cab');
 const hotel=process.argv.includes('--hotel');
 const grades=process.argv.includes('--grades');
@@ -52,13 +53,45 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    });
    await page.goto(base+'/?smoke=1#tgWebAppData=test-'+'ab'[i],{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>window.qa?.ready,null,{timeout:70000});
-   const role=menu||air?'':cab?'taxi':i?'mechanic':'patrol';
+   const role=menu||air||spa?'':cab?'taxi':i?'mechanic':'patrol';
    if(role)await page.locator('#rp-pick').selectOption(role);
    if(!school)await shot(page,air?'hero':'choose'+i);
    await click(page,'heroGo');
    await page.waitForFunction(({role,count})=>qa.live.count===count&&(qa.club.role()||'')===role,{role,count:cab||air?1:2},{timeout:50000});
    return page;
  }));
+ if(spa){
+   const both=fn=>Promise.all([a,b].map(fn));
+   const sameRoom=()=>both(page=>page.waitForFunction(()=>qa.live.people.some(q=>q.inside===8&&q.lower)));
+   await both(async page=>{
+     await page.evaluate(()=>qa.travel(5));
+     await page.waitForFunction(()=>qa.world.ready(qa.p.x,qa.p.z));
+     await page.evaluate(()=>{qa.place(-1571,160,1.57);qa.act('enter5')});
+     await page.waitForFunction(()=>qa.p.inside===8);
+   });
+   for(const [name,x] of [['sauna',-5],['steam',-14]]){
+     await both(page=>page.evaluate(x=>{
+       Object.assign(qa.p,{ix:x,iz:-6,lower:true,a:-Math.PI/2});qa.cam.yaw=qa.p.a;qa.live.wake();
+     },x));
+     await sameRoom();
+     await both(page=>page.waitForSelector('[data-go="ht:bath"]'));
+     await both(page=>page.evaluate(()=>qa.act('ht:bath')));
+     await both(page=>page.waitForFunction(x=>qa.p.sitting&&qa.live.people.some(q=>q.lower&&q.sitting&&
+       Math.abs(q.ix-x)<1.3&&Math.abs(q.iz+8.37)<.1&&Math.abs(qa.p.ix-q.ix)>1),x));
+     const taken=await both(page=>page.evaluate(()=>qa.p.ix));
+     assert.equal(new Set(taken).size,2);assert(taken.includes(x));
+     await shot(b,'spa-'+name);
+     await both(page=>click(page,'ht:up'));
+     await both(page=>page.waitForFunction(()=>qa.live.people.every(q=>!q.sitting)));
+     console.log(name,'two different seats',taken);
+   }
+   await both(page=>page.evaluate(()=>{qa.act('ht:table');qa.act('ht:up');qa.act('ht:balcony')}));
+   await both(page=>page.waitForFunction(()=>qa.p.balconyOpen===1));
+   await a.evaluate(()=>{for(let i=0;i<88;i++)KubachiHotel.move(qa.p,0,.05);qa.live.wake()});
+   await b.waitForFunction(()=>qa.live.people.some(q=>q.inside===8&&!q.lower&&q.iz>12));
+   await shot(b,'spa-friend-balcony');
+   assert.deepEqual(errors,[]);console.log('Friend visible past the door');return;
+ }
  if(grades){
    await a.setViewportSize({width:1064,height:604});
    const welcome=a.locator('#rc-welcome .rc-skip');
@@ -96,6 +129,18 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
      Object.assign(qa.p,{ix:x,iz:z,lower,a:r,hero,sitting:false,dish:0});qa.cam.yaw=r;
    },[x,z,r,lower,hero]);
    await visit(9,5,2.978);await snap('dining',1400);
+   await visit(-2.5,2.9,Math.PI/2);await snap('facade');
+   await a.evaluate(()=>qa.act('ht:balcony'));
+   await a.waitForFunction(()=>qa.p.balconyOpen===1);
+   await snap('doors');
+   await a.evaluate(()=>{for(let i=0;i<100;i++)KubachiHotel.move(qa.p,0,.05)});
+   assert(await a.evaluate(()=>qa.p.iz>12.7&&qa.p.iz<13));
+   await snap('balcony');await a.evaluate(()=>qa.cam.yaw=.4);await snap('balcony-side');
+   await a.evaluate(()=>{qa.cam.yaw=-Math.PI/2;for(let i=0;i<39;i++)KubachiHotel.move(qa.p,0,-.05)});
+   await a.waitForFunction(()=>qa.p.balconyOpen===1);
+   await a.evaluate(()=>{for(let i=0;i<57;i++)KubachiHotel.move(qa.p,0,-.05)});
+   assert(await a.evaluate(()=>qa.p.iz<9.3));
+   await visit(3,-4.05,Math.PI/2);await snap('stair-floor');
    await visit(-13,4.2,3.14);await snap('relief');
    await visit(-1,-2.92,-1.71);await snap('bar');
    await visit(12,3.75,-.51);await snap('stage');
@@ -114,7 +159,7 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
    await click(a,'ht:up');await visit(17.5,-6.95,3.14,true);
    assert(await a.evaluate(()=>{for(let i=0;i<220;i++)KubachiHotel.move(qa.p,-.05,0);return !qa.p.lower&&qa.p.ix<8}));
    await visit(0,-7.55,-1.57);await click(a,'outside');await a.waitForTimeout(3400);
-   for(const [name,u,v,r] of [['tower',868,729,.28],['pond',603,289,-.64],['stair',554,330,-1.17],['fish',619,284,-.48],['night',780,203,2.09]]){
+   for(const [name,u,v,r] of [['ascent',897,590,1.04],['descent',901,672,4.19],['tower',868,729,.28],['pond',603,289,-.64],['stair',554,330,-1.17],['fish',619,284,-.48],['night',780,203,2.09]]){
      await a.evaluate(([u,v,r,name])=>{qa.hour=name==='night'?21:12;qa.place(...KubachiResort.world(u,v),r);qa.cam.pitch=({stair:.32,fish:.69,tower:-.16,night:.012})[name]??.028},[u,v,r,name]);if(name==='fish'){
        await click(a,'pond-view');await snap(name,1300);await click(a,'pond-view');
      }else await snap(name,1500);
@@ -276,6 +321,17 @@ const show=page=>page.evaluate(()=>({role:qa.club.role(),position:[qa.p.x,qa.p.z
        ['Гонки','Карта','Гараж','Дом','Кубачи RP','Друзья','Телефон','Настройки']);
      assert.equal(await page.locator('#ring [data-extra="vd:home"],#ring [data-extra="settings"]').count(),0);
      await shot(page,i?'rp-wheel-wide':'rp-wheel');
+     if(i){
+       const size=page.viewportSize();
+       await page.setViewportSize({width:1230,height:736});
+       const friend=await page.getByRole('menuitem',{name:'Друзья'}).boundingBox();
+       await page.mouse.move(friend.x+friend.width/2,friend.y+friend.height/2);
+       await page.waitForSelector('#ring [data-sector="5"].on');
+       await shot(page,'rp-wheel-desktop');
+       await page.keyboard.press('ArrowRight');
+       await page.waitForSelector('#ring [data-sector="0"].on');
+       await page.setViewportSize(size);
+     }
      await tapSector(page,'Кубачи RP');
      await choices(page);
      await shot(page,i?'rp-choice-wide':'rp-choice');

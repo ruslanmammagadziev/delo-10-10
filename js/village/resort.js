@@ -154,27 +154,29 @@ window.KubachiResort=(()=>{
   for(const p of parts)if(p.type==='villa'&&p.u>825&&p.v>290)lanes.push([4,[p.u+15,p.v],[881,p.v]]);
   lanes.push([12,...approach.map(q=>pixel(...q)),pixel(-1598,119),pixel(-1607,129)],
     [12,...west.map(q=>pixel(...q))]);
+  const asphalt=lanes.filter(([width])=>width>=8);
   // Control heights follow the same quadratic curves as paint(). Smooth the
   // crossfall across both tyre tracks and blend back into the hillside.
   const grades=[
-    [110,111.4,113,113.8,114.7,115.2,119,125,126,122,121,122,126,126,127,133,132.6,132.6],
-    [121,114,107.3],[91.6,99,108.5,110.5,112,113.8,115.8,117.6,top,top,top],
+    [110,111.4,113,113.8,114.7,115.2,119,125,126,122,121,122,126,126,127,132.6,132.6,132.6],
+    [121.4,117.7,111.6],[91.6,99,108.5,110.5,112,113.8,115.8,117.6,top,top,top],
     [119,113.4,108,105.8,105.4,105],[125.6,126.6,129,124,122],
     [126,125,123,132,132.3]
   ];
   const grid=new Map();
-  function profile(points,width){
+  function profile(points,width,asphalt=true){
     let a=points[0];
     for(let i=1;i<points.length;i++){
       const b=points[i],next=points[i+1]||b;
       const c=b.map((v,k)=>(v+next[k])*.5);
-      const n=Math.ceil((hypot(b[0]-a[0],b[1]-a[1])+hypot(c[0]-b[0],c[1]-b[1]))/4);
+      const n=Math.ceil(hypot(b[0]-a[0],b[1]-a[1])+hypot(c[0]-b[0],c[1]-b[1]));
       let prev=a;
       for(let j=1;j<=n;j++){
         const t=j/n,q=b.map((v,k)=>a[k]*(1-t)**2+v*2*t*(1-t)+c[k]*t*t);
-        const [x,z,y]=prev,u=q[0]-x,v=q[1]-z,seg={x,z,y,u,v,r:q[2]-y,len:u*u+v*v,width};
-        for(let l=floor((x-17)/16);l<=floor((x+17)/16);l++)
-        for(let k=floor((z-17)/16);k<=floor((z+17)/16);k++){
+        const [x,z,y]=prev,u=q[0]-x,v=q[1]-z,len=hypot(u,v);
+        const seg={x:x+u/2,z:z+v/2,y:(y+q[2])/2,u:u/len,v:v/len,r:(q[2]-y)/len,len,width,asphalt};
+        for(let l=floor((x-19)/16);l<=floor((x+19)/16);l++)
+        for(let k=floor((z-19)/16);k<=floor((z+19)/16);k++){
           const id=l*512+k;
           if(!grid.has(id))grid.set(id,[]);
           grid.get(id).push(seg);
@@ -184,24 +186,60 @@ window.KubachiResort=(()=>{
       a=c;
     }
   }
-  grades.forEach((ys,i)=>profile(ys.map((y,j)=>[...world(...lanes[i][j+1]),y]),lanes[i][0]*scale/2+1.9));
+  grades.forEach((ys,i)=>profile(ys.map((y,j)=>[...world(...lanes[i][j+1]),y]),lanes[i][0]*scale/2+2.35,lanes[i][0]>=8));
   profile([[-1719.5,133.7,111.5],[-1688,125.7,114],[-1672,121.6,116.8],[-1642.7,114.2,118.6],[-1623,119,118],[-1607,129,top]],5);
+  profile([[-1607,129,top],[-1598,119,top],[-1570,119,top]],5);
   function level(x,z,h){
     const list=grid.get(floor(x/16)*512+floor(z/16));
     if(!list)return h;
-    let influence=0,total=0,weight=0;
+    let influence=0,total=0,weight=0,path=0,walk=0,foot=0;
     for(const q of list){
-      const dx=x-q.x,dz=z-q.z,t=max(0,min(1,(dx*q.u+dz*q.v)/q.len));
-      const d=Math.sqrt((dx-q.u*t)**2+(dz-q.v*t)**2);
-      if(d>=q.width+7)continue;
-      // Blend the intersecting profiles instead of switching abruptly
-      // between two road elevations where the nearest segment changes.
-      const w=ease((q.width+7-d)/7);
-      const k=w*Math.sqrt(q.len)/(4+d*d)**2;
-      influence=max(influence,w);
-      total+=(q.y+t*q.r)*k;weight+=k;
+      const dx=x-q.x,dz=z-q.z,d2=dx*dx+dz*dz;
+      if(d2>=16*16)continue;
+      // Smooth the tangent planes, not clamped endpoints. On a straight
+      // ascent every sample predicts exactly the same road height.
+      const along=dx*q.u+dz*q.v,side=dx*q.v-dz*q.u;
+      const k=q.len*Math.exp(-along*along/47-side*side/24)*(1-d2/256)**2;
+      const y=q.y+along*q.r,w=ease((q.width+7-Math.sqrt(d2))/7);
+      if(q.asphalt){influence=max(influence,w);total+=y*k;weight+=k}
+      else{foot=max(foot,w);path+=y*k;walk+=k}
     }
+    if(walk)h+=(path/walk-h)*foot;
     return weight?h+(total/weight-h)*influence:h;
+  }
+  // The exported hillside has triangles up to 7 m across. Split long edges
+  // only near the drive, before grading and indexing the shared tyre mesh.
+  function refine(geo,ox,oz){
+    const {position:p,color:c,normal}=geo.attributes;
+    const pos=Array.from(p.array),colors=Array.from(c.array),edges=new Map(),out=[];
+    function midpoint(a,b){
+      const i=3*a,j=3*b;
+      if((pos[i]-pos[j])**2+(pos[i+2]-pos[j+2])**2<=8.01)return -1;
+      const key=min(a,b)*1048576+max(a,b);
+      if(edges.has(key))return edges.get(key);
+      const x=(pos[i]+pos[j])/2+ox,z=(pos[i+2]+pos[j+2])/2+oz;
+      const road=grid.get(floor(x/16)*512+floor(z/16))?.some(q=>q.asphalt&&(q.x-x)**2+(q.z-z)**2<100);
+      const m=road?pos.length/3:-1;
+      if(road)for(let k=0;k<3;k++){
+        pos.push((pos[i+k]+pos[j+k])/2);colors.push((colors[i+k]+colors[j+k]+1)>>1);
+      }
+      edges.set(key,m);return m;
+    }
+    function face(a,b,c){
+      const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+      if(ab>=0&&bc>=0&&ca>=0){
+        face(a,ab,ca);face(ab,b,bc);face(ca,bc,c);face(ab,bc,ca);
+      }else if(ab>=0){face(a,ab,c);face(ab,b,c)}
+      else if(bc>=0){face(b,bc,a);face(bc,c,a)}
+      else if(ca>=0){face(c,ca,b);face(ca,a,b)}
+      else out.push(a,b,c);
+    }
+    const idx=geo.index.array;
+    for(let i=0;i<idx.length;i+=3)face(idx[i],idx[i+1],idx[i+2]);
+    if(pos.length===p.array.length)return;
+    for(const [name,attr,values] of [['position',p,pos],['color',c,colors],['normal',normal,pos.length]])
+      geo.setAttribute(name,new attr.constructor(new attr.array.constructor(values),3,attr.normalized));
+    geo.setIndex(out);
   }
   // Index plant exclusion by 2.1 m cells, never scan paths per grass blade.
   const pathCells=new Set();
@@ -232,6 +270,7 @@ window.KubachiResort=(()=>{
   }
   function grade(geo,ox,oz,key){
     if(!keys.includes(key))return;
+    refine(geo,ox,oz);
     const p=geo.attributes.position,c=geo.attributes.color;
     const sites=parts.filter(q=>q.type!=='terrace'&&q.type!=='parking'&&abs(q.x-ox)<190&&abs(q.z-oz)<190);
     for(let i=0;i<p.count;i++){
@@ -276,7 +315,7 @@ window.KubachiResort=(()=>{
     line([pixel(...ridgeStairs.crest),pixel(-1551,28.2),pixel(-1552.4,28)],5,'#b1aa9b');
     for(const [w,...pts] of lanes)line(pts,w+2,'#d3c7b1');
     for(const [w,...pts] of lanes)if(w<8)line(pts,w,'#b1aa9b');
-    for(const [w,...pts] of lanes)if(w>=8)line(pts,w,'#57565a');
+    for(const [w,...pts] of asphalt)line(pts,w,'#57565a');
     for(const p of parts){
       if(p.type!=='villa'&&p.type!=='parking')continue;
       g.save();g.translate(p.u,p.v);g.rotate(Math.atan2(p.s,p.c)-theta);
@@ -301,12 +340,14 @@ window.KubachiResort=(()=>{
       s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         vec2 p=vUv*1024.;
-        float grain=fract(52.982*fract(dot(floor(p*9.),vec2(.06711,.00583))));
+        vec3 h=fract(floor(p.xyx*19.)*vec3(.1031,.103,.0973));
+        h+=dot(h,h.yzx+33.33);
+        float grain=(fract((h.x+h.y)*h.z)-.5)*(1.-smoothstep(.025,.16,length(fwidth(p))));
         vec2 cell=p*vec2(.86,1.71);
         cell.x+=.5*mod(floor(cell.y),2.);
         vec2 edge=min(fract(cell),1.-fract(cell));
         float joint=(1.-smoothstep(.007,.065,min(edge.x,edge.y)))*(1.-smoothstep(.035,.46,fwidth(cell.y)));
-        diffuseColor.rgb*=.79+.18*grain+.042*sin(p.x*3.+cos(p.y*1.41))-.23*joint*step(.49,diffuseColor.r);
+        diffuseColor.rgb*=.86+.16*grain+.016*sin(p.x*.32+cos(p.y*.28))-.23*joint*step(.49,diffuseColor.r);
       `).replace('#include <fog_fragment>',`
         #ifdef USE_FOG
           gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,.74*(1.-exp(-.00087*vFogDepth)));
@@ -785,5 +826,5 @@ window.KubachiResort=(()=>{
     const result={8:grid,9:water,7:glow,27:lamp};surfaces.set(mats,result);return result;
   }
   const walks={pond:[...world(603,289),Math.atan2(lake.z-toe[1],lake.x-toe[0])],stairs:[...crest,Math.atan2(dz,dx)],tower:[...tower.p(0,-25),Math.atan2(tower.c,-tower.s)]};
-  return {keys,world,parts,walks,hotelStairs,ridgeStairs,grade,clear,pave,build,finish,valley,inPond,fishView,registerRoads,garden};
+  return {keys,world,parts,walks,asphalt,hotelStairs,ridgeStairs,grade,clear,pave,build,finish,valley,inPond,fishView,registerRoads,garden};
 })();

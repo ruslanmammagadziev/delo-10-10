@@ -75,7 +75,7 @@ function publicPose(p,now,check){
     car,paint:index(p.paint,6),look:index(p.look,5),hero:index(p.hero,5),inside,
     kit:car>=0?index(p.kit,2**48-1):0,livery:car>=0?index(p.livery,3):0,
     ix:inside===8?bounded(p.ix,-19,19):inside?bounded(p.ix,-5,5):0,
-    iz:inside===8?bounded(p.iz,-9.65,9.65):inside?bounded(p.iz,-6,6):0,sitting,
+    iz:inside===8?bounded(p.iz,-9.65,p.lower===true?9.65:13.1):inside?bounded(p.iz,-6,6):0,sitting,
     ...(inside===8?{lower:p.lower===true,dish:sitting&&!p.lower?index(p.dish,5):0}:{}),
     run:!sitting&&!!p.run,speed:sitting?0:car>=0?bounded(p.speed,-22,48):bounded(p.speed,-14,14),
     lift:inside?0:bounded(p.lift,0,car>=0?150:6),action:car<0&&!sitting&&p.action==='dance'?'dance':'',

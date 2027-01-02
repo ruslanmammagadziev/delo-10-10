@@ -9,26 +9,78 @@
 #tamga:active{filter:drop-shadow(0 2px 3px #000a) brightness(1.12);transform:scale(.95)}
 #tamga.ph-new:after{top:5px;right:5px}
 .ring-tip{position:absolute;left:50%;bottom:calc(var(--bottom) + 162px);transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:14px;background:#121517e6;color:#fff;font-size:14px;white-space:nowrap}
-.ring-veil{position:absolute;inset:0;background:#0008;opacity:0;visibility:hidden;transition:opacity .12s,visibility .12s;touch-action:none}
+/* Воздух — the live village stays behind a single transparent dial. */
+.ring-veil{
+  --line:#f4ffff52;
+  position:absolute;inset:0;padding:var(--top) var(--air-side) var(--bottom);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  background:radial-gradient(circle at center,transparent 34%,#060f197a),#06101870;
+  opacity:0;visibility:hidden;transition:opacity .12s,visibility .12s;touch-action:none;
+  color:var(--air-ink);text-shadow:var(--air-text)
+}
 #ring.open{pointer-events:auto;z-index:62}
 #ring.open #tamga{visibility:hidden}
+body:has(#ring.open) :is(#play,#tags){opacity:0;pointer-events:none}
 #ring.open .ring-veil{opacity:1;visibility:visible;transition:opacity .12s}
-.ring-wheel{--d:min(94vw,420px,calc(100vh - var(--top) - var(--bottom) - 8px));position:absolute;left:50%;top:56%;width:var(--d);height:var(--d);transform:translate(-50%,-50%) scale(.8);transition:transform .16s}
-#ring.open .ring-wheel{transform:translate(-50%,-50%)}
-.ring-wheel>svg{width:100%;height:100%;overflow:visible}
-.ring-wheel>svg path{fill:#15181aed;stroke:#fff3;stroke-width:.5}.ring-wheel>svg path.on{fill:#ffcf6b}
-#ring .ring-wheel button{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:4px;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#f4f5f2;font-size:clamp(12px,calc(var(--d)*.042),15px);line-height:1.05;white-space:nowrap;pointer-events:none}
-#ring .ring-wheel button.ring-rp{color:#ffda90}
-#ring .ring-wheel button.on{color:#2a1d00}
-#ring .ring-wheel button.ph-new:after{top:-3px;right:50%;margin-right:-22px}
-.ring-mid{position:absolute;inset:32.5%;border-radius:50%;display:grid;place-content:center;text-align:center;background:#15181ad9;box-shadow:inset 0 0 0 1px #ffffff26;color:#fff;pointer-events:none;line-height:1.15}
-.ring-mid b{font:400 clamp(20px,6vw,25px)/1.1 Georgia,serif}.ring-mid small{font-size:13px;color:#c4ccce;max-width:118px}
-#ring .ring-wheel button.ring-center{left:50%;top:50%;width:35%;height:35%;border-radius:50%;place-content:center;pointer-events:auto;color:#2a1d00;background:#ffda90;box-shadow:inset 0 0 0 2px #ffeabe;font-size:clamp(12px,calc(var(--d)*.044),17px);font-weight:800}
-#ring .ring-wheel button.ring-center[hidden]{display:none}
-#ring .ring-wheel button.ring-center.on{background:#ffefc2}
-.ring-extra{position:absolute;left:var(--edge,12px);right:var(--edge,12px);bottom:calc(44% + min(47vw,210px) + 12px);display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
-#ring .ring-extra button{min-height:46px;padding:0 13px;border-radius:23px;background:#15181aed;border:1px solid #fff3;box-shadow:none;color:#f4f5f2;font-size:14px}
-#ring .ring-extra button.on{background:#ffcf6b;color:#2a1d00}
+.ring-slot{position:relative;flex:0 1 432px;max-height:97vw;min-height:0;width:100%;container-type:size}
+.ring-wheel{
+  --d:min(92vw,432px,calc(100vh - var(--top) - var(--bottom) - 155px));
+  position:absolute;left:50%;top:50%;width:var(--d);height:var(--d);transform:translate(-50%,-50%);
+  background:radial-gradient(closest-side,#041117af 34%,#08151e66 37%,#0a182082 96%,transparent 96.5%);border-radius:50%
+}
+.ring-wheel>svg{width:100%;height:100%;overflow:visible;fill:none;stroke:var(--line);stroke-width:.24}
+.ring-glow{display:none;stroke:var(--air-mint)}
+.ring-glow.on{display:block}
+.ring-glow path:first-child{fill:var(--air-mint);fill-opacity:.15;stroke:none}
+.ring-glow path:last-child{stroke-width:.82}
+#ring .ring-veil button{min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;text-shadow:inherit;line-height:1.1;white-space:nowrap;transition:color .1s}
+#ring .ring-veil button.on{color:var(--air-mint)}
+#ring .ring-wheel button{
+  position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:calc(var(--d)*.012);
+  font-size:clamp(10px,calc(var(--d)*.038),16px);pointer-events:none
+}
+.ring-wheel button svg{width:calc(var(--d)*.077);height:calc(var(--d)*.077);stroke-width:1.65;filter:drop-shadow(0 1px 2px #0007)}
+.ring-wheel button.on svg{filter:drop-shadow(0 0 7px #98ffe378)}
+#ring .ring-wheel button.ph-new:after{top:-3px;right:50%;margin-right:-22px;background:var(--air-mint);border-color:#102525}
+#ring .ring-wheel button.ring-center,.ring-mid{
+  position:absolute;width:32.5%;height:32.5%;top:50%;left:50%;transform:translate(-50%,-50%);
+  border-radius:50%;display:grid;place-content:center;text-align:center;pointer-events:none;
+  background:linear-gradient(150deg,#ffffff22,#0f262c0d);box-shadow:inset 0 0 0 1px #ffffff94,0 0 20px #0003
+}
+#ring .ring-wheel button.ring-center{pointer-events:auto;font-weight:800;font-size:clamp(10px,calc(var(--d)*.04),17px)}
+#ring .ring-wheel button.ring-center.on{background:#98ffe326;box-shadow:inset 0 0 0 1.5px currentColor}
+.ring-center svg{width:calc(var(--d)*.11);height:calc(var(--d)*.11)}
+.ring-mid{padding:1.6%;gap:3px;line-height:1.12}
+#ring .ring-mid b{font:800 clamp(11px,calc(var(--d)*.046),20px)/1.1 Nunito,sans-serif;color:var(--air-mint)}
+.ring-mid small{font-size:clamp(10px,calc(var(--d)*.033),14px);overflow-wrap:anywhere}
+.ring-mid :empty{display:none}
+.ring-extra,.ring-place{display:flex;align-items:center;justify-content:center;flex:none;gap:0 9px}
+.ring-extra{max-width:min(100%,660px);flex-wrap:wrap}
+#ring .ring-extra button{min-height:44px;padding:0 8px;font-size:clamp(12px,3.55vw,15px)}
+.ring-extra button+button{position:relative}
+.ring-extra button+button:before{content:"";position:absolute;left:-5px;height:15px;width:1px;background:var(--line)}
+.ring-extra svg,.ring-place svg{color:var(--air-mint)}
+.ring-place{min-height:44px;font-size:clamp(12px,3.4vw,14px);text-align:center;pointer-events:none}
+.ring-place:before,.ring-place:after{content:"";width:24px;height:1px;background:var(--line)}
+@media(hover:hover) and (pointer:fine){
+  .ring-veil{backdrop-filter:blur(1.6px);-webkit-backdrop-filter:blur(1.6px)}
+  .ring-wheel{cursor:pointer}
+}
+@media(max-height:540px){.ring-place{display:none}}
+@media(orientation:landscape) and (max-height:590px){
+  .ring-veil{flex-direction:row;gap:12px}
+  .ring-slot{flex:0 1 432px;max-width:calc(100% - 150px);height:100%}
+  .ring-wheel{--d:min(432px,calc(100vh - var(--top) - var(--bottom) - 2px),calc(100vw - 200px))}
+  .ring-veil:after{content:"";width:clamp(0px,100vw - 100vh - 222px,clamp(138px,22vw,180px))}
+  .ring-place{display:none}
+  .ring-extra{flex-direction:column;align-items:stretch;width:clamp(138px,22vw,180px);flex-wrap:nowrap}
+  #ring .ring-extra button{justify-content:flex-start;padding:0 4px;white-space:normal;text-align:left;font-size:clamp(12px,2vw,14px);min-height:clamp(34px,12vh,45px)}
+  .ring-extra button+button:before{top:0;left:4px;width:85%;height:1px}
+}
+@supports (width:1cqw){.ring-wheel{--d:min(100cqw,100cqh,432px)}}
+@media(orientation:portrait) and (max-width:375px){
+  #ring .ring-extra button{padding:0 4px;gap:5px;font-size:12px}
+}
 body:has(#ring.open) #notify{visibility:hidden}
 
 /* What the nearest person, car or door offers. */
@@ -55,9 +107,7 @@ body:has(#ring.open) #notify{visibility:hidden}
 #play.ringed #route.pace #task strong{font-size:23px;color:#fff;margin:0;text-shadow:0 1px 6px #000b}
 #play.ringed #route:has(#task[hidden]){display:none}
 @media(max-height:510px){
-  .ring-wheel{top:50%}
-  .ring-extra{bottom:var(--bottom);left:var(--edge,12px);right:auto;flex-direction:column;align-items:flex-start;flex-wrap:nowrap}
   #play.ringed:has(.ride-strip,.panorama) #hudbot{bottom:var(--bottom);justify-content:flex-start;right:calc(50% + 46px)}
 }
 @media(max-width:359px){#play.ringed #pad .rack{gap:5px}#play.ringed #pad .deed{width:58px;height:58px;min-height:58px;margin-right:4px}#play.ringed #pad .rack.low:not(:has(.deed)){padding-right:67px}}
-@media(prefers-reduced-motion:reduce){.ring-veil,.ring-wheel{transition:none}}
+@media(prefers-reduced-motion:reduce){.ring-veil,#ring .ring-veil button{transition:none}}

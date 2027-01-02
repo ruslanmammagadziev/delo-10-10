@@ -82,6 +82,7 @@
     house:'M2 11L12 3l10 8M5 9v12h5v-7h4v7h5V9',
     idCard:'M4 5h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM9 5V3h6v2M14 11h5m-5 4h4M10 11a2 2 0 1 1-4 0 2 2 0 1 1 4 0M5 18v-1a3 2 0 0 1 6 0v1',
     map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',
+    pin:'M12 22Q4 14 4 10a8 8 0 1 1 16 0q0 4-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
     book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
     auto:'M4 11l2-6h12l2 6M4 11h16l2 3v5H2v-5zM6 15h2m8 0h2M5 19v2m14-2v2',
     up:'M4 16l8-8 8 8',down:'M4 8l8 8 8-8',left:'M11 4l-8 8 8 8M3 12h18',right:'M13 4l8 8-8 8M21 12H3',
@@ -133,6 +134,7 @@
     if(opened)close(page);
     pauseGame(page);
   }
+  const nearestSpot=()=>spots.reduce((i,_,j)=>((j<=11||j===17)&&distance(j)<distance(i))?j:i,0);
   function pauseGame(direct=''){
     if(!loaded||opened||custody.active||play.hidden||document.hidden)return;
     radio.close();ring.hide();releaseInputs();paneTap=null;
@@ -146,7 +148,7 @@
       online?'В селе время идёт':'Игра остановлена';
     const action=(key,label,symbol)=>'<button data-pause="'+key+'">'+icon(symbol,20)+label+'</button>';
     function context(){
-      const here=spots.reduce((i,_,j)=>((j<=11||j===17)&&distance(j)<distance(i))?j:i,0);
+      const here=nearestSpot();
       const set=(selector,text)=>{
         const node=box.querySelector(selector);
         if(node.textContent!==text)node.textContent=text;
@@ -2395,6 +2397,10 @@
   // reset the speed or drop a held joystick.
   const ringSeen=on=>{try{if(on)localStorage.setItem('kubachi-ring','1');return !!localStorage.getItem('kubachi-ring')}catch{return !!on}};
   const ring=KubachiRing({play,icon,seen:ringSeen,go:id=>act(id),back:f=>tg.back(f),
+    place(){
+      const here=nearestSpot(),meters=distance(here);
+      return names[here]+(meters>16?' · '+KubachiPauseMap.distance(meters):'');
+    },
     center(){
       if(p.car>=0||p.ride||p.inside||p.hit||p.climb||p.sitting||p.orchardSeat||p.action||p.carriedHandle||
         cam.survey||run||duel.active()||live.festival.driving||club?.racing())return;

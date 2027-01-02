@@ -333,6 +333,36 @@ function clear(a,b){
 // back up, then step onto the lip. Keep the water on the other side.
 {
   const resort=hooks.KubachiResort,pond=resort.parts.find(t=>t.type==='pond');
+  // Follow the same quadratic paths as the paving texture. Check actual
+  // triangle heights at the centre and near both shoulders, across tile seams.
+  for(const [width,...pts] of resort.asphalt){
+    const length=hypot(.378,.193),centre=[];
+    let a=pts[0];
+    for(let i=1;i<pts.length;i++){
+      const b=pts[i],c=pts[i+1]?b.map((v,k)=>(v+pts[i+1][k])/2):b;
+      for(let j=0;j<=500;j++){
+        const t=j/500,[x,z]=resort.world(...a.map((v,k)=>v*(1-t)**2+2*t*(1-t)*b[k]+t*t*c[k]));
+        if(!centre.length||hypot(x-centre.at(-1)[0],z-centre.at(-1)[1])>=1)centre.push([x,z]);
+      }
+      a=c;
+    }
+    for(const side of [-.4,0,.4]){
+      let prev,grade;
+      for(const [i,[x,z]] of centre.entries()){
+        const [u,v]=centre[i-1]||centre[i],[X,Z]=centre[i+1]||centre[i];
+        const offset=side*width*length/hypot(X-u,Z-v),px=x+(Z-v)*offset,pz=z-(X-u)*offset;
+        const y=ground(px,pz);
+        assert(Number.isFinite(y),'Missing road at '+[px,pz]);
+        if(prev){
+          const next=(y-prev.y)/hypot(px-prev.px,pz-prev.pz);
+          assert(Math.abs(next)<.265,'Steep asphalt at '+[px,pz,next]);
+          if(grade!=null)assert(Math.abs(grade-next)<.08,'Road ripple at '+[px,pz,grade,next]);
+          grade=next;
+        }
+        prev={px,pz,y};
+      }
+    }
+  }
   for(const [x,z,u,v] of atlas.roads)for(let k=0;k<=4;k++)
     assert(!resort.garden(x+(u-x)*k/4,z+(v-z)*k/4),'Vehicle graph crosses hotel garden');
   for(const lane of atlas.routes)assert(!lane.some(q=>resort.garden(...q)),'Hotel lawn traffic');

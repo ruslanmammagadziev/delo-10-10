@@ -881,6 +881,7 @@ window.KubachiHighland=async function(canvas){
     const key=p.inside+'-'+(p.home||'');
     if(key===roomKey)return;
     if(room&&room===familyRooms?.root)familyRooms.glazing.release();
+    if(room&&room===hotelRoom?.root)hotelRoom.glazing.release();
     coffeeRoom?.dispose();coffeeRoom=null;
     clearInterior?.();clearInterior=null;room?.removeFromParent();room=null;roomKey=key;
     if(!p.inside)return;
@@ -893,7 +894,7 @@ window.KubachiHighland=async function(canvas){
       room=guestRoom.root;scene.add(room);return;
     }
     if(p.inside===8){
-      hotelRoom??=KubachiHotelArt(T);
+      hotelRoom??=KubachiHotelArt(T,device.phone);
       room=hotelRoom.root;scene.add(room);return;
     }
     const geo=rooms.get(p.inside);
@@ -1121,17 +1122,18 @@ window.KubachiHighland=async function(canvas){
     for(const {g,x:X,z:Z,key} of focus)g.visible=visible&&hypot(x-X,z-Z)<(key==='circle'?48:178);
   }
   function windowViews(p,peers,dt,clock,day){
-    const windows=familyRooms.glazing,now=performance.now();
-    const passing=peers.some(q=>!q.inside&&!q.stale&&(q.speed||q.action)&&hypot(q.x-plot.x,q.z-plot.z)<55);
-    if(!windows.prepare(camera,now,day,passing?32:100))return;
+    const hotel=p.inside===8,windows=hotel?hotelRoom.glazing:familyRooms.glazing,now=performance.now();
+    const site=hotel?windows.site:plot;
+    const passing=peers.some(q=>!q.inside&&!q.stale&&(q.speed||q.action)&&hypot(q.x-site.x,q.z-site.z)<55);
+    if(!windows.prepare(camera,now,day,passing?32:hotel?240:100))return;
     const prev=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled;
     const sun=warm.intensity,ambient=sky.intensity,groundColor=sky.groundColor.getHex();
     try{
       // One outdoor setup for every opening visible this frame. Keep the
       // interior out of the pass so a pane never samples its own framebuffer.
       room.visible=indoorGlow.visible=false;
-      showWorld(true,plot.x,plot.z);
-      if(estate){
+      showWorld(true,site.x,site.z);
+      if(!hotel&&estate){
         estate.update(p,dt,peers);
         if(p.shared)household??=KubachiYardArt(T,estate,plot,ground,blob,plane);
         household?.update(p,peers,clock);
@@ -1139,7 +1141,7 @@ window.KubachiHighland=async function(canvas){
       renderer.shadowMap.enabled=false;
       warm.intensity=.145+.659*day;sky.intensity=.47+.164*day;
       sky.groundColor.setHex(0xc4b6a9);
-      windows.draw(plot,now,day,(view,target)=>{
+      windows.draw(site,now,day,(view,target)=>{
         renderer.setRenderTarget(target);
         dome.position.copy(view.position);
         weather.windows(view,()=>renderer.render(scene,view));
@@ -1176,7 +1178,7 @@ window.KubachiHighland=async function(canvas){
     const subject=parked?peers.find(q=>q.pid===p.ride&&q.car>=0)||p:p;
     const yaw=cam.yaw,dx=cos(yaw),dz=sin(yaw);
     const x=interior?p.ix||0:p.x,z=interior?p.iz||0:p.z;
-    if((!interior||interior===21)&&(performance.now()-lastCheck>320||!tiles.has(keyAt(p.x,p.z)))){
+    if((!interior||interior===21||interior===8)&&(performance.now()-lastCheck>320||!tiles.has(keyAt(p.x,p.z)))){
       lastCheck=performance.now();stream(p.x,p.z);
     }
     if(interior===22)peers=peers.filter(q=>q.inside===22&&q.visit===p.visit);
@@ -1192,9 +1194,10 @@ window.KubachiHighland=async function(canvas){
     household?.update(p,peers,clock);
     indoorGlow.visible=!!p.inside&&loss<1;
     if(interior===8){
-      hotelRoom.update(p,peers,clock,day);
+      hotelRoom.update(p,peers,clock,day,dt);
       indoorGlow.position.set(p.ix,-497.42+KubachiHotel.height(p),p.iz+.5);
-      indoorGlow.color.setHex(p.lower?0xbadfff:0xffe6c6);indoorGlow.intensity=.63;
+      indoorGlow.color.setHex(p.lower?0xbadfff:0xffe6c6);
+      indoorGlow.intensity=p.lower?.63:.36*clamp((KubachiHotel.balcony.z-p.iz)/3,0,1);
     }else if(interior===22){
       indoorGlow.position.set(.38,-497.39,-1.68);indoorGlow.intensity=.61;
       indoorGlow.color.setHex(guestRoom.update(p,peers,p.familyArt));
@@ -1741,7 +1744,10 @@ window.KubachiHighland=async function(canvas){
         camera.lookAt(X,106.58,Z);
       }
     }
-    if(interior===8)hotelRoom.view(camera,p,cam,actors);
+    if(interior===8){
+      hotelRoom.view(camera,p,cam,actors);
+      windowViews(p,peers,dt,clock,day);
+    }
     if(interior===22)guestRoom.view(camera,p,cam,actors,peers);
     eagles?.(p,dt,cam,camera.position.y,day);
     dome.position.copy(camera.position);

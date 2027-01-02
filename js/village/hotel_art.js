@@ -1,5 +1,5 @@
 // Kubachi Hotel · lazy, local two-storey scene. Shared batches keep the dining room inexpensive on phones.
-window.KubachiHotelArt=function(T){
+window.KubachiHotelArt=function(T,phone=false){
   const H=KubachiHotel,{sin,cos,abs,min,max,PI,hypot}=Math;
   const root=new T.Group();root.name='Отель Кубачи';root.position.y=-500;
   const group=(parent=root)=>{const a=new T.Group();parent.add(a);return a};
@@ -107,23 +107,55 @@ window.KubachiHotelArt=function(T){
       c.fillRect(i*w/12,j*h/88,w/12-.95,h/88-.92);
     }
   });
+  const windows=new T.MeshBasicMaterial({transparent:true,opacity:.055,side:T.DoubleSide,depthWrite:false,fog:false});
+  const safety=new T.MeshBasicMaterial({transparent:true,opacity:.18,side:T.DoubleSide,depthWrite:false,fog:false});
+  const glass=(x,y,z,w,h,angle=0,mat=windows)=>piece(plane,0x9bd5ea,x,y,z,w,h,1,angle,0,0,mat);
+  const door=H.balcony,leaves=[];
   function builtIn(floor){
     scene=floor?spa:hall;
     const wall=floor?0xbbbfc6:cream;
     box(wall,0,1.96,-9.76,38,3.92,.22);
     for(const i of [-1,1])box(wall,i*19.12,1.96,0,.24,3.92,19.65);
     const slab=(x,z,w,d)=>{
-      if(floor)box(0xdce3ec,x,3.85,z,w,.3,d);
+      // Leave 6 cm between the timber surface and the top of the spa ceiling.
+      if(floor)box(0xdce3ec,x,3.82,z,w,.24,d);
       else surface(x,0,z,w,d,0);
     };
     slab(-5.5,0,27,19.3);slab(17.5,0,3,19.3);slab(12,-9.1,8,1.1);slab(12,2.14,8,15.04);
     if(!floor)box(0xffefd7,0,3.95,0,38,.19,19.45);
     for(let i=-18.75;i<=18.75;i+=2.5)box(black,i,1.83,9.61,.081,3.67,.113);
-    for(const y of [.072,3.57])box(black,0,y,9.61,38,.13,.15);
+    for(let i=-17.5;i<19;i+=2.5)if(floor||i!==door.x)glass(i,1.8,door.z,2.44,3.47);
+    box(black,0,3.57,9.61,38,.13,.15);
+    if(floor)box(black,0,.072,9.61,38,.13,.15);
+    else{
+      for(const d of [-1,1]){
+        const edge=door.x+d*door.half;
+        box(black,(edge+d*19)/2,.072,door.z,19-abs(edge),.13,.15);
+        scene=group(hall);leaves.push({d,node:scene});
+        for(const y of [.05,3.47])box(black,0,y,0,1.25,.085,.052);
+        for(const s of [-1,1])box(black,.6*s,1.76,0,.046,3.44,.06);
+        for(const s of [-1,1]){
+          box(brass,-d*.51,1.19,.084*s,.031,.47,.03);
+          for(const y of [.99,1.39])box(brass,-d*.51,y,.053*s,.035,.025,.081);
+        }
+        glass(0,1.76,0,1.18,3.36);scene=hall;
+      }
+      box(0x9b9c9b,door.x,.009,door.z,2.5,.018,.23);
+      box(cream,0,3.83,11.44,38,.21,3.75);
+    }
     box(wall,0,3.74,9.62,38,.4,.39);
     box(floor?0x737f85:0xc2bdb2,0,-.099,11.44,38,.19,3.6);
     for(const y of [.065,1.05])box(0xa6b8bf,0,y,13.1,38,.04,.05);
-    for(let i=-18;i<=18;i+=2)box(0x9ca5aa,i,.54,13.1,.024,1.07,.028);
+    for(let i=-19;i<=19;i+=2)box(0x9ca5aa,i,.54,door.rail,.024,1.07,.028);
+    for(let i=-18;i<19;i+=2)glass(i,.56,door.rail,1.98,.97,0,safety);
+    for(const d of [-1,1]){
+      glass(d*18.98,.56,11.37,3.44,.97,PI/2,safety);
+      for(const y of [.065,1.05])box(0xa6b8bf,d*18.98,y,11.37,.05,.04,3.46);
+      box(0x9ca5aa,d*18.98,.54,11.37,.024,1.07,.028);
+      if(!floor)box(cream,d*18.83,1.89,9.85,.32,3.8,.42);
+    }
+    for(let i=-18;i<=18;i+=1.5)box(0x9da1a1,i,-.003,11.47,.012,.007,3.54);
+    for(const z of [10.78,11.93])box(0x9da1a1,0,-.003,z,38,.007,.012);
     for(const z of [-3.37,4.27]){
       if(!floor||z<0)box(wall,0,3.62,z,38,.53,.74);
       for(let x=-16;x<=16;x+=4)drum(white,x,3.68,z+1,.15,.035,.15,0,0,0,light);
@@ -355,40 +387,44 @@ window.KubachiHotelArt=function(T){
   for(const i of [1,2,3,4,5,6]){
     box(0x8e643e,i,.0+1.35,-9.33,.98,2.7,.49);box(0x463b2d,i+.34,1.26,-9.07,.052,.25,.053);
   }
-  // Outside the glazing the ridge has real depth, parallax and distinct layers at sunset.
+  // The actual streamed landscape is the background of the entire room.
+  // One camera for the full facade, independent of how many panes are visible.
   scene=vista;
-  // The interior is below the streamed ground. Mask its underside with the same daylight cycle.
-  const horizon=new T.ShaderMaterial({side:T.BackSide,uniforms:{day:sun},
-    vertexShader:`varying float elevation;
-      void main(){elevation=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying float elevation;uniform float day;
-      void main(){
-        float e=smoothstep(-.05,.52,elevation);
-        vec3 c=mix(vec3(.92,.922,.893),vec3(.202,.543,.872),e);
-        gl_FragColor=vec4(mix(vec3(.075,.11,.19),c,day),1.);
-      }`});
-  mesh(new T.SphereGeometry(805,40,24),horizon,0,0,0);
-  const mountains=new T.PlaneGeometry(1500,650,220,85),pts=mountains.attributes.position,tones=[];
-  function ridge(x,z){
-    const f=clamp(z/500);
-    return -37+f*68+(5+f*13)*sin(x*.028+z*.038+sin(x*.015))+(8+f*10)*sin(z*.055-x*.014)+
-      3.1*sin(x*.067+z*.09)+1.65*sin(x*.155-z*.091)+1.3*cos(x*.29+z*.128);
-  }
-  for(let i=0;i<pts.count;i++){
-    const x=pts.getX(i),z=361-pts.getY(i),f=clamp(z/500);
-    const y=ridge(x,z)+random()*1.7;
-    pts.setXYZ(i,x,y,z);
-    const c=new T.Color(y>56?0xfffefa:sin(x*.021+z*.029)>.3?0xad9057:0x717944).lerp(new T.Color(0x829db8),f*.89).multiplyScalar(.73+.27*random()+.1*sin(z*.19));
-    tones.push(c.r,c.g,c.b);
-  }
-  mountains.setAttribute('color',new T.Float32BufferAttribute(tones,3));mountains.computeVertexNormals();
-  const mountainMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,fog:false});
-  mesh(mountains,mountainMat,0,-8,0);
-  for(let i=0;i<78;i++){
-    const x=random()*300-150,z=125+random()*46,h=ridge(x,z)-8;
-    box(0xc8b396,x,h-2,z,4.2,11,3.8);box(i%5?0x69574b:0x994234,x,h+3.54,z,4.45,.24,4.1);
-    for(const d of [-1,1])box(0x293844,x+d,h+2.37,z-1.92,.78,.94,.13);
-  }
+  const site=KubachiResort.parts.find(q=>q.type==='terrace');
+  const target=new T.WebGLRenderTarget(1,1,{depthBuffer:true,stencilBuffer:false});
+  const outdoor=new T.PerspectiveCamera(),eye=new T.Vector3(),facing=new T.Vector3();
+  const back=new T.ShaderMaterial({
+    uniforms:{land:{value:target.texture}},
+    // At 110 m the view sits beyond the room but in front of the underside
+    // of the village, which shares this scene several hundred metres above.
+    vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,.999,1.);}`,
+    fragmentShader:`uniform sampler2D land;varying vec2 v;void main(){gl_FragColor=texture2D(land,v);}`
+  });
+  const image=mesh(new T.PlaneGeometry(2,2),back,0,0,0);
+  image.frustumCulled=false;image.renderOrder=10;
+  let frame=-Infinity,lastDay=-1;
+  const glazing={site,
+    prepare(cam,now,day,refresh){
+      cam.getWorldDirection(facing);
+      const here=cam.position;
+      const spread=Math.tan(cam.fov*PI/360)*hypot(cam.aspect,1);
+      const visible=here.z>9.2||facing.z> -spread/hypot(1,spread);
+      if(!visible){image.visible=false;return false}
+      const moved=eye.distanceToSquared(here)>.0001||1-abs(cam.quaternion.dot(outdoor.quaternion))>.00000008;
+      if(image.visible&&!moved&&now-frame<refresh&&abs(day-lastDay)<.01&&cam.aspect===outdoor.aspect&&cam.fov===outdoor.fov)return false;
+      const edge=phone?960:1536;
+      target.setSize(Math.round(edge*min(1,cam.aspect)),Math.round(edge*min(1,1/cam.aspect)));
+      eye.copy(here);outdoor.copy(cam);
+      // The outside model ends at the glass rail, 14 m from the hotel axis.
+      // Keep the eye on this side of the shell even when looking from a table.
+      outdoor.position.set(site.x+here.x,site.y+3.86+here.y-root.position.y,site.z+14.28+max(0,here.z-door.z));
+      outdoor.updateMatrixWorld();return true;
+    },
+    draw(site,now,day,render){
+      render(outdoor,target);frame=now;lastDay=day;image.visible=true;
+    },
+    release(){target.dispose();frame=-Infinity;image.visible=false}
+  };
   for(const {geo,mat,scene:s,rows} of batches.values()){
     const m=new T.InstancedMesh(geo,mat,rows.length);
     rows.forEach(([a,c],i)=>{m.setMatrixAt(i,a);m.setColorAt(i,c)});
@@ -424,9 +460,11 @@ window.KubachiHotelArt=function(T){
     }
     return g;
   }
-  function update(p,peers,t,day){
+  function update(p,peers,t,day,dt){
     if(H.swimming(p))swimmer.value.set(p.ix,p.iz);else swimmer.value.set(99,99);
-    clock.value=t;sun.value=day;mountainMat.color.setScalar(.18+.99*day);
+    clock.value=t;sun.value=day;
+    const travel=H.slide(p,peers,dt);
+    for(const {node,d} of leaves)node.position.set(door.x+d*door.half*(.5+travel),0,door.z-.106);
     const between=H.stairs(p.ix,p.iz);
     hall.visible=!p.lower||between;spa.visible=p.lower||between||p.ix>1.8&&p.iz< -3.5;
     const near=p.lower&&p.ix< -8&&p.iz< -3;
@@ -454,7 +492,9 @@ window.KubachiHotelArt=function(T){
       const X=x-dx*i,Z=z-dz*i;
       if((abs(Z-(p.lower?-2.94:4.25))<.46&&H.cols.some(c=>abs(X-c)<.45))||
         (!p.lower&&H.plants.some(([u,v])=>abs(X-u)<.55&&abs(Z-v)<.55))||
-        abs(X)>18.68||abs(Z)>9.31||p.lower&&Z< -4.43&&z>=-4.43||p.lower&&z< -4.43&&Z>=-4.43&&x<0||
+        abs(X)>18.68||Z< -9.31||Z>(p.lower?9.31:door.rail-.18)||
+        !p.lower&&abs(Z-door.z)<.17&&!H.doorway(X,.15,p.balconyOpen)||
+        p.lower&&Z< -4.43&&z>=-4.43||p.lower&&z< -4.43&&Z>=-4.43&&x<0||
         walk&&(Z> -5.69||Z< -8.24)||!walk&&Z< -5.27&&X>8&&X<16&&z> -5.24||
         p.lower&&Z< -4.5&&x<0&&(X+9.5)*(x+9.5)<0){
         arm=max(.02,i-.14);break;
@@ -495,5 +535,5 @@ window.KubachiHotelArt=function(T){
       l.shin.rotation.z=-.23-.197*sin(phase+l.d*1.57);l.tailor();
     }
   }
-  return {root,update,view,pose};
+  return {root,update,view,pose,glazing};
 };
