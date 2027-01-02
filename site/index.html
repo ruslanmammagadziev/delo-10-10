@@ -20361,6 +20361,14 @@ window.KubachiMarketRow=(()=>{
   const tilt=.154,c=Math.cos(tilt),s=Math.sin(tilt);
   const X=-6+27.52*a-5.253*b,Z=-1+27.52*b+5.253*a,Y=.464;
   const C=c*a+s*b,S=c*b-s*a;
+  // Metres away from the downhill lane, perpendicular to parcel 18.
+  // Local -z points to the driver's left when leaving the bazaar.
+  const setback=1.6;
+  function registerFootprint(atlas){
+    for(const point of atlas.buildings[18]){
+      point[0]+=S*setback;point[1]-=C*setback;
+    }
+  }
   const world=(x,y,z)=>[X+C*x-S*z,Y+y,Z+S*x+C*z];
   const local=(x,z)=>[C*(x-X)+S*(z-Z),C*(z-Z)-S*(x-X)];
   const left=-7.42,right=7.55,landing=2.37,entry=-1.372;
@@ -20368,7 +20376,8 @@ window.KubachiMarketRow=(()=>{
   function clear(x,z){
     if(!within(x,z))return false;
     const [u,d]=local(x,z);
-    return u>left-.36&&u<right+.32&&d> -10.38&&d<(u<1?1.86:1.04)||
+    return u>7.7&&u<24.8&&d> -1.08-setback&&d<3.1||
+      u>left-.36&&u<right+.32&&d> -10.38&&d<(u<1?1.86:1.04)||
       u> -14.6&&u<10&&d>1.47&&d<14.74;
   }
   function place(p){
@@ -20421,8 +20430,22 @@ window.KubachiMarketRow=(()=>{
         }
         geo.computeBoundingSphere();continue;
       }
-      // A remnant of the old building's downpipe hangs in mid-air at the
-      // junction. Remove it and the orphaned window behind the new counter.
+      // Parcel 18's cellar, garage doors and pipes are baked into d7_7.
+      // Move their complete footprint before the shared collision grid is
+      // built. Leave the ground, adjoining pharmacy and opposite steps alone.
+      let moved=false;
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i)+g.position.x,z=p.getZ(i)+g.position.z;
+        if(!within(x,z))continue;
+        const [u,v]=local(x,z);
+        if(u>7.6&&u<24.94&&v> -10.16&&v<-.6){
+          p.setX(i,p.getX(i)+S*setback);
+          p.setZ(i,p.getZ(i)-C*setback);
+          moved=true;
+        }
+      }
+      if(moved){p.needsUpdate=true;geo.computeBoundingBox();geo.computeBoundingSphere()}
+      // Remove the old downpipe and orphaned window behind the counter.
       const I=geo.index.array,keep=[];
       for(let j=0;j<I.length;j+=3){
         const x=p.getX(I[j])+g.position.x,z=p.getZ(I[j])+g.position.z;
@@ -20592,11 +20615,12 @@ window.KubachiMarketRow=(()=>{
     const shade=(col,k)=>Math.min(255,(col>>16)*k)<<16|Math.min(255,(col>>8&255)*k)<<8|Math.min(255,(col&255)*k);
     // Structure is indexed together with the original square. The decorative
     // batch cannot obstruct a step, catch a player on a knob or cut a camera.
+    let recess=0;
     function face(q,col,coat=0,kind='trim'){
       if(!batches.has(kind))batches.set(kind,{p:[],uv:[],rgb:[],local:[],coats:[],i:[]});
       const m=batches.get(kind),off=m.p.length/3;
       for(let j=0;j<q.length;j++){
-        const [x,y,z]=q[j],[u,h,d]=world(x,y,z);
+        const [x,y,z]=q[j],[u,h,d]=world(x,y,z-recess);
         if(kind==='leaf')m.p.push(x-hinge[0],y-hinge[1],z-hinge[2]);
         else m.p.push(u-parent.position.x,h-parent.position.y,d-parent.position.z);
         m.local.push(x,y,z);m.rgb.push(col>>16,col>>8&255,col&255);m.coats.push(coat);
@@ -20767,6 +20791,7 @@ window.KubachiMarketRow=(()=>{
     roof(-.02,right+.162,-7.92,.17,3.019,1.135,1.97);
     // Long neighbouring stone house above the lower lane, on parcel 18.
     // The lower garage and its doors remain in the streamed tile.
+    recess=setback;
     const wingX=8.05,wingZ=-.986;
     slab(wingX,23.91,-1.62,2.322,wingZ-8.6,wingZ,0xd3ad75,2);
     for(let i=0;i<6;i++)pane(wingX+.79+1.247*i,.432,.709,1.315,wingZ,2,.81,0x52636c);
@@ -20787,6 +20812,7 @@ window.KubachiMarketRow=(()=>{
       const x=8.12+i*.306;
       box(x,-.45+rand()*.094,-.489,.186,1.579,.052,shade(0x584b3a,.85+.25*rand()));
     }
+    recess=0;
     // A projecting upper storey stands over the blue basement door.
     // The approach on the downhill side is open below its outer sill.
     slab(17.79,22.64,-5.22,3.486,3.267,8.243,0xe3cc9c,2);
@@ -20825,7 +20851,8 @@ window.KubachiMarketRow=(()=>{
     slab(15.16,16.71,-.418,-.287,5.61,8.43,0xae9473);
     for(let i=0;i<6;i++)slab(14.86-.28*i,15.17-.28*i,-4.7,-.46-.153*i,5.795,8.382,0x998365,2);
     // Low hedgerow. The blades are visual only and never intercept a car.
-    slab(8.02,23.71,-4.18,-.494,-1.08,-.159,0x645845,2);
+    recess=setback;
+    slab(8.02,23.71,-5.95,-.494,-1.08,-.159,0x645845,2);
     if(herbarium){
       // Soft clumps of elder leaves from the same cutout atlas as the hills.
       for(const [x,y,z,w] of [[8.38,-.048,-.18,.44],[9.16,.038,-.27,.62],[10.61,-.18,-.21,.47],[12.09,-.23,-.26,.59],[14.67,-.173,-.42,.97],[16.4,-.23,-.361,1.21],[18.6,-.317,-.411,.87],[19.65,.32,-.395,1.182],[21.21,.398,-.46,1.67],[22.892,.031,-.66,1.32]]){
@@ -20841,13 +20868,14 @@ window.KubachiMarketRow=(()=>{
         }
       }
     }
+    recess=0;
     // Telephone service and power lines across the sky.
     const pole=(x,y,z,base)=>{
       box(x,(y+base)/2,z,.074,y-base,.082,iron,'shell');
       box(x,y,z,.974,.055,.063,ash);
       for(const t of [-1,1])box(x+t*.42,y+.059,z,.064,.11,.061,0xdad7c3);
     };
-    pole(.748,5.448,.231,-.015);pole(16.26,4.358,wingZ+.34,-4);
+    pole(.748,5.448,.231,-.015);pole(16.26,4.358,wingZ+.34-setback,-4);
     pole(17.42,10.43,10.74,-4.47);
     function wire(p,q,sag){
       let prev=p;
@@ -20859,7 +20887,7 @@ window.KubachiMarketRow=(()=>{
     for(let j=0;j<3;j++){
       const v=.329+j*.413;
       wire([v,5.527,.236],[17+j*.42,10.49,10.74],.427+j*.254);
-      wire([v,5.52,.236],[15.85+j*.414,4.43,wingZ+.34],.51+j*.17);
+      wire([v,5.52,.236],[15.85+j*.414,4.43,wingZ+.34-setback],.51+j*.17);
     }
     wire([.343,5.52,.244],[13.84,12.33,15.21],.47);
     wire([.74,5.54,.244],[14.12,12.3,15.21],.82);
@@ -21000,7 +21028,7 @@ window.KubachiMarketRow=(()=>{
     }
     return {update,showInStory};
   }
-  return {install,prepare,clear,crop,world,local,place};
+  return {install,prepare,clear,crop,world,local,place,registerFootprint};
 })();
 
 </script>
@@ -39528,6 +39556,7 @@ window.KubachiHighland=async function(canvas){
   const start=await Promise.all([atlasData,fetchData('people'),fetchData('rooms'),request('7_7'),landmark('square')]);
   [atlas,avatar,rooms]=start;
   plot.registerRoad(atlas);
+  KubachiMarketRow.registerFootprint(atlas);
   window.KubachiResort?.registerRoads(atlas);
   atlas.garage.push(...KubachiSport.specs);
   const studio=KubachiPortraits(T,avatar,loader);

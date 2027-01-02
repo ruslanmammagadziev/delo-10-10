@@ -1780,6 +1780,7 @@ window.KubachiHighland=async function(canvas){
   const start=await Promise.all([atlasData,fetchData('people'),fetchData('rooms'),request('7_7'),landmark('square')]);
   [atlas,avatar,rooms]=start;
   plot.registerRoad(atlas);
+  KubachiMarketRow.registerFootprint(atlas);
   window.KubachiResort?.registerRoads(atlas);
   atlas.garage.push(...KubachiSport.specs);
   const studio=KubachiPortraits(T,avatar,loader);

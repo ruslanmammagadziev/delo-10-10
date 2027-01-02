@@ -24,6 +24,9 @@ const C=hooks.KubachiCircleScene,plot=hooks.KubachiPlot;
 const data=(key,folder='highland')=>gunzipSync(read('site/'+folder+'/'+key+'.kz'));
 const atlas=JSON.parse(data('atlas'));
 hooks.KubachiResort.registerRoads(atlas);
+hooks.KubachiMarketRow.registerFootprint(atlas);
+compileFunction(source('special_cars'),['window'])(hooks);
+atlas.garage.push(...hooks.KubachiSport.specs);
 function geometry(key,folder){
   const b=data(key,folder);
   return C.parse(T,C.unpack(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))).geometries;
@@ -472,7 +475,25 @@ assert(!cafe.near(52.5,23.6),'Old street must not offer entry');
       }
     }
   }
-  console.log('Market stair, inside/outside at 15/30/60 Hz and two-way car lane OK');
+  // Along the hedge a car can now use the strip on the driver's left.
+  // Exercise both halves of the lane, including the long minibus hull.
+  const [x0,,z0]=row.world(0,0,0),[x1,,z1]=row.world(1,0,0);
+  const angle=Math.atan2(z1-z0,x1-x0);
+  for(let car=0;car<atlas.garage.length;car++){
+    for(const sign of [1,-1]){
+      const a=angle+(sign<0?Math.PI:0);
+      for(const v of [-.35,1.93])for(let u=11;u<=25;u+=.25){
+        const [x,,z]=row.world(u,0,v);
+        assert(pass({x,z,car,a},x,z),'Market lane blocked '+[car,sign,u,v]);
+      }
+    }
+    for(const v of [-1.6,3]){
+      const [x,,z]=row.world(20,0,v);
+      assert(!pass({x,z,car,a:angle},x,z),'Drove into market wall '+[car,v]);
+    }
+  }
+  assert(atlas.buildings[18].every(point=>row.local(...point)[1]<-2.5),'Map shows the old frontage');
+  console.log('Market stair, pharmacy and both lanes for all 12 vehicles in both directions OK');
 }
 function checkSeams(){
   const links=new Map(bounds.map(({key})=>[key,new Set()]));
@@ -770,8 +791,7 @@ function replay(tag,route,speed=6.1){
   assert(!helpers.footPass(person(-71,82),-71,82,ground(-71,82)+1.47),'Jumped inside cemetery');
   // Use the same garage, loaded terrain, trees and hull tests as the game.
   // Isolate the drive from randomly arriving traffic.
-  for(const id of ['special_cars','drive_motion'])compileFunction(source(id),['window'])(hooks);
-  atlas.garage.push(...hooks.KubachiSport.specs);
+  compileFunction(source('drive_motion'),['window'])(hooks);
   const world={atlas:{garage:atlas.garage,routes:[]},ground,scenery,ready:()=>true,
     pass(p,x,z){active=groups.get(helpers.keyAt(x,z));return pass(p,x,z)}};
   let drives=0;
